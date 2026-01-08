@@ -1,0 +1,89 @@
+package router
+
+import (
+	"lighthouse-backend/internal/controller"
+	"lighthouse-backend/internal/middleware"
+	"lighthouse-backend/pkg/logger"
+
+	"github.com/gin-gonic/gin"
+)
+
+// SetupRouter 初始化路由
+func SetupRouter() *gin.Engine {
+	r := gin.Default()
+
+	// 使用中间件
+	r.Use(middleware.Cors())
+	// 设置中间件
+	r.Use(logger.FullLogger(true, true))
+
+	// 初始化控制器
+	authCtrl := controller.NewAuthController()
+	userCtrl := controller.NewUserController()
+	departmentCtrl := controller.NewDepartmentController()
+	roleCtrl := controller.NewRoleController()
+	permissionCtrl := controller.NewPermissionController()
+
+	// 公开路由（无需认证）
+	public := r.Group("/api/v1")
+	{
+		public.POST("/login", authCtrl.Login)
+		public.POST("/register", authCtrl.Register)
+	}
+
+	// API 路由组（需要认证）
+	api := r.Group("/api")
+	api.Use(middleware.AuthMiddleware()) // 应用 JWT 认证中间件
+	{
+		v1 := api.Group("/v1")
+		{
+			// 当前用户信息
+			v1.GET("/me", authCtrl.GetUserInfo)
+
+			// 用户相关路由
+			users := v1.Group("/users")
+			{
+				users.GET("", userCtrl.GetUsers)
+				users.GET("/:id", userCtrl.GetUserByID)
+				users.POST("", userCtrl.CreateUser)
+				users.PUT("/:id", userCtrl.UpdateUser)
+				users.DELETE("/:id", userCtrl.DeleteUser)
+			}
+		}
+		{
+			// 部门相关路由
+			departments := v1.Group("/departments")
+			{
+				departments.GET("", departmentCtrl.GetDepartments)
+				departments.GET("/:id", departmentCtrl.GetDepartmentByID)
+				departments.POST("", departmentCtrl.CreateDepartment)
+				departments.PUT("/:id", departmentCtrl.UpdateDepartment)
+				departments.DELETE("/:id", departmentCtrl.DeleteDepartment)
+			}
+		}
+		{
+			// 角色相关路由
+			roles := v1.Group("/roles")
+			{
+				roles.GET("", roleCtrl.GetRoles)
+				roles.GET("/:id", roleCtrl.GetRoleByID)
+				roles.POST("", roleCtrl.CreateRole)
+				roles.PUT("/:id", roleCtrl.UpdateRole)
+				roles.DELETE("/:id", roleCtrl.DeleteRole)
+			}
+		}
+		{
+			// 权限相关路由
+			permissions := v1.Group("/permissions")
+			{
+				permissions.GET("", permissionCtrl.GetPermissions)
+				permissions.GET("/:id", permissionCtrl.GetPermissionByID)
+				permissions.POST("", permissionCtrl.CreatePermission)
+				permissions.PUT("/:id", permissionCtrl.UpdatePermission)
+				permissions.DELETE("/:id", permissionCtrl.DeletePermission)
+			}
+		}
+	}
+
+	return r
+}

@@ -1,0 +1,140 @@
+package controller
+
+import (
+	"lighthouse-backend/internal/dto"
+	"lighthouse-backend/internal/model"
+	"lighthouse-backend/internal/service"
+	"lighthouse-backend/pkg/logger"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+)
+
+type UserController struct {
+	userService service.UserService
+}
+
+func NewUserController() *UserController {
+	return &UserController{
+		userService: service.GetUserService(),
+	}
+}
+
+// GetUsers 获取所有用户
+// @Summary 获取用户列表
+// @Tags 用户管理
+// @Produce json
+// @Success 200 {object} dto.Response
+// @Router /api/v1/users [get]
+func (c *UserController) GetUsers(ctx *gin.Context) {
+	users, err := c.userService.GetAll()
+	if err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户列表失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(users))
+}
+
+// GetUserByID 根据ID获取用户
+// @Summary 获取用户详情
+// @Tags 用户管理
+// @Produce json
+// @Param id path int true "用户ID"
+// @Success 200 {object} dto.Response
+// @Router /api/v1/users/:id [get]
+func (c *UserController) GetUserByID(ctx *gin.Context) {
+	idStr := ctx.Param("id")
+	id, err := strconv.ParseUint(idStr, 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效的用户ID"))
+		return
+	}
+
+	user, err := c.userService.GetByID(uint(id))
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(404, "用户不存在"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(user))
+}
+
+// CreateUser 创建用户
+// @Summary 创建用户
+// @Tags 用户管理
+// @Accept json
+// @Produce json
+// @Param user body dto.User true "用户信息"
+// @Success 201 {object} dto.Response
+// @Router /api/v1/users [post]
+func (c *UserController) CreateUser(ctx *gin.Context) {
+	var user model.User
+	if err := ctx.ShouldBindJSON(&user); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		return
+	}
+
+	if err := c.userService.Create(&user); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusCreated, dto.SuccessResponse(user))
+}
+
+// UpdateUser 更新用户
+// @Summary 更新用户
+// @Tags 用户管理
+// @Accept json
+// @Produce json
+// @Param id path int true "用户ID"
+// @Param user body dto.User true "用户信息"
+// @Success 200 {object} dto.Response
+// @Router /api/v1/users/:id [put]
+func (c *UserController) UpdateUser(ctx *gin.Context) {
+	idStr := ctx.Param("id")
+	id, err := strconv.ParseUint(idStr, 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效的用户ID"))
+		return
+	}
+
+	var user model.User
+	if err := ctx.ShouldBindJSON(&user); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		return
+	}
+
+	user.ID = uint(id)
+	if err := c.userService.Update(&user); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(user))
+}
+
+// DeleteUser 删除用户
+// @Summary 删除用户
+// @Tags 用户管理
+// @Produce json
+// @Param id path int true "用户ID"
+// @Success 200 {object} dto.Response
+// @Router /api/v1/users/:id [delete]
+func (c *UserController) DeleteUser(ctx *gin.Context) {
+	idStr := ctx.Param("id")
+	id, err := strconv.ParseUint(idStr, 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效的用户ID"))
+		return
+	}
+
+	if err := c.userService.Delete(uint(id)); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse("删除成功"))
+}

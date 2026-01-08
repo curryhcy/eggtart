@@ -1,0 +1,107 @@
+package middleware
+
+import (
+	"lighthouse-backend/internal/dto"
+	"lighthouse-backend/internal/service"
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+)
+
+// PermissionMiddleware 权限验证中间件
+func PermissionMiddleware(requiredPermission string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// 获取用户ID
+		userID := GetUserID(c)
+		if userID == 0 {
+			c.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "未登录"))
+			c.Abort()
+			return
+		}
+
+		// 获取用户的所有角色
+		userRoleService := service.GetUserRoleService()
+		roles, err := userRoleService.GetUserRoles(userID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dto.ErrorResponse(500, "获取用户角色失败"))
+			c.Abort()
+			return
+		}
+
+		// 获取所有角色的权限
+		rolePermissionService := service.GetRolePermissionService()
+		hasPermission := false
+
+		for _, role := range roles {
+			permissions, err := rolePermissionService.GetRolePermissions(role.ID)
+			if err != nil {
+				continue
+			}
+
+			// 检查是否有所需权限
+			for _, perm := range permissions {
+				if perm.Code == requiredPermission || perm.Code == "*" {
+					hasPermission = true
+					break
+				}
+			}
+
+			if hasPermission {
+				break
+			}
+		}
+
+		if !hasPermission {
+			c.JSON(http.StatusForbidden, dto.ErrorResponse(403, "没有权限访问该资源"))
+			c.Abort()
+			return
+		}
+
+		c.Next()
+	}
+}
+
+// RoleMiddleware 角色验证中间件
+func RoleMiddleware(requiredRoles ...string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// 获取用户ID
+		userID := GetUserID(c)
+		if userID == 0 {
+			c.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "未登录"))
+			c.Abort()
+			return
+		}
+
+		// 获取用户的所有角色
+		userRoleService := service.GetUserRoleService()
+		roles, err := userRoleService.GetUserRoles(userID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, dto.ErrorResponse(500, "获取用户角色失败"))
+			c.Abort()
+			return
+		}
+
+		// 检查是否有所需角色
+		hasRole := false
+		for _, role := range roles {
+			for _, requiredRole := range requiredRoles {
+				if strings.EqualFold(role.Code, requiredRole) {
+					hasRole = true
+					break
+				}
+			}
+			if hasRole {
+				break
+			}
+		}
+
+		if !hasRole {
+			c.JSON(http.StatusForbidden, dto.ErrorResponse(403, "没有权限访问该资源"))
+			c.Abort()
+			return
+		}
+
+		c.Next()
+	}
+}
