@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"lighthouse-backend/internal/dto"
 	"lighthouse-backend/internal/model"
 
 	"gorm.io/gorm"
@@ -14,6 +15,7 @@ type UserRepository interface {
 	Create(user *model.User) error
 	Update(user *model.User) error
 	Delete(id uint) error
+	FindAllByParams(req dto.UserRequest) ([]model.User, int64, error)
 }
 
 type userRepository struct {
@@ -67,4 +69,22 @@ func (r *userRepository) Update(user *model.User) error {
 // Delete 删除用户（软删除）
 func (r *userRepository) Delete(id uint) error {
 	return r.db.Delete(&model.User{}, id).Error
+}
+
+func (r *userRepository) FindAllByParams(req dto.UserRequest) ([]model.User, int64, error) {
+	var users []model.User
+	query := r.db.Model(&model.User{})
+	if req.Name != "" {
+		query = query.Where("name LIKE ?", "%"+req.Name+"%")
+	}
+	if req.Email != "" {
+		query = query.Where("email LIKE ?", "%"+req.Email+"%")
+	}
+	var total int64
+	err := query.Count(&total).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	err = query.Offset((req.PageReq.Page - 1) * req.PageReq.PageSize).Limit(req.PageReq.PageSize).Find(&users).Error
+	return users, total, err
 }

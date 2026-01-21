@@ -39,10 +39,10 @@ func (r *userRoleRepository) AssignRolesToUser(userID uint, roleIDs []uint) erro
 
 func (r *userRoleRepository) GetUserRoles(userID uint) ([]model.Role, error) {
 	var roles []model.Role
-	err := r.db.
-		Table("roles").
-		Joins("INNER JOIN user_roles ON roles.id = user_roles.role_id").
-		Where("user_roles.user_id = ?", userID).
+	// 排除软删除的角色, 中间表软删除的也要排除
+	err := r.db.Model(&model.Role{}).
+		Joins("JOIN user_roles ON user_roles.role_id = roles.id").
+		Where("user_roles.user_id = ? AND roles.deleted_at IS NULL AND user_roles.deleted_at IS NULL", userID).
 		Find(&roles).Error
 	return roles, err
 }

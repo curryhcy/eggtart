@@ -2,7 +2,6 @@ package controller
 
 import (
 	"lighthouse-backend/internal/dto"
-	"lighthouse-backend/internal/model"
 	"lighthouse-backend/internal/service"
 	"lighthouse-backend/pkg/logger"
 	"net/http"
@@ -50,13 +49,13 @@ func (c *RoleController) GetRoleByID(ctx *gin.Context) {
 
 // CreateRole 创建角色
 func (c *RoleController) CreateRole(ctx *gin.Context) {
-	var role model.Role
+	var role dto.CreateRoleRequest
 	if err := ctx.ShouldBindJSON(&role); err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
-	if err := c.roleService.Create(&role); err != nil {
+	if err := c.roleService.Create(role); err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "创建角色失败"))
 		return
@@ -72,14 +71,14 @@ func (c *RoleController) UpdateRole(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效的角色ID"))
 		return
 	}
-	var role model.Role
+	var role dto.UpdateRoleRequest
 	if err := ctx.ShouldBindJSON(&role); err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
-	role.ID = uint(id)
-	if err := c.roleService.Update(&role); err != nil {
+	role.ID = int(id)
+	if err := c.roleService.Update(role); err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "更新角色失败"))
 		return

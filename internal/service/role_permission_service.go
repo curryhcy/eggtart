@@ -16,6 +16,8 @@ type RolePermissionService interface {
 	RemovePermissionsFromRole(roleID uint, permissionIDs []uint) error
 	// 移除角色的所有权限
 	RemoveAllPermissionsFromRole(roleID uint) error
+	// 根据父id获取权限列表
+	GetPermissionsByParentID(parentID uint) ([]model.Permission, error)
 }
 
 type rolePermissionService struct {
@@ -56,4 +58,8 @@ func (s *rolePermissionService) RemovePermissionsFromRole(roleID uint, permissio
 
 func (s *rolePermissionService) RemoveAllPermissionsFromRole(roleID uint) error {
 	return s.getRepo().RemoveAllPermissionsFromRole(roleID)
+}
+
+func (s *rolePermissionService) GetPermissionsByParentID(parentID uint) ([]model.Permission, error) {
+	return s.getRepo().GetPermissionsByParentID(parentID)
 }

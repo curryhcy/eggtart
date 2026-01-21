@@ -23,3 +23,15 @@ func ErrorResponse(code int, message string) Response {
 		Message: message,
 	}
 }
+
+type PageResp[T any] struct {
+	List     []T   `json:"list"`
+	Total    int64 `json:"total"`
+	Page     int   `json:"page"`
+	PageSize int   `json:"pageSize"`
+}
+
+type PageReq struct {
+	Page     int `form:"page" json:"page" binding:"required,min=1"`
+	PageSize int `form:"pageSize" json:"pageSize" binding:"required,min=1,max=100"`
+}

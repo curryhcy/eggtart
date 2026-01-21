@@ -2,7 +2,6 @@ package controller
 
 import (
 	"lighthouse-backend/internal/dto"
-	"lighthouse-backend/internal/model"
 	"lighthouse-backend/internal/service"
 	"lighthouse-backend/pkg/database"
 	"lighthouse-backend/pkg/logger"
@@ -51,6 +50,14 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 		return
 	}
 
+	// 获取权限
+	permissions, err := ac.userService.FindPermissionsByUserID(user.ID)
+	if err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户权限失败"))
+		return
+	}
+
 	// 生成 token
 	token, err := utils.GenerateToken(user.ID, user.Username)
 	if err != nil {
@@ -68,14 +75,15 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 	}
 
 	// 返回用户信息（不包含密码）
-	userInfo := map[string]interface{}{
-		"id":            user.ID,
-		"username":      user.Username,
-		"nickname":      user.Nickname,
-		"email":         user.Email,
-		"phone":         user.Phone,
-		"department_id": user.DepartmentID,
-		"status":        user.Status,
+	userInfo := dto.UserInfo{
+		ID:           user.ID,
+		Username:     user.Username,
+		Nickname:     user.Nickname,
+		Email:        user.Email,
+		Phone:        user.Phone,
+		DepartmentID: user.DepartmentID,
+		Status:       user.Status,
+		Permissions:  permissions,
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.LoginResponse{
@@ -109,7 +117,7 @@ func (ac *AuthController) Register(ctx *gin.Context) {
 	}
 
 	// 创建用户
-	user := &model.User{
+	user := dto.UserCreateRequest{
 		Username: req.Username,
 		Password: hashedPassword,
 		Nickname: req.Nickname,
@@ -125,7 +133,6 @@ func (ac *AuthController) Register(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]interface{}{
-		"id":       user.ID,
 		"username": user.Username,
 		"nickname": user.Nickname,
 	}))
@@ -144,16 +151,22 @@ func (ac *AuthController) GetUserInfo(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(404, "用户不存在"))
 		return
 	}
+	permissions, err := ac.userService.FindPermissionsByUserID(user.ID)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户权限失败"))
+		return
+	}
 
 	// 返回用户信息（不包含密码）
-	userInfo := map[string]interface{}{
-		"id":            user.ID,
-		"username":      user.Username,
-		"nickname":      user.Nickname,
-		"email":         user.Email,
-		"phone":         user.Phone,
-		"department_id": user.DepartmentID,
-		"status":        user.Status,
+	userInfo := dto.UserInfo{
+		ID:           user.ID,
+		Username:     user.Username,
+		Nickname:     user.Nickname,
+		Email:        user.Email,
+		Phone:        user.Phone,
+		DepartmentID: user.DepartmentID,
+		Status:       user.Status,
+		Permissions:  permissions,
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(userInfo))

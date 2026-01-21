@@ -1,21 +1,25 @@
 package service
 
 import (
+	"fmt"
+	"lighthouse-backend/internal/dto"
 	"lighthouse-backend/internal/model"
 	"lighthouse-backend/internal/repository"
 	"lighthouse-backend/pkg/database"
+	"lighthouse-backend/pkg/utils"
 	"sync"
 )
 
 // UserService 用户服务接口
 type UserService interface {
-	GetAll() ([]model.User, error)
+	GetAll(req dto.UserRequest) ([]dto.UserListItem, int64, error)
 	GetByID(id uint) (*model.User, error)
 	FindByID(id uint) (*model.User, error)
 	FindByUsername(username string) (*model.User, error)
-	Create(user *model.User) error
-	Update(user *model.User) error
+	Create(user dto.UserCreateRequest) error
+	Update(user dto.UserUpdateRequest) error
 	Delete(id uint) error
+	FindPermissionsByUserID(userID uint) ([]model.Permission, error)
 }
 
 type userService struct {
@@ -45,8 +49,32 @@ func (s *userService) getRepo() repository.UserRepository {
 }
 
 // GetAll 获取所有用户
-func (s *userService) GetAll() ([]model.User, error) {
-	return s.getRepo().FindAll()
+func (s *userService) GetAll(req dto.UserRequest) ([]dto.UserListItem, int64, error) {
+	users, total, err := s.getRepo().FindAllByParams(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	var userList []dto.UserListItem
+	for _, user := range users {
+		roleIds := []uint{}
+		userRoles, err := GetUserRoleService().GetUserRoles(user.ID)
+		if err == nil {
+			for _, ur := range userRoles {
+				roleIds = append(roleIds, ur.ID)
+			}
+		}
+		userList = append(userList, dto.UserListItem{
+			ID:           user.ID,
+			Username:     user.Username,
+			Nickname:     user.Nickname,
+			Email:        user.Email,
+			Phone:        user.Phone,
+			Status:       user.Status,
+			DepartmentID: user.DepartmentID,
+			RoleIDs:      roleIds,
+		})
+	}
+	return userList, total, nil
 }
 
 // GetByID 根据ID获取用户
@@ -65,21 +93,127 @@ func (s *userService) FindByUsername(username string) (*model.User, error) {
 }
 
 // Create 创建用户
-func (s *userService) Create(user *model.User) error {
-	return s.getRepo().Create(user)
-}
-
-// Update 更新用户
-func (s *userService) Update(user *model.User) error {
-	// 业务逻辑：检查用户是否存在
-	_, err := s.getRepo().FindByID(user.ID)
+func (s *userService) Create(req dto.UserCreateRequest) error {
+	existingUser, _ := s.FindByUsername(req.Username)
+	if existingUser != nil {
+		return fmt.Errorf("用户名已存在")
+	}
+	password := "hpbx123456" // 默认密码
+	if req.Password != "" {
+		password = req.Password
+	}
+	hashedPassword, err := utils.HashPassword(password)
 	if err != nil {
 		return err
 	}
-	return s.getRepo().Update(user)
+	user := &model.User{
+		Username:     req.Username,
+		Password:     hashedPassword,
+		Nickname:     req.Nickname,
+		Email:        req.Email,
+		Phone:        req.Phone,
+		Status:       req.Status,
+		DepartmentID: req.DepartmentID,
+	}
+	if err := s.getRepo().Create(user); err != nil {
+		return err
+	}
+	// 分配角色
+	if len(req.RoleIDs) > 0 {
+		err := GetUserRoleService().AssignRolesToUser(user.ID, req.RoleIDs)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// Update 更新用户
+func (s *userService) Update(user dto.UserUpdateRequest) error {
+	// 业务逻辑：检查用户是否存在
+	currentUser, err := s.getRepo().FindByID(user.ID)
+	if err != nil {
+		return err
+	}
+	// 更新用户信息
+	updatedUser := &model.User{
+		Username:     user.Username,
+		Nickname:     user.Nickname,
+		Email:        user.Email,
+		Phone:        user.Phone,
+		Status:       user.Status,
+		DepartmentID: user.DepartmentID,
+		Password:     currentUser.Password,
+		BaseModel: model.BaseModel{
+			ID: user.ID,
+		},
+	}
+	if err := s.getRepo().Update(updatedUser); err != nil {
+		return err
+	}
+	// 更新用户角色
+	if len(user.RoleIDs) > 0 {
+		// 先移除所有角色
+		err := GetUserRoleService().RemoveAllRolesFromUser(user.ID)
+		if err != nil {
+			return err
+		}
+		// 再分配新角色
+		err = GetUserRoleService().AssignRolesToUser(user.ID, user.RoleIDs)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Delete 删除用户
 func (s *userService) Delete(id uint) error {
 	return s.getRepo().Delete(id)
+}
+
+// FindPermissionsByUserID 根据用户ID查找权限
+func (s *userService) FindPermissionsByUserID(userID uint) ([]model.Permission, error) {
+	// 1.先查找这个用户有哪些角色
+	userRoles, err := GetUserRoleService().GetUserRoles(userID)
+	if err != nil {
+		return nil, err
+	}
+	// 2.根据角色查找权限, 判断是否有子权限,如果有则递归查找
+	var allPermissions []model.Permission
+	permissionMap := make(map[uint]model.Permission)
+	var fetchPermissions func(roleID uint) error
+	fetchPermissions = func(roleID uint) error {
+		rolePermissions, err := GetRolePermissionService().GetRolePermissions(roleID)
+		if err != nil {
+			return err
+		}
+		for _, perm := range rolePermissions {
+			if _, exists := permissionMap[perm.ID]; !exists {
+				permissionMap[perm.ID] = perm
+				allPermissions = append(allPermissions, perm)
+				// 递归查找子权限
+				childPerms, err := GetRolePermissionService().GetPermissionsByParentID(perm.ID)
+				if err != nil {
+					return err
+				}
+				for _, childPerm := range childPerms {
+					if _, exists := permissionMap[childPerm.ID]; !exists {
+						permissionMap[childPerm.ID] = childPerm
+						allPermissions = append(allPermissions, childPerm)
+					}
+				}
+			}
+		}
+		return nil
+	}
+
+	for _, userRole := range userRoles {
+		if err := fetchPermissions(userRole.ID); err != nil {
+			return nil, err
+		}
+	}
+
+	return allPermissions, nil
 }

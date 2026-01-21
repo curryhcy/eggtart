@@ -1,6 +1,7 @@
 package service
 
 import (
+	"lighthouse-backend/internal/dto"
 	"lighthouse-backend/internal/model"
 	"lighthouse-backend/internal/repository"
 	"lighthouse-backend/pkg/database"
@@ -9,7 +10,7 @@ import (
 
 type DepartmentService interface {
 	Create(department *model.Department) error
-	FindAll() ([]model.Department, error)
+	FindAll() ([]dto.DepartmentResponse, error)
 	FindByID(id uint) (*model.Department, error)
 	Update(department *model.Department) error
 	Delete(id uint) error
@@ -43,10 +44,32 @@ func (s *departmentService) Create(department *model.Department) error {
 	return s.getRepo().Create(department)
 }
 
-func (s *departmentService) FindAll() ([]model.Department, error) {
-	return s.getRepo().FindAll()
-}
+func (s *departmentService) FindAll() ([]dto.DepartmentResponse, error) {
+	departments, err := s.getRepo().FindAll()
+	if err != nil {
+		return nil, err
+	}
 
+	var departmentResponses []dto.DepartmentResponse
+	// 判断department中是否parent_id为0，如果是则为一级部门，递归查找子部门
+	var buildTree func(parentID uint) []dto.DepartmentResponse
+	buildTree = func(parentID uint) []dto.DepartmentResponse {
+		var tree []dto.DepartmentResponse
+		for _, dept := range departments {
+			if dept.ParentID == parentID {
+				node := dto.DepartmentResponse{
+					Department: dept,
+					Children:   buildTree(dept.ID),
+				}
+				tree = append(tree, node)
+			}
+		}
+		return tree
+	}
+	departmentResponses = buildTree(0)
+
+	return departmentResponses, nil
+}
 func (s *departmentService) FindByID(id uint) (*model.Department, error) {
 	return s.getRepo().FindByID(id)
 }

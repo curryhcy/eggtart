@@ -2,7 +2,6 @@ package controller
 
 import (
 	"lighthouse-backend/internal/dto"
-	"lighthouse-backend/internal/model"
 	"lighthouse-backend/internal/service"
 	"lighthouse-backend/pkg/logger"
 	"net/http"
@@ -28,13 +27,25 @@ func NewUserController() *UserController {
 // @Success 200 {object} dto.Response
 // @Router /api/v1/users [get]
 func (c *UserController) GetUsers(ctx *gin.Context) {
-	users, err := c.userService.GetAll()
+	var pageReq dto.UserRequest
+	if err := ctx.ShouldBindQuery(&pageReq); err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
+		return
+	}
+	users, total, err := c.userService.GetAll(pageReq)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户列表失败"))
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(users))
+	var resp = dto.PageResp[dto.UserListItem]{
+		List:     users,
+		Total:    total,
+		Page:     pageReq.PageReq.Page,
+		PageSize: pageReq.PageReq.PageSize,
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
 // GetUserByID 根据ID获取用户
@@ -70,13 +81,13 @@ func (c *UserController) GetUserByID(ctx *gin.Context) {
 // @Success 201 {object} dto.Response
 // @Router /api/v1/users [post]
 func (c *UserController) CreateUser(ctx *gin.Context) {
-	var user model.User
+	var user dto.UserCreateRequest
 	if err := ctx.ShouldBindJSON(&user); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
 		return
 	}
 
-	if err := c.userService.Create(&user); err != nil {
+	if err := c.userService.Create(user); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
 	}
@@ -101,14 +112,14 @@ func (c *UserController) UpdateUser(ctx *gin.Context) {
 		return
 	}
 
-	var user model.User
+	var user dto.UserUpdateRequest
 	if err := ctx.ShouldBindJSON(&user); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
 		return
 	}
 
 	user.ID = uint(id)
-	if err := c.userService.Update(&user); err != nil {
+	if err := c.userService.Update(user); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
 	}
