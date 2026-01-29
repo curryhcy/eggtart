@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"lighthouse-backend/pkg/logger"
+	"log"
 	"maps"
 	"net/http"
 	"net/url"
@@ -68,7 +69,8 @@ func (c *Client) buildCommonParams(expiresSec int64) url.Values {
 	params.Set("Expires", strconv.FormatInt(expiresSec, 10))
 
 	// 生成 UTC 时间，Clink API 要求的 Timestamp
-	tsUTC := time.Now().UTC().Format("2006-01-02T15:04:05Z")
+	// tsUTC := time.Now().UTC().Format("2006-01-02T15:04:05Z")
+	tsUTC := time.Now().UTC().Add(-5 * time.Second).Format("2006-01-02T15:04:05Z")
 	params.Set("Timestamp", tsUTC)
 
 	return params
@@ -92,6 +94,9 @@ func (c *Client) doPost(path string, bizBody any, respObj any) error {
 	common.Set("Signature", c.sign(common, "POST", path))
 	fullUrl := c.BaseURL + path + "?" + common.Encode()
 
+	// ✅ 新增这一行日志
+	log.Printf("[Clink][POST] url=%s body=%s", fullUrl, string(bodyBytes))
+
 	req, err := http.NewRequest("POST", fullUrl, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return err
@@ -108,6 +113,8 @@ func (c *Client) doPost(path string, bizBody any, respObj any) error {
 		return err
 	}
 
+	// ✅ 打印响应
+	log.Printf("[Clink][POST] response=%s", string(respBytes))
 	var errResp struct {
 		Code      string `json:"code"`
 		Message   string `json:"message"`
