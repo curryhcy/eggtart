@@ -1,0 +1,54 @@
+package controller
+
+import (
+	"lighthouse-backend/internal/dto"
+	"lighthouse-backend/internal/service"
+	"lighthouse-backend/pkg/logger"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+type ClinkController struct {
+	clinkService service.ClinkService
+}
+
+func NewClinkController() *ClinkController {
+	return &ClinkController{
+		clinkService: service.GetClinkService(),
+	}
+}
+
+// GetAuthToken 获取clink鉴权令牌
+func (cc *ClinkController) GetAuthToken(ctx *gin.Context) {
+	var req dto.GetClinkAuthTokenRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
+		return
+	}
+	resp, err := cc.clinkService.GetAuthToken(&req)
+	if err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取鉴权令牌失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetAgentToken 获取clink座席令牌
+func (cc *ClinkController) GetAgentToken(ctx *gin.Context) {
+	var req dto.GetClinkAgentTokenRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
+		return
+	}
+	resp, err := cc.clinkService.GetAgentToken(&req)
+	if err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取座席令牌失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

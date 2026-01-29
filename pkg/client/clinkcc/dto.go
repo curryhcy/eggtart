@@ -50,3 +50,26 @@ type ListClientsResponse struct {
 	RequestId string       `json:"requestId"`
 	Clients   []ClientInfo `json:"clients"` // 座席列表
 }
+
+// 获取authToken请求参数
+type GetAuthTokenRequest struct {
+	Username string `json:"username"` // 座席用户名
+}
+
+// 获取authToken返回参数
+type GetAuthTokenResponse struct {
+	RequestId string `json:"requestId"`
+	AuthToken string `json:"authToken"` // 鉴权令牌
+}
+
+// 获取AgentToken请求参数
+type GetAgentTokenRequest struct {
+	Cno       string `json:"cno"`       // 座席号
+	AuthToken string `json:"authToken"` // 鉴权令牌
+}
+
+// 获取AgentToken返回参数
+type GetAgentTokenResponse struct {
+	RequestId  string `json:"requestId"`
+	AgentToken string `json:"agentToken"`
+}

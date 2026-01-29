@@ -23,6 +23,7 @@ func SetupRouter() *gin.Engine {
 	departmentCtrl := controller.NewDepartmentController()
 	roleCtrl := controller.NewRoleController()
 	permissionCtrl := controller.NewPermissionController()
+	clinkCtrl := controller.NewClinkController()
 
 	// 公开路由（无需认证）
 	public := r.Group("/api/v1")
@@ -81,6 +82,14 @@ func SetupRouter() *gin.Engine {
 				permissions.POST("", permissionCtrl.CreatePermission)
 				permissions.PUT("/:id", permissionCtrl.UpdatePermission)
 				permissions.DELETE("/:id", permissionCtrl.DeletePermission)
+			}
+		}
+		{
+			// 天润相关路由
+			clinkcc := v1.Group("/clinkcc")
+			{
+				clinkcc.POST("/authToken", clinkCtrl.GetAuthToken)
+				clinkcc.POST("/agentToken", clinkCtrl.GetAgentToken)
 			}
 		}
 	}

@@ -183,3 +183,21 @@ func (c *Client) ListClients(req *ListClientsRequest) (*ListClientsResponse, err
 	}
 	return &resp, nil
 }
+
+// 获取authToken
+func (c *Client) GetAuthToken(req *GetAuthTokenRequest) (*GetAuthTokenResponse, error) {
+	var resp GetAuthTokenResponse
+	if err := c.doPost("/cc/ws_auth_token", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// 获取agentToken
+func (c *Client) GetAgentToken(req *GetAgentTokenRequest) (*GetAgentTokenResponse, error) {
+	var resp GetAgentTokenResponse
+	if err := c.doPost("/cc/ws_agent_token", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
