@@ -2,9 +2,9 @@ package service
 
 import (
 	"fmt"
+	"lighthouse-backend/internal/dao"
 	"lighthouse-backend/internal/dto"
 	"lighthouse-backend/internal/model"
-	"lighthouse-backend/internal/repository"
 	"lighthouse-backend/pkg/database"
 	"lighthouse-backend/pkg/utils"
 	"sync"
@@ -23,7 +23,7 @@ type UserService interface {
 }
 
 type userService struct {
-	repo repository.UserRepository
+	repo dao.UserRepository
 	once sync.Once
 }
 
@@ -41,9 +41,9 @@ func GetUserService() UserService {
 }
 
 // getRepo 懒加载获取 Repository
-func (s *userService) getRepo() repository.UserRepository {
+func (s *userService) getRepo() dao.UserRepository {
 	s.once.Do(func() {
-		s.repo = repository.NewUserRepository(database.GetDB())
+		s.repo = dao.NewUserRepository(database.GetDB())
 	})
 	return s.repo
 }

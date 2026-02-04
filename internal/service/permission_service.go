@@ -1,9 +1,9 @@
 package service
 
 import (
+	"lighthouse-backend/internal/dao"
 	"lighthouse-backend/internal/dto"
 	"lighthouse-backend/internal/model"
-	"lighthouse-backend/internal/repository"
 	"lighthouse-backend/pkg/database"
 	"sync"
 )
@@ -17,7 +17,7 @@ type PermissionService interface {
 }
 
 type permissionService struct {
-	repo repository.PermissionRepository
+	repo dao.PermissionRepository
 	once sync.Once
 }
 
@@ -33,9 +33,9 @@ func GetPermissionService() PermissionService {
 	return permissionServiceInstance
 }
 
-func (s *permissionService) getRepo() repository.PermissionRepository {
+func (s *permissionService) getRepo() dao.PermissionRepository {
 	s.once.Do(func() {
-		s.repo = repository.NewPermissionRepository(database.GetDB())
+		s.repo = dao.NewPermissionRepository(database.GetDB())
 	})
 	return s.repo
 }
