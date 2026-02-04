@@ -1,45 +1,45 @@
 server:
   port: 8080
-  mode: debug # debug, release, test
+  mode: release # 生产环境使用 release 模式
 
 jwt:
   secret: "hpbx666666"
   expire_hours: 24
- 
+
 #database:
-#  host: localhost
+#  host: mysql-service  # Docker Compose 中的服务名
 #  port: 3306
-#  username: root
-#  password: 123456
-#  dbname: lighthouse
+#  username: eggtart
+#  password: "5j1WTOHI!WtWe5NI"
+#  dbname: eggtart
 #  max_idle_conns: 10
 #  max_open_conns: 100
 #
 #redis:
-#  host: localhost
+#  host: redis-service  # Docker Compose 中的服务名
 #  port: 6379
-#  password: ""
+#  password: "7x6uXDdl4YEZ^8w1"
 #  db: 0
+#
 
-database:
-  host: 10.206.170.20    # MySQL 内网地址
-  port: 3306
-  username: eggtart       # MySQL 账号
-  password: "5j1WTOHI!WtWe5NI"  # MySQL 密码
-  dbname: eggtart
-  max_idle_conns: 10
-  max_open_conns: 100
+  database:
+    host: localhost
+    port: 3306
+    username: root
+    password: 123456
+    dbname: lighthouse
+    max_idle_conns: 10
+    max_open_conns: 100
 
-redis:
-  host: 10.206.154.4     # Redis 内网地址
-  port: 6379
-  username: eggtart       # Redis 账号（如果 Redis 6.0+ 需要用户名）
-  password: "7x6uXDdl4YEZ^8w1"  # Redis 密码
-  db: 0
+  redis:
+    host: localhost
+    port: 6379
+    password: ""
+    db: 0
 
 log:
-  level: info # debug, info, warn, error
-  filename: logs/app.log
+  level: info
+  filename: /app/logs/app.log
   max_size: 100
   max_backups: 10
   max_age: 30
