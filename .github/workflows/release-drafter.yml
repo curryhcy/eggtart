@@ -1,0 +1,30 @@
+name: Draft Release Note
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release Tag, with format vX.Y.Z, empty for automatically generation'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  update_release_draft:
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      # Drafts your next Release notes as Pull Requests are merged into "main"
+      - name: Draft Release Note
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: "${{ gitea.event.inputs.tag_name }}"
+        run: |
+          git clone https://git.tianjinzhaofa.cn/share-lib/gitea-release-drafter
+          sed -i 's|fmt.Fprintf(&b, "## %s\\n\\n", strings.Title(label))|_ = label|' gitea-release-drafter/src/action.go
+          cd gitea-release-drafter && go run .
+    
