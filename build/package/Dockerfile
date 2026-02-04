@@ -119,14 +119,7 @@ ENV GOROOT=/home/eggtart-go/go
 
 ARG APP_NAME
 ENV APP_NAME=${APP_NAME}
-
-COPY --from=build /usr/local/go/lib/time/zoneinfo.zip /home/eggtart-go/go/lib/time/zoneinfo.zip
-COPY --from=build /go/release/eggtart-go /home/eggtart-go
-COPY --from=build /go/release/configs /configs
 #
-## --- 新增 ---
-## 从构建阶段复制 JS 脚本到最终镜像中 admin 用户的主目录下
-#COPY --from=build /go/release/js/ /home/eggtart-go/js/
-#
-#
-#ENTRYPOINT ["/home/eggtart-go/eggtart-go"]
+#COPY --from=build /usr/local/go/lib/time/zoneinfo.zip /home/eggtart-go/go/lib/time/zoneinfo.zip
+#COPY --from=build /go/release/eggtart-go /home/eggtart-go
+#COPY --from=build /go/release/configs /configs
