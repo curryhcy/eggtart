@@ -14,7 +14,7 @@ on:
 
 env:
   TENCENT_CLOUD_REGISTRY: halo2024.tencentcloudcr.com
-  TENCENT_CLOUD_REPOSITORY: halo2024.tencentcloudcr.com/eggtart/eggtart-front-prod
+  TENCENT_CLOUD_REPOSITORY: halo2024.tencentcloudcr.com/eggtart/eggtart-prod
 
 jobs:
   deploy:
