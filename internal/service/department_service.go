@@ -1,9 +1,9 @@
 package service
 
 import (
+	"lighthouse-backend/internal/dao"
 	"lighthouse-backend/internal/dto"
 	"lighthouse-backend/internal/model"
-	"lighthouse-backend/internal/repository"
 	"lighthouse-backend/pkg/database"
 	"sync"
 )
@@ -17,7 +17,7 @@ type DepartmentService interface {
 }
 
 type departmentService struct {
-	repo repository.DepartmentRepository
+	repo dao.DepartmentRepository
 	once sync.Once
 }
 
@@ -33,9 +33,9 @@ func GetDepartmentService() DepartmentService {
 	return departmentServiceInstance
 }
 
-func (s *departmentService) getRepo() repository.DepartmentRepository {
+func (s *departmentService) getRepo() dao.DepartmentRepository {
 	s.once.Do(func() {
-		s.repo = repository.NewDepartmentRepository(database.GetDB())
+		s.repo = dao.NewDepartmentRepository(database.GetDB())
 	})
 	return s.repo
 }

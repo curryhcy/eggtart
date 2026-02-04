@@ -1,4 +1,4 @@
-package repository
+package dao
 
 import (
 	"lighthouse-backend/internal/dto"

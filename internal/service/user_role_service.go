@@ -1,8 +1,8 @@
 package service
 
 import (
+	"lighthouse-backend/internal/dao"
 	"lighthouse-backend/internal/model"
-	"lighthouse-backend/internal/repository"
 	"lighthouse-backend/pkg/database"
 	"sync"
 )
@@ -19,7 +19,7 @@ type UserRoleService interface {
 }
 
 type userRoleService struct {
-	repo repository.UserRoleRepository
+	repo dao.UserRoleRepository
 	once sync.Once
 }
 
@@ -35,9 +35,9 @@ func GetUserRoleService() UserRoleService {
 	return userRoleServiceInstance
 }
 
-func (s *userRoleService) getRepo() repository.UserRoleRepository {
+func (s *userRoleService) getRepo() dao.UserRoleRepository {
 	s.once.Do(func() {
-		s.repo = repository.NewUserRoleRepository(database.GetDB())
+		s.repo = dao.NewUserRoleRepository(database.GetDB())
 	})
 	return s.repo
 }
