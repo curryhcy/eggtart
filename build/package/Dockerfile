@@ -110,23 +110,23 @@ RUN apk add --no-cache bash && addgroup -S deployer && adduser -S admin -G deplo
 # 为应用创建工作目录，并设置权限
 RUN mkdir -p /home/eggtart-go/js && chown -R admin:deployer /home/eggtart-go
 
-USER admin
+#USER admin
 
-ARG IMAGE_TAG
-ENV IMAGE_TAG=$IMAGE_TAG
-ENV SERVER_VERSION=$IMAGE_TAG
-ENV GOROOT=/home/eggtart-go/go
-
-ARG APP_NAME
-ENV APP_NAME=${APP_NAME}
-
-COPY --from=build /usr/local/go/lib/time/zoneinfo.zip /home/eggtart-go/go/lib/time/zoneinfo.zip
-COPY --from=build /go/release/eggtart-go /home/eggtart-go
-COPY --from=build /go/release/configs /configs
-
-# --- 新增 ---
-# 从构建阶段复制 JS 脚本到最终镜像中 admin 用户的主目录下
-COPY --from=build /go/release/js/ /home/eggtart-go/js/
-
-
-ENTRYPOINT ["/home/eggtart-go/eggtart-go"]
+#ARG IMAGE_TAG
+#ENV IMAGE_TAG=$IMAGE_TAG
+#ENV SERVER_VERSION=$IMAGE_TAG
+#ENV GOROOT=/home/eggtart-go/go
+#
+#ARG APP_NAME
+#ENV APP_NAME=${APP_NAME}
+#
+#COPY --from=build /usr/local/go/lib/time/zoneinfo.zip /home/eggtart-go/go/lib/time/zoneinfo.zip
+#COPY --from=build /go/release/eggtart-go /home/eggtart-go
+#COPY --from=build /go/release/configs /configs
+#
+## --- 新增 ---
+## 从构建阶段复制 JS 脚本到最终镜像中 admin 用户的主目录下
+#COPY --from=build /go/release/js/ /home/eggtart-go/js/
+#
+#
+#ENTRYPOINT ["/home/eggtart-go/eggtart-go"]
