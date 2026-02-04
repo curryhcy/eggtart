@@ -102,7 +102,7 @@ RUN apk add --no-cache fontconfig && mkdir -p /usr/share/fonts/chinese \
 
 
 # 创建日志文件
-RUN mkdir -m 777 -p /milk-tea-log
+RUN mkdir -m 777 -p /eggtart-log
 
 # 创建一个新的工作组; 创建一个新的用户，并将其加入到指定的工作组中，指定用户 ID 是 1000
 RUN apk add --no-cache bash && addgroup -S deployer && adduser -S admin -G deployer -u 1000
