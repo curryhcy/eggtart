@@ -1,0 +1,41 @@
+# .github/workflows/ai-review.yml
+name: AI Code Review on main/master
+on:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  ai-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 必须拉取完整历史
+
+      - name: Get diff of all commits in this push
+        run: |
+          set +e
+          echo "" > code.diff
+          # git diff ${{ github.event.before }}..${{ github.sha }} --no-color > code.diff
+          BEFORE="${{ github.event.before }}"
+          AFTER="${{ github.sha }}"
+
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "首次提交或新建分支，生成完整快照 diff"
+            # 空树哈希值：4b825dc642cb6eb9a060e54bf8d69288fbee4904
+            git diff 4b825dc642cb6eb9a060e54bf8d69288fbee4904 "$AFTER" --no-color > code.diff
+          else
+            echo "普通 push，生成范围 diff"
+            git diff "$BEFORE".."$AFTER" --no-color > code.diff
+          fi
+          exit 0
+
+      - name: Send diff to AI service
+        run: |
+          set +e
+          if [ -s code.diff ]; then
+            author=$(git show -s --format='%an' HEAD)
+            echo "Author: $author"
+            curl -X POST https://test.dalianxianting.cn/test/review?author=$author -H "Content-Type: text/plain" --data-binary @code.diff 
+          fi
+          exit 0
