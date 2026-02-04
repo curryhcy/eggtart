@@ -1,108 +1,82 @@
-# Dockerfile References: https://docs.docker.com/engine/reference/builder/
+# Dockerfile for eggtart-go application
+# Multi-stage build: Stage 1 - Build, Stage 2 - Runtime
 
-# We specify the base image we need for our go application
-# https://hub.docker.com/_/golang?tab=tags
-FROM golang:1.24 AS build
+# Stage 1: Build Go application
+FROM golang:1.24 AS builder
 
-#ENV GOPROXY https://mirrors.aliyun.com/goproxy/
-# Set the Current Working Directory inside the container
-WORKDIR /go/release
+WORKDIR /app
 
-# Copy go mod and sum files
+# Set Go environment
+ENV GOPROXY=https://goproxy.cn,direct \
+    GONOPROXY=git.tianjinzhaofa.cn \
+    GONOSUMDB=git.tianjinzhaofa.cn \
+    GOPRIVATE=git.tianjinzhaofa.cn \
+    GOOS=linux \
+    GOARCH=amd64 \
+    CGO_ENABLED=0
+
+# Copy go mod files
 COPY go.mod go.sum ./
 
-ENV GOPROXY https://goproxy.cn,direct
-ENV GONOPROXY git.tianjinzhaofa.cn
-ENV GONOSUMDB git.tianjinzhaofa.cn
-ENV GOPRIVATE git.tianjinzhaofa.cn
-
-# Download all dependencies. Dependencies will be cached if the go.mod and go.sum files are not changed
+# Download dependencies
 RUN go mod download
 
-# govvv
-# RUN go install github.com/ahmetb/govvv
-
-# Copy the source from the current directory to the Working Directory inside the container
+# Copy source code
 COPY . .
 
-# 复制 JS 脚本到构建容器中
-# 从项目根目录下的 internal/pkg/user_trajectory/ 复制到构建容器的 js/ 目录
-COPY internal/pkg/user_trajectory/ ./js/
+# Build the application
+RUN go build -ldflags="-w -s -X 'main.Version=$(git describe --tags 2>/dev/null || echo v0.0.0)'" \
+    -o eggtart-go ./cmd
 
-# Build the Go app
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-w -s" -o eggtart-go cmd/*.go
+# Stage 2: Minimal runtime image
+FROM alpine:3.18
 
-# Multi-stage build - final stage
-FROM alpine:3.18.2
+# Environment variables
+ENV TZ=Asia/Shanghai \
+    LANG=C.UTF-8 \
+    APP_NAME=eggtart-go \
+    APP_USER=appuser \
+    APP_UID=10001 \
+    GIN_MODE=release
 
-
-ENV TZ=Asia/Shanghai LANG="C.UTF-8"
-
-RUN apk add --no-cache alpine-conf && \
-    setup-timezone -z Asia/Shanghai
-
-USER root
-
-# 从远程云存储下载 libcrypto.so.1.0.0 和 libssl.so.1.0.0
-RUN wget -O /usr/lib/libcrypto.so.1.0.0 "https://commons-1318150703.cos.ap-nanjing.myqcloud.com/openlss/libcrypto.so.1.0.0" && \
-    wget -O /usr/lib/libssl.so.1.0.0 "https://commons-1318150703.cos.ap-nanjing.myqcloud.com/openlss/libssl.so.1.0.0" && \
-    chmod 755 /usr/lib/libcrypto.so.1.0.0 /usr/lib/libssl.so.1.0.0 && \
-    ln -s /usr/lib/libssl.so.1.0.0 /usr/lib/libssl.so.10 && \
-    ln -s /usr/lib/libcrypto.so.1.0.0 /usr/lib/libcrypto.so.10
-
-# 安装 wkhtmltopdf 及依赖（Alpine 3.18 仓库中的版本兼容）
+# Install dependencies
 RUN echo "https://mirrors.aliyun.com/alpine/v3.18/main/" > /etc/apk/repositories \
-    && echo "https://mirrors.aliyun.com/alpine/v3.18/community/" >> /etc/apk/repositories
+    && echo "https://mirrors.aliyun.com/alpine/v3.18/community/" >> /etc/apk/repositories \
+    && apk add --no-cache \
+        ca-certificates \
+        tzdata \
+        bash \
+        curl \
+        && rm -rf /var/cache/apk/*
 
-RUN apk add --no-cache \
-    openssl1.1-compat \
-    # 基础字体
-    ttf-dejavu \
-    # 字体缓存命令
-    fontconfig \
-    # GCC 运行时库（提供 __gxx_personality_v0 等符号）
-    libgcc \
-    # C++ 标准库，提供 __cxa_pure_virtual 符号
-    libstdc++ \
-    # 跨平台的 C 语言工具库
-    glib \
-    # 图形渲染依赖（精简为必要项）
-    libx11 libxrender libxext
+# Set timezone
+RUN ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
+    && echo "Asia/Shanghai" > /etc/timezone
 
-# --- 新增 ---
-# 在最终镜像中安装 Node.js 和 npm
-RUN apk add --no-cache nodejs npm
-# 验证安装
-RUN node --version && npm --version
+# Create application user and directories
+RUN addgroup -g ${APP_UID} -S ${APP_USER} \
+    && adduser -u ${APP_UID} -S ${APP_USER} -G ${APP_USER} \
+    && mkdir -p /app/configs /app/logs /app/data \
+    && chown -R ${APP_USER}:${APP_USER} /app
 
-# 从腾讯云 COS 下载预编译的二进制文件（内网访问，速度快）
-RUN wget -O /usr/local/bin/wkhtmltopdf \
-    "https://commons-1318150703.cos.ap-nanjing.myqcloud.com/wkhtmltopdf/wkhtmltopdf-alpine" \
-    && chmod +x /usr/local/bin/wkhtmltopdf
+# Copy configuration and binary
+COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/configs /app/configs
+COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/eggtart-go /app/
 
-RUN wkhtmltopdf --version || echo "ERROR: wkhtmltopdf 安装失败"
+# Set permissions
+RUN chmod +x /app/eggtart-go
 
+# Switch to non-root user
+USER ${APP_USER}
 
+WORKDIR /app
 
-# 创建日志文件
-RUN mkdir -m 777 -p /eggtart-log
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8080/api/v1/health || exit 1
 
-# 创建一个新的工作组; 创建一个新的用户，并将其加入到指定的工作组中，指定用户 ID 是 1000
-RUN apk add --no-cache bash && addgroup -S deployer && adduser -S admin -G deployer -u 1000
+# Expose port
+EXPOSE 8080
 
-# 为应用创建工作目录，并设置权限
-RUN mkdir -p /home/eggtart-go/js && chown -R admin:deployer /home/eggtart-go
-
-USER admin
-
-ARG IMAGE_TAG
-ENV IMAGE_TAG=$IMAGE_TAG
-ENV SERVER_VERSION=$IMAGE_TAG
-ENV GOROOT=/home/eggtart-go/go
-
-ARG APP_NAME
-ENV APP_NAME=${APP_NAME}
-#
-#COPY --from=build /usr/local/go/lib/time/zoneinfo.zip /home/eggtart-go/go/lib/time/zoneinfo.zip
-#COPY --from=build /go/release/eggtart-go /home/eggtart-go
-#COPY --from=build /go/release/configs /configs
+# Start the application
+ENTRYPOINT ["/app/eggtart-go"]
