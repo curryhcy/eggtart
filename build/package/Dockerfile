@@ -2,7 +2,7 @@
 
 # We specify the base image we need for our go application
 # https://hub.docker.com/_/golang?tab=tags
-FROM golang:1.22 AS build
+FROM golang:1.24 AS build
 
 #ENV GOPROXY https://mirrors.aliyun.com/goproxy/
 # Set the Current Working Directory inside the container
@@ -46,9 +46,7 @@ USER root
 # 从远程云存储下载 libcrypto.so.1.0.0 和 libssl.so.1.0.0
 RUN wget -O /usr/lib/libcrypto.so.1.0.0 "https://commons-1318150703.cos.ap-nanjing.myqcloud.com/openlss/libcrypto.so.1.0.0" && \
     wget -O /usr/lib/libssl.so.1.0.0 "https://commons-1318150703.cos.ap-nanjing.myqcloud.com/openlss/libssl.so.1.0.0" && \
-    # 设置库文件权限（确保可执行）
     chmod 755 /usr/lib/libcrypto.so.1.0.0 /usr/lib/libssl.so.1.0.0 && \
-    # 创建符号链接（匹配 wkhtmltopdf 依赖的 libssl.so.10 和 libcrypto.so.10）
     ln -s /usr/lib/libssl.so.1.0.0 /usr/lib/libssl.so.10 && \
     ln -s /usr/lib/libcrypto.so.1.0.0 /usr/lib/libcrypto.so.10
 
@@ -57,7 +55,6 @@ RUN echo "https://mirrors.aliyun.com/alpine/v3.18/main/" > /etc/apk/repositories
     && echo "https://mirrors.aliyun.com/alpine/v3.18/community/" >> /etc/apk/repositories
 
 RUN apk add --no-cache \
-    # 核心依赖 替代 libssl3
     openssl1.1-compat \
     # 基础字体
     ttf-dejavu \
@@ -85,20 +82,6 @@ RUN wget -O /usr/local/bin/wkhtmltopdf \
 
 RUN wkhtmltopdf --version || echo "ERROR: wkhtmltopdf 安装失败"
 
-# 安装中文字体（解决中文乱码，Alpine 3.18 无现成中文包，需手动下载）
-RUN apk add --no-cache fontconfig && mkdir -p /usr/share/fonts/chinese \
-    # 下载仿宋（simfang.ttf）
-    && wget -O /usr/share/fonts/chinese/simfang.ttf https://commons-1318150703.cos.ap-nanjing.myqcloud.com/fronts/simfang.ttf \
-    # 下载楷体（simkai.ttf）
-    && wget -O /usr/share/fonts/chinese/simkai.ttf https://commons-1318150703.cos.ap-nanjing.myqcloud.com/fronts/simkai.ttf \
-    # 下载黑体（simhei.ttf）
-    && wget -O /usr/share/fonts/chinese/simhei.ttf https://commons-1318150703.cos.ap-nanjing.myqcloud.com/fronts/simhei.ttf \
-    # 下载宋体 （simsun.ttc）
-    && wget -O /usr/share/fonts/chinese/simsun.ttc https://commons-1318150703.cos.ap-nanjing.myqcloud.com/fronts/simsun.ttc \
-    # 设置字体权限（必需，否则无法读取）
-    && chmod 644 /usr/share/fonts/chinese/* \
-    # 刷新字体缓存，使系统识别
-    && fc-cache -fv
 
 
 # 创建日志文件
