@@ -1,51 +1,27 @@
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: v1
+kind: Service
 metadata:
-  name: eggtart-backend
+  name: eggtart-service  # 改为与Deployment对应的名称
   namespace: default
-  labels:
-    app: eggtart-backend
+  annotations:
+    # 针对 7 层负载均衡器的健康检查配置
+    service.cloud.tencent.com/loadbalancer-health-check-type: "HTTP"
+    service.cloud.tencent.com/loadbalancer-health-check-domain: "eggtart-api.tianjinzhaofa.cn"  # 你的域名
+    service.cloud.tencent.com/loadbalancer-health-check-path: "/healthz"  # 或 "/"
+    service.cloud.tencent.com/loadbalancer-health-check-port: "8080"  # 容器端口
+    service.cloud.tencent.com/loadbalancer-health-check-interval: "5"  # 检查间隔(秒)
+    service.cloud.tencent.com/loadbalancer-health-check-timeout: "3"   # 超时时间(秒)
+    service.cloud.tencent.com/loadbalancer-health-check-healthy-threshold: "3"   # 健康阈值
+    service.cloud.tencent.com/loadbalancer-health-check-unhealthy-threshold: "3" # 不健康阈值
+    service.cloud.tencent.com/loadbalancer-health-check-http-code: "http_2xx,http_3xx"  # 有效状态码
+
 spec:
-  replicas: 2
+  type: LoadBalancer
+  externalTrafficPolicy: Local  # 关键！解决就绪门问题
+  ports:
+    - port: 80
+      targetPort: 8080
+      protocol: TCP
+      name: http
   selector:
-    matchLabels:
-      app: eggtart-backend
-  template:
-    metadata:
-      labels:
-        app: eggtart-backend
-    spec:
-      containers:
-        - name: eggtart-app
-          image: halo2024.tencentcloudcr.com/eggtart/eggtart-prod:latest
-          ports:
-            - containerPort: 8080
-
-          # 健康检查配置在这里 ↓↓↓
-          readinessProbe:
-            httpGet:
-              path: /ready
-              port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 5
-            timeoutSeconds: 3
-            successThreshold: 1
-            failureThreshold: 3
-
-          livenessProbe:
-            httpGet:
-              path: /healthz
-              port: 8080
-            initialDelaySeconds: 15
-            periodSeconds: 10
-            timeoutSeconds: 3
-            successThreshold: 1
-            failureThreshold: 3
-
-          resources:
-            requests:
-              memory: "256Mi"
-              cpu: "250m"
-            limits:
-              memory: "512Mi"
-              cpu: "500m"
+    app: eggtart-backend  # 必须和Deployment的标签匹配！！！
