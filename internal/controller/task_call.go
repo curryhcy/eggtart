@@ -11,13 +11,10 @@ import (
 )
 
 type TaskCallController struct {
-	taskCallService *service.TaskCallService
 }
 
-func NewTaskCallController(taskCallService *service.TaskCallService) *TaskCallController {
-	return &TaskCallController{
-		taskCallService: taskCallService,
-	}
+func NewTaskCallController() *TaskCallController {
+	return &TaskCallController{}
 }
 
 func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
@@ -30,8 +27,11 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 		return
 	}
 	logger.Info(ctx, "AddTaskRecordCall start2")
-
-	c.taskCallService.AddTaskRecordCall(ctx, callRecordData)
+	if err := service.GetTaskCallService().AddTaskRecordCall(ctx, callRecordData); err != nil {
+		logger.Error(ctx, err.Error())
+		_ = ctx.AbortWithError(http.StatusInternalServerError, err)
+		return
+	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 
 }

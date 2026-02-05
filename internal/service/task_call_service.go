@@ -4,26 +4,45 @@ import (
 	"eggtart-backend/internal/common/bizerr"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/model"
+	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
+	"sync"
 
 	"github.com/gin-gonic/gin"
 )
 
-type TaskCallService struct {
-	taskCallDao *dao.TaskCall
+type TaskCallService interface {
+	AddTaskRecordCall(ctx *gin.Context, data model.TiCallRecord) bizerr.Error
 }
 
-func NewTaskCallService(taskCallDao *dao.TaskCall) *TaskCallService {
-	// 确保返回有效的指针
-	return &TaskCallService{
-		taskCallDao: taskCallDao,
-	}
+type taskCallService struct {
+	repo dao.TaskCallRepository
+	once sync.Once
+}
+
+var (
+	taskCallServiceInstance *taskCallService
+	taskCallOnce            sync.Once
+)
+
+func GetTaskCallService() TaskCallService {
+	taskCallOnce.Do(func() {
+		taskCallServiceInstance = &taskCallService{}
+	})
+	return taskCallServiceInstance
+}
+
+func (s *taskCallService) getRepo() dao.TaskCallRepository {
+	s.once.Do(func() {
+		s.repo = dao.NewTaskCallRepository(database.GetDB())
+	})
+	return s.repo
 }
 
 // AddTaskRecordCall 添加通话记录服务方法
-func (s *TaskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallRecord) bizerr.Error {
+func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallRecord) bizerr.Error {
 	logger.Info(ctx, "AddTaskRecordCall start")
-	if err := s.taskCallDao.AddTaskRecordCall(ctx, data); err != nil {
+	if err := s.getRepo().AddTaskRecordCall(ctx, data); err != nil {
 		return bizerr.NewInternalError(err)
 	}
 	return nil

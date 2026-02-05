@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
 func main() {
@@ -28,14 +27,11 @@ func main() {
 	// 初始化 JWT
 	utils.InitJWT(cfg.JWT.Secret, cfg.JWT.ExpireHours)
 
-	// 初始化数据库
-	var db *gorm.DB
 	if err := database.InitDB(cfg); err != nil {
 		logger.Error(nil, fmt.Sprintf("Failed to connect to database: %v", err)).Send()
 		// 注意：这里不 panic，让应用继续启动，健康检查会返回失败
 	} else {
 		defer database.CloseDB()
-		db = database.GetDB() // 获取数据库连接
 	}
 
 	// 初始化 Redis
@@ -65,7 +61,7 @@ func main() {
 	)
 
 	// 初始化路由
-	r := router.SetupRouter(db)
+	r := router.SetupRouter()
 
 	// 创建 HTTP 服务器（优化配置）
 	server := &http.Server{

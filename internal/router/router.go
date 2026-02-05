@@ -2,17 +2,14 @@ package router
 
 import (
 	"eggtart-backend/internal/controller"
-	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/middleware"
-	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/logger"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
 // SetupRouter 初始化路由
-func SetupRouter(db *gorm.DB) *gin.Engine {
+func SetupRouter() *gin.Engine {
 	r := gin.Default()
 
 	// 全局中间件
@@ -21,12 +18,6 @@ func SetupRouter(db *gorm.DB) *gin.Engine {
 		logger.FullLogger(true, true),
 	)
 
-	// 初始化 DAO - 需要传入数据库连接
-	taskCallDao := dao.NewTaskCall(db) // 使用 NewTaskCall 函数初始化
-
-	// 初始化服务层 - 传入 DAO 实例
-	taskCallService := service.NewTaskCallService(taskCallDao)
-
 	// 初始化控制器
 	authCtrl := controller.NewAuthController()
 	userCtrl := controller.NewUserController()
@@ -34,7 +25,7 @@ func SetupRouter(db *gorm.DB) *gin.Engine {
 	roleCtrl := controller.NewRoleController()
 	permissionCtrl := controller.NewPermissionController()
 	clinkCtrl := controller.NewClinkController()
-	tiTaskCtrl := controller.NewTaskCallController(taskCallService)
+	tiTaskCtrl := controller.NewTaskCallController()
 
 	// API 路由组
 	api := r.Group("/api")
