@@ -18,24 +18,8 @@ func SetupRouter() *gin.Engine {
 			"status": "ok",
 		})
 	})
-	// 添加腾讯云 CLB 健康检查路由 - 这是最重要的
-	r.GET("/", func(c *gin.Context) {
-		// 腾讯云健康检查需要返回 200 状态码
-		c.JSON(http.StatusOK, gin.H{
-			"status":  "healthy",
-			"message": "Service is running",
-			"service": "eggtart-api",
-		})
-	})
 
 	// 添加专门的健康检查端点
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"status":  "ok",
-			"message": "Health check passed",
-		})
-	})
-
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"status":  "ok",
