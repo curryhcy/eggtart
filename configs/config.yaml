@@ -10,7 +10,7 @@ database:
   host: 10.206.170.20
   port: 3306
   username: eggtart
-  password: "5j1WTOHI!WtWe5NI"
+  password: "eggtart@5j1WTOHI!WtWe5NI"
   dbname: eggtart
   max_idle_conns: 10
   max_open_conns: 100
@@ -18,8 +18,8 @@ database:
 redis:
   host: 10.206.154.4
   port: 6379
-  password: "7x6uXDdl4YEZ^8w1"
-  db: 0
+  password: "REDACTED_REDIS_PASSWORD"
+  db: 10
 
 # 数据库配置
 #database:
