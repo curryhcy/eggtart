@@ -26,7 +26,7 @@ func SetupRouter() *gin.Engine {
 	roleCtrl := controller.NewRoleController()
 	permissionCtrl := controller.NewPermissionController()
 	clinkCtrl := controller.NewClinkController()
-	tiTaskCall := call.NewTaskCallController()
+	tiTaskCtrl := call.NewTaskCallController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -36,6 +36,7 @@ func SetupRouter() *gin.Engine {
 	{
 		public.POST("/login", authCtrl.Login)
 		public.POST("/register", authCtrl.Register)
+		public.POST("/tiCallBack", tiTaskCtrl.TiCallBack)
 	}
 
 	// 受保护路由（需要认证）
@@ -61,13 +62,13 @@ func SetupRouter() *gin.Engine {
 		clinkRoutes(protected, clinkCtrl)
 
 		// 天润任务
-		tiTaskCallRoutes(protected, tiTaskCall)
+		tiTaskCtrlRoutes(protected, tiTaskCtrl)
 	}
 
 	return r
 }
 
-func tiTaskCallRoutes(protected *gin.RouterGroup, taskCall *call.TaskCallController) {
+func tiTaskCtrlRoutes(protected *gin.RouterGroup, taskCall *call.TaskCallController) {
 	taskCalls := protected.Group("/taskCall")
 	{
 		taskCalls.POST("/addTaskCall", taskCall.AddTaskCall)
