@@ -10,7 +10,7 @@ database:
   host: 10.206.170.20
   port: 3306
   username: eggtart
-  password: "eggtart@5j1WTOHI!WtWe5NI"
+  password: "5j1WTOHI!WtWe5NI"
   dbname: eggtart
   max_idle_conns: 10
   max_open_conns: 100
