@@ -21,6 +21,8 @@ redis:
   password: "REDACTED_REDIS_PASSWORD"
   db: 10
 
+
+
 # 数据库配置
 #database:
 #  host: 127.0.0.1
