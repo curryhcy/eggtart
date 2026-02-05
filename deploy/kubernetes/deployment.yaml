@@ -1,10 +1,8 @@
-apiVersion: apps/v1  # ✅ Deployment 必须用 apps/v1
+apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: eggtart-backend
   namespace: default
-  labels:
-    app: eggtart-backend
 spec:
   replicas: 2
   selector:
@@ -15,31 +13,50 @@ spec:
       labels:
         app: eggtart-backend
     spec:
+      # 启用就绪门
+      readinessGates:
+        - conditionType: cloud.tencent.com/load-balancer-backendgroup-ready
+
       containers:
         - name: eggtart-app
           image: halo2024.tencentcloudcr.com/eggtart/eggtart-prod:latest
           ports:
             - containerPort: 8080
+              name: http
 
+          # 就绪探针 - 与CLB健康检查保持一致
           readinessProbe:
             httpGet:
-              path: /ready
+              path: /
               port: 8080
-            initialDelaySeconds: 5
+              # 重要：添加Host头，与CLB配置一致
+              httpHeaders:
+                - name: Host
+                  value: eggtart-api.tianjinzhaofa.cn
+            initialDelaySeconds: 10
             periodSeconds: 5
-            timeoutSeconds: 3
+            timeoutSeconds: 2
             successThreshold: 1
             failureThreshold: 3
 
+          # 存活探针
           livenessProbe:
             httpGet:
               path: /healthz
               port: 8080
-            initialDelaySeconds: 15
+            initialDelaySeconds: 20
             periodSeconds: 10
-            timeoutSeconds: 3
+            timeoutSeconds: 2
             successThreshold: 1
             failureThreshold: 3
+
+          # 启动探针（可选，确保应用有足够时间启动）
+          startupProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            failureThreshold: 30
+            periodSeconds: 5
 
           resources:
             requests:
@@ -48,3 +65,12 @@ spec:
             limits:
               memory: "512Mi"
               cpu: "500m"
+
+          # 环境变量配置（根据需要添加）
+          env:
+            - name: GIN_MODE
+              value: "release"
+            - name: PORT
+              value: "8080"
+            - name: HOST_HEADER
+              value: "eggtart-api.tianjinzhaofa.cn"
