@@ -6,37 +6,24 @@ jwt:
   secret: "hpbx666666"
   expire_hours: 24
 
-  database:
-    host: mysql-service  # Docker Compose 中的服务名
-    port: 3306
-    username: eggtart
-    password: "5j1WTOHI!WtWe5NI"
-    dbname: eggtart
-    max_idle_conns: 10
-    max_open_conns: 100
-
-  redis:
-    host: redis-service  # Docker Compose 中的服务名
-    port: 6379
-    password: "7x6uXDdl4YEZ^8w1"
-    db: 0
-
-
-#  database:
-#    host: localhost
-#    port: 3306
-#    username: root
-#    password: 123456
-#    dbname: lighthouse
-#    max_idle_conns: 10
-#    max_open_conns: 100
+# 数据库配置
+#database:
+#  host: 127.0.0.1
+#  port: 3306
+#  username: root
+#  password: 123456
+#  dbname: eggtart
+#  max_idle_conns: 10
+#  max_open_conns: 100
 #
-#  redis:
-#    host: localhost
-#    port: 6379
-#    password: ""
-#    db: 0
+## Redis配置
+#redis:
+#  host: 127.0.0.1
+#  port: 6379
+#  password: ""
+#  db: 0
 
+# 日志配置
 log:
   level: info
   filename: /app/logs/app.log
@@ -45,7 +32,17 @@ log:
   max_age: 30
   compress: true
 
-clinkcc:
-  api_url: "https://api-sh.clink.cn"
-  api_key: "REDACTED_CLINK_API_KEY"
-  api_secret: "REDACTED_CLINK_API_SECRET"
+database:
+  host: mysql-service  # Docker Compose 中的服务名
+  port: 3306
+  username: eggtart
+  password: "5j1WTOHI!WtWe5NI"
+  dbname: eggtart
+  max_idle_conns: 10
+  max_open_conns: 100
+
+redis:
+  host: redis-service  # Docker Compose 中的服务名
+  port: 6379
+  password: "7x6uXDdl4YEZ^8w1"
+  db: 0
