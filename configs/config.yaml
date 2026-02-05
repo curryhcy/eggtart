@@ -46,3 +46,9 @@ redis:
   port: 6379
   password: "7x6uXDdl4YEZ^8w1"
   db: 0
+
+clinkcc:
+  api_url: "https://api-sh.clink.cn"
+  api_key: "REDACTED_CLINK_API_KEY"
+  api_secret: "REDACTED_CLINK_API_SECRET"
+

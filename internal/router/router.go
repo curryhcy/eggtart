@@ -4,6 +4,7 @@ import (
 	"lighthouse-backend/internal/controller"
 	"lighthouse-backend/internal/middleware"
 	"lighthouse-backend/pkg/logger"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
@@ -11,6 +12,31 @@ import (
 // SetupRouter 初始化路由
 func SetupRouter() *gin.Engine {
 	r := gin.Default()
+
+	// 添加腾讯云 CLB 健康检查路由 - 这是最重要的
+	r.GET("/", func(c *gin.Context) {
+		// 腾讯云健康检查需要返回 200 状态码
+		c.JSON(http.StatusOK, gin.H{
+			"status":  "healthy",
+			"message": "Service is running",
+			"service": "eggtart-api",
+		})
+	})
+
+	// 添加专门的健康检查端点
+	r.GET("/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"status":  "ok",
+			"message": "Health check passed",
+		})
+	})
+
+	r.GET("/healthz", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"status":  "ok",
+			"message": "Health check passed",
+		})
+	})
 
 	// 使用中间件
 	r.Use(middleware.Cors())
@@ -30,6 +56,14 @@ func SetupRouter() *gin.Engine {
 	{
 		public.POST("/login", authCtrl.Login)
 		public.POST("/register", authCtrl.Register)
+
+		// 可选：添加公开的健康检查端点
+		public.GET("/health", func(c *gin.Context) {
+			c.JSON(http.StatusOK, gin.H{
+				"status":  "ok",
+				"message": "API health check passed",
+			})
+		})
 	}
 
 	// API 路由组（需要认证）
@@ -50,8 +84,7 @@ func SetupRouter() *gin.Engine {
 				users.PUT("/:id", userCtrl.UpdateUser)
 				users.DELETE("/:id", userCtrl.DeleteUser)
 			}
-		}
-		{
+
 			// 部门相关路由
 			departments := v1.Group("/departments")
 			{
@@ -61,8 +94,7 @@ func SetupRouter() *gin.Engine {
 				departments.PUT("/:id", departmentCtrl.UpdateDepartment)
 				departments.DELETE("/:id", departmentCtrl.DeleteDepartment)
 			}
-		}
-		{
+
 			// 角色相关路由
 			roles := v1.Group("/roles")
 			{
@@ -72,8 +104,7 @@ func SetupRouter() *gin.Engine {
 				roles.PUT("/:id", roleCtrl.UpdateRole)
 				roles.DELETE("/:id", roleCtrl.DeleteRole)
 			}
-		}
-		{
+
 			// 权限相关路由
 			permissions := v1.Group("/permissions")
 			{
@@ -83,8 +114,7 @@ func SetupRouter() *gin.Engine {
 				permissions.PUT("/:id", permissionCtrl.UpdatePermission)
 				permissions.DELETE("/:id", permissionCtrl.DeletePermission)
 			}
-		}
-		{
+
 			// 天润相关路由
 			clinkcc := v1.Group("/clinkcc")
 			{
@@ -93,6 +123,14 @@ func SetupRouter() *gin.Engine {
 			}
 		}
 	}
+
+	// 添加一个全局的 404 处理
+	r.NoRoute(func(c *gin.Context) {
+		c.JSON(http.StatusNotFound, gin.H{
+			"error": "Endpoint not found",
+			"path":  c.Request.URL.Path,
+		})
+	})
 
 	return r
 }
