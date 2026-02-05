@@ -2,6 +2,7 @@ package router
 
 import (
 	"eggtart-backend/internal/controller"
+	"eggtart-backend/internal/controller/call"
 	"eggtart-backend/internal/middleware"
 	"eggtart-backend/pkg/logger"
 
@@ -11,10 +12,12 @@ import (
 // SetupRouter 初始化路由
 func SetupRouter() *gin.Engine {
 	r := gin.Default()
-	// 使用中间件
-	r.Use(middleware.Cors())
-	// 设置中间件
-	r.Use(logger.FullLogger(true, true))
+
+	// 全局中间件
+	r.Use(
+		middleware.Cors(),
+		logger.FullLogger(true, true),
+	)
 
 	// 初始化控制器
 	authCtrl := controller.NewAuthController()
@@ -23,75 +26,108 @@ func SetupRouter() *gin.Engine {
 	roleCtrl := controller.NewRoleController()
 	permissionCtrl := controller.NewPermissionController()
 	clinkCtrl := controller.NewClinkController()
+	tiTaskCall := call.NewTaskCallController()
+
+	// API 路由组
+	api := r.Group("/api")
 
 	// 公开路由（无需认证）
-	public := r.Group("/api/v1")
+	public := api.Group("/v1")
 	{
 		public.POST("/login", authCtrl.Login)
 		public.POST("/register", authCtrl.Register)
 	}
 
-	// API 路由组（需要认证）
-	api := r.Group("/api")
-	api.Use(middleware.AuthMiddleware()) // 应用 JWT 认证中间件
+	// 受保护路由（需要认证）
+	protected := api.Group("/v1")
+	protected.Use(middleware.AuthMiddleware()) // 应用 JWT 认证中间件
 	{
-		v1 := api.Group("/v1")
-		{
-			// 当前用户信息
-			v1.GET("/me", authCtrl.GetUserInfo)
+		// 当前用户信息
+		protected.GET("/me", authCtrl.GetUserInfo)
 
-			// 用户相关路由
-			users := v1.Group("/users")
-			{
-				users.GET("", userCtrl.GetUsers)
-				users.GET("/:id", userCtrl.GetUserByID)
-				users.POST("", userCtrl.CreateUser)
-				users.PUT("/:id", userCtrl.UpdateUser)
-				users.DELETE("/:id", userCtrl.DeleteUser)
-			}
-		}
-		{
-			// 部门相关路由
-			departments := v1.Group("/departments")
-			{
-				departments.GET("", departmentCtrl.GetDepartments)
-				departments.GET("/:id", departmentCtrl.GetDepartmentByID)
-				departments.POST("", departmentCtrl.CreateDepartment)
-				departments.PUT("/:id", departmentCtrl.UpdateDepartment)
-				departments.DELETE("/:id", departmentCtrl.DeleteDepartment)
-			}
-		}
-		{
-			// 角色相关路由
-			roles := v1.Group("/roles")
-			{
-				roles.GET("", roleCtrl.GetRoles)
-				roles.GET("/:id", roleCtrl.GetRoleByID)
-				roles.POST("", roleCtrl.CreateRole)
-				roles.PUT("/:id", roleCtrl.UpdateRole)
-				roles.DELETE("/:id", roleCtrl.DeleteRole)
-			}
-		}
-		{
-			// 权限相关路由
-			permissions := v1.Group("/permissions")
-			{
-				permissions.GET("", permissionCtrl.GetPermissions)
-				permissions.GET("/:id", permissionCtrl.GetPermissionByID)
-				permissions.POST("", permissionCtrl.CreatePermission)
-				permissions.PUT("/:id", permissionCtrl.UpdatePermission)
-				permissions.DELETE("/:id", permissionCtrl.DeletePermission)
-			}
-		}
-		{
-			// 天润相关路由
-			clinkcc := v1.Group("/clinkcc")
-			{
-				clinkcc.POST("/authToken", clinkCtrl.GetAuthToken)
-				clinkcc.POST("/agentToken", clinkCtrl.GetAgentToken)
-			}
-		}
+		// 用户管理
+		userRoutes(protected, userCtrl)
+
+		// 部门管理
+		departmentRoutes(protected, departmentCtrl)
+
+		// 角色管理
+		roleRoutes(protected, roleCtrl)
+
+		// 权限管理
+		permissionRoutes(protected, permissionCtrl)
+
+		// 天润相关
+		clinkRoutes(protected, clinkCtrl)
+
+		// 天润任务
+		tiTaskCallRoutes(protected, tiTaskCall)
 	}
 
 	return r
+}
+
+func tiTaskCallRoutes(protected *gin.RouterGroup, taskCall *call.TaskCallController) {
+	taskCalls := protected.Group("/taskCall")
+	{
+		taskCalls.POST("/addTaskCall", taskCall.AddTaskCall)
+	}
+
+}
+
+// userRoutes 用户相关路由
+func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
+	users := group.Group("/users")
+	{
+		users.GET("", ctrl.GetUsers)
+		users.GET("/:id", ctrl.GetUserByID)
+		users.POST("", ctrl.CreateUser)
+		users.PUT("/:id", ctrl.UpdateUser)
+		users.DELETE("/:id", ctrl.DeleteUser)
+	}
+}
+
+// departmentRoutes 部门相关路由
+func departmentRoutes(group *gin.RouterGroup, ctrl *controller.DepartmentController) {
+	departments := group.Group("/departments")
+	{
+		departments.GET("", ctrl.GetDepartments)
+		departments.GET("/:id", ctrl.GetDepartmentByID)
+		departments.POST("", ctrl.CreateDepartment)
+		departments.PUT("/:id", ctrl.UpdateDepartment)
+		departments.DELETE("/:id", ctrl.DeleteDepartment)
+	}
+}
+
+// roleRoutes 角色相关路由
+func roleRoutes(group *gin.RouterGroup, ctrl *controller.RoleController) {
+	roles := group.Group("/roles")
+	{
+		roles.GET("", ctrl.GetRoles)
+		roles.GET("/:id", ctrl.GetRoleByID)
+		roles.POST("", ctrl.CreateRole)
+		roles.PUT("/:id", ctrl.UpdateRole)
+		roles.DELETE("/:id", ctrl.DeleteRole)
+	}
+}
+
+// permissionRoutes 权限相关路由
+func permissionRoutes(group *gin.RouterGroup, ctrl *controller.PermissionController) {
+	permissions := group.Group("/permissions")
+	{
+		permissions.GET("", ctrl.GetPermissions)
+		permissions.GET("/:id", ctrl.GetPermissionByID)
+		permissions.POST("", ctrl.CreatePermission)
+		permissions.PUT("/:id", ctrl.UpdatePermission)
+		permissions.DELETE("/:id", ctrl.DeletePermission)
+	}
+}
+
+// clinkRoutes 天润相关路由
+func clinkRoutes(group *gin.RouterGroup, ctrl *controller.ClinkController) {
+	clinkcc := group.Group("/clinkcc")
+	{
+		clinkcc.POST("/authToken", ctrl.GetAuthToken)
+		clinkcc.POST("/agentToken", ctrl.GetAgentToken)
+	}
 }

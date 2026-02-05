@@ -68,7 +68,7 @@ func main() {
 	// 记录启动信息
 	startupMsg := fmt.Sprintf(`
 ========================================
-🚀 Lighthouse Backend Server Starting...
+🚀 eggTart Backend Server Starting...
 ----------------------------------------
 📡 Port: %d
 🔧 Mode: %s
