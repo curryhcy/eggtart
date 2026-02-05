@@ -1,8 +1,8 @@
 package service
 
 import (
-	"lighthouse-backend/internal/dto"
-	"lighthouse-backend/pkg/client/clinkcc"
+	"eggtart-backend/internal/dto"
+	"eggtart-backend/pkg/client/clinkcc"
 	"sync"
 )
 

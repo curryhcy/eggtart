@@ -1,12 +1,12 @@
 package service
 
 import (
+	"eggtart-backend/internal/dao"
+	"eggtart-backend/internal/dto"
+	"eggtart-backend/internal/model"
+	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/utils"
 	"fmt"
-	"lighthouse-backend/internal/dao"
-	"lighthouse-backend/internal/dto"
-	"lighthouse-backend/internal/model"
-	"lighthouse-backend/pkg/database"
-	"lighthouse-backend/pkg/utils"
 	"sync"
 )
 

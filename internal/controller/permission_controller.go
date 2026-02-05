@@ -1,10 +1,10 @@
 package controller
 
 import (
-	"lighthouse-backend/internal/dto"
-	"lighthouse-backend/internal/model"
-	"lighthouse-backend/internal/service"
-	"lighthouse-backend/pkg/logger"
+	"eggtart-backend/internal/dto"
+	"eggtart-backend/internal/model"
+	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/logger"
 	"net/http"
 	"strconv"
 

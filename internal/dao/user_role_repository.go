@@ -1,7 +1,7 @@
 package dao
 
 import (
-	"lighthouse-backend/internal/model"
+	"eggtart-backend/internal/model"
 
 	"gorm.io/gorm"
 )

@@ -1,9 +1,9 @@
 package router
 
 import (
-	"lighthouse-backend/internal/controller"
-	"lighthouse-backend/internal/middleware"
-	"lighthouse-backend/pkg/logger"
+	"eggtart-backend/internal/controller"
+	"eggtart-backend/internal/middleware"
+	"eggtart-backend/pkg/logger"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -13,27 +13,41 @@ import (
 func SetupRouter() *gin.Engine {
 	r := gin.Default()
 
+	// 重要：健康检查端点放在所有中间件之前
+	// 1. 根路径健康检查（很多负载均衡器默认检查）
 	r.GET("/", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
-			"status": "ok",
+			"status":  "ok",
+			"service": "lighthouse-backend",
 		})
 	})
 
-	// 添加专门的健康检查端点
-	r.GET("/health-check", func(c *gin.Context) {
+	// 2. 标准 Kubernetes 健康检查路径
+	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
-			"status": "ok",
+			"status":  "ok",
+			"service": "lighthouse-backend",
 		})
 	})
+
+	// 3. 兼容性健康检查路径
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
-			"status": "ok",
+			"status":  "ok",
+			"service": "lighthouse-backend",
 		})
 	})
 
-	// 使用中间件
+	// 4. 就绪检查路径（无脑返回成功）
+	r.GET("/ready", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"status":  "ready",
+			"service": "lighthouse-backend",
+		})
+	})
+
+	// 使用中间件（健康检查端点不受这些中间件影响）
 	r.Use(middleware.Cors())
-	// 设置中间件
 	r.Use(logger.FullLogger(true, true))
 
 	// 初始化控制器
@@ -50,7 +64,7 @@ func SetupRouter() *gin.Engine {
 		public.POST("/login", authCtrl.Login)
 		public.POST("/register", authCtrl.Register)
 
-		// 可选：添加公开的健康检查端点
+		// API 层的健康检查（仍然公开）
 		public.GET("/health", func(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{
 				"status":  "ok",
@@ -119,6 +133,17 @@ func SetupRouter() *gin.Engine {
 
 	// 添加一个全局的 404 处理
 	r.NoRoute(func(c *gin.Context) {
+		// 如果是健康检查路径的变种，也返回成功
+		if c.Request.URL.Path == "/healthcheck" ||
+			c.Request.URL.Path == "/livez" ||
+			c.Request.URL.Path == "/readyz" {
+			c.JSON(http.StatusOK, gin.H{
+				"status":  "ok",
+				"service": "lighthouse-backend",
+			})
+			return
+		}
+
 		c.JSON(http.StatusNotFound, gin.H{
 			"error": "Endpoint not found",
 			"path":  c.Request.URL.Path,
