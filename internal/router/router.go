@@ -11,7 +11,6 @@ import (
 // SetupRouter 初始化路由
 func SetupRouter() *gin.Engine {
 	r := gin.Default()
-
 	// 使用中间件
 	r.Use(middleware.Cors())
 	// 设置中间件
