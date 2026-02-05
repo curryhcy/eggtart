@@ -23,7 +23,7 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 	var callRecordData model.TiCallRecord
 	if err := ctx.ShouldBindJSON(&callRecordData); err != nil {
 		logger.Error(ctx, err.Error())
-		//_ = c.AbortWithError(http.StatusBadRequest, err)
+		_ = ctx.AbortWithError(http.StatusInternalServerError, err)
 		return
 	}
 	logger.Info(ctx, "AddTaskRecordCall start2")
