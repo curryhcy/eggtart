@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: eggtart-service
+  namespace: default
+  annotations:
+    # 关键配置：匹配错误信息中的监听器设置
+    service.cloud.tencent.com/loadbalancer-health-check-type: "HTTP"
+    service.cloud.tencent.com/loadbalancer-health-check-domain: "eggtart-api.tianjinzhaofa.cn"
+    service.cloud.tencent.com/loadbalancer-health-check-path: "/"  # 必须用根路径！
+    service.cloud.tencent.com/loadbalancer-health-check-port: "8080"
+    service.cloud.tencent.com/loadbalancer-health-check-interval: "5"
+    service.cloud.tencent.com/loadbalancer-health-check-timeout: "3"
+    service.cloud.tencent.com/loadbalancer-health-check-healthy-threshold: "2"
+    service.cloud.tencent.com/loadbalancer-health-check-unhealthy-threshold: "2"
+    service.cloud.tencent.com/loadbalancer-health-check-http-code: "http_2xx"
+
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local  # 关键配置，解决就绪门问题
+  ports:
+    - port: 80
+      targetPort: 8080
+      protocol: TCP
+      name: http
+  selector:
+    app: eggtart-backend  # 必须和 deployment.yaml 中的标签一致
