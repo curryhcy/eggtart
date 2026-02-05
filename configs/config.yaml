@@ -7,7 +7,7 @@ jwt:
   expire_hours: 24
 
 database:
-  host: 10.206.170.20  # Docker Compose 中的服务名
+  host: 10.206.170.20
   port: 3306
   username: eggtart
   password: "5j1WTOHI!WtWe5NI"
@@ -16,7 +16,7 @@ database:
   max_open_conns: 100
 
 redis:
-  host: redis-service  # Docker Compose 中的服务名
+  host: 10.206.154.4
   port: 6379
   password: "7x6uXDdl4YEZ^8w1"
   db: 0
