@@ -24,3 +24,7 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 
 }
+
+func (c TaskCallController) TiCallBack(context *gin.Context) {
+
+}
