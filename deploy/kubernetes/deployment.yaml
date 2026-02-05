@@ -1,4 +1,4 @@
-apiVersion: apps/v1
+apiVersion: apps/v1  # ✅ Deployment 必须用 apps/v1
 kind: Deployment
 metadata:
   name: eggtart-backend
@@ -21,7 +21,6 @@ spec:
           ports:
             - containerPort: 8080
 
-          # 健康检查配置在这里 ↓↓↓
           readinessProbe:
             httpGet:
               path: /ready
