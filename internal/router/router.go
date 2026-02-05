@@ -20,10 +20,14 @@ func SetupRouter() *gin.Engine {
 	})
 
 	// 添加专门的健康检查端点
-	r.GET("/healthz", func(c *gin.Context) {
+	r.GET("/health-check", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
-			"status":  "ok",
-			"message": "Health check passed",
+			"status": "ok",
+		})
+	})
+	r.GET("/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"status": "ok",
 		})
 	})
 
