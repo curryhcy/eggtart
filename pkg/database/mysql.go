@@ -5,7 +5,7 @@ import (
 	"log"
 	"time"
 
-	"lighthouse-backend/pkg/config"
+	"eggtart-backend/pkg/config"
 
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"

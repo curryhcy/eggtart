@@ -1,6 +1,6 @@
 package dto
 
-import "lighthouse-backend/internal/model"
+import "eggtart-backend/internal/model"
 
 // PermissionResponse 权限响应
 type PermissionResponse struct {

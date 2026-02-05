@@ -1,9 +1,9 @@
 package controller
 
 import (
-	"lighthouse-backend/internal/dto"
-	"lighthouse-backend/internal/service"
-	"lighthouse-backend/pkg/logger"
+	"eggtart-backend/internal/dto"
+	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/logger"
 	"net/http"
 
 	"github.com/gin-gonic/gin"

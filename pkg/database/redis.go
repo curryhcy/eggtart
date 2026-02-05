@@ -6,7 +6,7 @@ import (
 	"log"
 	"time"
 
-	"lighthouse-backend/pkg/config"
+	"eggtart-backend/pkg/config"
 
 	"github.com/redis/go-redis/v9"
 )

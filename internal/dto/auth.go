@@ -1,6 +1,6 @@
 package dto
 
-import "lighthouse-backend/internal/model"
+import "eggtart-backend/internal/model"
 
 // LoginRequest 登录请求
 type LoginRequest struct {

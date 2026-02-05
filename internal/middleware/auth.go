@@ -1,9 +1,9 @@
 package middleware
 
 import (
-	"lighthouse-backend/internal/dto"
-	"lighthouse-backend/pkg/database"
-	"lighthouse-backend/pkg/utils"
+	"eggtart-backend/internal/dto"
+	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/utils"
 	"net/http"
 	"strings"
 

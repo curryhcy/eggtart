@@ -1,8 +1,8 @@
 package logger
 
 import (
+	"eggtart-backend/pkg/config"
 	"io"
-	"lighthouse-backend/pkg/config"
 	"os"
 	"time"
 

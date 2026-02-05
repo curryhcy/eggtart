@@ -1,13 +1,15 @@
 package main
 
 import (
+	"eggtart-backend/internal/router"
+	"eggtart-backend/pkg/client/clinkcc"
+	"eggtart-backend/pkg/config"
+	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/utils"
 	"fmt"
-	"lighthouse-backend/internal/router"
-	"lighthouse-backend/pkg/client/clinkcc"
-	"lighthouse-backend/pkg/config"
-	"lighthouse-backend/pkg/database"
-	"lighthouse-backend/pkg/logger"
-	"lighthouse-backend/pkg/utils"
+	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -27,32 +29,79 @@ func main() {
 
 	// 初始化数据库
 	if err := database.InitDB(cfg); err != nil {
-		// 使用自己的日志
 		logger.Error(nil, fmt.Sprintf("Failed to connect to database: %v", err)).Send()
+		// 注意：这里不 panic，让应用继续启动，健康检查会返回失败
+	} else {
+		defer database.CloseDB()
 	}
-	defer database.CloseDB()
 
 	// 初始化 Redis
 	if err := database.InitRedis(cfg); err != nil {
 		logger.Error(nil, fmt.Sprintf("Failed to connect to redis: %v", err)).Send()
+		// 注意：这里不 panic，让应用继续启动
+	} else {
+		defer database.CloseRedis()
 	}
-	defer database.CloseRedis()
 
 	// 设置 Gin 模式
 	gin.SetMode(cfg.Server.Mode)
 
+	// 初始化天润客户端
 	clinkcc.Init(
 		cfg.ClinkCC.APIKey,
 		cfg.ClinkCC.APISecret,
 		cfg.ClinkCC.APIURL,
 	)
+
 	// 初始化路由
 	r := router.SetupRouter()
 
+	// 创建 HTTP 服务器（优化配置）
+	server := &http.Server{
+		Addr:         fmt.Sprintf(":%d", cfg.Server.Port),
+		Handler:      r,
+		ReadTimeout:  30 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  120 * time.Second,
+	}
+
+	// 记录启动信息
+	startupMsg := fmt.Sprintf(`
+========================================
+🚀 Lighthouse Backend Server Starting...
+----------------------------------------
+📡 Port: %d
+🔧 Mode: %s
+🖥️  Database: %s:%d
+🗃️  Redis: %s:%d
+----------------------------------------
+🔍 Health Check Endpoints:
+   http://localhost:%d/
+   http://localhost:%d/healthz
+   http://localhost:%d/ready
+   http://localhost:%d/health
+----------------------------------------
+✅ Server is ready to accept connections
+========================================
+`,
+		cfg.Server.Port,
+		cfg.Server.Mode,
+		cfg.Database.Host,
+		cfg.Database.Port,
+		cfg.Redis.Host,
+		cfg.Redis.Port,
+		cfg.Server.Port,
+		cfg.Server.Port,
+		cfg.Server.Port,
+		cfg.Server.Port,
+	)
+
+	logger.Info(nil, startupMsg).Send()
+	fmt.Println(startupMsg)
+
 	// 启动服务器
-	addr := fmt.Sprintf(":%d", cfg.Server.Port)
-	logger.Info(nil, fmt.Sprintf("Server is running on http://localhost%s", addr)).Send()
-	if err := r.Run(addr); err != nil {
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		logger.Error(nil, fmt.Sprintf("Failed to start server: %v", err)).Send()
+		panic(fmt.Sprintf("Server failed to start: %v", err))
 	}
 }
