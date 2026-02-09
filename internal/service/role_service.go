@@ -14,6 +14,8 @@ type RoleService interface {
 	FindByID(id uint) (*model.Role, error)
 	Update(role dto.UpdateRoleRequest) error
 	Delete(id uint) error
+	// 根据用户id查询角色列表
+	FindRolesByUserID(userID uint) ([]model.Role, error)
 }
 
 type roleService struct {
@@ -120,4 +122,9 @@ func (s *roleService) Update(role dto.UpdateRoleRequest) error {
 
 func (s *roleService) Delete(id uint) error {
 	return s.getRepo().Delete(id)
+}
+
+// 根据用户id查询角色列表
+func (s *roleService) FindRolesByUserID(userID uint) ([]model.Role, error) {
+	return s.getRepo().FindRolesByUserID(userID)
 }

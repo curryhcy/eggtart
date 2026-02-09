@@ -21,24 +21,20 @@ redis:
   password: "REDACTED_REDIS_PASSWORD"
   db: 10
 
+# database:
+#   host: 127.0.0.1
+#   port: 3306
+#   username: eggtart
+#   password: REDACTED_DB_PASSWORD
+#   dbname: eggtart
+#   max_idle_conns: 10
+#   max_open_conns: 100
 
-
-# 数据库配置
-#database:
-#  host: 127.0.0.1
-#  port: 3306
-#  username: root
-#  password: 123456
-#  dbname: eggtart
-#  max_idle_conns: 10
-#  max_open_conns: 100
-#
-## Redis配置
-#redis:
-#  host: 127.0.0.1
-#  port: 6379
-#  password: ""
-#  db: 0
+# redis:
+#   host: 127.0.0.1
+#   port: 6379
+#   password: "REDACTED_REDIS_PASSWORD"
+#   db: 10
 
 # 日志配置
 log:

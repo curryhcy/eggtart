@@ -57,6 +57,20 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户权限失败"))
 		return
 	}
+	// 获取角色
+	roles, err := ac.userService.FindRolesByUserID(user.ID)
+	if err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户角色失败"))
+		return
+	}
+	// 获取部门信息
+	department, err := ac.userService.FindDepartmentByID(user.DepartmentID)
+	if err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取部门信息失败"))
+		return
+	}
 
 	// 生成 token
 	token, err := utils.GenerateToken(user.ID, user.Username)
@@ -76,14 +90,16 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 
 	// 返回用户信息（不包含密码）
 	userInfo := dto.UserInfo{
-		ID:           user.ID,
-		Username:     user.Username,
-		Nickname:     user.Nickname,
-		Email:        user.Email,
-		Phone:        user.Phone,
-		DepartmentID: user.DepartmentID,
-		Status:       user.Status,
-		Permissions:  permissions,
+		ID:             user.ID,
+		Username:       user.Username,
+		Nickname:       user.Nickname,
+		Email:          user.Email,
+		Phone:          user.Phone,
+		DepartmentID:   user.DepartmentID,
+		Status:         user.Status,
+		Permissions:    permissions,
+		Roles:          roles,
+		DepartmentName: department.Name,
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.LoginResponse{
@@ -156,17 +172,33 @@ func (ac *AuthController) GetUserInfo(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户权限失败"))
 		return
 	}
+	// 获取角色
+	roles, err := ac.userService.FindRolesByUserID(user.ID)
+	if err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户角色失败"))
+		return
+	}
+	// 获取部门信息
+	department, err := ac.userService.FindDepartmentByID(user.DepartmentID)
+	if err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取部门信息失败"))
+		return
+	}
 
 	// 返回用户信息（不包含密码）
 	userInfo := dto.UserInfo{
-		ID:           user.ID,
-		Username:     user.Username,
-		Nickname:     user.Nickname,
-		Email:        user.Email,
-		Phone:        user.Phone,
-		DepartmentID: user.DepartmentID,
-		Status:       user.Status,
-		Permissions:  permissions,
+		ID:             user.ID,
+		Username:       user.Username,
+		Nickname:       user.Nickname,
+		Email:          user.Email,
+		Phone:          user.Phone,
+		DepartmentID:   user.DepartmentID,
+		Status:         user.Status,
+		Permissions:    permissions,
+		Roles:          roles,
+		DepartmentName: department.Name,
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(userInfo))

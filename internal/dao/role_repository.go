@@ -12,6 +12,7 @@ type RoleRepository interface {
 	FindByID(id uint) (*model.Role, error)
 	Update(role *model.Role) error
 	Delete(id uint) error
+	FindRolesByUserID(userID uint) ([]model.Role, error)
 }
 
 type roleRepository struct {
@@ -47,4 +48,11 @@ func (r *roleRepository) Update(role *model.Role) error {
 
 func (r *roleRepository) Delete(id uint) error {
 	return r.db.Delete(&model.Role{}, id).Error
+}
+
+// 根据用户id返回角色列表
+func (r *roleRepository) FindRolesByUserID(userID uint) ([]model.Role, error) {
+	var roles []model.Role
+	err := r.db.Joins("JOIN user_roles ON user_roles.role_id = roles.id").Where("user_roles.user_id = ?", userID).Find(&roles).Error
+	return roles, err
 }

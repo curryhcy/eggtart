@@ -20,6 +20,10 @@ type UserService interface {
 	Update(user dto.UserUpdateRequest) error
 	Delete(id uint) error
 	FindPermissionsByUserID(userID uint) ([]model.Permission, error)
+	// 根据用户id获取角色列表
+	FindRolesByUserID(userID uint) ([]model.Role, error)
+	// 根据部门id查找部门
+	FindDepartmentByID(departmentID uint) (*model.Department, error)
 }
 
 type userService struct {
@@ -216,4 +220,14 @@ func (s *userService) FindPermissionsByUserID(userID uint) ([]model.Permission, 
 	}
 
 	return allPermissions, nil
+}
+
+// FindRolesByUserID 根据用户ID查找角色列表
+func (s *userService) FindRolesByUserID(userID uint) ([]model.Role, error) {
+	return GetRoleService().FindRolesByUserID(userID)
+}
+
+// 根据部门id查找部门
+func (s *userService) FindDepartmentByID(departmentID uint) (*model.Department, error) {
+	return GetDepartmentService().FindByID(departmentID)
 }

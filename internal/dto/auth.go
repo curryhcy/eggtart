@@ -24,12 +24,14 @@ type RegisterRequest struct {
 }
 
 type UserInfo struct {
-	ID           uint               `json:"id"`
-	Username     string             `json:"username"`
-	Nickname     string             `json:"nickname"`
-	Email        string             `json:"email"`
-	Phone        string             `json:"phone"`
-	DepartmentID uint               `json:"department_id"`
-	Status       int                `json:"status"`
-	Permissions  []model.Permission `json:"permissions,omitempty"`
+	ID             uint               `json:"id"`
+	Username       string             `json:"username"`
+	Nickname       string             `json:"nickname"`
+	Email          string             `json:"email"`
+	Phone          string             `json:"phone"`
+	DepartmentID   uint               `json:"department_id"`
+	Status         int                `json:"status"`
+	Permissions    []model.Permission `json:"permissions,omitempty"`
+	DepartmentName string             `json:"department_name,omitempty"`
+	Roles          []model.Role       `json:"roles,omitempty"`
 }

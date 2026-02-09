@@ -1,6 +1,11 @@
-package req
+package model
 
-type TiCallBackReq struct {
+import (
+	"time"
+)
+
+type TiCallBack struct {
+	ID                      uint64  `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
 	Code                    string  `json:"code"`                    // 状态码，标识座席当前状态（如：OFFLINE、IDLE、BUSY等）
 	StartTimeMillis         int64   `json:"startTimeMillis"`         // 事件开始时间戳（毫秒）
 	ClientName              string  `json:"clientName"`              // 客户端名称
@@ -37,4 +42,14 @@ type TiCallBackReq struct {
 	IsHangup              *int    `json:"isHangup,omitempty"`              // 是否挂断
 	DisplayBusinessTag    *int    `json:"displayBusinessTag,omitempty"`    // 显示业务标签
 	DisplayTicketTag      *int    `json:"displayTicketTag,omitempty"`      // 显示工单标签
+
+	Remark string `json:"remark" gorm:"type:text;comment:备注"`
+
+	CreatedAt time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`
+	UpdatedAt time.Time `json:"updated_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;comment:更新时间"`
+}
+
+// TableName 指定表名
+func (TiCallBack) TableName() string {
+	return "t_ti_callback"
 }
