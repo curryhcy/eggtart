@@ -52,3 +52,14 @@ func (cc *ClinkController) GetAgentToken(ctx *gin.Context) {
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// ListQueues 获取队列列表
+func (cc *ClinkController) ListQueues(ctx *gin.Context) {
+	resp, err := cc.clinkService.ListQueues()
+	if err != nil {
+		logger.Error(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取队列列表失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

@@ -73,3 +73,45 @@ type GetAgentTokenResponse struct {
 	RequestId  string `json:"requestId"`
 	AgentToken string `json:"agentToken"`
 }
+
+// 查询队列列表
+type ListQueuesResponse struct {
+	RequestID  string  `json:"requestId"`
+	Queues     []Queue `json:"queues"`
+	PageNumber int     `json:"pageNumber"`
+	PageSize   int     `json:"pageSize"`
+	TotalCount int     `json:"totalCount"`
+}
+
+type Queue struct {
+	ID            int    `json:"id"`
+	QNo           string `json:"qno"`
+	Name          string `json:"name"`
+	OmniClientNum int    `json:"omniClientNum"`
+	CallClientNum int    `json:"callClientNum"`
+	ChatClientNum int    `json:"chatClientNum"`
+}
+
+// 新增话机
+type CreateExtenRequest struct {
+	ExtenNumber string `json:"extenNumber"` // 话机号码
+	Password    string `json:"password"`    // 话机密码
+	AreaCode    string `json:"areaCode"`    // 区号
+	Type        int    `json:"type"`        // 话机类型，1：IP话机、2：软电话
+	Allow       int    `json:"allow"`       // 话机权限，写死6,详见https://develop.clink.cn/develop/api/cc.html#%E6%96%B0%E5%A2%9E%E8%AF%9D%E6%9C%BA
+}
+
+type CreateExtenResponse struct {
+	RequestID string `json:"requestId"`
+	Exten     Exten  `json:"exten"`
+}
+
+type Exten struct {
+	ExtenNumber string `json:"extenNumber"`
+	Password    string `json:"password"`
+	AreaCode    string `json:"areaCode"`
+	Allow       int    `json:"allow"`
+	Type        int    `json:"type"`
+	IsDirect    int    `json:"isDirect"`
+	JittBuffer  int    `json:"jittBuffer"`
+}

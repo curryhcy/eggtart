@@ -129,5 +129,6 @@ func clinkRoutes(group *gin.RouterGroup, ctrl *controller.ClinkController) {
 	{
 		clinkcc.POST("/authToken", ctrl.GetAuthToken)
 		clinkcc.POST("/agentToken", ctrl.GetAgentToken)
+		clinkcc.GET("/listQueues", ctrl.ListQueues)
 	}
 }
