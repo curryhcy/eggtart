@@ -15,7 +15,7 @@ type TaskCall struct {
 	ProviderCode string `json:"provider_code" gorm:"type:varchar(16);comment:呼叫系统供应商:TI天润"`
 
 	CustomerName     string `json:"customer_name" gorm:"type:varchar(64);comment:客户姓名"`
-	CustomerPhone    string `json:"customer_phone" gorm:"type:varchar(32);not null;index:idx_customer_phone;comment:客户手机号"`
+	CustomerPhone    string `json:"customer_phone" gorm:"type:varchar(32);index:idx_customer_phone;comment:客户手机号"`
 	CustomerProvince string `json:"customer_province" gorm:"type:varchar(32);comment:客户省份"`
 	CustomerCity     string `json:"customer_city" gorm:"type:varchar(32);comment:客户城市"`
 
