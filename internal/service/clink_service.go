@@ -11,6 +11,12 @@ type ClinkService interface {
 	GetAuthToken(req *dto.GetClinkAuthTokenRequest) (*dto.GetClinkAuthTokenResponse, error)
 	// 获取agentToken
 	GetAgentToken(req *dto.GetClinkAgentTokenRequest) (*dto.GetClinkAgentTokenResponse, error)
+	// 获取队列列表
+	ListQueues() (*clinkcc.ListQueuesResponse, error)
+	// 创建坐席
+	CreateClient(req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error)
+	// 创建话机
+	CreateExten(req *clinkcc.CreateExtenRequest) (*clinkcc.CreateExtenResponse, error)
 }
 
 type clinkService struct {
@@ -63,4 +69,19 @@ func (s *clinkService) GetAgentToken(req *dto.GetClinkAgentTokenRequest) (*dto.G
 		RequestId:  resp.RequestId,
 		AgentToken: resp.AgentToken,
 	}, nil
+}
+
+func (s *clinkService) ListQueues() (*clinkcc.ListQueuesResponse, error) {
+	clinkccClient := clinkcc.GetClient()
+	return clinkccClient.ListQueues()
+}
+
+func (s *clinkService) CreateClient(req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error) {
+	clinkccClient := clinkcc.GetClient()
+	return clinkccClient.CreateClient(req)
+}
+
+func (s *clinkService) CreateExten(req *clinkcc.CreateExtenRequest) (*clinkcc.CreateExtenResponse, error) {
+	clinkccClient := clinkcc.GetClient()
+	return clinkccClient.CreateExten(req)
 }

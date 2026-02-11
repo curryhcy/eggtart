@@ -4,9 +4,11 @@ import (
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
+	"eggtart-backend/pkg/client/clinkcc"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/utils"
 	"fmt"
+	"strings"
 	"sync"
 )
 
@@ -34,6 +36,7 @@ type userService struct {
 var (
 	userServiceInstance UserService
 	userServiceOnce     sync.Once
+	PASSWORD            = "hpbx123456" // 默认密码
 )
 
 // GetUserService 获取用户服务单例
@@ -102,7 +105,7 @@ func (s *userService) Create(req dto.UserCreateRequest) error {
 	if existingUser != nil {
 		return fmt.Errorf("用户名已存在")
 	}
-	password := "hpbx123456" // 默认密码
+	password := PASSWORD // 默认密码
 	if req.Password != "" {
 		password = req.Password
 	}
@@ -118,6 +121,7 @@ func (s *userService) Create(req dto.UserCreateRequest) error {
 		Phone:        req.Phone,
 		Status:       req.Status,
 		DepartmentID: req.DepartmentID,
+		Qnos:         req.Qnos,
 	}
 	if err := s.getRepo().Create(user); err != nil {
 		return err
@@ -125,6 +129,31 @@ func (s *userService) Create(req dto.UserCreateRequest) error {
 	// 分配角色
 	if len(req.RoleIDs) > 0 {
 		err := GetUserRoleService().AssignRolesToUser(user.ID, req.RoleIDs)
+		if err != nil {
+			return err
+		}
+	}
+	// 判断是否需要同步到天润系统
+	if req.SyncToTi {
+		// 创建话机
+		_, err := GetClinkService().CreateExten(&clinkcc.CreateExtenRequest{
+			ExtenNumber: fmt.Sprintf("%04d", user.ID),
+			Password:    password,
+			AreaCode:    "021",
+			Type:        2,
+			Allow:       6,
+		})
+		if err != nil {
+			return err
+		}
+		// 创建天润坐席
+		_, err = GetClinkService().CreateClient(&clinkcc.CreateClientRequest{
+			Cno:      fmt.Sprintf("C%04d", user.ID),
+			Name:     req.Username,
+			AreaCode: "021",
+			Password: strings.ToUpper(user.Username[:1]) + user.Username[1:] + "123",
+			Qnos:     req.Qnos,
+		})
 		if err != nil {
 			return err
 		}
@@ -152,6 +181,7 @@ func (s *userService) Update(user dto.UserUpdateRequest) error {
 		BaseModel: model.BaseModel{
 			ID: user.ID,
 		},
+		Qnos: user.Qnos,
 	}
 	if err := s.getRepo().Update(updatedUser); err != nil {
 		return err
@@ -165,6 +195,31 @@ func (s *userService) Update(user dto.UserUpdateRequest) error {
 		}
 		// 再分配新角色
 		err = GetUserRoleService().AssignRolesToUser(user.ID, user.RoleIDs)
+		if err != nil {
+			return err
+		}
+	}
+	// 判断之前是否绑定了天润系统
+	if currentUser.Qnos == nil && user.Qnos != nil {
+		// 创建话机
+		_, err := GetClinkService().CreateExten(&clinkcc.CreateExtenRequest{
+			ExtenNumber: fmt.Sprintf("%04d", user.ID),
+			Password:    PASSWORD,
+			AreaCode:    "021",
+			Type:        2,
+			Allow:       6,
+		})
+		if err != nil {
+			return err
+		}
+		// 创建天润坐席
+		_, err = GetClinkService().CreateClient(&clinkcc.CreateClientRequest{
+			Cno:      fmt.Sprintf("%04d", user.ID),
+			Name:     user.Username,
+			AreaCode: "021",
+			Password: strings.ToUpper(user.Username[:1]) + user.Username[1:] + "123",
+			Qnos:     user.Qnos,
+		})
 		if err != nil {
 			return err
 		}

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -132,18 +131,24 @@ func (c *Client) doPost(path string, bizBody any, respObj any) error {
 
 // get调用
 func (c *Client) doGet(path string, reqObj any, respObj any) error {
+	// 1️⃣ 构建公共参数
 	common := c.buildCommonParams(60)
-	reqValues := url.Values{}
-	reqBytes, err := json.Marshal(reqObj)
-	if err != nil {
-		return err
+
+	// 2️⃣ 结构体 -> url.Values
+	reqValues := structToValues(reqObj)
+
+	// 3️⃣ 合并公共参数
+	for k, v := range reqValues {
+		common[k] = v
 	}
-	if err := json.Unmarshal(reqBytes, &reqValues); err != nil {
-		return err
-	}
-	maps.Copy(common, reqValues)
+
+	// 4️⃣ 签名
 	common.Set("Signature", c.sign(common, "GET", path))
+
+	// 5️⃣ 拼接完整 URL
 	fullUrl := c.BaseURL + path + "?" + common.Encode()
+
+	// 6️⃣ 发请求
 	req, err := http.NewRequest("GET", fullUrl, nil)
 	if err != nil {
 		return err
@@ -153,10 +158,13 @@ func (c *Client) doGet(path string, reqObj any, respObj any) error {
 		return err
 	}
 	defer resp.Body.Close()
+
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return err
 	}
+
+	// 7️⃣ 检查错误响应
 	var errResp struct {
 		RequestId string `json:"requestId"`
 		Error     struct {
@@ -167,11 +175,31 @@ func (c *Client) doGet(path string, reqObj any, respObj any) error {
 	if err := json.Unmarshal(respBytes, &errResp); err == nil && errResp.Error.Code != "" {
 		return &APIError{Code: errResp.Error.Code, Message: errResp.Error.Message, ReqID: errResp.RequestId}
 	}
+
+	// 8️⃣ 成功响应
 	if err := json.Unmarshal(respBytes, respObj); err != nil {
 		return err
 	}
-	return nil
 
+	return nil
+}
+
+// -----------------------------
+// 辅助函数：结构体 -> url.Values
+func structToValues(reqObj any) url.Values {
+	values := url.Values{}
+
+	// 先 Marshal 成 map[string]interface{}
+	b, _ := json.Marshal(reqObj)
+	var m map[string]interface{}
+	_ = json.Unmarshal(b, &m)
+
+	// 转成 url.Values
+	for k, v := range m {
+		values.Set(k, fmt.Sprintf("%v", v)) // int, float, string 都能转换成 string
+	}
+
+	return values
 }
 
 func (c *Client) CreateClient(req *CreateClientRequest) (*CreateClientResponse, error) {
@@ -204,6 +232,24 @@ func (c *Client) GetAuthToken(req *GetAuthTokenRequest) (*GetAuthTokenResponse, 
 func (c *Client) GetAgentToken(req *GetAgentTokenRequest) (*GetAgentTokenResponse, error) {
 	var resp GetAgentTokenResponse
 	if err := c.doPost("/cc/ws_agent_token", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// 获取队列列表
+func (c *Client) ListQueues() (*ListQueuesResponse, error) {
+	var resp ListQueuesResponse
+	if err := c.doGet("/cc/list_queues", nil, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// 新增话机
+func (c *Client) CreateExten(req *CreateExtenRequest) (*CreateExtenResponse, error) {
+	var resp CreateExtenResponse
+	if err := c.doGet("/cc/create_exten", req, &resp); err != nil {
 		return nil, err
 	}
 	return &resp, nil
