@@ -40,8 +40,9 @@ ENV TZ=Asia/Shanghai \
     GIN_MODE=release
 
 # Create application user and directories
+# -D avoids interactive prompts in some Alpine versions
 RUN addgroup -g ${APP_UID} -S ${APP_USER} \
-    && adduser -u ${APP_UID} -S ${APP_USER} -G ${APP_USER} \
+    && adduser -u ${APP_UID} -S -D -H -s /sbin/nologin ${APP_USER} -G ${APP_USER} \
     && mkdir -p /app/configs /app/logs /app/data \
     && chown -R ${APP_USER}:${APP_USER} /app
 
