@@ -39,20 +39,6 @@ ENV TZ=Asia/Shanghai \
     APP_UID=10001 \
     GIN_MODE=release
 
-# Install dependencies
-RUN echo "https://mirrors.aliyun.com/alpine/v3.18/main/" > /etc/apk/repositories \
-    && echo "https://mirrors.aliyun.com/alpine/v3.18/community/" >> /etc/apk/repositories \
-    && apk add --no-cache \
-        ca-certificates \
-        tzdata \
-        bash \
-        curl \
-        && rm -rf /var/cache/apk/*
-
-# Set timezone
-RUN ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
-    && echo "Asia/Shanghai" > /etc/timezone
-
 # Create application user and directories
 RUN addgroup -g ${APP_UID} -S ${APP_USER} \
     && adduser -u ${APP_UID} -S ${APP_USER} -G ${APP_USER} \
