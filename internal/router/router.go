@@ -11,6 +11,13 @@ import (
 // SetupRouter 初始化路由
 func SetupRouter() *gin.Engine {
 	r := gin.Default()
+	// 添加健康检查
+	r.GET("/", func(c *gin.Context) {
+		c.String(200, "ok")
+	})
+	r.HEAD("/", func(c *gin.Context) {
+		c.Status(200)
+	})
 
 	// 全局中间件
 	r.Use(
