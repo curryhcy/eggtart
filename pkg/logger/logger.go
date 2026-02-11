@@ -18,6 +18,7 @@ func Init(cfg *config.Config) {
 	consoleWriter := zerolog.ConsoleWriter{
 		Out:        os.Stdout,
 		TimeFormat: "2006-01-02 15:04:05.000",
+		NoColor:    true,
 	}
 
 	// 文件输出（JSON 格式）

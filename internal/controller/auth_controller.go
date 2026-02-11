@@ -157,6 +157,7 @@ func (ac *AuthController) Register(ctx *gin.Context) {
 // GetUserInfo 获取当前登录用户信息
 func (ac *AuthController) GetUserInfo(ctx *gin.Context) {
 	userID, exists := ctx.Get("user_id")
+	logger.Info(ctx, "获取用户信息")
 	if !exists {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(401, "未登录"))
 		return
