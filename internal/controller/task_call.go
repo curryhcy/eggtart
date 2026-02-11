@@ -19,7 +19,6 @@ func NewTaskCallController() *TaskCallController {
 
 func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 	logger.Info(ctx, "AddTaskRecordCall start1")
-
 	var callRecordData model.TiCallRecord
 	if err := ctx.ShouldBindJSON(&callRecordData); err != nil {
 		logger.Error(ctx, err.Error())
