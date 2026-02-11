@@ -2,50 +2,13 @@ package logger
 
 import (
 	"context"
-	"eggtart-backend/internal/common/config"
-	"eggtart-backend/internal/common/utils"
-	"io"
 	"os"
 	"path/filepath"
-	"time"
-
-	"gopkg.in/natefinch/lumberjack.v2"
 
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 var Logger zerolog.Logger
-
-// Init 初始化全局日志记录器
-func Init(hooks ...zerolog.Hook) {
-	var (
-		writers = []io.Writer{os.Stdout}
-		cfg     = config.GetConfig()
-		appName = utils.Or(os.Getenv("APP_NAME"), "app")
-		ver     = os.Getenv("SERVER_VERSION")
-	)
-
-	if cfg != nil && cfg.Server.LogPath != "" {
-		// 创建一个 lumberjack.Logger 进行日志轮转
-		logFile := &lumberjack.Logger{
-			Filename: cfg.Server.LogPath + appName + ".log",
-			MaxSize:  600,  //nolint:gomnd
-			MaxAge:   12,   //nolint:gomnd
-			Compress: true, // 创建的文件进行 gzip 压缩
-		}
-
-		writers = append(writers, logFile)
-	}
-
-	// 创建 MultiLevelWriter
-	multiWriter := zerolog.MultiLevelWriter(writers...)
-	zerolog.TimeFieldFormat = time.RFC3339
-	Logger = zerolog.New(multiWriter).With().Timestamp().
-		Str("app", "naicha").Str("ver", ver).Logger().Hook(hooks...)
-	log.Logger = Logger
-	zerolog.DefaultContextLogger = &Logger
-}
 
 // SetOutputFile 设置日志输出到文件
 func SetOutputFile(filename string) error {
