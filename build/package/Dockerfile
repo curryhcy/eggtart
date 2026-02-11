@@ -1,64 +1,82 @@
-# ======================
-# Stage 1: Builder
-# ======================
-FROM golang:1.24-alpine AS builder
+# Dockerfile for eggtart-go application
+# Multi-stage build: Stage 1 - Build, Stage 2 - Runtime
+
+# Stage 1: Build Go application
+FROM golang:1.24 AS builder
 
 WORKDIR /app
 
-# 必要工具（git 用于 describe，可选）
-RUN apk add --no-cache git ca-certificates
-
-# Go env（构建期才需要）
+# Set Go environment
 ENV GOPROXY=https://goproxy.cn,direct \
     GONOPROXY=git.tianjinzhaofa.cn \
     GONOSUMDB=git.tianjinzhaofa.cn \
     GOPRIVATE=git.tianjinzhaofa.cn \
-    CGO_ENABLED=0 \
     GOOS=linux \
-    GOARCH=amd64
+    GOARCH=amd64 \
+    CGO_ENABLED=0
 
-# 先 copy mod，利用缓存
+# Copy go mod files
 COPY go.mod go.sum ./
+
+# Download dependencies
 RUN go mod download
 
-# 再 copy 源码
+# Copy source code
 COPY . .
 
-# 版本号通过 build-arg 注入（比 git describe 稳）
-ARG IMAGE_TAG=v0.0.0
-RUN go build -trimpath \
-    -ldflags="-w -s -X main.Version=${IMAGE_TAG}" \
+# Build the application
+RUN go build -ldflags="-w -s -X 'main.Version=$(git describe --tags 2>/dev/null || echo v0.0.0)'" \
     -o eggtart-go ./cmd
 
-# ======================
-# Stage 2: Runtime
-# ======================
+# Stage 2: Minimal runtime image
 FROM alpine:3.18
 
+# Environment variables
 ENV TZ=Asia/Shanghai \
     LANG=C.UTF-8 \
+    APP_NAME=eggtart-go \
     APP_USER=appuser \
     APP_UID=10001 \
     GIN_MODE=release
 
-# 只装运行期真正需要的东西
-RUN apk add --no-cache ca-certificates tzdata curl \
-    && addgroup -S ${APP_USER} \
-    && adduser -S -D -H -u ${APP_UID} -G ${APP_USER} ${APP_USER} \
+# Install dependencies
+RUN echo "https://mirrors.aliyun.com/alpine/v3.18/main/" > /etc/apk/repositories \
+    && echo "https://mirrors.aliyun.com/alpine/v3.18/community/" >> /etc/apk/repositories \
+    && apk add --no-cache \
+        ca-certificates \
+        tzdata \
+        bash \
+        curl \
+        && rm -rf /var/cache/apk/*
+
+# Set timezone
+RUN ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
+    && echo "Asia/Shanghai" > /etc/timezone
+
+# Create application user and directories
+RUN addgroup -g ${APP_UID} -S ${APP_USER} \
+    && adduser -u ${APP_UID} -S ${APP_USER} -G ${APP_USER} \
     && mkdir -p /app/configs /app/logs /app/data \
     && chown -R ${APP_USER}:${APP_USER} /app
 
-WORKDIR /app
-
-# 只拷贝最终产物（不会带 go / git / 源码）
-COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/eggtart-go /app/eggtart-go
+# Copy configuration and binary
 COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/configs /app/configs
+COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/eggtart-go /app/
 
+# Set permissions
+RUN chmod +x /app/eggtart-go
+
+# Switch to non-root user
 USER ${APP_USER}
 
+WORKDIR /app
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8080/api/v1/health || exit 1
+
+# Expose port
 EXPOSE 8080
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-    CMD curl -fs http://localhost:8080/api/v1/health || exit 1
-
+# Start the application
 ENTRYPOINT ["/app/eggtart-go"]
