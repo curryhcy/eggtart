@@ -10,7 +10,8 @@ import (
 
 // SetupRouter 初始化路由
 func SetupRouter() *gin.Engine {
-	r := gin.Default()
+	r := gin.New()
+	r.Use(gin.Recovery())
 	// 添加健康检查
 	r.GET("/", func(c *gin.Context) {
 		c.String(200, "ok")
