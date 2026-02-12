@@ -70,6 +70,10 @@ func FullLogger(recordReqBody, recordRespBody bool) gin.HandlerFunc {
 
 		latency := time.Since(start)
 		statusCode := c.Writer.Status()
+		// 健康检查接口不记录日志
+		if c.Request.URL.Path == "/" {
+			return
+		}
 
 		// 记录响应 body
 		var respBodyStr string

@@ -14,13 +14,6 @@ import (
 func Init(cfg *config.Config) {
 	zerolog.TimeFieldFormat = time.RFC3339
 
-	// 控制台彩色输出
-	consoleWriter := zerolog.ConsoleWriter{
-		Out:        os.Stdout,
-		TimeFormat: "2006-01-02 15:04:05.000",
-		NoColor:    true,
-	}
-
 	// 文件输出（JSON 格式）
 	fileWriter := &lumberjack.Logger{
 		Filename:   cfg.Log.Filename,   // 日志文件路径
@@ -30,8 +23,8 @@ func Init(cfg *config.Config) {
 		Compress:   cfg.Log.Compress,   // 压缩 gzip
 	}
 
-	// 同时写入 console + file
-	multi := io.MultiWriter(consoleWriter, fileWriter)
+	// stdout 使用 JSON，便于 TKE 采集结构化日志
+	multi := io.MultiWriter(os.Stdout, fileWriter)
 
 	log.Logger = zerolog.New(multi).With().
 		Timestamp().

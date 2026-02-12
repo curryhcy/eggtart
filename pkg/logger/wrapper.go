@@ -19,16 +19,16 @@ func getLogger(c *gin.Context) *zerolog.Logger {
 }
 
 // 封装 info 日志
-func Info(c *gin.Context, msg string) *zerolog.Event {
-	return getLogger(c).Info().Str("msg", msg)
+func Info(c *gin.Context, msg string) {
+	getLogger(c).Info().Str("msg", msg).Send()
 }
 
 // 封装 error 日志
-func Error(c *gin.Context, msg string) *zerolog.Event {
-	return getLogger(c).Error().Str("msg", msg)
+func Error(c *gin.Context, msg string) {
+	getLogger(c).Error().Str("msg", msg).Send()
 }
 
 // 封装 debug 日志
-func Debug(c *gin.Context, msg string) *zerolog.Event {
-	return getLogger(c).Debug().Str("msg", msg)
+func Debug(c *gin.Context, msg string) {
+	getLogger(c).Debug().Str("msg", msg).Send()
 }
