@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
@@ -14,18 +15,18 @@ import (
 
 // UserService 用户服务接口
 type UserService interface {
-	GetAll(req dto.UserRequest) ([]dto.UserListItem, int64, error)
-	GetByID(id uint) (*model.User, error)
-	FindByID(id uint) (*model.User, error)
-	FindByUsername(username string) (*model.User, error)
-	Create(user dto.UserCreateRequest) error
-	Update(user dto.UserUpdateRequest) error
-	Delete(id uint) error
-	FindPermissionsByUserID(userID uint) ([]model.Permission, error)
+	GetAll(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, int64, error)
+	GetByID(ctx context.Context, id uint) (*model.User, error)
+	FindByID(ctx context.Context, id uint) (*model.User, error)
+	FindByUsername(ctx context.Context, username string) (*model.User, error)
+	Create(ctx context.Context, user dto.UserCreateRequest) error
+	Update(ctx context.Context, user dto.UserUpdateRequest) error
+	Delete(ctx context.Context, id uint) error
+	FindPermissionsByUserID(ctx context.Context, userID uint) ([]model.Permission, error)
 	// 根据用户id获取角色列表
-	FindRolesByUserID(userID uint) ([]model.Role, error)
+	FindRolesByUserID(ctx context.Context, userID uint) ([]model.Role, error)
 	// 根据部门id查找部门
-	FindDepartmentByID(departmentID uint) (*model.Department, error)
+	FindDepartmentByID(ctx context.Context, departmentID uint) (*model.Department, error)
 }
 
 type userService struct {
@@ -56,15 +57,15 @@ func (s *userService) getRepo() dao.UserRepository {
 }
 
 // GetAll 获取所有用户
-func (s *userService) GetAll(req dto.UserRequest) ([]dto.UserListItem, int64, error) {
-	users, total, err := s.getRepo().FindAllByParams(req)
+func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, int64, error) {
+	users, total, err := s.getRepo().FindAllByParams(ctx, req)
 	if err != nil {
 		return nil, 0, err
 	}
 	var userList []dto.UserListItem
 	for _, user := range users {
 		roleIds := []uint{}
-		userRoles, err := GetUserRoleService().GetUserRoles(user.ID)
+		userRoles, err := GetUserRoleService().GetUserRoles(ctx, user.ID)
 		if err == nil {
 			for _, ur := range userRoles {
 				roleIds = append(roleIds, ur.ID)
@@ -85,23 +86,23 @@ func (s *userService) GetAll(req dto.UserRequest) ([]dto.UserListItem, int64, er
 }
 
 // GetByID 根据ID获取用户
-func (s *userService) GetByID(id uint) (*model.User, error) {
-	return s.getRepo().FindByID(id)
+func (s *userService) GetByID(ctx context.Context, id uint) (*model.User, error) {
+	return s.getRepo().FindByID(ctx, id)
 }
 
 // FindByID 根据ID查找用户
-func (s *userService) FindByID(id uint) (*model.User, error) {
-	return s.getRepo().FindByID(id)
+func (s *userService) FindByID(ctx context.Context, id uint) (*model.User, error) {
+	return s.getRepo().FindByID(ctx, id)
 }
 
 // FindByUsername 根据用户名查找用户
-func (s *userService) FindByUsername(username string) (*model.User, error) {
-	return s.getRepo().FindByUsername(username)
+func (s *userService) FindByUsername(ctx context.Context, username string) (*model.User, error) {
+	return s.getRepo().FindByUsername(ctx, username)
 }
 
 // Create 创建用户
-func (s *userService) Create(req dto.UserCreateRequest) error {
-	existingUser, _ := s.FindByUsername(req.Username)
+func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) error {
+	existingUser, _ := s.FindByUsername(ctx, req.Username)
 	if existingUser != nil {
 		return fmt.Errorf("用户名已存在")
 	}
@@ -123,12 +124,12 @@ func (s *userService) Create(req dto.UserCreateRequest) error {
 		DepartmentID: req.DepartmentID,
 		Qnos:         req.Qnos,
 	}
-	if err := s.getRepo().Create(user); err != nil {
+	if err := s.getRepo().Create(ctx, user); err != nil {
 		return err
 	}
 	// 分配角色
 	if len(req.RoleIDs) > 0 {
-		err := GetUserRoleService().AssignRolesToUser(user.ID, req.RoleIDs)
+		err := GetUserRoleService().AssignRolesToUser(ctx, user.ID, req.RoleIDs)
 		if err != nil {
 			return err
 		}
@@ -136,7 +137,7 @@ func (s *userService) Create(req dto.UserCreateRequest) error {
 	// 判断是否需要同步到天润系统
 	if req.SyncToTi {
 		// 创建话机
-		_, err := GetClinkService().CreateExten(&clinkcc.CreateExtenRequest{
+		_, err := GetClinkService().CreateExten(ctx, &clinkcc.CreateExtenRequest{
 			ExtenNumber: fmt.Sprintf("%04d", user.ID),
 			Password:    password,
 			AreaCode:    "021",
@@ -147,7 +148,7 @@ func (s *userService) Create(req dto.UserCreateRequest) error {
 			return err
 		}
 		// 创建天润坐席
-		_, err = GetClinkService().CreateClient(&clinkcc.CreateClientRequest{
+		_, err = GetClinkService().CreateClient(ctx, &clinkcc.CreateClientRequest{
 			Cno:      fmt.Sprintf("C%04d", user.ID),
 			Name:     req.Username,
 			AreaCode: "021",
@@ -163,9 +164,9 @@ func (s *userService) Create(req dto.UserCreateRequest) error {
 }
 
 // Update 更新用户
-func (s *userService) Update(user dto.UserUpdateRequest) error {
+func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) error {
 	// 业务逻辑：检查用户是否存在
-	currentUser, err := s.getRepo().FindByID(user.ID)
+	currentUser, err := s.getRepo().FindByID(ctx, user.ID)
 	if err != nil {
 		return err
 	}
@@ -183,18 +184,18 @@ func (s *userService) Update(user dto.UserUpdateRequest) error {
 		},
 		Qnos: user.Qnos,
 	}
-	if err := s.getRepo().Update(updatedUser); err != nil {
+	if err := s.getRepo().Update(ctx, updatedUser); err != nil {
 		return err
 	}
 	// 更新用户角色
 	if len(user.RoleIDs) > 0 {
 		// 先移除所有角色
-		err := GetUserRoleService().RemoveAllRolesFromUser(user.ID)
+		err := GetUserRoleService().RemoveAllRolesFromUser(ctx, user.ID)
 		if err != nil {
 			return err
 		}
 		// 再分配新角色
-		err = GetUserRoleService().AssignRolesToUser(user.ID, user.RoleIDs)
+		err = GetUserRoleService().AssignRolesToUser(ctx, user.ID, user.RoleIDs)
 		if err != nil {
 			return err
 		}
@@ -202,7 +203,7 @@ func (s *userService) Update(user dto.UserUpdateRequest) error {
 	// 判断之前是否绑定了天润系统
 	if currentUser.Qnos == nil && user.Qnos != nil {
 		// 创建话机
-		_, err := GetClinkService().CreateExten(&clinkcc.CreateExtenRequest{
+		_, err := GetClinkService().CreateExten(ctx, &clinkcc.CreateExtenRequest{
 			ExtenNumber: fmt.Sprintf("%04d", user.ID),
 			Password:    PASSWORD,
 			AreaCode:    "021",
@@ -213,7 +214,7 @@ func (s *userService) Update(user dto.UserUpdateRequest) error {
 			return err
 		}
 		// 创建天润坐席
-		_, err = GetClinkService().CreateClient(&clinkcc.CreateClientRequest{
+		_, err = GetClinkService().CreateClient(ctx, &clinkcc.CreateClientRequest{
 			Cno:      fmt.Sprintf("%04d", user.ID),
 			Name:     user.Username,
 			AreaCode: "021",
@@ -228,14 +229,14 @@ func (s *userService) Update(user dto.UserUpdateRequest) error {
 }
 
 // Delete 删除用户
-func (s *userService) Delete(id uint) error {
-	return s.getRepo().Delete(id)
+func (s *userService) Delete(ctx context.Context, id uint) error {
+	return s.getRepo().Delete(ctx, id)
 }
 
 // FindPermissionsByUserID 根据用户ID查找权限
-func (s *userService) FindPermissionsByUserID(userID uint) ([]model.Permission, error) {
+func (s *userService) FindPermissionsByUserID(ctx context.Context, userID uint) ([]model.Permission, error) {
 	// 1.先查找这个用户有哪些角色
-	userRoles, err := GetUserRoleService().GetUserRoles(userID)
+	userRoles, err := GetUserRoleService().GetUserRoles(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +245,7 @@ func (s *userService) FindPermissionsByUserID(userID uint) ([]model.Permission, 
 	permissionMap := make(map[uint]model.Permission)
 	var fetchPermissions func(roleID uint) error
 	fetchPermissions = func(roleID uint) error {
-		rolePermissions, err := GetRolePermissionService().GetRolePermissions(roleID)
+		rolePermissions, err := GetRolePermissionService().GetRolePermissions(ctx, roleID)
 		if err != nil {
 			return err
 		}
@@ -253,7 +254,7 @@ func (s *userService) FindPermissionsByUserID(userID uint) ([]model.Permission, 
 				permissionMap[perm.ID] = perm
 				allPermissions = append(allPermissions, perm)
 				// 递归查找子权限
-				childPerms, err := GetRolePermissionService().GetPermissionsByParentID(perm.ID)
+				childPerms, err := GetRolePermissionService().GetPermissionsByParentID(ctx, perm.ID)
 				if err != nil {
 					return err
 				}
@@ -278,11 +279,11 @@ func (s *userService) FindPermissionsByUserID(userID uint) ([]model.Permission, 
 }
 
 // FindRolesByUserID 根据用户ID查找角色列表
-func (s *userService) FindRolesByUserID(userID uint) ([]model.Role, error) {
-	return GetRoleService().FindRolesByUserID(userID)
+func (s *userService) FindRolesByUserID(ctx context.Context, userID uint) ([]model.Role, error) {
+	return GetRoleService().FindRolesByUserID(ctx, userID)
 }
 
 // 根据部门id查找部门
-func (s *userService) FindDepartmentByID(departmentID uint) (*model.Department, error) {
-	return GetDepartmentService().FindByID(departmentID)
+func (s *userService) FindDepartmentByID(ctx context.Context, departmentID uint) (*model.Department, error) {
+	return GetDepartmentService().FindByID(ctx, departmentID)
 }

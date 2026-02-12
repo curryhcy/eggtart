@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/database"
@@ -9,15 +10,15 @@ import (
 
 type RolePermissionService interface {
 	// 为角色分配权限
-	AssignPermissionsToRole(roleID uint, permissionIDs []uint) error
+	AssignPermissionsToRole(ctx context.Context, roleID uint, permissionIDs []uint) error
 	// 获取角色的所有权限
-	GetRolePermissions(roleID uint) ([]model.Permission, error)
+	GetRolePermissions(ctx context.Context, roleID uint) ([]model.Permission, error)
 	// 移除角色的权限
-	RemovePermissionsFromRole(roleID uint, permissionIDs []uint) error
+	RemovePermissionsFromRole(ctx context.Context, roleID uint, permissionIDs []uint) error
 	// 移除角色的所有权限
-	RemoveAllPermissionsFromRole(roleID uint) error
+	RemoveAllPermissionsFromRole(ctx context.Context, roleID uint) error
 	// 根据父id获取权限列表
-	GetPermissionsByParentID(parentID uint) ([]model.Permission, error)
+	GetPermissionsByParentID(ctx context.Context, parentID uint) ([]model.Permission, error)
 }
 
 type rolePermissionService struct {
@@ -44,22 +45,22 @@ func (s *rolePermissionService) getRepo() dao.RolePermissionRepository {
 	return s.repo
 }
 
-func (s *rolePermissionService) AssignPermissionsToRole(roleID uint, permissionIDs []uint) error {
-	return s.getRepo().AssignPermissionsToRole(roleID, permissionIDs)
+func (s *rolePermissionService) AssignPermissionsToRole(ctx context.Context, roleID uint, permissionIDs []uint) error {
+	return s.getRepo().AssignPermissionsToRole(ctx, roleID, permissionIDs)
 }
 
-func (s *rolePermissionService) GetRolePermissions(roleID uint) ([]model.Permission, error) {
-	return s.getRepo().GetRolePermissions(roleID)
+func (s *rolePermissionService) GetRolePermissions(ctx context.Context, roleID uint) ([]model.Permission, error) {
+	return s.getRepo().GetRolePermissions(ctx, roleID)
 }
 
-func (s *rolePermissionService) RemovePermissionsFromRole(roleID uint, permissionIDs []uint) error {
-	return s.getRepo().RemovePermissionsFromRole(roleID, permissionIDs)
+func (s *rolePermissionService) RemovePermissionsFromRole(ctx context.Context, roleID uint, permissionIDs []uint) error {
+	return s.getRepo().RemovePermissionsFromRole(ctx, roleID, permissionIDs)
 }
 
-func (s *rolePermissionService) RemoveAllPermissionsFromRole(roleID uint) error {
-	return s.getRepo().RemoveAllPermissionsFromRole(roleID)
+func (s *rolePermissionService) RemoveAllPermissionsFromRole(ctx context.Context, roleID uint) error {
+	return s.getRepo().RemoveAllPermissionsFromRole(ctx, roleID)
 }
 
-func (s *rolePermissionService) GetPermissionsByParentID(parentID uint) ([]model.Permission, error) {
-	return s.getRepo().GetPermissionsByParentID(parentID)
+func (s *rolePermissionService) GetPermissionsByParentID(ctx context.Context, parentID uint) ([]model.Permission, error) {
+	return s.getRepo().GetPermissionsByParentID(ctx, parentID)
 }

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
@@ -9,13 +10,13 @@ import (
 )
 
 type RoleService interface {
-	Create(role dto.CreateRoleRequest) error
-	FindAll() ([]dto.RoleResponse, error)
-	FindByID(id uint) (*model.Role, error)
-	Update(role dto.UpdateRoleRequest) error
-	Delete(id uint) error
+	Create(ctx context.Context, role dto.CreateRoleRequest) error
+	FindAll(ctx context.Context) ([]dto.RoleResponse, error)
+	FindByID(ctx context.Context, id uint) (*model.Role, error)
+	Update(ctx context.Context, role dto.UpdateRoleRequest) error
+	Delete(ctx context.Context, id uint) error
 	// 根据用户id查询角色列表
-	FindRolesByUserID(userID uint) ([]model.Role, error)
+	FindRolesByUserID(ctx context.Context, userID uint) ([]model.Role, error)
 }
 
 type roleService struct {
@@ -42,19 +43,19 @@ func (s *roleService) getRepo() dao.RoleRepository {
 	return s.repo
 }
 
-func (s *roleService) Create(role dto.CreateRoleRequest) error {
+func (s *roleService) Create(ctx context.Context, role dto.CreateRoleRequest) error {
 	newRole := model.Role{
 		Name:        role.Name,
 		Description: role.Description,
 		Code:        role.Code,
 		Status:      role.Status,
 	}
-	err := s.getRepo().Create(&newRole)
+	err := s.getRepo().Create(ctx, &newRole)
 	if err != nil {
 		return err
 	}
 	if len(role.Permissions) > 0 {
-		err = GetRolePermissionService().AssignPermissionsToRole(newRole.ID, role.Permissions)
+		err = GetRolePermissionService().AssignPermissionsToRole(ctx, newRole.ID, role.Permissions)
 		if err != nil {
 			return err
 		}
@@ -62,14 +63,14 @@ func (s *roleService) Create(role dto.CreateRoleRequest) error {
 	return err
 }
 
-func (s *roleService) FindAll() ([]dto.RoleResponse, error) {
-	roles, err := s.getRepo().FindAll()
+func (s *roleService) FindAll(ctx context.Context) ([]dto.RoleResponse, error) {
+	roles, err := s.getRepo().FindAll(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var roleResponses []dto.RoleResponse
 	for _, role := range roles {
-		permissions, err := GetRolePermissionService().GetRolePermissions(role.ID)
+		permissions, err := GetRolePermissionService().GetRolePermissions(ctx, role.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -89,12 +90,12 @@ func (s *roleService) FindAll() ([]dto.RoleResponse, error) {
 	return roleResponses, nil
 }
 
-func (s *roleService) FindByID(id uint) (*model.Role, error) {
-	return s.getRepo().FindByID(id)
+func (s *roleService) FindByID(ctx context.Context, id uint) (*model.Role, error) {
+	return s.getRepo().FindByID(ctx, id)
 }
 
-func (s *roleService) Update(role dto.UpdateRoleRequest) error {
-	existingRole, err := s.getRepo().FindByID(uint(role.ID))
+func (s *roleService) Update(ctx context.Context, role dto.UpdateRoleRequest) error {
+	existingRole, err := s.getRepo().FindByID(ctx, uint(role.ID))
 	if err != nil {
 		return err
 	}
@@ -102,17 +103,17 @@ func (s *roleService) Update(role dto.UpdateRoleRequest) error {
 	existingRole.Description = role.Description
 	existingRole.Code = role.Code
 	existingRole.Status = role.Status
-	err = s.getRepo().Update(existingRole)
+	err = s.getRepo().Update(ctx, existingRole)
 	if err != nil {
 		return err
 	}
 	if len(role.Permissions) > 0 {
 		// 先删除旧的权限关联
-		err = GetRolePermissionService().RemoveAllPermissionsFromRole(existingRole.ID)
+		err = GetRolePermissionService().RemoveAllPermissionsFromRole(ctx, existingRole.ID)
 		if err != nil {
 			return err
 		}
-		err = GetRolePermissionService().AssignPermissionsToRole(existingRole.ID, role.Permissions)
+		err = GetRolePermissionService().AssignPermissionsToRole(ctx, existingRole.ID, role.Permissions)
 		if err != nil {
 			return err
 		}
@@ -120,11 +121,11 @@ func (s *roleService) Update(role dto.UpdateRoleRequest) error {
 	return nil
 }
 
-func (s *roleService) Delete(id uint) error {
-	return s.getRepo().Delete(id)
+func (s *roleService) Delete(ctx context.Context, id uint) error {
+	return s.getRepo().Delete(ctx, id)
 }
 
 // 根据用户id查询角色列表
-func (s *roleService) FindRolesByUserID(userID uint) ([]model.Role, error) {
-	return s.getRepo().FindRolesByUserID(userID)
+func (s *roleService) FindRolesByUserID(ctx context.Context, userID uint) ([]model.Role, error) {
+	return s.getRepo().FindRolesByUserID(ctx, userID)
 }

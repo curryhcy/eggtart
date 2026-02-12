@@ -1,17 +1,17 @@
 package service
 
 import (
+	"context"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/database"
 	"sync"
 
-	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
 type TaskCallService interface {
-	AddTaskRecordCall(ctx *gin.Context, data model.TiCallRecord) error
+	AddTaskRecordCall(ctx context.Context, data model.TiCallRecord) error
 }
 
 type taskCallService struct {
@@ -39,7 +39,7 @@ func (s *taskCallService) getRepo() dao.TaskCallRepository {
 }
 
 // AddTaskRecordCall 添加通话记录服务方法
-func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallRecord) error {
+func (s *taskCallService) AddTaskRecordCall(ctx context.Context, data model.TiCallRecord) error {
 
 	// 首先执行基础的数据库操作
 	if err := s.getRepo().AddTaskRecordCall(ctx, data); err != nil {
@@ -54,7 +54,7 @@ func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallR
 	return nil
 }
 
-func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.TiCallRecord) {
+func (s *taskCallService) handleTaskCallCreation(ctx context.Context, data model.TiCallRecord) {
 	// 查询是否存在
 	// existingTaskCall, exists, err := s.getRepo().FindTaskCallByMainUniqueId(ctx, data.MainUniqueId)
 	_, exists, err := s.getRepo().FindTaskCallByMainUniqueId(ctx, data.MainUniqueId)
@@ -71,7 +71,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 	}
 }
 
-func (s *taskCallService) handleExistingTaskCall(ctx *gin.Context, existingTaskCall *model.TaskCall, data model.TiCallRecord) {
+func (s *taskCallService) handleExistingTaskCall(ctx context.Context, existingTaskCall *model.TaskCall, data model.TiCallRecord) {
 	if existingTaskCall == nil {
 		return
 	}
@@ -80,7 +80,7 @@ func (s *taskCallService) handleExistingTaskCall(ctx *gin.Context, existingTaskC
 	// s.updateTaskCallIfNeeded(ctx, existingTaskCall, data)
 }
 
-func (s *taskCallService) createNewTaskCall(ctx *gin.Context, data model.TiCallRecord) {
+func (s *taskCallService) createNewTaskCall(ctx context.Context, data model.TiCallRecord) {
 	taskCall := model.TaskCall{
 		// 将 MainUniqueId 映射到 CallID
 		CallID:        data.MainUniqueId,

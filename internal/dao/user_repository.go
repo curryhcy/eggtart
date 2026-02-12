@@ -1,6 +1,7 @@
 package dao
 
 import (
+	"context"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
 
@@ -9,13 +10,13 @@ import (
 
 // UserRepository 用户数据访问层接口
 type UserRepository interface {
-	FindAll() ([]model.User, error)
-	FindByID(id uint) (*model.User, error)
-	FindByUsername(username string) (*model.User, error)
-	Create(user *model.User) error
-	Update(user *model.User) error
-	Delete(id uint) error
-	FindAllByParams(req dto.UserRequest) ([]model.User, int64, error)
+	FindAll(ctx context.Context) ([]model.User, error)
+	FindByID(ctx context.Context, id uint) (*model.User, error)
+	FindByUsername(ctx context.Context, username string) (*model.User, error)
+	Create(ctx context.Context, user *model.User) error
+	Update(ctx context.Context, user *model.User) error
+	Delete(ctx context.Context, id uint) error
+	FindAllByParams(ctx context.Context, req dto.UserRequest) ([]model.User, int64, error)
 }
 
 type userRepository struct {
@@ -30,16 +31,16 @@ func NewUserRepository(db *gorm.DB) UserRepository {
 }
 
 // FindAll 获取所有用户
-func (r *userRepository) FindAll() ([]model.User, error) {
+func (r *userRepository) FindAll(ctx context.Context) ([]model.User, error) {
 	var users []model.User
-	err := r.db.Find(&users).Error
+	err := r.db.WithContext(ctx).Find(&users).Error
 	return users, err
 }
 
 // FindByID 根据ID查找用户
-func (r *userRepository) FindByID(id uint) (*model.User, error) {
+func (r *userRepository) FindByID(ctx context.Context, id uint) (*model.User, error) {
 	var user model.User
-	err := r.db.First(&user, id).Error
+	err := r.db.WithContext(ctx).First(&user, id).Error
 	if err != nil {
 		return nil, err
 	}
@@ -47,9 +48,9 @@ func (r *userRepository) FindByID(id uint) (*model.User, error) {
 }
 
 // FindByUsername 根据用户名查找用户
-func (r *userRepository) FindByUsername(username string) (*model.User, error) {
+func (r *userRepository) FindByUsername(ctx context.Context, username string) (*model.User, error) {
 	var user model.User
-	err := r.db.Where("username = ?", username).First(&user).Error
+	err := r.db.WithContext(ctx).Where("username = ?", username).First(&user).Error
 	if err != nil {
 		return nil, err
 	}
@@ -57,23 +58,23 @@ func (r *userRepository) FindByUsername(username string) (*model.User, error) {
 }
 
 // Create 创建用户
-func (r *userRepository) Create(user *model.User) error {
-	return r.db.Create(user).Error
+func (r *userRepository) Create(ctx context.Context, user *model.User) error {
+	return r.db.WithContext(ctx).Create(user).Error
 }
 
 // Update 更新用户
-func (r *userRepository) Update(user *model.User) error {
-	return r.db.Save(user).Error
+func (r *userRepository) Update(ctx context.Context, user *model.User) error {
+	return r.db.WithContext(ctx).Save(user).Error
 }
 
 // Delete 删除用户（软删除）
-func (r *userRepository) Delete(id uint) error {
-	return r.db.Delete(&model.User{}, id).Error
+func (r *userRepository) Delete(ctx context.Context, id uint) error {
+	return r.db.WithContext(ctx).Delete(&model.User{}, id).Error
 }
 
-func (r *userRepository) FindAllByParams(req dto.UserRequest) ([]model.User, int64, error) {
+func (r *userRepository) FindAllByParams(ctx context.Context, req dto.UserRequest) ([]model.User, int64, error) {
 	var users []model.User
-	query := r.db.Model(&model.User{})
+	query := r.db.WithContext(ctx).Model(&model.User{})
 	if req.Name != "" {
 		query = query.Where("name LIKE ?", "%"+req.Name+"%")
 	}

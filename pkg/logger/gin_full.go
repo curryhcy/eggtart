@@ -2,6 +2,7 @@ package logger
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"time"
@@ -30,6 +31,8 @@ func FullLogger(recordReqBody, recordRespBody bool) gin.HandlerFunc {
 		// 生成 trace_id
 		traceID := uuid.New().String()
 		c.Set("trace_id", traceID)
+		ctxWithTrace := context.WithValue(c.Request.Context(), traceIDContextKey{}, traceID)
+		c.Request = c.Request.WithContext(ctxWithTrace)
 
 		// 安全读取请求 body
 		var reqBodyStr string

@@ -21,8 +21,9 @@ func PermissionMiddleware(requiredPermission string) gin.HandlerFunc {
 		}
 
 		// 获取用户的所有角色
+		reqCtx := c.Request.Context()
 		userRoleService := service.GetUserRoleService()
-		roles, err := userRoleService.GetUserRoles(userID)
+		roles, err := userRoleService.GetUserRoles(reqCtx, userID)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, dto.ErrorResponse(500, "获取用户角色失败"))
 			c.Abort()
@@ -34,7 +35,7 @@ func PermissionMiddleware(requiredPermission string) gin.HandlerFunc {
 		hasPermission := false
 
 		for _, role := range roles {
-			permissions, err := rolePermissionService.GetRolePermissions(role.ID)
+			permissions, err := rolePermissionService.GetRolePermissions(reqCtx, role.ID)
 			if err != nil {
 				continue
 			}
@@ -74,8 +75,9 @@ func RoleMiddleware(requiredRoles ...string) gin.HandlerFunc {
 		}
 
 		// 获取用户的所有角色
+		reqCtx := c.Request.Context()
 		userRoleService := service.GetUserRoleService()
-		roles, err := userRoleService.GetUserRoles(userID)
+		roles, err := userRoleService.GetUserRoles(reqCtx, userID)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, dto.ErrorResponse(500, "获取用户角色失败"))
 			c.Abort()

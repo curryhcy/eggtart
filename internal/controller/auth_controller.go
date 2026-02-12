@@ -30,9 +30,10 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
+	reqCtx := ctx.Request.Context()
 
 	// 查找用户
-	user, err := ac.userService.FindByUsername(req.Username)
+	user, err := ac.userService.FindByUsername(reqCtx, req.Username)
 	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "用户名或密码错误"))
 		return
@@ -51,21 +52,21 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 	}
 
 	// 获取权限
-	permissions, err := ac.userService.FindPermissionsByUserID(user.ID)
+	permissions, err := ac.userService.FindPermissionsByUserID(reqCtx, user.ID)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户权限失败"))
 		return
 	}
 	// 获取角色
-	roles, err := ac.userService.FindRolesByUserID(user.ID)
+	roles, err := ac.userService.FindRolesByUserID(reqCtx, user.ID)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户角色失败"))
 		return
 	}
 	// 获取部门信息
-	department, err := ac.userService.FindDepartmentByID(user.DepartmentID)
+	department, err := ac.userService.FindDepartmentByID(reqCtx, user.DepartmentID)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取部门信息失败"))
@@ -116,9 +117,10 @@ func (ac *AuthController) Register(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
+	reqCtx := ctx.Request.Context()
 
 	// 检查用户名是否已存在
-	existingUser, _ := ac.userService.FindByUsername(req.Username)
+	existingUser, _ := ac.userService.FindByUsername(reqCtx, req.Username)
 	if existingUser != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "用户名已存在"))
 		return
@@ -142,7 +144,7 @@ func (ac *AuthController) Register(ctx *gin.Context) {
 		Status:   1,
 	}
 
-	if err := ac.userService.Create(user); err != nil {
+	if err := ac.userService.Create(reqCtx, user); err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "注册失败"))
 		return
@@ -162,26 +164,27 @@ func (ac *AuthController) GetUserInfo(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(401, "未登录"))
 		return
 	}
+	reqCtx := ctx.Request.Context()
 
-	user, err := ac.userService.FindByID(userID.(uint))
+	user, err := ac.userService.FindByID(reqCtx, userID.(uint))
 	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(404, "用户不存在"))
 		return
 	}
-	permissions, err := ac.userService.FindPermissionsByUserID(user.ID)
+	permissions, err := ac.userService.FindPermissionsByUserID(reqCtx, user.ID)
 	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户权限失败"))
 		return
 	}
 	// 获取角色
-	roles, err := ac.userService.FindRolesByUserID(user.ID)
+	roles, err := ac.userService.FindRolesByUserID(reqCtx, user.ID)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户角色失败"))
 		return
 	}
 	// 获取部门信息
-	department, err := ac.userService.FindDepartmentByID(user.DepartmentID)
+	department, err := ac.userService.FindDepartmentByID(reqCtx, user.DepartmentID)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取部门信息失败"))

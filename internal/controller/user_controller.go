@@ -33,7 +33,8 @@ func (c *UserController) GetUsers(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
-	users, total, err := c.userService.GetAll(pageReq)
+	reqCtx := ctx.Request.Context()
+	users, total, err := c.userService.GetAll(reqCtx, pageReq)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户列表失败"))
@@ -63,7 +64,8 @@ func (c *UserController) GetUserByID(ctx *gin.Context) {
 		return
 	}
 
-	user, err := c.userService.GetByID(uint(id))
+	reqCtx := ctx.Request.Context()
+	user, err := c.userService.GetByID(reqCtx, uint(id))
 	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(404, "用户不存在"))
 		return
@@ -87,7 +89,8 @@ func (c *UserController) CreateUser(ctx *gin.Context) {
 		return
 	}
 
-	if err := c.userService.Create(user); err != nil {
+	reqCtx := ctx.Request.Context()
+	if err := c.userService.Create(reqCtx, user); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
 	}
@@ -119,7 +122,8 @@ func (c *UserController) UpdateUser(ctx *gin.Context) {
 	}
 
 	user.ID = uint(id)
-	if err := c.userService.Update(user); err != nil {
+	reqCtx := ctx.Request.Context()
+	if err := c.userService.Update(reqCtx, user); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
 	}
@@ -142,7 +146,8 @@ func (c *UserController) DeleteUser(ctx *gin.Context) {
 		return
 	}
 
-	if err := c.userService.Delete(uint(id)); err != nil {
+	reqCtx := ctx.Request.Context()
+	if err := c.userService.Delete(reqCtx, uint(id)); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
 	}

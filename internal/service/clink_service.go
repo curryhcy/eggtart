@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/pkg/client/clinkcc"
 	"sync"
@@ -8,15 +9,15 @@ import (
 
 type ClinkService interface {
 	// 获取authToken
-	GetAuthToken(req *dto.GetClinkAuthTokenRequest) (*dto.GetClinkAuthTokenResponse, error)
+	GetAuthToken(ctx context.Context, req *dto.GetClinkAuthTokenRequest) (*dto.GetClinkAuthTokenResponse, error)
 	// 获取agentToken
-	GetAgentToken(req *dto.GetClinkAgentTokenRequest) (*dto.GetClinkAgentTokenResponse, error)
+	GetAgentToken(ctx context.Context, req *dto.GetClinkAgentTokenRequest) (*dto.GetClinkAgentTokenResponse, error)
 	// 获取队列列表
-	ListQueues() (*clinkcc.ListQueuesResponse, error)
+	ListQueues(ctx context.Context) (*clinkcc.ListQueuesResponse, error)
 	// 创建坐席
-	CreateClient(req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error)
+	CreateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error)
 	// 创建话机
-	CreateExten(req *clinkcc.CreateExtenRequest) (*clinkcc.CreateExtenResponse, error)
+	CreateExten(ctx context.Context, req *clinkcc.CreateExtenRequest) (*clinkcc.CreateExtenResponse, error)
 }
 
 type clinkService struct {
@@ -35,7 +36,7 @@ func GetClinkService() ClinkService {
 	return clinkServiceInstance
 }
 
-func (s *clinkService) GetAuthToken(req *dto.GetClinkAuthTokenRequest) (*dto.GetClinkAuthTokenResponse, error) {
+func (s *clinkService) GetAuthToken(ctx context.Context, req *dto.GetClinkAuthTokenRequest) (*dto.GetClinkAuthTokenResponse, error) {
 	clinkccClient := clinkcc.GetClient()
 	resp, err := clinkccClient.GetAuthToken(&clinkcc.GetAuthTokenRequest{
 		Username: req.Username,
@@ -49,9 +50,9 @@ func (s *clinkService) GetAuthToken(req *dto.GetClinkAuthTokenRequest) (*dto.Get
 	}, nil
 }
 
-func (s *clinkService) GetAgentToken(req *dto.GetClinkAgentTokenRequest) (*dto.GetClinkAgentTokenResponse, error) {
+func (s *clinkService) GetAgentToken(ctx context.Context, req *dto.GetClinkAgentTokenRequest) (*dto.GetClinkAgentTokenResponse, error) {
 	clinkccClient := clinkcc.GetClient()
-	res, err := s.GetAuthToken(&dto.GetClinkAuthTokenRequest{
+	res, err := s.GetAuthToken(ctx, &dto.GetClinkAuthTokenRequest{
 		Username: "admin",
 	})
 	if err != nil {
@@ -71,17 +72,17 @@ func (s *clinkService) GetAgentToken(req *dto.GetClinkAgentTokenRequest) (*dto.G
 	}, nil
 }
 
-func (s *clinkService) ListQueues() (*clinkcc.ListQueuesResponse, error) {
+func (s *clinkService) ListQueues(ctx context.Context) (*clinkcc.ListQueuesResponse, error) {
 	clinkccClient := clinkcc.GetClient()
 	return clinkccClient.ListQueues()
 }
 
-func (s *clinkService) CreateClient(req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error) {
+func (s *clinkService) CreateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error) {
 	clinkccClient := clinkcc.GetClient()
 	return clinkccClient.CreateClient(req)
 }
 
-func (s *clinkService) CreateExten(req *clinkcc.CreateExtenRequest) (*clinkcc.CreateExtenResponse, error) {
+func (s *clinkService) CreateExten(ctx context.Context, req *clinkcc.CreateExtenRequest) (*clinkcc.CreateExtenResponse, error) {
 	clinkccClient := clinkcc.GetClient()
 	return clinkccClient.CreateExten(req)
 }

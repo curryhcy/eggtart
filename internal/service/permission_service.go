@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
@@ -9,11 +10,11 @@ import (
 )
 
 type PermissionService interface {
-	Create(permission *model.Permission) error
-	FindAll() ([]dto.PermissionResponse, error)
-	FindByID(id uint) (*model.Permission, error)
-	Update(permission *model.Permission) error
-	Delete(id uint) error
+	Create(ctx context.Context, permission *model.Permission) error
+	FindAll(ctx context.Context) ([]dto.PermissionResponse, error)
+	FindByID(ctx context.Context, id uint) (*model.Permission, error)
+	Update(ctx context.Context, permission *model.Permission) error
+	Delete(ctx context.Context, id uint) error
 }
 
 type permissionService struct {
@@ -40,12 +41,12 @@ func (s *permissionService) getRepo() dao.PermissionRepository {
 	return s.repo
 }
 
-func (s *permissionService) Create(permission *model.Permission) error {
-	return s.getRepo().Create(permission)
+func (s *permissionService) Create(ctx context.Context, permission *model.Permission) error {
+	return s.getRepo().Create(ctx, permission)
 }
 
-func (s *permissionService) FindAll() ([]dto.PermissionResponse, error) {
-	permissions, err := s.getRepo().FindAll()
+func (s *permissionService) FindAll(ctx context.Context) ([]dto.PermissionResponse, error) {
+	permissions, err := s.getRepo().FindAll(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -70,14 +71,14 @@ func (s *permissionService) FindAll() ([]dto.PermissionResponse, error) {
 	return permissionResponses, nil
 }
 
-func (s *permissionService) FindByID(id uint) (*model.Permission, error) {
-	return s.getRepo().FindByID(id)
+func (s *permissionService) FindByID(ctx context.Context, id uint) (*model.Permission, error) {
+	return s.getRepo().FindByID(ctx, id)
 }
 
-func (s *permissionService) Update(permission *model.Permission) error {
-	return s.getRepo().Update(permission)
+func (s *permissionService) Update(ctx context.Context, permission *model.Permission) error {
+	return s.getRepo().Update(ctx, permission)
 }
 
-func (s *permissionService) Delete(id uint) error {
-	return s.getRepo().Delete(id)
+func (s *permissionService) Delete(ctx context.Context, id uint) error {
+	return s.getRepo().Delete(ctx, id)
 }

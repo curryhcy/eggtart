@@ -26,7 +26,8 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 		return
 	}
 	logger.Info(ctx, "AddTaskRecordCall start2")
-	if err := service.GetTaskCallService().AddTaskRecordCall(ctx, callRecordData); err != nil {
+	reqCtx := ctx.Request.Context()
+	if err := service.GetTaskCallService().AddTaskRecordCall(reqCtx, callRecordData); err != nil {
 		logger.Error(ctx, err.Error())
 		_ = ctx.AbortWithError(http.StatusInternalServerError, err)
 		return

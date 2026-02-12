@@ -27,7 +27,8 @@ func (cc *ClinkController) GetAuthToken(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
-	resp, err := cc.clinkService.GetAuthToken(&req)
+	reqCtx := ctx.Request.Context()
+	resp, err := cc.clinkService.GetAuthToken(reqCtx, &req)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取鉴权令牌失败"))
@@ -44,7 +45,8 @@ func (cc *ClinkController) GetAgentToken(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
-	resp, err := cc.clinkService.GetAgentToken(&req)
+	reqCtx := ctx.Request.Context()
+	resp, err := cc.clinkService.GetAgentToken(reqCtx, &req)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取座席令牌失败"))
@@ -55,7 +57,8 @@ func (cc *ClinkController) GetAgentToken(ctx *gin.Context) {
 
 // ListQueues 获取队列列表
 func (cc *ClinkController) ListQueues(ctx *gin.Context) {
-	resp, err := cc.clinkService.ListQueues()
+	reqCtx := ctx.Request.Context()
+	resp, err := cc.clinkService.ListQueues(reqCtx)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取队列列表失败"))

@@ -1,17 +1,18 @@
 package dao
 
 import (
+	"context"
 	"eggtart-backend/internal/model"
 
 	"gorm.io/gorm"
 )
 
 type DepartmentRepository interface {
-	Create(department *model.Department) error
-	FindAll() ([]model.Department, error)
-	FindByID(id uint) (*model.Department, error)
-	Update(department *model.Department) error
-	Delete(id uint) error
+	Create(ctx context.Context, department *model.Department) error
+	FindAll(ctx context.Context) ([]model.Department, error)
+	FindByID(ctx context.Context, id uint) (*model.Department, error)
+	Update(ctx context.Context, department *model.Department) error
+	Delete(ctx context.Context, id uint) error
 }
 
 type departmentRepository struct {
@@ -22,29 +23,29 @@ func NewDepartmentRepository(db *gorm.DB) DepartmentRepository {
 	return &departmentRepository{db: db}
 }
 
-func (r *departmentRepository) Create(department *model.Department) error {
-	return r.db.Create(department).Error
+func (r *departmentRepository) Create(ctx context.Context, department *model.Department) error {
+	return r.db.WithContext(ctx).Create(department).Error
 }
 
-func (r *departmentRepository) FindAll() ([]model.Department, error) {
+func (r *departmentRepository) FindAll(ctx context.Context) ([]model.Department, error) {
 	var departments []model.Department
-	err := r.db.Find(&departments).Error
+	err := r.db.WithContext(ctx).Find(&departments).Error
 	return departments, err
 }
 
-func (r *departmentRepository) FindByID(id uint) (*model.Department, error) {
+func (r *departmentRepository) FindByID(ctx context.Context, id uint) (*model.Department, error) {
 	var department model.Department
-	err := r.db.First(&department, id).Error
+	err := r.db.WithContext(ctx).First(&department, id).Error
 	if err != nil {
 		return nil, err
 	}
 	return &department, nil
 }
 
-func (r *departmentRepository) Update(department *model.Department) error {
-	return r.db.Save(department).Error
+func (r *departmentRepository) Update(ctx context.Context, department *model.Department) error {
+	return r.db.WithContext(ctx).Save(department).Error
 }
 
-func (r *departmentRepository) Delete(id uint) error {
-	return r.db.Delete(&model.Department{}, id).Error
+func (r *departmentRepository) Delete(ctx context.Context, id uint) error {
+	return r.db.WithContext(ctx).Delete(&model.Department{}, id).Error
 }

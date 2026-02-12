@@ -1,17 +1,18 @@
 package dao
 
 import (
+	"context"
 	"eggtart-backend/internal/model"
 
 	"gorm.io/gorm"
 )
 
 type PermissionRepository interface {
-	Create(permission *model.Permission) error
-	FindAll() ([]model.Permission, error)
-	FindByID(id uint) (*model.Permission, error)
-	Update(permission *model.Permission) error
-	Delete(id uint) error
+	Create(ctx context.Context, permission *model.Permission) error
+	FindAll(ctx context.Context) ([]model.Permission, error)
+	FindByID(ctx context.Context, id uint) (*model.Permission, error)
+	Update(ctx context.Context, permission *model.Permission) error
+	Delete(ctx context.Context, id uint) error
 }
 
 type permissionRepository struct {
@@ -22,29 +23,29 @@ func NewPermissionRepository(db *gorm.DB) PermissionRepository {
 	return &permissionRepository{db: db}
 }
 
-func (r *permissionRepository) Create(permission *model.Permission) error {
-	return r.db.Create(permission).Error
+func (r *permissionRepository) Create(ctx context.Context, permission *model.Permission) error {
+	return r.db.WithContext(ctx).Create(permission).Error
 }
 
-func (r *permissionRepository) FindAll() ([]model.Permission, error) {
+func (r *permissionRepository) FindAll(ctx context.Context) ([]model.Permission, error) {
 	var permissions []model.Permission
-	err := r.db.Find(&permissions).Error
+	err := r.db.WithContext(ctx).Find(&permissions).Error
 	return permissions, err
 }
 
-func (r *permissionRepository) FindByID(id uint) (*model.Permission, error) {
+func (r *permissionRepository) FindByID(ctx context.Context, id uint) (*model.Permission, error) {
 	var permission model.Permission
-	err := r.db.First(&permission, id).Error
+	err := r.db.WithContext(ctx).First(&permission, id).Error
 	if err != nil {
 		return nil, err
 	}
 	return &permission, nil
 }
 
-func (r *permissionRepository) Update(permission *model.Permission) error {
-	return r.db.Save(permission).Error
+func (r *permissionRepository) Update(ctx context.Context, permission *model.Permission) error {
+	return r.db.WithContext(ctx).Save(permission).Error
 }
 
-func (r *permissionRepository) Delete(id uint) error {
-	return r.db.Delete(&model.Permission{}, id).Error
+func (r *permissionRepository) Delete(ctx context.Context, id uint) error {
+	return r.db.WithContext(ctx).Delete(&model.Permission{}, id).Error
 }

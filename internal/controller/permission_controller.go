@@ -23,7 +23,8 @@ func NewPermissionController() *PermissionController {
 
 // GetPermissions 获取所有权限
 func (c *PermissionController) GetPermissions(ctx *gin.Context) {
-	permissions, err := c.permissionService.FindAll()
+	reqCtx := ctx.Request.Context()
+	permissions, err := c.permissionService.FindAll(reqCtx)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取权限列表失败"))
@@ -40,7 +41,8 @@ func (c *PermissionController) GetPermissionByID(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效的权限ID"))
 		return
 	}
-	permission, err := c.permissionService.FindByID(uint(id))
+	reqCtx := ctx.Request.Context()
+	permission, err := c.permissionService.FindByID(reqCtx, uint(id))
 	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(404, "权限不存在"))
 		return
@@ -56,7 +58,8 @@ func (c *PermissionController) CreatePermission(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
-	if err := c.permissionService.Create(&permission); err != nil {
+	reqCtx := ctx.Request.Context()
+	if err := c.permissionService.Create(reqCtx, &permission); err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "创建权限失败"))
 		return
@@ -79,7 +82,8 @@ func (c *PermissionController) UpdatePermission(ctx *gin.Context) {
 		return
 	}
 	permission.ID = uint(id)
-	if err := c.permissionService.Update(&permission); err != nil {
+	reqCtx := ctx.Request.Context()
+	if err := c.permissionService.Update(reqCtx, &permission); err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "更新权限失败"))
 		return
@@ -95,7 +99,8 @@ func (c *PermissionController) DeletePermission(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效的权限ID"))
 		return
 	}
-	if err := c.permissionService.Delete(uint(id)); err != nil {
+	reqCtx := ctx.Request.Context()
+	if err := c.permissionService.Delete(reqCtx, uint(id)); err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "删除权限失败"))
 		return

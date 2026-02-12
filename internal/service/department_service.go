@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
@@ -9,11 +10,11 @@ import (
 )
 
 type DepartmentService interface {
-	Create(department *model.Department) error
-	FindAll() ([]dto.DepartmentResponse, error)
-	FindByID(id uint) (*model.Department, error)
-	Update(department *model.Department) error
-	Delete(id uint) error
+	Create(ctx context.Context, department *model.Department) error
+	FindAll(ctx context.Context) ([]dto.DepartmentResponse, error)
+	FindByID(ctx context.Context, id uint) (*model.Department, error)
+	Update(ctx context.Context, department *model.Department) error
+	Delete(ctx context.Context, id uint) error
 }
 
 type departmentService struct {
@@ -40,12 +41,12 @@ func (s *departmentService) getRepo() dao.DepartmentRepository {
 	return s.repo
 }
 
-func (s *departmentService) Create(department *model.Department) error {
-	return s.getRepo().Create(department)
+func (s *departmentService) Create(ctx context.Context, department *model.Department) error {
+	return s.getRepo().Create(ctx, department)
 }
 
-func (s *departmentService) FindAll() ([]dto.DepartmentResponse, error) {
-	departments, err := s.getRepo().FindAll()
+func (s *departmentService) FindAll(ctx context.Context) ([]dto.DepartmentResponse, error) {
+	departments, err := s.getRepo().FindAll(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -70,14 +71,14 @@ func (s *departmentService) FindAll() ([]dto.DepartmentResponse, error) {
 
 	return departmentResponses, nil
 }
-func (s *departmentService) FindByID(id uint) (*model.Department, error) {
-	return s.getRepo().FindByID(id)
+func (s *departmentService) FindByID(ctx context.Context, id uint) (*model.Department, error) {
+	return s.getRepo().FindByID(ctx, id)
 }
 
-func (s *departmentService) Update(department *model.Department) error {
-	return s.getRepo().Update(department)
+func (s *departmentService) Update(ctx context.Context, department *model.Department) error {
+	return s.getRepo().Update(ctx, department)
 }
 
-func (s *departmentService) Delete(id uint) error {
-	return s.getRepo().Delete(id)
+func (s *departmentService) Delete(ctx context.Context, id uint) error {
+	return s.getRepo().Delete(ctx, id)
 }
