@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"eggtart-backend/internal/dao"
+	"eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/database"
 	"sync"
@@ -12,6 +13,7 @@ import (
 
 type TaskCallService interface {
 	AddTaskRecordCall(ctx context.Context, data model.TiCallRecord) error
+	TiCallBackHandle(ctx context.Context, data req.TiCallBackReq) error
 }
 
 type taskCallService struct {
@@ -27,6 +29,7 @@ var (
 func GetTaskCallService() TaskCallService {
 	taskCallOnce.Do(func() {
 		taskCallServiceInstance = &taskCallService{}
+
 	})
 	return taskCallServiceInstance
 }
@@ -36,6 +39,23 @@ func (s *taskCallService) getRepo() dao.TaskCallRepository {
 		s.repo = dao.NewTaskCallRepository(database.GetDB())
 	})
 	return s.repo
+}
+
+func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req.TiCallBackReq) error {
+
+	_, exists, err := s.getRepo().FindTaskCallByMainUniqueId(ctx, callBackData.MainUniqueId)
+	// 处理查询错误（排除记录不存在的正常情况）
+	if err != nil && err != gorm.ErrRecordNotFound {
+		return err
+	}
+
+	// 如果存在，执行更新操作(正常都应该走更新)
+	if exists {
+		//s.handleExistingTaskCall(ctx, existingTaskCall, data)
+	} else {
+		// todo 创建新的回调记录
+	}
+	return nil
 }
 
 // AddTaskRecordCall 添加通话记录服务方法
