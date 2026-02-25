@@ -1,41 +1,61 @@
 package req
 
 type TiCallBackReq struct {
-	Code                    string  `json:"code"`                    // 状态码，标识座席当前状态（如：OFFLINE、IDLE、BUSY等）
-	StartTimeMillis         int64   `json:"startTimeMillis"`         // 事件开始时间戳（毫秒）
-	ClientName              string  `json:"clientName"`              // 客户端名称
-	Type                    string  `json:"type"`                    // 消息类型，始终为"event"
-	UUID                    string  `json:"uuid"`                    // 唯一标识符
-	CallType                *int    `json:"callType,omitempty"`      // 呼叫类型（可选），当设备状态为请求、响铃、使用中时传递
-	DeviceStatus            int     `json:"deviceStatus"`            // 设备状态：0-空闲,1-锁定,2-请求,3-响铃,4-使用中
-	IbClientAnsweredRate    float64 `json:"ibClientAnsweredRate"`    // 呼入客户接听率
-	BindTel                 string  `json:"bindTel"`                 // 绑定号码
-	IbClientUnansweredCount int     `json:"ibClientUnansweredCount"` // 呼入客户未接听数量
-	Scope                   string  `json:"scope"`                   // 作用范围
-	Action                  string  `json:"action"`                  // 状态动作（如：offline、idle、pause等）
-	StartTime               int64   `json:"startTime"`               // 开始时间
-	Event                   string  `json:"event"`                   // 事件名称（如：status、ringing、previewOutcallBridge等）
-	QuickUnlinkCount        int     `json:"quickUnlinkCount"`        // 快速挂断次数
-	Cno                     string  `json:"cno"`                     // 座席工号
-	BridgeCallCount         int     `json:"bridgeCallCount"`         // 桥接通话次数
-	BindType                int     `json:"bindType"`                // 绑定类型：1-普通电话,2-IP话机号,3-软电话
-	LoginDuration           int     `json:"loginDuration"`           // 登录时长（秒）
-	IncomingCallCount       int     `json:"incomingCallCount"`       // 呼入电话数量
-	LoginStatus             int     `json:"loginStatus"`             // 登录状态：0-离线,1-空闲,2-忙碌,3-整理
-	AgentStatus             string  `json:"agentStatus"`             // 座席状态描述
-	StateDuration           int     `json:"stateDuration"`           // 状态持续时间（秒）
-	StatusMonitorValue      string  `json:"statusMonitorValue"`      // 状态监控值
-	MainUniqueId            string  `json:"mainUniqueId"`            // 主通话唯一标识（弹屏事件中传递）
-	EnterpriseId            int64   `json:"enterpriseId"`            // 企业ID
-	IbClientTotalCount      int     `json:"ibClientTotalCount"`      // 呼入客户总数量
-	IbClientAnsweredCount   int     `json:"ibClientAnsweredCount"`   // 呼入客户接听数量
+	// 企业ID（多个来源合并）
+	EnterpriseId int64 `json:"enterpriseId"` // 企业ID
 
-	// 以下为根据不同事件可能存在的字段
-	CustomerNumber        *string `json:"customerNumber,omitempty"`        // 客户号码（弹屏、预览外呼等事件中传递）
-	CustomerNumberEncrypt *string `json:"customerNumberEncrypt,omitempty"` // 加密的客户号码
-	WrapupTime            *int    `json:"wrapupTime,omitempty"`            // 整理时间（WRAPUP状态时）
-	IsHangup              *int    `json:"isHangup,omitempty"`              // 是否挂断
-	DisplayBusinessTag    *int    `json:"displayBusinessTag,omitempty"`    // 显示业务标签
-	DisplayTicketTag      *int    `json:"displayTicketTag,omitempty"`      // 显示工单标签
+	// 通话ID
+	MainUniqueId    string `json:"mainUniqueId"`          // 主通话ID
+	UniqueId        string `json:"uniqueId"`              // 从通话ID
+	RequestUniqueId string `json:"cdr_request_unique_id"` // 请求ID
 
+	// 客户信息
+	CustomerNumber        string `json:"customerNumber"`              // 客户号码
+	CustomerNumberEncrypt string `json:"cdr_customer_number_encrypt"` // 客户加密号码
+	CustomerAreaCode      string `json:"customerAreaCode"`            // 客户号码区号
+	CustomerNumberType    string `json:"cdr_customer_number_type"`    // 客户号码类型
+	CustomerProvince      string `json:"customerProvince"`            // 客户省份
+	CustomerCity          string `json:"customerCity"`                // 客户城市
+
+	// 呼叫状态
+	Status       string `json:"cdr_status"`   // 呼叫状态
+	CallType     string `json:"callType"`     // 呼叫类型，1：呼入，4：外呼
+	StatusResult string `json:"statusResult"` // 呼叫结果
+	StatusRobot  string `json:"statusRobot"`  // 机器人接听状态
+	OnHookSource string `json:"onHookSource"` // 挂断方
+
+	// 号码信息
+	Hotline                string `json:"hotline"`                   // 热线号码
+	NumberTrunk            string `json:"numberTrunk"`               // 目的码
+	Clid                   string `json:"cdr_clid"`                  // 座席侧外显
+	PreviewOutcallLeftClid string `json:"preview_outcall_left_clid"` // 客户侧外显
+
+	// 座席信息
+	Cno          string `json:"cdr_cno"`          // 座席工号
+	CalleeCno    string `json:"cdr_callee_cno"`   // 座席号
+	AgentNumber  string `json:"cdr_agent_number"` // 座席号码
+	FirstCallCno string `json:"firstCallCno"`     // 首呼座席
+	ClientNumber string `json:"clientNumber"`     // 首呼座席电话
+
+	// 队列信息
+	Queue         string `json:"cdr_queue"`           // 队列号
+	Qno           string `json:"qno"`                 // 队列号
+	FirstCallQno  string `json:"firstCallQno"`        // 首呼队列
+	JoinQueueTime int64  `json:"cdr_join_queue_time"` // 加入队列时间
+
+	// 时间字段
+	StartTime  int64 `json:"startTime"`  // 开始时间
+	AnswerTime int64 `json:"answerTime"` // 应答时间
+	BridgeTime int64 `json:"bridgeTime"` // 桥接时间
+	EndTime    int64 `json:"endTime"`    // 结束时间
+
+	// 录音和结束信息
+	RecordFile  string `json:"recordFile"`        // 录音文件
+	RecordFile1 string `json:"cdr_record_file_1"` // 录音文件地址
+	EndReason   string `json:"endReason"`         // 结束原因
+	IsHangup    *int   `json:"isHangup"`          // 是否挂断
+
+	// 展示标签
+	DisplayBusinessTag *int `json:"displayBusinessTag"` // 显示业务标签
+	DisplayTicketTag   *int `json:"displayTicketTag"`   // 显示工单标签
 }
