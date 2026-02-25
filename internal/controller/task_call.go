@@ -42,7 +42,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 	logger.Info(ctx, "TiCallBack start")
 	var callBackData req.TiCallBackReq
 	if err := ctx.ShouldBindJSON(&callBackData); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Error(ctx, "TiCallBack 参数解析失败: %s", err.Error())
 		_ = ctx.AbortWithError(http.StatusInternalServerError, err)
 		return
 	}

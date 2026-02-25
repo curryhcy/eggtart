@@ -40,7 +40,8 @@ func InfoJSON(c *gin.Context, msg string, data interface{}) {
 }
 
 // 封装 error 日志
-func Error(c *gin.Context, msg string) {
+func Error(c *gin.Context, format string, args ...interface{}) {
+	msg := fmt.Sprintf(format, args...)
 	getLogger(c).Error().Str("msg", msg).Send()
 }
 
