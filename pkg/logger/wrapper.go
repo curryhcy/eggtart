@@ -22,7 +22,11 @@ func getLogger(c *gin.Context) *zerolog.Logger {
 }
 
 // 封装 info 日志
-func Info(c *gin.Context, msg string) {
+func Info(c *gin.Context, format string, args ...interface{}) {
+	msg := format
+	if len(args) > 0 {
+		msg = fmt.Sprintf(format, args...)
+	}
 	getLogger(c).Info().Str("msg", msg).Send()
 }
 
