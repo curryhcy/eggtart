@@ -5,6 +5,8 @@ type TiCallBackReq struct {
 	// 企业ID - 实际数据是字符串
 	EnterpriseId string `json:"cdr_enterprise_id"` // 企业ID
 
+	CallBackType string `json:"call_back_type"` // 1外呼挂机推送
+
 	// 通话ID
 	MainUniqueId    string `json:"cdr_main_unique_id"`    // 通话ID
 	RequestUniqueId string `json:"cdr_request_unique_id"` // 请求ID

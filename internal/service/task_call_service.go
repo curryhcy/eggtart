@@ -145,6 +145,15 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 			callType = 2 // 呼出
 		}
 		updateData["call_type"] = callType
+
+		// 根据呼叫类型设置主叫和被叫号码
+		if data.CallType == "1" { // 呼入
+			updateData["caller_phone"] = data.CustomerNumber
+			updateData["callee_phone"] = data.NumberTrunk
+		} else if data.CallType == "4" { // 外呼
+			updateData["caller_phone"] = data.Clid
+			updateData["callee_phone"] = data.CustomerNumber
+		}
 	}
 
 	// 通话状态转换
@@ -163,14 +172,9 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	if data.Cno != "" {
 		updateData["seat_code"] = data.Cno
 	}
-	if data.AgentNumber != "" {
-		updateData["agent_number"] = data.AgentNumber
-	}
-
-	// 主叫被叫号码
-	if data.Clid != "" {
-		updateData["caller_phone"] = data.Clid
-	}
+	//if data.AgentNumber != "" {
+	//	updateData["agent_number"] = data.AgentNumber
+	//}
 
 	// 通话时间处理
 	if data.StartTime != "" && data.StartTime != "0" {
