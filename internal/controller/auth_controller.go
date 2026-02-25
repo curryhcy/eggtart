@@ -179,14 +179,14 @@ func (ac *AuthController) GetUserInfo(ctx *gin.Context) {
 	// 获取角色
 	roles, err := ac.userService.FindRolesByUserID(reqCtx, user.ID)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Error(ctx, "%s", err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户角色失败"))
 		return
 	}
 	// 获取部门信息
 	department, err := ac.userService.FindDepartmentByID(reqCtx, user.DepartmentID)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Error(ctx, "%s", err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取部门信息失败"))
 		return
 	}

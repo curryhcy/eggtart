@@ -51,9 +51,12 @@ func (r *roleRepository) Delete(ctx context.Context, id uint) error {
 	return r.db.WithContext(ctx).Delete(&model.Role{}, id).Error
 }
 
-// 根据用户id返回角色列表
+// 根据用户id返回角色列表,不要user_roles表中的deleted_at字段
 func (r *roleRepository) FindRolesByUserID(ctx context.Context, userID uint) ([]model.Role, error) {
 	var roles []model.Role
-	err := r.db.WithContext(ctx).Joins("JOIN user_roles ON user_roles.role_id = roles.id").Where("user_roles.user_id = ?", userID).Find(&roles).Error
+	err := r.db.WithContext(ctx).
+		Joins("JOIN user_roles ON user_roles.role_id = roles.id").
+		Where("user_roles.user_id = ?", userID).
+		Find(&roles).Error
 	return roles, err
 }
