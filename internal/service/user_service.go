@@ -188,18 +188,43 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 		return err
 	}
 	// 更新用户角色
-	if len(user.RoleIDs) > 0 {
-		// 先移除所有角色
-		err := GetUserRoleService().RemoveAllRolesFromUser(ctx, user.ID)
-		if err != nil {
-			return err
+	existingRoles, err := GetUserRoleService().GetUserRoles(ctx, user.ID)
+	if err != nil {
+		return err
+	}
+	existingRoleIDs := make(map[uint]bool)
+	for _, r := range existingRoles {
+		existingRoleIDs[r.ID] = true
+	}
+	newRoleIDs := make(map[uint]bool)
+	for _, id := range user.RoleIDs {
+		newRoleIDs[id] = true
+	}
+	var rolesToAdd []uint
+	var rolesToRemove []uint
+	for id := range newRoleIDs {
+		if !existingRoleIDs[id] {
+			rolesToAdd = append(rolesToAdd, id)
 		}
-		// 再分配新角色
-		err = GetUserRoleService().AssignRolesToUser(ctx, user.ID, user.RoleIDs)
+	}
+	for id := range existingRoleIDs {
+		if !newRoleIDs[id] {
+			rolesToRemove = append(rolesToRemove, id)
+		}
+	}
+	if len(rolesToAdd) > 0 {
+		err = GetUserRoleService().AssignRolesToUser(ctx, user.ID, rolesToAdd)
 		if err != nil {
 			return err
 		}
 	}
+	if len(rolesToRemove) > 0 {
+		err = GetUserRoleService().RemoveRolesFromUser(ctx, user.ID, rolesToRemove)
+		if err != nil {
+			return err
+		}
+	}
+
 	// 判断之前是否绑定了天润系统
 	if currentUser.Qnos == nil && user.Qnos != nil {
 		// 创建话机
