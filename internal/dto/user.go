@@ -20,14 +20,16 @@ type UserCreateRequest struct {
 }
 
 type UserListItem struct {
-	ID           uint   `json:"id"`
-	Username     string `json:"username"`
-	Nickname     string `json:"nickname"`
-	Email        string `json:"email"`
-	Phone        string `json:"phone"`
-	DepartmentID uint   `json:"department_id"`
-	Status       int    `json:"status"`
-	RoleIDs      []uint `json:"role_ids"`
+	ID           uint     `json:"id"`
+	Username     string   `json:"username"`
+	Nickname     string   `json:"nickname"`
+	Email        string   `json:"email"`
+	Phone        string   `json:"phone"`
+	DepartmentID uint     `json:"department_id"`
+	Status       int      `json:"status"`
+	RoleIDs      []uint   `json:"role_ids"`
+	Qnos         []string `gorm:"type:json" json:"qnos"` // 设置员工组
+
 }
 
 type UserUpdateRequest struct {

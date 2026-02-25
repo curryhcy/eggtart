@@ -115,12 +115,14 @@ func (c *Client) doPost(path string, bizBody any, respObj any) error {
 	// ✅ 打印响应
 	log.Printf("[Clink][POST] response=%s", string(respBytes))
 	var errResp struct {
-		Code      string `json:"code"`
-		Message   string `json:"message"`
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
 		RequestId string `json:"requestId"`
 	}
-	if err := json.Unmarshal(respBytes, &errResp); err == nil && errResp.Code != "" {
-		return &APIError{Code: errResp.Code, Message: errResp.Message, ReqID: errResp.RequestId}
+	if err := json.Unmarshal(respBytes, &errResp); err == nil && errResp.Error.Code != "" {
+		return &APIError{Code: errResp.Error.Code, Message: errResp.Error.Message, ReqID: errResp.RequestId}
 	}
 
 	if err := json.Unmarshal(respBytes, respObj); err != nil {

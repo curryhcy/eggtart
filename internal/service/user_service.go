@@ -9,7 +9,6 @@ import (
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/utils"
 	"fmt"
-	"strings"
 	"sync"
 )
 
@@ -80,6 +79,7 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 			Status:       user.Status,
 			DepartmentID: user.DepartmentID,
 			RoleIDs:      roleIds,
+			Qnos:         user.Qnos,
 		})
 	}
 	return userList, total, nil
@@ -152,7 +152,7 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 			Cno:      fmt.Sprintf("C%04d", user.ID),
 			Name:     req.Username,
 			AreaCode: "021",
-			Password: strings.ToUpper(user.Username[:1]) + user.Username[1:] + "123",
+			Password: "82a287575927febff7e71a1f330d8c75", // 固定密码, 需和天润对接
 			Qnos:     req.Qnos,
 		})
 		if err != nil {
@@ -218,7 +218,7 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 			Cno:      fmt.Sprintf("%04d", user.ID),
 			Name:     user.Username,
 			AreaCode: "021",
-			Password: strings.ToUpper(user.Username[:1]) + user.Username[1:] + "123",
+			Password: "82a287575927febff7e71a1f330d8c75", // 固定密码, 需和天润对接
 			Qnos:     user.Qnos,
 		})
 		if err != nil {
