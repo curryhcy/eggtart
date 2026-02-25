@@ -18,6 +18,8 @@ type ClinkService interface {
 	CreateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error)
 	// 创建话机
 	CreateExten(ctx context.Context, req *clinkcc.CreateExtenRequest) (*clinkcc.CreateExtenResponse, error)
+	// 更新坐席
+	UpdateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error)
 }
 
 type clinkService struct {
@@ -85,4 +87,9 @@ func (s *clinkService) CreateClient(ctx context.Context, req *clinkcc.CreateClie
 func (s *clinkService) CreateExten(ctx context.Context, req *clinkcc.CreateExtenRequest) (*clinkcc.CreateExtenResponse, error) {
 	clinkccClient := clinkcc.GetClient()
 	return clinkccClient.CreateExten(req)
+}
+
+func (s *clinkService) UpdateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error) {
+	clinkccClient := clinkcc.GetClient()
+	return clinkccClient.UpdateClient(req)
 }
