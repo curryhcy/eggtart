@@ -1,6 +1,9 @@
 package logger
 
 import (
+	"encoding/json"
+	"fmt"
+
 	"github.com/gin-gonic/gin"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
@@ -21,6 +24,19 @@ func getLogger(c *gin.Context) *zerolog.Logger {
 // 封装 info 日志
 func Info(c *gin.Context, msg string) {
 	getLogger(c).Info().Str("msg", msg).Send()
+}
+
+func InfoJSON(c *gin.Context, msg string, data interface{}) {
+	if c == nil {
+		// 如果 c 为 nil，使用默认 logger
+		jsonData, _ := json.Marshal(data) // 改用 Marshal，不要缩进
+		log.Info().Str("msg", fmt.Sprintf("%s: %s", msg, string(jsonData))).Send()
+		return
+	}
+
+	// 使用现有的 Info 方法
+	jsonData, _ := json.Marshal(data) // Marshal，不缩进
+	Info(c, fmt.Sprintf("%s: %s", msg, string(jsonData)))
 }
 
 // 封装 error 日志
