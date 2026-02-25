@@ -28,8 +28,7 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 	}
 
 	logger.InfoJSON(ctx, "AddTaskRecordCall request body", callRecordData)
-	reqCtx := ctx.Request.Context()
-	if err := service.GetTaskCallService().AddTaskRecordCall(reqCtx, callRecordData); err != nil {
+	if err := service.GetTaskCallService().AddTaskRecordCall(ctx, callRecordData); err != nil {
 		logger.Error(ctx, err.Error())
 		_ = ctx.AbortWithError(http.StatusInternalServerError, err)
 		return
@@ -46,7 +45,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		_ = ctx.AbortWithError(http.StatusInternalServerError, err)
 		return
 	}
-	logger.InfoJSON(ctx, "TiCallBack request body", callBackData)
+	logger.InfoJSON(ctx, "TiCallBack request body:", callBackData)
 	reqCtx := ctx.Request.Context()
 	if err := service.GetTaskCallService().TiCallBackHandle(reqCtx, callBackData); err != nil {
 		logger.Error(ctx, err.Error())
