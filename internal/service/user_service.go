@@ -224,6 +224,18 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 		if err != nil {
 			return err
 		}
+	} else {
+		// 更新天润坐席
+		_, err = GetClinkService().UpdateClient(ctx, &clinkcc.CreateClientRequest{
+			Cno:      fmt.Sprintf("%04d", user.ID),
+			Name:     user.Username,
+			AreaCode: "021",
+			Password: "82a287575927febff7e71a1f330d8c75", // 固定密码, 需和天润对接
+			Qnos:     user.Qnos,
+		})
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }

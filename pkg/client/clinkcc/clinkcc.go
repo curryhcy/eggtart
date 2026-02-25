@@ -256,3 +256,12 @@ func (c *Client) CreateExten(req *CreateExtenRequest) (*CreateExtenResponse, err
 	}
 	return &resp, nil
 }
+
+// 更新坐席
+func (c *Client) UpdateClient(req *CreateClientRequest) (*CreateClientResponse, error) {
+	var resp CreateClientResponse
+	if err := c.doPost("/cc/update_client", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}

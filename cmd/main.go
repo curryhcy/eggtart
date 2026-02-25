@@ -28,7 +28,7 @@ func main() {
 	utils.InitJWT(cfg.JWT.Secret, cfg.JWT.ExpireHours)
 
 	if err := database.InitDB(cfg); err != nil {
-		logger.Error(nil, fmt.Sprintf("Failed to connect to database: %v", err))
+		logger.Error(nil, "%s", fmt.Sprintf("Failed to connect to database: %v", err))
 		// 注意：这里不 panic，让应用继续启动，健康检查会返回失败
 	} else {
 		defer database.CloseDB()
@@ -36,15 +36,7 @@ func main() {
 
 	// 初始化 Redis
 	if err := database.InitRedis(cfg); err != nil {
-		logger.Error(nil, fmt.Sprintf("Failed to connect to redis: %v", err))
-		// 注意：这里不 panic，让应用继续启动
-	} else {
-		defer database.CloseRedis()
-	}
-
-	// 初始化 Redis
-	if err := database.InitRedis(cfg); err != nil {
-		logger.Error(nil, fmt.Sprintf("Failed to connect to redis: %v", err))
+		logger.Error(nil, "%s", fmt.Sprintf("Failed to connect to redis: %v", err))
 		// 注意：这里不 panic，让应用继续启动
 	} else {
 		defer database.CloseRedis()
@@ -108,7 +100,7 @@ func main() {
 
 	// 启动服务器
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		logger.Error(nil, fmt.Sprintf("Failed to start server: %v", err))
+		logger.Error(nil, "%s", fmt.Sprintf("Failed to start server: %v", err))
 		panic(fmt.Sprintf("Server failed to start: %v", err))
 	}
 }
