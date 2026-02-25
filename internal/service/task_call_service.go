@@ -139,9 +139,12 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 
 	// 呼叫类型转换
 	if data.CallType != "" {
-		callType := 2 // 默认呼出
+		callType := 0 // 默认0
 		if data.CallType == "4" {
 			callType = 2 // 呼出
+		}
+		if data.CallType == "1" { // 呼入
+			callType = 1 // 呼入
 		}
 		updateData["call_type"] = callType
 
@@ -160,6 +163,8 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 		callStatus := 1 // 默认未接通
 		switch data.Status {
 		case "33": // 已接通
+			callStatus = 2
+		case "1": // 已接通
 			callStatus = 2
 		case "34": // 已挂断/未接通
 			callStatus = 1
