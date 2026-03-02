@@ -34,6 +34,8 @@ func SetupRouter() *gin.Engine {
 	permissionCtrl := controller.NewPermissionController()
 	clinkCtrl := controller.NewClinkController()
 	tiTaskCtrl := controller.NewTaskCallController()
+	milkTeaCtrl := controller.NewMilkTeaController()
+	workbenchCtrl := controller.NewWorkbenchController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -44,6 +46,8 @@ func SetupRouter() *gin.Engine {
 		public.POST("/login", authCtrl.Login)
 		public.POST("/register", authCtrl.Register)
 		public.POST("/tiCallBack", tiTaskCtrl.TiCallBack)
+		// 奶茶示例
+		public.GET("/milktea/menu", milkTeaCtrl.ListMenu)
 	}
 
 	// 受保护路由（需要认证）
@@ -70,6 +74,12 @@ func SetupRouter() *gin.Engine {
 
 		// 天润任务
 		tiTaskCtrlRoutes(protected, tiTaskCtrl)
+
+		// 奶茶下单（需登录）
+		milkteaRoutes(protected, milkTeaCtrl)
+
+		// 工作台相关路由
+		workbenchRoutes(protected, workbenchCtrl)
 	}
 
 	return r
@@ -138,5 +148,22 @@ func clinkRoutes(group *gin.RouterGroup, ctrl *controller.ClinkController) {
 		clinkcc.POST("/authToken", ctrl.GetAuthToken)
 		clinkcc.POST("/agentToken", ctrl.GetAgentToken)
 		clinkcc.GET("/listQueues", ctrl.ListQueues)
+	}
+}
+
+// milkteaRoutes 奶茶相关路由
+func milkteaRoutes(group *gin.RouterGroup, ctrl *controller.MilkTeaController) {
+	m := group.Group("/milktea")
+	{
+		m.POST("/order", ctrl.PlaceOrder)
+	}
+}
+
+// workbenchRoutes 工作台相关路由
+func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchController) {
+	wb := group.Group("/workbench")
+	{
+		wb.POST("/customerInfo", ctrl.GetCustomerInfo)
+		wb.POST("/allCalls", ctrl.GetAllCalls)
 	}
 }
