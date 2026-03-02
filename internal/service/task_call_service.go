@@ -49,8 +49,8 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 	if exists {
 		return s.updateExistingTaskCall(ctx, callBackData)
 	} else {
-		// TODO: 观察数据状态 暂时执行error 处理
-		return fmt.Errorf("TiCallBackHandle 处理回调失败: %w", err)
+		// 任务通话记录不存在，返回明确错误信息
+		return fmt.Errorf("TiCallBackHandle 处理回调失败: 任务通话记录不存在无法更新, MainUniqueId=%s", callBackData.MainUniqueId)
 	}
 }
 
@@ -59,7 +59,6 @@ func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallR
 	// 首先执行基础的数据库操作
 	if err := s.repo.AddTaskRecordCall(ctx.Request.Context(), data); err != nil {
 		logger.Error(ctx, "添加通话记录call_record失败: MainUniqueId=%s, UUID=%s, 错误=%v", data.MainUniqueId, data.UUID, err)
-		return err
 	}
 	logger.Info(ctx, "添加通话记录call_record成功: MainUniqueId=%s, UUID=%s", data.MainUniqueId, data.UUID)
 	// 当uuid和mainUniqueId都不为空时，处理任务通话创建

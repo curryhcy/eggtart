@@ -25,6 +25,7 @@ func getLogger(c *gin.Context) *zerolog.Logger {
 func Info(c *gin.Context, format string, args ...interface{}) {
 	msg := format
 	if len(args) > 0 {
+		// 传入 format 和 args 时，使用 fmt.Sprintf 组合为单一消息字符串
 		msg = fmt.Sprintf(format, args...)
 	}
 	getLogger(c).Info().Str("msg", msg).Send()
