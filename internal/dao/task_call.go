@@ -13,7 +13,7 @@ type TaskCallRepository interface {
 	CreateTaskCall(ctx context.Context, data model.TaskCall) error
 	FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error)
-	FindCallsByFilters(ctx context.Context, customerPhone string, callStatus int, startTime, endTime int64, page, pageSize int) ([]model.TaskCall, int64, error)
+	FindCallsByFilters(ctx context.Context, customerPhone string, callStatus int, page, pageSize int) ([]model.TaskCall, int64, error)
 }
 
 type taskCallRepository struct {
@@ -83,7 +83,7 @@ func (t *taskCallRepository) CreateTaskCall(ctx context.Context, data model.Task
 }
 
 // FindCallsByFilters 实现按条件分页查询
-func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPhone string, callStatus int, startTime, endTime int64, page, pageSize int) ([]model.TaskCall, int64, error) {
+func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPhone string, callStatus int, page, pageSize int) ([]model.TaskCall, int64, error) {
 	var list []model.TaskCall
 	db := t.db.WithContext(ctx).Model(&model.TaskCall{})
 	if customerPhone != "" {
@@ -92,13 +92,6 @@ func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPho
 	if callStatus != 0 {
 		db = db.Where("call_status = ?", callStatus)
 	}
-	if startTime > 0 {
-		db = db.Where("UNIX_TIMESTAMP(call_start_time) >= ?", startTime)
-	}
-	if endTime > 0 {
-		db = db.Where("UNIX_TIMESTAMP(call_start_time) <= ?", endTime)
-	}
-
 	// count total
 	var total int64
 	if err := db.Count(&total).Error; err != nil {

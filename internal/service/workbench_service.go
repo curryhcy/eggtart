@@ -13,7 +13,7 @@ import (
 type WorkbenchService interface {
 	GetAgentInfo(ctx context.Context, seatCode string) (*dto.WorkbenchAgentInfo, error)
 	GetAgentInfoByPhone(ctx context.Context, phone string) (*dto.WorkbenchAgentInfo, error)
-	QueryCallRecords(ctx context.Context, q dto.WorkbenchCallQuery) ([]dto.WorkbenchCallItem, int64, error)
+	GetAllCallsRecords(ctx context.Context, q dto.WorkbenchCallQuery) ([]dto.WorkbenchCallItem, int64, error)
 }
 
 type workbenchService struct {
@@ -51,7 +51,7 @@ func mapTaskCallToDTO(c model.TaskCall) dto.WorkbenchCallItem {
 // GetAgentInfo 查询座席最近一条通话作为示例信息
 func (s *workbenchService) GetAgentInfo(ctx context.Context, seatCode string) (*dto.WorkbenchAgentInfo, error) {
 	repo := s.getRepo()
-	calls, total, err := repo.FindCallsByFilters(ctx, "", 0, 0, 0, 1, 1)
+	calls, total, err := repo.FindCallsByFilters(ctx, "", 0, 1, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func (s *workbenchService) GetAgentInfo(ctx context.Context, seatCode string) (*
 // GetAgentInfoByPhone 根据客户手机号查询最近通话并返回座席相关信息
 func (s *workbenchService) GetAgentInfoByPhone(ctx context.Context, phone string) (*dto.WorkbenchAgentInfo, error) {
 	repo := s.getRepo()
-	calls, total, err := repo.FindCallsByFilters(ctx, phone, 0, 0, 0, 1, 1)
+	calls, total, err := repo.FindCallsByFilters(ctx, phone, 0, 1, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -100,10 +100,10 @@ func (s *workbenchService) GetAgentInfoByPhone(ctx context.Context, phone string
 	}, nil
 }
 
-// QueryCallRecords 分页查询通话记录
-func (s *workbenchService) QueryCallRecords(ctx context.Context, q dto.WorkbenchCallQuery) ([]dto.WorkbenchCallItem, int64, error) {
+// GetAllCallsRecords 分页查询通话记录
+func (s *workbenchService) GetAllCallsRecords(ctx context.Context, q dto.WorkbenchCallQuery) ([]dto.WorkbenchCallItem, int64, error) {
 	repo := s.getRepo()
-	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, q.CallStatus, q.StartTime, q.EndTime, q.Page, q.PageSize)
+	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, q.CallStatus, q.Page, q.PageSize)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -112,9 +112,4 @@ func (s *workbenchService) QueryCallRecords(ctx context.Context, q dto.Workbench
 		items = append(items, mapTaskCallToDTO(c))
 	}
 	return items, total, nil
-}
-
-// NewWorkbenchServiceWithRepo 用于测试，可注入自定义 repo
-func NewWorkbenchServiceWithRepo(r dao.TaskCallRepository) WorkbenchService {
-	return &workbenchService{repo: r}
 }

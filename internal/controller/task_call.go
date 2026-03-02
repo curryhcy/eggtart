@@ -35,9 +35,9 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 		return
 	}
 
-	// 新增逻辑：当 Code 为 BUSY 时返回指定信息，否则返回空（保持原有逻辑）
+	// TODO 临时写死
+	// 新增逻辑：当 Code 为 BUSY or other 时返回指定信息，否则返回空（保持原有逻辑）
 	if callRecordData.Code == "BUSY" {
-		// TODO 临时写死
 		customerName := "任亚磊"
 		// 时间优先取 StartTimeMillis（毫秒），如果为 0，尝试使用 StartTime（假定为秒）并转换为毫秒
 		var ts int64
@@ -53,7 +53,6 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 			callTime = t.Format("15:04")
 		}
 		customerPhone := callRecordData.CustomerNumber
-		// model TiCallRecord 中没有省市字段，customerArea 暂时写死或可由外部数据补充
 		customerArea := "上海-上海"
 
 		resp := dto.BusyResponse{
