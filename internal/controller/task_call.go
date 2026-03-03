@@ -122,8 +122,27 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 
 		duration := time.Since(start)
 		logger.Info(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
+	case "2":
+		var hangUpData req.TiCallHangUpReq
+		if err := json.Unmarshal(body, &hangUpData); err != nil {
+			logger.Error(ctx, "Parse TiCallHangUpReq error: %v, body: %s", err, string(body))
+			ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(500, "解析挂机数据失败"))
+			return
+		}
 
-	case "3": // 话单推送
+		logger.InfoJSON(ctx, "TiCallHangUp full payload", hangUpData)
+
+		//reqCtx := ctx.Request.Context()
+		//if err := service.GetTaskCallService().TiCallHangUpHandle(reqCtx, hangUpData); err != nil {
+		//	logger.Error(ctx, "TiCallHangUp handle error: mainUniqueId=%s err=%v", hangUpData.MainUniqueId, err)
+		//	ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(500,"处理挂机数据失败"))
+		//	return
+		//}
+
+		duration := time.Since(start)
+		logger.Info(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
+
+	default: // 话单推送
 		var billData req.TiCallBackReq
 		if err := json.Unmarshal(body, &billData); err != nil {
 			logger.Error(ctx, "Parse TiCallBackReq error: %v, body: %s", err, string(body))
@@ -142,11 +161,6 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 
 		duration := time.Since(start)
 		logger.Info(ctx, "TiCallBack processed: mainUniqueId=%s duration=%s", billData.MainUniqueId, duration.String())
-
-	default:
-		logger.Error(ctx, "Unknown call_back_type: %s, body: %s", base.CallBackType, string(body))
-		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(500, "未知的回调类型: "+base.CallBackType))
-		return
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
