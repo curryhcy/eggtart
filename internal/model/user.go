@@ -8,7 +8,7 @@ type User struct {
 	Email        string   `json:"email" gorm:"type:varchar(100);comment:邮箱"`
 	Phone        string   `json:"phone" gorm:"type:varchar(20);comment:手机号"`
 	DepartmentID uint     `json:"department_id" gorm:"comment:所属部门ID"`
-	Status       int      `json:"status" gorm:"default:1;comment:状态 0=禁用 1=启用"`
+	Status       int      `json:"status" gorm:"type:tinyint(1);default:1;comment:状态 0=禁用 1=启用"`
 	Qnos         []string `json:"qnos" gorm:"type:json;serializer:json;comment:员工组"`
 }
 

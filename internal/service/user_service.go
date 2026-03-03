@@ -120,7 +120,7 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 		Nickname:     req.Nickname,
 		Email:        req.Email,
 		Phone:        req.Phone,
-		Status:       req.Status,
+		Status:       int(req.Status),
 		DepartmentID: req.DepartmentID,
 		Qnos:         req.Qnos,
 	}
@@ -176,7 +176,7 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 		Nickname:     user.Nickname,
 		Email:        user.Email,
 		Phone:        user.Phone,
-		Status:       user.Status,
+		Status:       int(user.Status),
 		DepartmentID: user.DepartmentID,
 		Password:     currentUser.Password,
 		BaseModel: model.BaseModel{

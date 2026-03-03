@@ -30,15 +30,45 @@ func NewRolePermissionRepository(db *gorm.DB) RolePermissionRepository {
 }
 
 func (r *rolePermissionRepository) AssignPermissionsToRole(ctx context.Context, roleID uint, permissionIDs []uint) error {
-	// 批量创建角色权限关联
-	rolePermissions := make([]model.RolePermission, len(permissionIDs))
-	for i, permissionID := range permissionIDs {
-		rolePermissions[i] = model.RolePermission{
-			RoleID:       roleID,
-			PermissionID: permissionID,
+	// 如果没有传入权限，则只做清空（软删除现有的关联）
+	tx := r.db.WithContext(ctx).Begin()
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
 		}
+	}()
+
+	// 软删除该角色现有的所有关联（只影响未删除记录）
+	if err := tx.Model(&model.RolePermission{}).
+		Where("role_id = ? AND is_deleted = 0", roleID).
+		Updates(map[string]interface{}{"is_deleted": 1, "deleted_at": time.Now()}).Error; err != nil {
+		tx.Rollback()
+		return err
 	}
-	return r.db.WithContext(ctx).Create(&rolePermissions).Error
+
+	if len(permissionIDs) == 0 {
+		// 只是清空，提交并返回
+		if err := tx.Commit().Error; err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// 构造要插入的新关联并批量创建
+	rps := make([]model.RolePermission, 0, len(permissionIDs))
+	for _, pid := range permissionIDs {
+		rps = append(rps, model.RolePermission{RoleID: roleID, PermissionID: pid})
+	}
+
+	if err := tx.Create(&rps).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		return err
+	}
+	return nil
 }
 
 func (r *rolePermissionRepository) GetRolePermissions(ctx context.Context, roleID uint) ([]model.Permission, error) {
