@@ -7,6 +7,8 @@ type WorkbenchCallQuery struct {
 	PageReq
 	CustomerPhone string `form:"customerPhone" json:"customerPhone"`
 	CallStatus    int    `form:"callStatus" json:"callStatus"` // 过滤通话状态
+	StartTime     string `form:"startTime" json:"startTime"`   // 格式: 2006-01-02 15:04:05
+	EndTime       string `form:"endTime" json:"endTime"`       // 格式: 2006-01-02 15:04:05
 }
 
 // WorkbenchCallItem 前端展示的通话记录项

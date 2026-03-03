@@ -7,6 +7,7 @@ import (
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/database"
 	"sync"
+	"time"
 )
 
 // WorkbenchService 提供座席与通话查询功能
@@ -44,6 +45,16 @@ func (s *workbenchService) getRepo() dao.TaskCallRepository {
 	return s.repo
 }
 
+func parseTimePtr(layout, val string) *time.Time {
+	if val == "" {
+		return nil
+	}
+	if t, err := time.ParseInLocation(layout, val, time.Local); err == nil {
+		return &t
+	}
+	return nil
+}
+
 // mapTaskCallToDTO 辅助函数: model.TaskCall -> dto.WorkbenchCallItem
 func mapTaskCallToDTO(c model.TaskCall) dto.WorkbenchCallItem {
 	return dto.WorkbenchCallItem{TaskCall: c}
@@ -52,7 +63,8 @@ func mapTaskCallToDTO(c model.TaskCall) dto.WorkbenchCallItem {
 // GetAgentInfo 查询座席最近一条通话作为示例信息
 func (s *workbenchService) GetAgentInfo(ctx context.Context, seatCode string) (*dto.WorkbenchAgentInfo, error) {
 	repo := s.getRepo()
-	calls, total, err := repo.FindCallsByFilters(ctx, "", 0, 1, 1)
+	// no time filter for agent info
+	calls, total, err := repo.FindCallsByFilters(ctx, "", 0, nil, nil, 1, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +90,7 @@ func (s *workbenchService) GetAgentInfo(ctx context.Context, seatCode string) (*
 // GetAgentInfoByPhone 根据客户手机号查询最近通话并返回座席相关信息
 func (s *workbenchService) GetAgentInfoByPhone(ctx context.Context, phone string) (*dto.WorkbenchAgentInfo, error) {
 	repo := s.getRepo()
-	calls, total, err := repo.FindCallsByFilters(ctx, phone, 0, 1, 1)
+	calls, total, err := repo.FindCallsByFilters(ctx, phone, 0, nil, nil, 1, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +116,9 @@ func (s *workbenchService) GetAgentInfoByPhone(ctx context.Context, phone string
 // GetAllCallsRecords 分页查询通话记录
 func (s *workbenchService) GetAllCallsRecords(ctx context.Context, q dto.WorkbenchCallQuery) ([]dto.WorkbenchCallItem, int64, error) {
 	repo := s.getRepo()
-	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, q.CallStatus, q.Page, q.PageSize)
+	start := parseTimePtr("2006-01-02 15:04:05", q.StartTime)
+	end := parseTimePtr("2006-01-02 15:04:05", q.EndTime)
+	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, q.CallStatus, start, end, q.Page, q.PageSize)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -118,7 +132,9 @@ func (s *workbenchService) GetAllCallsRecords(ctx context.Context, q dto.Workben
 // GetAllCallSummaries 返回简化的通话记录摘要：如果仓库数据缺失则使用写死的默认值
 func (s *workbenchService) GetAllCallSummaries(ctx context.Context, q dto.WorkbenchCallQuery) ([]dto.WorkbenchCallSummary, int64, error) {
 	repo := s.getRepo()
-	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, q.CallStatus, q.Page, q.PageSize)
+	start := parseTimePtr("2006-01-02 15:04:05", q.StartTime)
+	end := parseTimePtr("2006-01-02 15:04:05", q.EndTime)
+	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, q.CallStatus, start, end, q.Page, q.PageSize)
 	if err != nil {
 		return nil, 0, err
 	}
