@@ -84,6 +84,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 	}
 
 	ctx.Request.Body = io.NopCloser(bytes.NewBuffer(body))
+	logger.Info(ctx, "Received TiCallBack payload: %s", string(body))
 
 	// 先解析出一个包含 call_back_type 的基础结构
 	var base struct {
