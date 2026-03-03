@@ -8,7 +8,6 @@ import (
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
 	"fmt"
-	"strconv"
 	"sync"
 	"time"
 
@@ -85,7 +84,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 
 	// 创建新的任务通话记录
 	taskCall := model.TaskCall{
-		MainID:        data.MainUniqueId,
+		CallID:        data.MainUniqueId,
 		CustomerPhone: data.CustomerNumber,
 	}
 
@@ -100,7 +99,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 
 // checkTaskCallExists 检查任务通话是否存在
 func (s *taskCallService) checkTaskCallExists(ctx context.Context, mainUniqueId string) (bool, error) {
-	_, exists, err := s.repo.FindTaskCallByMainUniqueId(ctx, mainUniqueId)
+	_, exists, err := s.repo.FindTaskCallByCallId(ctx, mainUniqueId)
 	if err != nil && err != gorm.ErrRecordNotFound {
 		return false, err
 	}
@@ -111,16 +110,14 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	// 构建更新数据
 	updateData := make(map[string]interface{})
 
-	// 基础信息
-	if data.MainUniqueId != "" { // 主通话ID
-		updateData["main_id"] = data.MainUniqueId
-	}
-	// call_id 使用 UniqueId（子通话ID）如果存在，否则回退为 MainUniqueId
+	// 基础信息：不要修改 main_id（用来定位记录），只写入 call_id/unique id
 	if data.UniqueId != "" {
 		updateData["call_id"] = data.UniqueId
 	} else if data.MainUniqueId != "" {
+		// 如果没有 UniqueId，再用 MainUniqueId 作为 call_id 的回退值
 		updateData["call_id"] = data.MainUniqueId
 	}
+
 	if data.CustomerNumber != "" {
 		updateData["customer_phone"] = data.CustomerNumber
 	}
@@ -130,47 +127,45 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	if data.CustomerCity != "" {
 		updateData["customer_city"] = data.CustomerCity
 	}
+	if data.RecordFile != "" {
+		updateData["recording_url"] = data.RecordFile
+	}
+	updateData["provider_code"] = "TI"
 
 	// 呼叫类型转换（Ti 的 callType 为 int）
-	if data.CallType != 0 {
-		callType := 0 // 默认0(未知)
-		if data.CallType == 4 {
-			callType = 2 // 外呼 -> 2
-		} else if data.CallType == 1 {
-			callType = 1 // 呼入 -> 1
-		}
-		updateData["call_type"] = callType
+	if data.CallType == 4 {
+		updateData["call_type"] = 2 // 外呼 -> 2
+	} else if data.CallType == 1 {
+		updateData["call_type"] = 1 // 呼入 -> 1
+	}
 
-		// 根据呼叫类型设置主叫和被叫号码
-		if data.CallType == 1 { // 呼入
+	// 根据呼叫类型设置主叫和被叫号码
+	if data.CallType == 1 { // 呼入
+		if data.CustomerNumber != "" {
 			updateData["caller_phone"] = data.CustomerNumber
-			updateData["callee_phone"] = data.NumberTrunk
-		} else if data.CallType == 4 { // 外呼
-			// 外呼时使用 ClientNumber（首呼座席电话）作为主叫，客户号码为被叫
-			if data.ClientNumber != "" {
-				updateData["caller_phone"] = data.ClientNumber
-			}
+		}
+		if data.Hotline != "" {
+			updateData["callee_phone"] = data.Hotline
+		}
+		// 中继信息
+		if data.NumberTrunk != "" {
+			updateData["trunk_number"] = data.NumberTrunk
+		}
+	} else if data.CallType == 4 { // 外呼
+		// 外呼时使用 hotline/ClientNumber 作为主叫的回退选择
+		if data.Hotline != "" {
+			updateData["caller_phone"] = data.Hotline
+		} else if data.ClientNumber != "" {
+			updateData["caller_phone"] = data.ClientNumber
+		}
+		if data.CustomerNumber != "" {
 			updateData["callee_phone"] = data.CustomerNumber
 		}
 	}
 
-	// 通话状态转换, 使用 StatusResult 字段
-	if data.StatusResult != "" {
-		callStatus := 1 // 默认未接通
-		switch data.StatusResult {
-		case "33": // 已接通
-			callStatus = 2
-		case "1": // 已接通
-			callStatus = 2
-		case "34": // 已挂断/未接通
-			callStatus = 1
-		}
-		updateData["call_status"] = callStatus
-	}
-
-	// 坐席信息：使用 FirstCallCno
-	if data.FirstCallCno != "" {
-		updateData["seat_code"] = data.FirstCallCno
+	// 通话状态转换：保留原来注释的实现（不主动处理）
+	if data.ClientNumber != "" {
+		updateData["seat_code"] = data.ClientNumber
 	}
 
 	// 通话时间处理 (Ti 回调使用 int 时间戳)
@@ -226,27 +221,19 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 		updateData["hangup_by"] = hangupBy
 	}
 
-	// 录音文件: DTO uses RecordFile
-	if data.RecordFile != "" {
-		updateData["recording_name"] = data.RecordFile
-	}
-
-	// 中继信息
-	if data.NumberTrunk != "" {
-		updateData["trunk_number"] = data.NumberTrunk
-	}
-
 	// 企业ID (int -> string)
-	if data.EnterpriseId != 0 {
-		updateData["company_code"] = strconv.Itoa(data.EnterpriseId)
-	}
+	//if data.EnterpriseId != 0 {
+	//	updateData["company_code"] = strconv.Itoa(data.EnterpriseId)
+	//}
 
 	// 更新时间
 	updateData["updated_at"] = time.Now()
 
-	// 如果没有要更新的数据，直接返回
-	if len(updateData) <= 1 { // 只有 updated_at 的话就不更新
-		return nil
+	// 如果没有要更新的数据，直接返回（只有 updated_at 不视为需要更新）
+	if len(updateData) == 1 {
+		if _, ok := updateData["updated_at"]; ok {
+			return nil
+		}
 	}
 
 	// 执行更新
