@@ -22,7 +22,7 @@ func NewWorkbenchController() *WorkbenchController {
 // 请求体: { "customerPhone": "136..." }
 func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 	// 获取登录用户信息
-	claims, err := utils.ParseTokenFromHeader(ctx)
+	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
 		logger.Error(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
@@ -41,7 +41,7 @@ func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 	if user != nil {
 		email = user.Email
 	}
-	logger.Info(ctx, "GetCustomerInfo called by user", "user_id=%d username=%s email=%s", userID, claims.Username, email)
+	logger.Info(ctx, "GetCustomerInfo called by user user_id=%d username=%s email=%s", userID, claims.Username, email)
 
 	var body struct {
 		CustomerPhone string `json:"customerPhone"`
@@ -94,7 +94,11 @@ func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 		q.PageSize = 20
 	}
 
-	summaries, total, err := c.service.GetAllCallSummaries(ctx.Request.Context(), q)
+	// pass a context that carries *gin.Context so service can access headers/claims if needed
+	//svcCtx := context.WithValue(ctx.Request.Context(), "gin_ctx", ctx)
+	claims, err := utils.ParseClaimsFromGin(ctx)
+
+	summaries, total, err := c.service.GetAllCallSummaries(ctx, q, claims)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询通话记录失败"))

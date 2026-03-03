@@ -3,16 +3,19 @@ package service
 import (
 	"context"
 	"eggtart-backend/internal/dao"
+	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/utils"
 	"fmt"
+	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
 type TaskCallService interface {
@@ -72,8 +75,7 @@ func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallR
 func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.TiCallRecord) {
 	exists, err := s.checkTaskCallExists(ctx.Request.Context(), data.MainUniqueId)
 	if err != nil {
-		logger.Error(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v",
-			data.MainUniqueId, err)
+		logger.Error(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, err)
 		return
 	}
 
@@ -81,6 +83,19 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		logger.Info(ctx, "任务通话记录已存在，跳过创建: MainUniqueId=%s", data.MainUniqueId)
 		return
 	}
+
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
+
+	// 获取登录用户信息
+	userID := claims.UserID
+	username := claims.Username
+	logger.Info(ctx, "GetCustomerInfo called by user user_id=%d username=%s email=%s", userID, claims.Username, username)
+
 	callStatus := 0 // 默认状态
 	if data.DeviceStatus != 0 {
 		callStatus = 3 // 设备通话中
@@ -91,7 +106,9 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		CallID:        data.MainUniqueId,
 		CustomerPhone: data.CustomerNumber,
 		ProviderCode:  "TI",
-		CallStatus:    callStatus, // 设备通话中
+		CallStatus:    callStatus,
+		SeatCode:      strconv.Itoa(int(userID)),
+		SeatName:      username,
 	}
 
 	if err := s.repo.CreateTaskCall(ctx.Request.Context(), taskCall); err != nil {
@@ -99,14 +116,13 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		return
 	}
 
-	logger.Info(ctx, "创建任务通话记录task_call成功: MainUniqueId=%s, CustomerPhone=%s",
-		data.MainUniqueId, data.CustomerNumber)
+	logger.Info(ctx, "创建任务通话记录task_call成功: MainUniqueId=%s, CustomerPhone=%s", data.MainUniqueId, data.CustomerNumber)
 }
 
 // checkTaskCallExists 检查任务通话是否存在
 func (s *taskCallService) checkTaskCallExists(ctx context.Context, mainUniqueId string) (bool, error) {
 	_, exists, err := s.repo.FindTaskCallByCallId(ctx, mainUniqueId)
-	if err != nil && err != gorm.ErrRecordNotFound {
+	if err != nil {
 		return false, err
 	}
 	return exists, nil
@@ -233,7 +249,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	// 更新时间
 	updateData["updated_at"] = time.Now()
 
-	// 如果没有要更新的数据，直接返回（只有 updated_at 不视为需要更新）
+	// 如果没有要更新的数据，直接返回（只有 updated_at 不���为需要更新）
 	if len(updateData) == 1 {
 		if _, ok := updateData["updated_at"]; ok {
 			return nil

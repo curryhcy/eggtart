@@ -9,11 +9,13 @@ type TaskCall struct {
 	CallID       string `json:"call_id" gorm:"type:varchar(128);not null;index:idx_call_id;comment:呼叫系统供应商通话记录唯一标志"`
 	CallUniqueID string `json:"call_unique_id" gorm:"type:varchar(128);not null;index:idx_call_id;comment:呼叫系统供应商通话记录唯一标志"`
 
-	DepartCode   string `json:"depart_code" gorm:"type:varchar(16);comment:部门code"`
-	CompanyCode  string `json:"company_code" gorm:"type:varchar(16);index:idx_company_code;comment:职场code"`
-	TeamCode     string `json:"team_code" gorm:"type:varchar(16);comment:团队code"`
-	GroupCode    string `json:"group_code" gorm:"type:varchar(16);comment:小组code"`
-	SeatCode     string `json:"seat_code" gorm:"type:varchar(16);index:idx_seat_code;comment:坐席code"`
+	DepartCode  string `json:"depart_code" gorm:"type:varchar(16);comment:部门code"`
+	CompanyCode string `json:"company_code" gorm:"type:varchar(16);index:idx_company_code;comment:职场code"`
+	TeamCode    string `json:"team_code" gorm:"type:varchar(16);comment:团队code"`
+	GroupCode   string `json:"group_code" gorm:"type:varchar(16);comment:小组code"`
+	SeatCode    string `json:"seat_code" gorm:"type:varchar(16);index:idx_seat_code;comment:坐席code"`
+	SeatName    string `json:"seat_name" gorm:"type:varchar(16);comment:坐席name"`
+
 	ProviderCode string `json:"provider_code" gorm:"type:varchar(16);comment:呼叫系统供应商:TI天润"`
 
 	CustomerName     string `json:"customer_name" gorm:"type:varchar(64);comment:客户姓名"`
