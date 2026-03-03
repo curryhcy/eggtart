@@ -21,6 +21,7 @@ import (
 type TaskCallService interface {
 	AddTaskRecordCall(ctx *gin.Context, data model.TiCallRecord) error
 	TiCallBackHandle(ctx context.Context, data req.TiCallBackReq) error
+	TiCallHangUpHandle(ctx context.Context, data req.TiCallHangUpReq) interface{}
 }
 
 type taskCallService struct {
@@ -53,6 +54,20 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 	} else {
 		// TODO 任务通话记录不存在，返回明确错误信息 待观察数据 兜底新建
 		return fmt.Errorf("TiCallBackHandle 处理回调失败: 任务通话记录不存在无法更新, MainUniqueId=%s", callBackData.MainUniqueId)
+	}
+}
+
+func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData req.TiCallHangUpReq) interface{} {
+	exists, err := s.checkTaskCallExists(ctx, callHangUpData.MainUniqueId)
+	if err != nil {
+		return fmt.Errorf("检查任务通话记录失败: %w", err)
+	}
+
+	if exists {
+		return s.updateHangUpTaskCall(ctx, callHangUpData)
+	} else {
+		// TODO 任务通话记录不存在，返回明确错误信息 待观察数据 兜底新建
+		return fmt.Errorf("TiCallBackHandle 处理回调失败: 任务通话记录不存在无法更新, MainUniqueId=%s", callHangUpData.MainUniqueId)
 	}
 }
 
@@ -103,7 +118,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 
 	// 创建新的任务通话记录
 	taskCall := model.TaskCall{
-		CallID:        data.MainUniqueId,
+		MainID:        data.MainUniqueId,
 		CustomerPhone: data.CustomerNumber,
 		ProviderCode:  "TI",
 		CallStatus:    callStatus,
@@ -121,14 +136,14 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 
 // checkTaskCallExists 检查任务通话是否存在
 func (s *taskCallService) checkTaskCallExists(ctx context.Context, mainUniqueId string) (bool, error) {
-	_, exists, err := s.repo.FindTaskCallByCallId(ctx, mainUniqueId)
+	_, exists, err := s.repo.FindTaskCallByMainUniqueId(ctx, mainUniqueId)
 	if err != nil {
 		return false, err
 	}
 	return exists, nil
 }
 
-func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.TiCallBackReq) error {
+func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiCallHangUpReq) error {
 	// 构建更新数据
 	updateData := make(map[string]interface{})
 
@@ -137,9 +152,88 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 		updateData["call_id"] = data.MainUniqueId
 	}
 
-	if data.UniqueId != "" {
-		updateData["call_unique_id"] = data.UniqueId
-	} else if data.CustomerNumber != "" {
+	if data.CallId != "" {
+		updateData["call_id"] = data.CallId
+	}
+	if data.NumberTrunk != "" {
+		updateData["trunk_number"] = data.NumberTrunk
+	}
+	if data.CustomerProvince != "" {
+		updateData["customer_province"] = data.CustomerProvince
+	}
+	if data.Queue != "" {
+		updateData["queue_number"] = data.Queue
+	}
+	if data.CallType == "4" {
+
+	}
+
+	// 根据呼叫类型设置主叫和被叫号码
+	if data.CallType == "1" { // 呼入
+		updateData["caller_phone"] = data.CustomerNumber
+		updateData["callee_phone"] = data.NumberTrunk
+		updateData["caller_display_number"] = data.CustomerNumber //坐席侧外显号码
+		updateData["callee_display_number"] = data.Hotline        //客户侧外显号码
+	} else if data.CallType == "4" { // 外呼
+		updateData["caller_phone"] = data.Clid
+		updateData["callee_phone"] = data.CustomerNumber
+		updateData["caller_display_number"] = data.Clid           //坐席侧外显号码
+		updateData["callee_display_number"] = data.CustCalleeClid //客户侧外显号码
+	}
+
+	// 通话状态转换
+	if data.Status != "" {
+		callStatus := 1 // 默认未接通
+		switch data.Status {
+		case "33": // 已接通
+			callStatus = 2
+		case "34": // 已挂断/未接通
+			callStatus = 1
+		}
+		updateData["call_status"] = callStatus
+	}
+
+	// 号码类型转换
+	if data.CustomerNumberType != "" {
+		numberType := 1 // 默认手机号
+		if data.CustomerNumberType == "2" {
+			numberType = 1 // 手机号
+		} else if data.CustomerNumberType == "3" {
+			numberType = 2 // 固话
+		}
+		updateData["display_number_type"] = numberType
+	}
+
+	// 企业ID
+	if data.EnterpriseId != "" {
+		updateData["company_code"] = data.EnterpriseId
+	}
+
+	if len(updateData) == 1 {
+		if _, ok := updateData["updated_at"]; ok {
+			return nil
+		}
+	}
+
+	// 执行更新
+	rowsAffected, err := s.repo.UpdateTaskCall(ctx, data.MainUniqueId, updateData)
+	if err != nil {
+		return fmt.Errorf("更新任务通话记录失败: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		return fmt.Errorf("未找到需要更新的任务通话记录: %s", data.MainUniqueId)
+	}
+
+	return nil
+
+}
+
+func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.TiCallBackReq) error {
+	// 构建更新数据
+	updateData := make(map[string]interface{})
+
+	if data.CustomerNumber != "" {
 		updateData["customer_phone"] = data.CustomerNumber
 	}
 	if data.CustomerProvince != "" {
@@ -245,9 +339,6 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	//if data.EnterpriseId != 0 {
 	//	updateData["company_code"] = strconv.Itoa(data.EnterpriseId)
 	//}
-
-	// 更新时间
-	updateData["updated_at"] = time.Now()
 
 	// 如果没有要更新的数据，直接返回（只有 updated_at 不���为需要更新）
 	if len(updateData) == 1 {

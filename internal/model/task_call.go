@@ -6,8 +6,9 @@ import (
 
 type TaskCall struct {
 	ID           uint64 `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
-	CallID       string `json:"call_id" gorm:"type:varchar(128);not null;index:idx_call_id;comment:呼叫系统供应商通话记录唯一标志"`
-	CallUniqueID string `json:"call_unique_id" gorm:"type:varchar(128);not null;index:idx_call_id;comment:呼叫系统供应商通话记录唯一标志"`
+	MainID       string `json:"main_id" gorm:"type:varchar(128);not null;index:idx_main_id;comment:主id"`
+	CallID       string `json:"call_id" gorm:"type:varchar(128);not null;index:idx_call_id;comment:呼叫唯一id"`
+	CallUniqueID string `json:"main_unique_id" gorm:"type:varchar(128);not null;index:idx_call_id;comment:子id"`
 
 	DepartCode  string `json:"depart_code" gorm:"type:varchar(16);comment:部门code"`
 	CompanyCode string `json:"company_code" gorm:"type:varchar(16);index:idx_company_code;comment:职场code"`
@@ -51,9 +52,9 @@ type TaskCall struct {
 	DisplayNumberType   int    `json:"display_number_type" gorm:"comment:外显类型：1-手机号，2-固话，3-400，4-95，5-其他"`
 
 	// 线路相关
-	TrunkGroup    string `json:"trunk_group" gorm:"type:varchar(32);comment:中继组code"`
-	TrunkNumber   string `json:"trunk_number" gorm:"type:varchar(32);comment:中继号码"`
-	TrunkGroupKey string `json:"trunk_group_key" gorm:"type:varchar(32);comment:线路编码"`
+	TrunkGroup  string `json:"trunk_group" gorm:"type:varchar(32);comment:中继组code"`
+	TrunkNumber string `json:"trunk_number" gorm:"type:varchar(32);comment:中继号码"`
+	QueueNumber string `json:"queue_number" gorm:"type:varchar(32);comment:队列号"`
 
 	// 业务相关
 	CallMode        int    `json:"call_mode" gorm:"comment:呼叫模式：1-预览外呼，2-预测外呼，3-自动外呼"`

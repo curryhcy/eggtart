@@ -94,9 +94,12 @@ func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 		q.PageSize = 20
 	}
 
-	// pass a context that carries *gin.Context so service can access headers/claims if needed
-	//svcCtx := context.WithValue(ctx.Request.Context(), "gin_ctx", ctx)
 	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
 
 	summaries, total, err := c.service.GetAllCallSummaries(ctx, q, claims)
 	if err != nil {
