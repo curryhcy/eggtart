@@ -3,6 +3,7 @@ package dao
 import (
 	"context"
 	"eggtart-backend/internal/model"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -45,25 +46,34 @@ func (r *rolePermissionRepository) GetRolePermissions(ctx context.Context, roleI
 	// 排除软删除的权限, 中间表软删除的也要排除
 	err := r.db.WithContext(ctx).Model(&model.Permission{}).
 		Joins("JOIN role_permissions ON role_permissions.permission_id = permissions.id").
-		Where("role_permissions.role_id = ? AND permissions.deleted_at IS NULL AND role_permissions.deleted_at IS NULL", roleID).
+		Where("role_permissions.role_id = ? AND permissions.is_deleted = 0 AND role_permissions.is_deleted = 0", roleID).
 		Find(&permissions).Error
 	return permissions, err
 }
 
 func (r *rolePermissionRepository) RemovePermissionsFromRole(ctx context.Context, roleID uint, permissionIDs []uint) error {
+	// 软删除中间表记录
 	return r.db.WithContext(ctx).
+		Model(&model.RolePermission{}).
 		Where("role_id = ? AND permission_id IN ?", roleID, permissionIDs).
-		Delete(&model.RolePermission{}).Error
+		Updates(map[string]interface{}{
+			"is_deleted": 1,
+			"deleted_at": time.Now(),
+		}).Error
 }
 
 func (r *rolePermissionRepository) RemoveAllPermissionsFromRole(ctx context.Context, roleID uint) error {
 	return r.db.WithContext(ctx).
+		Model(&model.RolePermission{}).
 		Where("role_id = ?", roleID).
-		Delete(&model.RolePermission{}).Error
+		Updates(map[string]interface{}{
+			"is_deleted": 1,
+			"deleted_at": time.Now(),
+		}).Error
 }
 
 func (r *rolePermissionRepository) GetPermissionsByParentID(ctx context.Context, parentID uint) ([]model.Permission, error) {
 	var permissions []model.Permission
-	err := r.db.WithContext(ctx).Where("parent_id = ?", parentID).Find(&permissions).Error
+	err := r.db.WithContext(ctx).Where("parent_id = ? AND is_deleted = 0", parentID).Find(&permissions).Error
 	return permissions, err
 }

@@ -3,6 +3,7 @@ package dao
 import (
 	"context"
 	"eggtart-backend/internal/model"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -29,13 +30,13 @@ func (r *permissionRepository) Create(ctx context.Context, permission *model.Per
 
 func (r *permissionRepository) FindAll(ctx context.Context) ([]model.Permission, error) {
 	var permissions []model.Permission
-	err := r.db.WithContext(ctx).Find(&permissions).Error
+	err := r.db.WithContext(ctx).Where("is_deleted = ?", 0).Find(&permissions).Error
 	return permissions, err
 }
 
 func (r *permissionRepository) FindByID(ctx context.Context, id uint) (*model.Permission, error) {
 	var permission model.Permission
-	err := r.db.WithContext(ctx).First(&permission, id).Error
+	err := r.db.WithContext(ctx).Where("id = ? AND is_deleted = ?", id, 0).First(&permission).Error
 	if err != nil {
 		return nil, err
 	}
@@ -47,5 +48,8 @@ func (r *permissionRepository) Update(ctx context.Context, permission *model.Per
 }
 
 func (r *permissionRepository) Delete(ctx context.Context, id uint) error {
-	return r.db.WithContext(ctx).Delete(&model.Permission{}, id).Error
+	return r.db.WithContext(ctx).Model(&model.Permission{}).Where("id = ?", id).Updates(map[string]interface{}{
+		"is_deleted": 1,
+		"deleted_at": time.Now(),
+	}).Error
 }

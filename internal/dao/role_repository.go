@@ -3,6 +3,7 @@ package dao
 import (
 	"context"
 	"eggtart-backend/internal/model"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -30,13 +31,13 @@ func (r *roleRepository) Create(ctx context.Context, role *model.Role) error {
 
 func (r *roleRepository) FindAll(ctx context.Context) ([]model.Role, error) {
 	var roles []model.Role
-	err := r.db.WithContext(ctx).Find(&roles).Error
+	err := r.db.WithContext(ctx).Where("is_deleted = ?", 0).Find(&roles).Error
 	return roles, err
 }
 
 func (r *roleRepository) FindByID(ctx context.Context, id uint) (*model.Role, error) {
 	var role model.Role
-	err := r.db.WithContext(ctx).First(&role, id).Error
+	err := r.db.WithContext(ctx).Where("id = ? AND is_deleted = ?", id, 0).First(&role).Error
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +49,10 @@ func (r *roleRepository) Update(ctx context.Context, role *model.Role) error {
 }
 
 func (r *roleRepository) Delete(ctx context.Context, id uint) error {
-	return r.db.WithContext(ctx).Delete(&model.Role{}, id).Error
+	return r.db.WithContext(ctx).Model(&model.Role{}).Where("id = ?", id).Updates(map[string]interface{}{
+		"is_deleted": 1,
+		"deleted_at": time.Now(),
+	}).Error
 }
 
 // 根据用户id返回角色列表,不要user_roles表中的deleted_at字段
@@ -56,7 +60,7 @@ func (r *roleRepository) FindRolesByUserID(ctx context.Context, userID uint) ([]
 	var roles []model.Role
 	err := r.db.WithContext(ctx).
 		Joins("JOIN user_roles ON user_roles.role_id = roles.id").
-		Where("user_roles.user_id = ?", userID).
+		Where("user_roles.user_id = ? AND roles.is_deleted = 0 AND user_roles.is_deleted = 0", userID).
 		Find(&roles).Error
 	return roles, err
 }

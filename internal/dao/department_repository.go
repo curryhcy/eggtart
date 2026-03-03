@@ -3,6 +3,7 @@ package dao
 import (
 	"context"
 	"eggtart-backend/internal/model"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -29,13 +30,13 @@ func (r *departmentRepository) Create(ctx context.Context, department *model.Dep
 
 func (r *departmentRepository) FindAll(ctx context.Context) ([]model.Department, error) {
 	var departments []model.Department
-	err := r.db.WithContext(ctx).Find(&departments).Error
+	err := r.db.WithContext(ctx).Where("is_deleted = ?", 0).Find(&departments).Error
 	return departments, err
 }
 
 func (r *departmentRepository) FindByID(ctx context.Context, id uint) (*model.Department, error) {
 	var department model.Department
-	err := r.db.WithContext(ctx).First(&department, id).Error
+	err := r.db.WithContext(ctx).Where("id = ? AND is_deleted = ?", id, 0).First(&department).Error
 	if err != nil {
 		return nil, err
 	}
@@ -47,5 +48,8 @@ func (r *departmentRepository) Update(ctx context.Context, department *model.Dep
 }
 
 func (r *departmentRepository) Delete(ctx context.Context, id uint) error {
-	return r.db.WithContext(ctx).Delete(&model.Department{}, id).Error
+	return r.db.WithContext(ctx).Model(&model.Department{}).Where("id = ?", id).Updates(map[string]interface{}{
+		"is_deleted": 1,
+		"deleted_at": time.Now(),
+	}).Error
 }

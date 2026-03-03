@@ -4,6 +4,7 @@ import (
 	"context"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -30,27 +31,27 @@ func NewUserRepository(db *gorm.DB) UserRepository {
 	}
 }
 
-// FindAll 获取所有用户
+// FindAll 获取所有未删除的用户
 func (r *userRepository) FindAll(ctx context.Context) ([]model.User, error) {
 	var users []model.User
-	err := r.db.WithContext(ctx).Find(&users).Error
+	err := r.db.WithContext(ctx).Where("is_deleted = ?", 0).Find(&users).Error
 	return users, err
 }
 
-// FindByID 根据ID查找用户
+// FindByID 根据ID查找未删除的用户
 func (r *userRepository) FindByID(ctx context.Context, id uint) (*model.User, error) {
 	var user model.User
-	err := r.db.WithContext(ctx).First(&user, id).Error
+	err := r.db.WithContext(ctx).Where("id = ? AND is_deleted = ?", id, 0).First(&user).Error
 	if err != nil {
 		return nil, err
 	}
 	return &user, nil
 }
 
-// FindByUsername 根据用户名查找用户
+// FindByUsername 根据用户名查找用户（未删除）
 func (r *userRepository) FindByUsername(ctx context.Context, username string) (*model.User, error) {
 	var user model.User
-	err := r.db.WithContext(ctx).Where("username = ?", username).First(&user).Error
+	err := r.db.WithContext(ctx).Where("username = ?", username).Where("is_deleted = ?", 0).First(&user).Error
 	if err != nil {
 		return nil, err
 	}
@@ -62,19 +63,22 @@ func (r *userRepository) Create(ctx context.Context, user *model.User) error {
 	return r.db.WithContext(ctx).Create(user).Error
 }
 
-// Update 更新用户
+// Update 更新用户（仅更新字段，不改变删除标志）
 func (r *userRepository) Update(ctx context.Context, user *model.User) error {
 	return r.db.WithContext(ctx).Save(user).Error
 }
 
-// Delete 删除用户（软删除）
+// Delete 软删除用户：设置 is_deleted=1 并更新 deleted_at 时间
 func (r *userRepository) Delete(ctx context.Context, id uint) error {
-	return r.db.WithContext(ctx).Delete(&model.User{}, id).Error
+	return r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Updates(map[string]interface{}{
+		"is_deleted": 1,
+		"deleted_at": time.Now(),
+	}).Error
 }
 
 func (r *userRepository) FindAllByParams(ctx context.Context, req dto.UserRequest) ([]model.User, int64, error) {
 	var users []model.User
-	query := r.db.WithContext(ctx).Model(&model.User{})
+	query := r.db.WithContext(ctx).Model(&model.User{}).Where("is_deleted = ?", 0)
 	if req.Name != "" {
 		query = query.Where("name LIKE ?", "%"+req.Name+"%")
 	}
