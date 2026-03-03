@@ -112,8 +112,14 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	updateData := make(map[string]interface{})
 
 	// 基础信息
-	if data.MainUniqueId != "" { // 注意：这里应该是 MainUniqueId
-		updateData["main_id"] = data.MainUniqueId // 数据库字段可能是 main_id
+	if data.MainUniqueId != "" { // 主通话ID
+		updateData["main_id"] = data.MainUniqueId
+	}
+	// call_id 使用 UniqueId（子通话ID）如果存在，否则回退为 MainUniqueId
+	if data.UniqueId != "" {
+		updateData["call_id"] = data.UniqueId
+	} else if data.MainUniqueId != "" {
+		updateData["call_id"] = data.MainUniqueId
 	}
 	if data.CustomerNumber != "" {
 		updateData["customer_phone"] = data.CustomerNumber
@@ -125,42 +131,33 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 		updateData["customer_city"] = data.CustomerCity
 	}
 
-	// 号码类型转换
-	if data.CustomerNumberType != "" {
-		numberType := 1 // 默认手机号
-		if data.CustomerNumberType == "2" {
-			numberType = 1 // 手机号
-		} else if data.CustomerNumberType == "3" {
-			numberType = 2 // 固话
-		}
-		updateData["display_number_type"] = numberType
-	}
-
-	// 呼叫类型转换
-	if data.CallType != "" {
-		callType := 0 // 默认0
-		if data.CallType == "4" {
-			callType = 2 // 呼出
-		}
-		if data.CallType == "1" { // 呼入
-			callType = 1 // 呼入
+	// 呼叫类型转换（Ti 的 callType 为 int）
+	if data.CallType != 0 {
+		callType := 0 // 默认0(未知)
+		if data.CallType == 4 {
+			callType = 2 // 外呼 -> 2
+		} else if data.CallType == 1 {
+			callType = 1 // 呼入 -> 1
 		}
 		updateData["call_type"] = callType
 
 		// 根据呼叫类型设置主叫和被叫号码
-		if data.CallType == "1" { // 呼入
+		if data.CallType == 1 { // 呼入
 			updateData["caller_phone"] = data.CustomerNumber
 			updateData["callee_phone"] = data.NumberTrunk
-		} else if data.CallType == "4" { // 外呼
-			updateData["caller_phone"] = data.Clid
+		} else if data.CallType == 4 { // 外呼
+			// 外呼时使用 ClientNumber（首呼座席电话）作为主叫，客户号码为被叫
+			if data.ClientNumber != "" {
+				updateData["caller_phone"] = data.ClientNumber
+			}
 			updateData["callee_phone"] = data.CustomerNumber
 		}
 	}
 
-	// 通话状态转换
-	if data.Status != "" {
+	// 通话状态转换, 使用 StatusResult 字段
+	if data.StatusResult != "" {
 		callStatus := 1 // 默认未接通
-		switch data.Status {
+		switch data.StatusResult {
 		case "33": // 已接通
 			callStatus = 2
 		case "1": // 已接通
@@ -171,74 +168,67 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 		updateData["call_status"] = callStatus
 	}
 
-	// 坐席信息
-	if data.Cno != "" {
-		updateData["seat_code"] = data.Cno
+	// 坐席信息：使用 FirstCallCno
+	if data.FirstCallCno != "" {
+		updateData["seat_code"] = data.FirstCallCno
 	}
-	//if data.AgentNumber != "" {
-	//	updateData["agent_number"] = data.AgentNumber
-	//}
 
-	// 通话时间处理
-	if data.StartTime != "" && data.StartTime != "0" {
-		startTime, err := convertTimestampToTime(data.StartTime)
-		if err == nil {
+	// 通话时间处理 (Ti 回调使用 int 时间戳)
+	if data.StartTime != 0 {
+		if startTime, err := convertTimestampIntToTime(data.StartTime); err == nil {
 			updateData["call_start_time"] = startTime
 		}
 	}
-	if data.AnswerTime != "" && data.AnswerTime != "0" {
-		answerTime, err := convertTimestampToTime(data.AnswerTime)
-		if err == nil {
+	if data.AnswerTime != 0 {
+		if answerTime, err := convertTimestampIntToTime(data.AnswerTime); err == nil {
 			updateData["connect_time"] = answerTime
 		}
 	}
-	if data.BridgeTime != "" && data.BridgeTime != "0" {
-		bridgeTime, err := convertTimestampToTime(data.BridgeTime)
-		if err == nil {
+	if data.BridgeTime != 0 {
+		if bridgeTime, err := convertTimestampIntToTime(data.BridgeTime); err == nil {
 			updateData["ringing_time"] = bridgeTime
 		}
 	}
-	if data.EndTime != "" && data.EndTime != "0" {
-		endTime, err := convertTimestampToTime(data.EndTime)
-		if err == nil {
+	if data.EndTime != 0 {
+		if endTime, err := convertTimestampIntToTime(data.EndTime); err == nil {
 			updateData["call_end_time"] = endTime
 		}
 	}
 
-	// 通话时长计算
-	if data.StartTime != "" && data.EndTime != "" && data.StartTime != "0" && data.EndTime != "0" {
-		start, _ := strconv.ParseInt(data.StartTime, 10, 64)
-		end, _ := strconv.ParseInt(data.EndTime, 10, 64)
+	// 通话时长计算 (秒)
+	if data.StartTime != 0 && data.EndTime != 0 {
+		start := int64(data.StartTime)
+		end := int64(data.EndTime)
 		if end > start {
 			updateData["duration_seconds"] = int(end - start)
 		}
 	}
 
-	if data.AnswerTime != "" && data.EndTime != "" && data.AnswerTime != "0" && data.EndTime != "0" {
-		answer, _ := strconv.ParseInt(data.AnswerTime, 10, 64)
-		end, _ := strconv.ParseInt(data.EndTime, 10, 64)
+	if data.AnswerTime != 0 && data.EndTime != 0 {
+		answer := int64(data.AnswerTime)
+		end := int64(data.EndTime)
 		if end > answer {
 			updateData["connect_duration"] = int(end - answer)
 		}
 	}
 
-	// 挂断方处理
-	if data.EndReason != "" {
+	// 挂断方处理 (OnHookSource)
+	if data.OnHookSource != 0 {
 		hangupBy := 4 // 默认系统挂断
-		switch data.EndReason {
-		case "1001": // 坐席挂断
-			hangupBy = 1 // 主叫方
-		case "1002": // 客户挂断
-			hangupBy = 2 // 被叫方
-		case "1003": // 网络异常
+		switch data.OnHookSource {
+		case 1001:
+			hangupBy = 1
+		case 1002:
+			hangupBy = 2
+		case 1003:
 			hangupBy = 3
 		}
 		updateData["hangup_by"] = hangupBy
 	}
 
-	// 录音文件
-	if data.RecordFile1 != "" {
-		updateData["recording_name"] = data.RecordFile1
+	// 录音文件: DTO uses RecordFile
+	if data.RecordFile != "" {
+		updateData["recording_name"] = data.RecordFile
 	}
 
 	// 中继信息
@@ -246,9 +236,9 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 		updateData["trunk_number"] = data.NumberTrunk
 	}
 
-	// 企业ID
-	if data.EnterpriseId != "" {
-		updateData["company_code"] = data.EnterpriseId
+	// 企业ID (int -> string)
+	if data.EnterpriseId != 0 {
+		updateData["company_code"] = strconv.Itoa(data.EnterpriseId)
 	}
 
 	// 更新时间
@@ -272,22 +262,19 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	return nil
 }
 
-// 辅助函数：时间戳转换
-func convertTimestampToTime(timestamp string) (*time.Time, error) {
-	ts, err := strconv.ParseInt(timestamp, 10, 64)
-	if err != nil {
-		return nil, err
+// 新的辅助函数：将 int 时间戳转换为 *time.Time
+func convertTimestampIntToTime(ts int) (*time.Time, error) {
+	if ts == 0 {
+		return nil, nil
 	}
-
-	// 判断时间戳长度，10位是秒，13位是毫秒
 	var t time.Time
-	if len(timestamp) == 10 {
-		t = time.Unix(ts, 0)
-	} else if len(timestamp) == 13 {
-		t = time.Unix(0, ts*int64(time.Millisecond))
+	// 判断是秒 (10 位) 还是毫秒 (13 位) 或更长
+	if ts > 1e12 {
+		// 毫秒
+		t = time.Unix(0, int64(ts)*int64(time.Millisecond))
 	} else {
-		return nil, fmt.Errorf("不支持的时间戳格式: %s", timestamp)
+		// 秒
+		t = time.Unix(int64(ts), 0)
 	}
-
 	return &t, nil
 }
