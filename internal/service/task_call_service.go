@@ -81,11 +81,17 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		logger.Info(ctx, "任务通话记录已存在，跳过创建: MainUniqueId=%s", data.MainUniqueId)
 		return
 	}
+	callStatus := 0 // 默认状态
+	if data.DeviceStatus != 0 {
+		callStatus = 3 // 设备通话中
+	}
 
 	// 创建新的任务通话记录
 	taskCall := model.TaskCall{
 		CallID:        data.MainUniqueId,
 		CustomerPhone: data.CustomerNumber,
+		ProviderCode:  "TI",
+		CallStatus:    callStatus, // 设备通话中
 	}
 
 	if err := s.repo.CreateTaskCall(ctx.Request.Context(), taskCall); err != nil {
@@ -110,15 +116,14 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	// 构建更新数据
 	updateData := make(map[string]interface{})
 
-	// 基础信息：不要修改 main_id（用来定位记录），只写入 call_id/unique id
-	if data.UniqueId != "" {
-		updateData["call_id"] = data.UniqueId
-	} else if data.MainUniqueId != "" {
+	if data.MainUniqueId != "" {
 		// 如果没有 UniqueId，再用 MainUniqueId 作为 call_id 的回退值
 		updateData["call_id"] = data.MainUniqueId
 	}
 
-	if data.CustomerNumber != "" {
+	if data.UniqueId != "" {
+		updateData["call_unique_id"] = data.UniqueId
+	} else if data.CustomerNumber != "" {
 		updateData["customer_phone"] = data.CustomerNumber
 	}
 	if data.CustomerProvince != "" {
@@ -130,7 +135,6 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	if data.RecordFile != "" {
 		updateData["recording_url"] = data.RecordFile
 	}
-	updateData["provider_code"] = "TI"
 
 	// 呼叫类型转换（Ti 的 callType 为 int）
 	if data.CallType == 4 {
