@@ -14,6 +14,7 @@ type WorkbenchService interface {
 	GetAgentInfo(ctx context.Context, seatCode string) (*dto.WorkbenchAgentInfo, error)
 	GetAgentInfoByPhone(ctx context.Context, phone string) (*dto.WorkbenchAgentInfo, error)
 	GetAllCallsRecords(ctx context.Context, q dto.WorkbenchCallQuery) ([]dto.WorkbenchCallItem, int64, error)
+	GetAllCallSummaries(ctx context.Context, q dto.WorkbenchCallQuery) ([]dto.WorkbenchCallSummary, int64, error)
 }
 
 type workbenchService struct {
@@ -112,4 +113,64 @@ func (s *workbenchService) GetAllCallsRecords(ctx context.Context, q dto.Workben
 		items = append(items, mapTaskCallToDTO(c))
 	}
 	return items, total, nil
+}
+
+// GetAllCallSummaries 返回简化的通话记录摘要：如果仓库数据缺失则使用写死的默认值
+func (s *workbenchService) GetAllCallSummaries(ctx context.Context, q dto.WorkbenchCallQuery) ([]dto.WorkbenchCallSummary, int64, error) {
+	repo := s.getRepo()
+	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, q.CallStatus, q.Page, q.PageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if total == 0 || len(calls) == 0 {
+		return []dto.WorkbenchCallSummary{}, 0, nil
+	}
+
+	//TODO : 先使用写死的默认值进行展示，后续完善数据后再调整这里的逻辑
+	summaries := make([]dto.WorkbenchCallSummary, 0, len(calls))
+	for _, c := range calls {
+		trunk := c.TrunkNumber
+		skill := c.GroupCode
+		agent := c.SeatCode
+		queueWait := "1s"
+		customerNames := "杨王陈"
+		customerPhone := c.CustomerPhone
+		callTime := "2天前 11:45"
+		location := "江苏南通"
+
+		// fallbacks
+		if trunk == "" {
+			trunk = "182838382（中继号码组）"
+		}
+		if skill == "" {
+			skill = "1828383技能组"
+		}
+		if agent == "" {
+			agent = "小丽"
+		}
+		if customerPhone == "" {
+			customerPhone = "16619966337"
+		}
+
+		// if actual start time exists, format it as HH:MM
+		if c.CallStartTime != nil {
+			callTime = c.CallStartTime.Format("15:04")
+		}
+
+		summaries = append(summaries, dto.WorkbenchCallSummary{
+			CallID:        c.CallID,
+			TrunkNumber:   trunk,
+			SkillGroup:    skill,
+			AgentName:     agent,
+			QueueWait:     queueWait,
+			CustomerName:  customerNames,
+			CustomerPhone: customerPhone,
+			CallTime:      callTime,
+			CustomerArea:  location,
+			IvrValue:      "轨迹",
+		})
+	}
+
+	return summaries, total, nil
 }

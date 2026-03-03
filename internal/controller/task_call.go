@@ -34,42 +34,40 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 		_ = ctx.AbortWithError(http.StatusInternalServerError, err)
 		return
 	}
-
-	// TODO 临时写死
-	// 新增逻辑：当 Code 为 BUSY or other 时返回指定信息，否则返回空（保持原有逻辑）
-	if callRecordData.Code == "BUSY" {
-		customerName := "任亚磊"
-		// 时间优先取 StartTimeMillis（毫秒），如果为 0，尝试使用 StartTime（假定为秒）并转换为毫秒
-		var ts int64
-		if callRecordData.StartTimeMillis != 0 {
-			ts = callRecordData.StartTimeMillis
-		} else if callRecordData.StartTime != 0 {
-			ts = callRecordData.StartTime * 1000
-		}
-		// 将时间格式化为 HH:MM
-		callTime := ""
-		if ts != 0 {
-			t := time.Unix(0, ts*int64(time.Millisecond))
-			callTime = t.Format("15:04")
-		}
-		customerPhone := callRecordData.CustomerNumber
-		customerArea := "上海-上海"
-
-		resp := dto.BusyResponse{
-			CustomerName:  customerName,
-			CustomerPhone: customerPhone,
-			CustomerArea:  customerArea,
-			CallTime:      callTime,
-		}
-		ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
-		return
-	}
-
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 
+	// 暂时不需要
+	// 新增逻辑：当 Code 为 BUSY or other 时返回指定信息，否则返回空（保持原有逻辑）
+	//if callRecordData.Code == "BUSY" {
+	//	customerName := "任亚磊"
+	//	// 时间优先取 StartTimeMillis（毫秒），如果为 0，尝试使用 StartTime（假定为秒）并转换为毫秒
+	//	var ts int64
+	//	if callRecordData.StartTimeMillis != 0 {
+	//		ts = callRecordData.StartTimeMillis
+	//	} else if callRecordData.StartTime != 0 {
+	//		ts = callRecordData.StartTime * 1000
+	//	}
+	//	// 将时间格式化为 HH:MM
+	//	callTime := ""
+	//	if ts != 0 {
+	//		t := time.Unix(0, ts*int64(time.Millisecond))
+	//		callTime = t.Format("15:04")
+	//	}
+	//	customerPhone := callRecordData.CustomerNumber
+	//	customerArea := "上海-上海"
+	//
+	//	resp := dto.BusyResponse{
+	//		CustomerName:  customerName,
+	//		CustomerPhone: customerPhone,
+	//		CustomerArea:  customerArea,
+	//		CallTime:      callTime,
+	//	}
+	//	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+	//	return
+	//}
 }
 
-// TiCallBack 接收天润回调并处理，增强日志以便追踪关键字段与处理耗时
+// TiCallBack 接收天润回调并处理
 func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 	start := time.Now()
 	logger.Info(ctx, "TiCallBack start")

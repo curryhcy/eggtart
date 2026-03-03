@@ -1,0 +1,15 @@
+package dto
+
+// WorkbenchCallSummary 简化的通话记录展示字段
+type WorkbenchCallSummary struct {
+	CallID        string `json:"callId"`        // 通话唯一标识
+	TrunkNumber   string `json:"trunkNumber"`   // 进线中继号
+	SkillGroup    string `json:"skillGroup"`    // 进线坐席技能组
+	AgentName     string `json:"agentName"`     // 进线客服
+	QueueWait     string `json:"queueWait"`     // 队列排队时长
+	CustomerName  string `json:"customerName"`  // 客户姓名（可能多个）
+	CustomerPhone string `json:"customerPhone"` // 客户手机号
+	CallTime      string `json:"callTime"`      // 通话时间展示，例如 "2天前 11:45" 或 "2026-03-02 11:45"
+	CustomerArea  string `json:"customerArea"`  // 地区
+	IvrValue      string `json:"ivrValue"`      // IVR
+}

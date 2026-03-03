@@ -21,21 +21,7 @@ func NewWorkbenchController() *WorkbenchController {
 // GetCustomerInfo POST /api/v1/workbench/customerInfo
 // 请求体: { "customerPhone": "136..." }
 func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
-
-	var body struct {
-		CustomerPhone string `json:"customerPhone"`
-	}
-	if err := ctx.ShouldBindJSON(&body); err != nil {
-		logger.Error(ctx, "GetCustomerInfo 参数解析失败: %v", err)
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
-		return
-	}
-
-	if body.CustomerPhone == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "手机号不能为空"))
-		return
-	}
-	// TODO: 获取登录用户信息
+	// 获取登录用户信息
 	claims, err := utils.ParseTokenFromHeader(ctx)
 	if err != nil {
 		logger.Error(ctx, "Parse token failed: %v", err)
@@ -56,6 +42,20 @@ func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 		email = user.Email
 	}
 	logger.Info(ctx, "GetCustomerInfo called by user", "user_id=%d username=%s email=%s", userID, claims.Username, email)
+
+	var body struct {
+		CustomerPhone string `json:"customerPhone"`
+	}
+	if err := ctx.ShouldBindJSON(&body); err != nil {
+		logger.Error(ctx, "GetCustomerInfo 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+
+	if body.CustomerPhone == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "手机号不能为空"))
+		return
+	}
 
 	// TODO: 这里可以用 email 作为参数调用外部客户信息接口，当前先返回固定的客户信息
 	resp := dto.CustomerInfo{
@@ -94,14 +94,14 @@ func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 		q.PageSize = 20
 	}
 
-	calls, total, err := c.service.GetAllCallsRecords(ctx.Request.Context(), q)
+	summaries, total, err := c.service.GetAllCallSummaries(ctx.Request.Context(), q)
 	if err != nil {
 		logger.Error(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询通话记录失败"))
 		return
 	}
-	resp := dto.PageResp[dto.WorkbenchCallItem]{
-		List:     calls,
+	resp := dto.PageResp[dto.WorkbenchCallSummary]{
+		List:     summaries,
 		Total:    total,
 		Page:     q.Page,
 		PageSize: q.PageSize,
