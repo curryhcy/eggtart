@@ -14,7 +14,7 @@ type TaskCallRepository interface {
 	CreateTaskCall(ctx context.Context, data model.TaskCall) error
 	FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error)
-	FindCallsByFilters(ctx context.Context, customerPhone string, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
+	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 }
 
 type taskCallRepository struct {
@@ -84,9 +84,12 @@ func (t *taskCallRepository) CreateTaskCall(ctx context.Context, data model.Task
 }
 
 // FindCallsByFilters 实现按条件分页查询
-func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPhone string, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
+func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
 	var list []model.TaskCall
 	db := t.db.WithContext(ctx).Model(&model.TaskCall{})
+	if userId != 0 {
+		db = db.Where("seat_id = ?", userId)
+	}
 	if customerPhone != "" {
 		db = db.Where("customer_phone = ?", customerPhone)
 	}

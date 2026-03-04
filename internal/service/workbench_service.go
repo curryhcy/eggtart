@@ -8,6 +8,7 @@ import (
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -60,12 +61,37 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	repo := s.getRepo()
 	start := parseTimePtr("2006-01-02 15:04:05", q.StartTime)
 	end := parseTimePtr("2006-01-02 15:04:05", q.EndTime)
-	// 获取登录用户信息
+
+	if claims == nil {
+		logger.Error(ctx, "GetAllCallSummaries claims is nil")
+		return []dto.WorkbenchCallSummary{}, 0, nil
+	}
+
 	userID := claims.UserID
 	username := claims.Username
-	logger.Info(ctx, "GetCustomerInfo called by user user_id=%d username=%s email=%s", userID, claims.Username, username)
 
-	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, q.CallStatus, start, end, q.Page, q.PageSize)
+	// 通过 user_roles -> roles 判断是否为管理员角色（code=admin）
+	isAdmin := false
+	roles, roleErr := GetUserRoleService().GetUserRoles(ctx, userID)
+	if roleErr != nil {
+		logger.Error(ctx, "GetAllCallSummaries query user roles failed: user_id=%d err=%v", userID, roleErr)
+	} else {
+		for _, r := range roles {
+			if strings.EqualFold(r.Code, "admin") {
+				isAdmin = true
+				break
+			}
+		}
+	}
+
+	filterUserID := userID
+	if isAdmin {
+		filterUserID = 0 // admin 不按 seat_id 过滤，查询全部
+	}
+
+	logger.Info(ctx, "GetAllCallSummaries user_id=%d username=%s is_admin=%t filter_user_id=%d", userID, username, isAdmin, filterUserID)
+
+	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, filterUserID, q.CallStatus, start, end, q.Page, q.PageSize)
 	if err != nil {
 		return nil, 0, err
 	}
