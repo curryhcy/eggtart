@@ -79,7 +79,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	for _, c := range calls {
 		trunk := c.TrunkNumber + "（中继号码）"
 		skill := c.GroupCode
-		agent := c.SeatCode + c.SeatName
+		agent := c.SeatName + "(" + c.SeatCode + ")"
 		queueWait := "1s"
 		customerNames := "杨王陈"
 		location := c.CustomerProvince + c.CustomerCity

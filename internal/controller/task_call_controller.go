@@ -103,12 +103,12 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 
 		logger.InfoJSON(ctx, "TiCallHangUp full payload", hangUpData)
 
-		//reqCtx := ctx.Request.Context()
-		//if err := service.GetTaskCallService().TiCallHangUpHandle(reqCtx, hangUpData); err != nil {
-		//	logger.Error(ctx, "TiCallHangUp handle error: mainUniqueId=%s err=%v", hangUpData.MainUniqueId, err)
-		//	ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(500,"处理挂机数据失败"))
-		//	return
-		//}
+		reqCtx := ctx.Request.Context()
+		if err := service.GetTaskCallService().TiCallHangUpHandle(reqCtx, hangUpData); err != nil {
+			logger.Error(ctx, "TiCallHangUp handle error: mainUniqueId=%s err=%v", hangUpData.MainUniqueId, err)
+			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(500, "处理挂机数据失败"))
+			return
+		}
 
 		duration := time.Since(start)
 		logger.Info(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
