@@ -88,3 +88,24 @@ type ComplaintInfoBody struct {
 	RelatedID               string `json:"RelatedID"`
 	CallInPhone             string `json:"CallInPhone"`
 }
+
+// FindPaymentsRequest 查订单请求
+type FindPaymentsRequest struct {
+	TradeNo  string `json:"trade_no"`
+	Current  int    `json:"current"`
+	PageSize int    `json:"pageSize"`
+	Total    int    `json:"total"`
+}
+
+// FindPaymentsResponse 查订单响应
+type FindPaymentsResponse struct {
+	Code    int              `json:"code"`
+	Message string           `json:"message"`
+	Body    FindPaymentsBody `json:"body"`
+}
+
+// FindPaymentsBody 查订单业务体
+type FindPaymentsBody struct {
+	List       []map[string]any `json:"list"`
+	Pagination map[string]any   `json:"pagination"`
+}

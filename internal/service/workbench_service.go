@@ -23,6 +23,7 @@ import (
 type WorkbenchService interface {
 	GetCustomerInfo(*gin.Context, string, *utils.Claims) (*dto.CustomerInfo, error)
 	GetAllCallSummaries(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
+	GetPaymentOrders(*gin.Context, dto.WorkbenchFindPaymentsRequest, *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error)
 }
 
 type workbenchService struct {
@@ -273,7 +274,7 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, customerPhone strin
 	}
 
 	var complaintInfo *dto.ComplaintInfo
-	if complaintBody != nil {
+	if complaintBody != nil && complaintBody.ID != 0 && complaintBody.Phone != "" && complaintBody.PrimaryClassification != "" {
 		complaintInfo = &dto.ComplaintInfo{
 			ID:                      complaintBody.ID,
 			Phone:                   complaintBody.Phone,
@@ -299,6 +300,69 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, customerPhone strin
 		PhoneLocation:     info.PhoneLocation,
 		IDCardLocation:    info.IDCardLocation,
 		ComplaintInfo:     complaintInfo,
+	}
+	return resp, nil
+}
+
+func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchFindPaymentsRequest, claims *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	tradeNo := strings.TrimSpace(req.TradeNo)
+	if tradeNo == "" {
+		return nil, errors.New("trade_no is required")
+	}
+	if req.Current <= 0 {
+		req.Current = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 10
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Error(ctx, "GetPaymentOrders 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Error(ctx, "GetPaymentOrders third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	paymentsBody, err := client.FindPayments(requestCtx, loginBody.Token, milkteaapi.FindPaymentsRequest{
+		TradeNo:  tradeNo,
+		Current:  req.Current,
+		PageSize: req.PageSize,
+		Total:    req.Total,
+	})
+	if err != nil {
+		logger.Error(ctx, "GetPaymentOrders find payments failed: trade_no=%s err=%v", tradeNo, err)
+		return nil, err
+	}
+	if paymentsBody == nil {
+		return nil, nil
+	}
+
+	resp := &dto.WorkbenchFindPaymentsResponse{
+		List:       paymentsBody.List,
+		Pagination: paymentsBody.Pagination,
 	}
 	return resp, nil
 }

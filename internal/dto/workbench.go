@@ -22,3 +22,17 @@ type WorkbenchAgentInfo struct {
 	LastCallID   string `json:"lastCallId"`
 	Status       string `json:"status"`
 }
+
+// WorkbenchFindPaymentsRequest 查询订单参数
+type WorkbenchFindPaymentsRequest struct {
+	TradeNo  string `json:"trade_no"`
+	Current  int    `json:"page"`
+	PageSize int    `json:"pageSize"`
+	Total    int    `json:"total"`
+}
+
+// WorkbenchFindPaymentsResponse 查询订单返回体
+type WorkbenchFindPaymentsResponse struct {
+	List       []map[string]any `json:"list"`
+	Pagination map[string]any   `json:"pagination"`
+}

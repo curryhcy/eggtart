@@ -165,5 +165,6 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 	{
 		wb.POST("/customerInfo", ctrl.GetCustomerInfo)
 		wb.POST("/allCalls", ctrl.GetAllCalls)
+		wb.POST("/paymentOrders", ctrl.GetPaymentOrders)
 	}
 }

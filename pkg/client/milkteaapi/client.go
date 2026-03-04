@@ -18,6 +18,7 @@ const (
 	defaultLoginPath           = "/api/api/zhichi_login"
 	defaultGetCustomerInfoPath = "/api/vip/insurance/get_customer_info"
 	defaultGetComplaintPath    = "/api/vip/complaint/index"
+	defaultFindPaymentsPath    = "/api/vip/insurance/find_payments"
 	defaultRequestTimeout      = 8 * time.Second
 )
 
@@ -120,6 +121,31 @@ func (c *Client) GetComplaintIndex(ctx context.Context, bearerToken, phone strin
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("get complaint info failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
+}
+
+// FindPayments 查询订单信息
+func (c *Client) FindPayments(ctx context.Context, bearerToken string, req FindPaymentsRequest) (*FindPaymentsBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(req.TradeNo) == "" {
+		return nil, errors.New("trade_no is required")
+	}
+	if req.Current <= 0 {
+		req.Current = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 50
+	}
+
+	var resp FindPaymentsResponse
+	if err := c.doPostJSON(ctx, defaultFindPaymentsPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("find payments failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp.Body, nil
 }
