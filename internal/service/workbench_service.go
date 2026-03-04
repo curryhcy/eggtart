@@ -9,6 +9,7 @@ import (
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 
 // WorkbenchService 提供座席与通话查询功能
 type WorkbenchService interface {
+	GetCustomerInfo(*gin.Context, string, *utils.Claims) (*dto.CustomerInfo, error)
 	GetAllCallSummaries(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
 }
 
@@ -129,7 +131,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		logger.Error(ctx, "GetAllCallSummaries user email is empty: user_id=%d", userID)
 	}
 
-	//TODO : 先使用写死的默认值进行展示，后续完善数据后再调整这里的逻辑
+	//TODO : 需要异步回填客户信息
 	summaries := make([]dto.WorkbenchCallSummary, 0, len(calls))
 	// 相同手机号只查询一次第三方，后续直接复用首次结果
 	customerNameCache := make(map[string]string)
@@ -143,7 +145,6 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		if skill == "" {
 			skill = "1828383技能组"
 		}
-		statusName := enum.CallStatus(c.CallStatus).String()
 
 		phone := strings.TrimSpace(c.CustomerPhone)
 		if phone != "" {
@@ -164,6 +165,8 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 				customerNames = cachedName
 			}
 		}
+		statusName := enum.CallStatus(c.CallStatus).String()
+		callTypeName := enum.CallType(c.CallType).String()
 
 		summaries = append(summaries, dto.WorkbenchCallSummary{
 			CallID:         c.CallID,
@@ -172,6 +175,8 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 			AgentName:      agent,
 			QueueWait:      queueWait,
 			CallStatus:     c.CallStatus,
+			CallType:       c.CallType,
+			CallTypeName:   callTypeName,
 			CallStatusName: statusName,
 			CustomerName:   customerNames,
 			CustomerPhone:  c.CustomerPhone,
@@ -181,6 +186,72 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	}
 
 	return summaries, total, nil
+}
+
+func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, customerPhone string, claims *utils.Claims) (*dto.CustomerInfo, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	phone := strings.TrimSpace(customerPhone)
+	if phone == "" {
+		return nil, errors.New("customer phone is required")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Error(ctx, "GetCustomerInfo 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Error(ctx, "GetCustomerInfo third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	customerBody, err := client.GetCustomerInfo(requestCtx, loginBody.Token, phone)
+	if err != nil {
+		logger.Error(ctx, "GetCustomerInfo third-party query failed: phone=%s err=%v", phone, err)
+		return nil, err
+	}
+	if customerBody == nil || len(customerBody.CustomerInfos) == 0 {
+		return nil, nil
+	}
+
+	info := customerBody.CustomerInfos[0]
+	customerPhoneResp := strings.TrimSpace(info.CustomerPhone)
+	if customerPhoneResp == "" {
+		customerPhoneResp = phone
+	}
+
+	resp := &dto.CustomerInfo{
+		InsuredName:       info.InsuredName,
+		CustomerName:      info.CustomerName,
+		CustomerPhone:     customerPhoneResp,
+		CustomerAge:       info.CustomerAge,
+		CustomerLevel:     info.CustomerLevel,
+		CustomerIsBlack:   info.CustomerIsBlack,
+		CustomerSex:       info.CustomerSex,
+		HasKnowledgeOrder: info.HasKnowledgeOrder,
+		PhoneLocation:     info.PhoneLocation,
+		IDCardLocation:    info.IDCardLocation,
+	}
+	return resp, nil
 }
 
 // humanizeCallTime 格式化通话时间：

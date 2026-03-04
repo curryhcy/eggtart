@@ -6,6 +6,7 @@ import (
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -21,27 +22,12 @@ func NewWorkbenchController() *WorkbenchController {
 // GetCustomerInfo POST /api/v1/workbench/customerInfo
 // 请求体: { "customerPhone": "136..." }
 func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
-	// 获取登录用户信息
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
 		logger.Error(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
-	userID := claims.UserID
-	// 根据 userId 查询登录账号信息，取邮箱作为参数
-	userSvc := service.GetUserService()
-	user, err := userSvc.GetByID(ctx.Request.Context(), userID)
-	if err != nil {
-		logger.Error(ctx, "获取登录用户信息失败: %v", err)
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取登录用户信息失败"))
-		return
-	}
-	email := ""
-	if user != nil {
-		email = user.Email
-	}
-	logger.Info(ctx, "GetCustomerInfo called by user user_id=%d username=%s email=%s", userID, claims.Username, email)
 
 	var body struct {
 		CustomerPhone string `json:"customerPhone"`
@@ -52,24 +38,23 @@ func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 		return
 	}
 
+	body.CustomerPhone = strings.TrimSpace(body.CustomerPhone)
 	if body.CustomerPhone == "" {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "手机号不能为空"))
 		return
 	}
 
-	// TODO: 这里可以用 email 作为参数调用外部客户信息接口，当前先返回固定的客户信息
-	resp := dto.CustomerInfo{
-		InsuredName:       "苏鑫",
-		CustomerName:      "苏鑫",
-		CustomerPhone:     "13271785184",
-		CustomerAge:       48,
-		CustomerLevel:     "A",
-		CustomerIsBlack:   false,
-		CustomerSex:       "女",
-		HasKnowledgeOrder: false,
-		PhoneLocation:     "河南/南阳",
-		IDCardLocation:    "河南省-南阳市-市辖区-卧龙区",
+	resp, err := c.service.GetCustomerInfo(ctx, body.CustomerPhone, claims)
+	if err != nil {
+		logger.Error(ctx, "GetCustomerInfo service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询客户信息失败"))
+		return
 	}
+	if resp == nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(404, "未查询到客户信息"))
+		return
+	}
+
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
