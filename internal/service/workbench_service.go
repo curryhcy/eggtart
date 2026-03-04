@@ -24,6 +24,7 @@ type WorkbenchService interface {
 	GetCustomerInfo(*gin.Context, string, *utils.Claims) (*dto.CustomerInfo, error)
 	GetAllCallSummaries(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
 	GetPaymentOrders(*gin.Context, dto.WorkbenchFindPaymentsRequest, *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error)
+	GetInsurancePolicies(*gin.Context, dto.WorkbenchInsuranceIndexRequest, *utils.Claims) (*dto.WorkbenchInsuranceIndexResponse, error)
 }
 
 type workbenchService struct {
@@ -363,6 +364,72 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 	resp := &dto.WorkbenchFindPaymentsResponse{
 		List:       paymentsBody.List,
 		Pagination: paymentsBody.Pagination,
+	}
+	return resp, nil
+}
+
+func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.WorkbenchInsuranceIndexRequest, claims *utils.Claims) (*dto.WorkbenchInsuranceIndexResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	tradeNo := strings.TrimSpace(req.TradeNo)
+	if tradeNo == "" {
+		return nil, errors.New("trade_no is required")
+	}
+	if req.Current <= 0 {
+		req.Current = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 50
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Error(ctx, "GetInsurancePolicies 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Error(ctx, "GetInsurancePolicies third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	insuranceBody, err := client.InsuranceIndex(requestCtx, loginBody.Token, milkteaapi.InsuranceIndexRequest{
+		TradeNo:            tradeNo,
+		PolicyholderName:   req.PolicyholderName,
+		PolicyholderIDCard: req.PolicyholderIDCard,
+		Status:             req.Status,
+		Current:            req.Current,
+		PageSize:           req.PageSize,
+		Total:              req.Total,
+	})
+	if err != nil {
+		logger.Error(ctx, "GetInsurancePolicies insurance index failed: trade_no=%s err=%v", tradeNo, err)
+		return nil, err
+	}
+	if insuranceBody == nil {
+		return nil, nil
+	}
+
+	resp := &dto.WorkbenchInsuranceIndexResponse{
+		List:       insuranceBody.List,
+		Pagination: insuranceBody.Pagination,
 	}
 	return resp, nil
 }

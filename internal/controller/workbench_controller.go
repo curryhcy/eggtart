@@ -134,3 +134,37 @@ func (c *WorkbenchController) GetPaymentOrders(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// GetInsurancePolicies POST /api/v1/workbench/insurancePolicies
+func (c *WorkbenchController) GetInsurancePolicies(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchInsuranceIndexRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "GetInsurancePolicies 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	if strings.TrimSpace(req.TradeNo) == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "trade_no 不能为空"))
+		return
+	}
+
+	resp, err := c.service.GetInsurancePolicies(ctx, req, claims)
+	if err != nil {
+		logger.Error(ctx, "GetInsurancePolicies service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询保单信息失败"))
+		return
+	}
+	if resp == nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(200, "未查询到保单信息"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

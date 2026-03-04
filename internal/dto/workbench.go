@@ -36,3 +36,20 @@ type WorkbenchFindPaymentsResponse struct {
 	List       []map[string]any `json:"list"`
 	Pagination map[string]any   `json:"pagination"`
 }
+
+// WorkbenchInsuranceIndexRequest 查询保单参数
+type WorkbenchInsuranceIndexRequest struct {
+	TradeNo            string  `json:"trade_no"`
+	PolicyholderName   *string `json:"policyholder_name"`
+	PolicyholderIDCard *string `json:"policyholder_id_card"`
+	Status             *int    `json:"status"`
+	Current            int     `json:"page"`
+	PageSize           int     `json:"pageSize"`
+	Total              int     `json:"total"`
+}
+
+// WorkbenchInsuranceIndexResponse 查询保单返回体
+type WorkbenchInsuranceIndexResponse struct {
+	List       []map[string]any `json:"list"`
+	Pagination map[string]any   `json:"pagination"`
+}

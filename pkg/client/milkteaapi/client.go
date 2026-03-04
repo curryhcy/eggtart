@@ -19,6 +19,7 @@ const (
 	defaultGetCustomerInfoPath = "/api/vip/insurance/get_customer_info"
 	defaultGetComplaintPath    = "/api/vip/complaint/index"
 	defaultFindPaymentsPath    = "/api/vip/insurance/find_payments"
+	defaultInsuranceIndexPath  = "/api/vip/insurance/index"
 	defaultRequestTimeout      = 8 * time.Second
 )
 
@@ -146,6 +147,31 @@ func (c *Client) FindPayments(ctx context.Context, bearerToken string, req FindP
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("find payments failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
+}
+
+// InsuranceIndex 查询保单信息
+func (c *Client) InsuranceIndex(ctx context.Context, bearerToken string, req InsuranceIndexRequest) (*InsuranceIndexBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(req.TradeNo) == "" {
+		return nil, errors.New("trade_no is required")
+	}
+	if req.Current <= 0 {
+		req.Current = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 50
+	}
+
+	var resp InsuranceIndexResponse
+	if err := c.doPostJSON(ctx, defaultInsuranceIndexPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("insurance index failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp.Body, nil
 }

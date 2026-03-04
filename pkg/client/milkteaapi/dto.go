@@ -109,3 +109,27 @@ type FindPaymentsBody struct {
 	List       []map[string]any `json:"list"`
 	Pagination map[string]any   `json:"pagination"`
 }
+
+// InsuranceIndexRequest 查询保单请求
+type InsuranceIndexRequest struct {
+	TradeNo            string  `json:"trade_no"`
+	PolicyholderName   *string `json:"policyholder_name"`
+	PolicyholderIDCard *string `json:"policyholder_id_card"`
+	Status             *int    `json:"status"`
+	Current            int     `json:"current"`
+	PageSize           int     `json:"pageSize"`
+	Total              int     `json:"total"`
+}
+
+// InsuranceIndexResponse 查询保单响应
+type InsuranceIndexResponse struct {
+	Code    int                `json:"code"`
+	Message string             `json:"message"`
+	Body    InsuranceIndexBody `json:"body"`
+}
+
+// InsuranceIndexBody 查询保单业务体
+type InsuranceIndexBody struct {
+	List       []map[string]any `json:"list"`
+	Pagination map[string]any   `json:"pagination"`
+}
