@@ -51,7 +51,7 @@ func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 		return
 	}
 	if resp == nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(404, "未查询到客户信息"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(200, "未查询到客户信息"))
 		return
 	}
 
