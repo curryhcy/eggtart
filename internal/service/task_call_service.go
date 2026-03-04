@@ -116,6 +116,16 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		callStatus = 3 // 设备通话中
 	}
 
+	callType := 0
+	if data.CallType != nil {
+		switch *data.CallType {
+		case 4:
+			callType = 2 // 外呼 -> 2
+		case 1:
+			callType = 1 // 呼入 -> 1
+		}
+	}
+
 	// 创建新的任务通话记录
 	taskCall := model.TaskCall{
 		MainID:        data.MainUniqueId,
@@ -125,6 +135,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		SeatId:        strconv.Itoa(int(userID)),
 		SeatCode:      data.Cno,
 		SeatName:      username,
+		CallType:      callType,
 	}
 
 	if err := s.repo.CreateTaskCall(ctx.Request.Context(), taskCall); err != nil {
@@ -186,10 +197,51 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	if data.Status != "" {
 		callStatus := 1 // 默认未接通
 		switch data.Status {
+		case "1":
+			callStatus = 2
+		case "2":
+			callStatus = 1
+		case "3":
+			callStatus = 1
+		case "4":
+			callStatus = 1
+		case "5":
+			callStatus = 1
+		case "6":
+			callStatus = 1
+		case "7":
+			callStatus = 1
+		case "8":
+			callStatus = 1
+		case "9":
+			callStatus = 1
+
+		case "10":
+			callStatus = 1
+		case "11":
+			callStatus = 1
+
+		case "12":
+			callStatus = 1
+		case "13":
+			callStatus = 1
+		case "30":
+			callStatus = 1
+		case "31":
+			callStatus = 2
+		case "32":
+			callStatus = 1
 		case "33": // 已接通
 			callStatus = 2
 		case "34": // 已挂断/未接通
 			callStatus = 1
+		case "50":
+			callStatus = 2
+		case "51":
+			callStatus = 1
+		case "52": // 已接通
+			callStatus = 2
+
 		}
 		updateData["call_status"] = callStatus
 	}

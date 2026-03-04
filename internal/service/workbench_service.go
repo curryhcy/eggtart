@@ -11,6 +11,7 @@ import (
 	"eggtart-backend/pkg/utils"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -135,10 +136,36 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	summaries := make([]dto.WorkbenchCallSummary, 0, len(calls))
 	// 相同手机号只查询一次第三方，后续直接复用首次结果
 	customerNameCache := make(map[string]string)
+	// 相同 seat_id 只查询一次用户信息
+	agentNameCache := make(map[string]string)
 	for _, c := range calls {
 		trunk := c.TrunkNumber + "（中继号码）"
 		skill := c.GroupCode
-		agent := c.SeatName + "(" + c.SeatCode + ")"
+
+		agent := strings.TrimSpace(c.SeatName)
+		seatIDStr := strings.TrimSpace(c.SeatId)
+		if cachedAgent, ok := agentNameCache[seatIDStr]; ok {
+			agent = cachedAgent
+		} else {
+			if seatIDStr != "" {
+				if seatIDUint64, parseErr := strconv.ParseUint(seatIDStr, 10, 64); parseErr != nil {
+					logger.Error(ctx, "GetAllCallSummaries parse seat_id failed: seat_id=%s err=%v", seatIDStr, parseErr)
+				} else {
+					agentInfo, getErr := userSvc.GetByID(requestCtx, uint(seatIDUint64))
+					if getErr != nil {
+						logger.Error(ctx, "GetAllCallSummaries query seat user failed: seat_id=%s err=%v", seatIDStr, getErr)
+					} else if agentInfo != nil {
+						if strings.TrimSpace(agentInfo.Nickname) != "" {
+							agent = agentInfo.Nickname
+						} else if strings.TrimSpace(agentInfo.Username) != "" {
+							agent = agentInfo.Username
+						}
+					}
+				}
+			}
+			agentNameCache[seatIDStr] = agent
+		}
+
 		queueWait := "xs"
 		customerNames := "未知"
 		location := c.CustomerProvince + c.CustomerCity
@@ -264,7 +291,6 @@ func humanizeCallTime(t *time.Time) string {
 	}
 	call := t.In(time.Local)
 	now := time.Now()
-	// date-only values
 	nowDate := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 	callDate := time.Date(call.Year(), call.Month(), call.Day(), 0, 0, 0, 0, time.Local)
 	days := int(nowDate.Sub(callDate).Hours() / 24)
@@ -272,14 +298,11 @@ func humanizeCallTime(t *time.Time) string {
 	if days == 0 {
 		return timePart
 	}
-	// if month or year differs, show month and time
 	if now.Month() != call.Month() || now.Year() != call.Year() {
 		return fmt.Sprintf("%d月 %s", int(call.Month()), timePart)
 	}
-	// same month, show relative days
 	if days > 0 {
 		return fmt.Sprintf("%d天前 %s", days, timePart)
 	}
-	// future times or fallback
 	return timePart
 }
