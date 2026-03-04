@@ -30,8 +30,8 @@ func (t *taskCallRepository) AddTaskRecordCall(ctx context.Context, data model.T
 }
 
 // UpdateTaskCall 根据 main_id 更新任务通话记录，返回影响的行数和错误
-func (t *taskCallRepository) UpdateTaskCall(ctx context.Context, callId string, data map[string]interface{}) (int64, error) {
-	if callId == "" {
+func (t *taskCallRepository) UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error) {
+	if mainId == "" {
 		return 0, nil
 	}
 
@@ -43,7 +43,7 @@ func (t *taskCallRepository) UpdateTaskCall(ctx context.Context, callId string, 
 	// 执行更新操作
 	result := t.db.WithContext(ctx).
 		Model(&model.TaskCall{}).
-		Where("call_id = ?", callId).
+		Where("main_id = ?", mainId).
 		Updates(data)
 
 	if result.Error != nil {

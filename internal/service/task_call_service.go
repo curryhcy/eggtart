@@ -147,11 +147,6 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	// 构建更新数据
 	updateData := make(map[string]interface{})
 
-	if data.MainUniqueId != "" {
-		// 如果没有 UniqueId，再用 MainUniqueId 作为 call_id 的回退值
-		updateData["call_id"] = data.MainUniqueId
-	}
-
 	if data.CallId != "" {
 		updateData["call_id"] = data.CallId
 	}
@@ -164,8 +159,12 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	if data.Queue != "" {
 		updateData["queue_number"] = data.Queue
 	}
-	if data.CallType == "4" {
 
+	// 呼叫类型转换（Ti 的 callType 为 int）
+	if data.CallType == "4" {
+		updateData["call_type"] = 2 // 外呼 -> 2
+	} else if data.CallType == "1" {
+		updateData["call_type"] = 1 // 呼入 -> 1
 	}
 
 	// 根据呼叫类型设置主叫和被叫号码
@@ -175,6 +174,7 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 		updateData["caller_display_number"] = data.CustomerNumber //坐席侧外显号码
 		updateData["callee_display_number"] = data.Hotline        //客户侧外显号码
 	} else if data.CallType == "4" { // 外呼
+		updateData["call_type"] = 1 // 呼入 -> 1
 		updateData["caller_phone"] = data.Clid
 		updateData["callee_phone"] = data.CustomerNumber
 		updateData["caller_display_number"] = data.Clid           //坐席侧外显号码
@@ -233,6 +233,9 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	// 构建更新数据
 	updateData := make(map[string]interface{})
 
+	if data.CustomerNumber != "" {
+		updateData["customer_phone"] = data.CustomerNumber
+	}
 	if data.CustomerNumber != "" {
 		updateData["customer_phone"] = data.CustomerNumber
 	}

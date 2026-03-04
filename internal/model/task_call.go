@@ -8,7 +8,7 @@ type TaskCall struct {
 	ID           uint64 `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
 	MainID       string `json:"main_id" gorm:"type:varchar(128);not null;index:idx_main_id;comment:主id"`
 	CallID       string `json:"call_id" gorm:"type:varchar(128);not null;index:idx_call_id;comment:呼叫唯一id"`
-	CallUniqueID string `json:"main_unique_id" gorm:"type:varchar(128);not null;index:idx_call_id;comment:子id"`
+	MainUniqueID string `json:"main_unique_id" gorm:"type:varchar(128);not null;index:idx_call_id;comment:子id"`
 
 	DepartCode  string `json:"depart_code" gorm:"type:varchar(16);comment:部门code"`
 	CompanyCode string `json:"company_code" gorm:"type:varchar(16);index:idx_company_code;comment:职场code"`
