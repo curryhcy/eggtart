@@ -14,6 +14,7 @@ type TaskCall struct {
 	CompanyCode string `json:"company_code" gorm:"type:varchar(16);index:idx_company_code;comment:职场code"`
 	TeamCode    string `json:"team_code" gorm:"type:varchar(16);comment:团队code"`
 	GroupCode   string `json:"group_code" gorm:"type:varchar(16);comment:小组code"`
+	SeatId      string `json:"seat_id" gorm:"type:varchar(16);comment:坐席id"`
 	SeatCode    string `json:"seat_code" gorm:"type:varchar(16);index:idx_seat_code;comment:坐席code"`
 	SeatName    string `json:"seat_name" gorm:"type:varchar(16);comment:坐席name"`
 

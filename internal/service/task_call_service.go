@@ -122,7 +122,8 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		CustomerPhone: data.CustomerNumber,
 		ProviderCode:  "TI",
 		CallStatus:    callStatus,
-		SeatCode:      strconv.Itoa(int(userID)),
+		SeatId:        strconv.Itoa(int(userID)),
+		SeatCode:      data.Cno,
 		SeatName:      username,
 	}
 
