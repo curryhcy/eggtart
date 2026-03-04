@@ -18,7 +18,7 @@ type TiCallRecord struct {
 	IbClientUnansweredCount int     `json:"ibClientUnansweredCount"` // 呼入客户未接听数量
 	Scope                   string  `json:"scope"`                   // 作用范围
 	Action                  string  `json:"action"`                  // 状态动作（如：offline、idle、pause等）
-	StartTime               int64   `json:"startTime"`               // 开始时间
+	StartTime               int     `json:"startTime"`               // 开始时间
 	Event                   string  `json:"event"`                   // 事件名称（如：status、ringing、previewOutcallBridge等）
 	QuickUnlinkCount        int     `json:"quickUnlinkCount"`        // 快速挂断次数
 	Cno                     string  `json:"cno"`                     // 座席工号

@@ -125,6 +125,18 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 			callType = 1 // 呼入 -> 1
 		}
 	}
+	// 默认使用当前时间
+	var callStartTime *time.Time
+
+	now := time.Now()
+	callStartTime = &now
+
+	// 如果有有效的时间戳且转换成功，则使用转换后的时间
+	if data.StartTime != 0 {
+		if startTimePtr, err := convertTimestampIntToTime(data.StartTime); err == nil && startTimePtr != nil {
+			callStartTime = startTimePtr
+		}
+	}
 
 	// 创建新的任务通话记录
 	taskCall := model.TaskCall{
@@ -136,6 +148,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		SeatCode:      data.Cno,
 		SeatName:      username,
 		CallType:      callType,
+		CallStartTime: callStartTime,
 	}
 
 	if err := s.repo.CreateTaskCall(ctx.Request.Context(), taskCall); err != nil {
