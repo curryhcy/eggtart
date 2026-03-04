@@ -1,0 +1,159 @@
+package milkteaapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+const (
+	DefaultBaseURL             = "https://growth.tianjinzhaofa.cn"
+	defaultLoginPath           = "/api/api/zhichi_login"
+	defaultGetCustomerInfoPath = "/api/vip/insurance/get_customer_info"
+	defaultRequestTimeout      = 8 * time.Second
+)
+
+// Client 奶茶第三方接口客户端
+type Client struct {
+	BaseURL    string
+	HTTPClient *http.Client
+}
+
+// NewClient 构建客户端，baseURL 为空时使用默认域名
+func NewClient(baseURL string, httpClient *http.Client) *Client {
+	if strings.TrimSpace(baseURL) == "" {
+		baseURL = DefaultBaseURL
+	}
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: defaultRequestTimeout}
+	}
+	return &Client{BaseURL: strings.TrimRight(baseURL, "/"), HTTPClient: httpClient}
+}
+
+// Login 调用第三方登录接口，获取 token
+func (c *Client) Login(ctx context.Context, agentEmail string) (*SupportLoginBody, error) {
+	if strings.TrimSpace(agentEmail) == "" {
+		return nil, errors.New("agent_email is required")
+	}
+
+	reqBody := SupportLoginRequest{AgentEmail: agentEmail, ProductTag: 2}
+	var resp SupportLoginResponse
+	if err := c.doPostJSON(ctx, defaultLoginPath, "", reqBody, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("support login failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	if strings.TrimSpace(resp.Body.Token) == "" {
+		return nil, errors.New("support login returned empty token")
+	}
+	return &resp.Body, nil
+}
+
+// LoginWithURL 调用指定完整地址登录（用于测试或临时切换）
+func (c *Client) LoginWithURL(ctx context.Context, endpointURL, agentEmail string) (*SupportLoginBody, error) {
+	if strings.TrimSpace(endpointURL) == "" {
+		return nil, errors.New("endpoint url is required")
+	}
+	if strings.TrimSpace(agentEmail) == "" {
+		return nil, errors.New("agent_email is required")
+	}
+
+	reqBody := SupportLoginRequest{AgentEmail: agentEmail, ProductTag: 2}
+	var resp SupportLoginResponse
+	if err := c.doPostJSON(ctx, endpointURL, "", reqBody, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("support login failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	if strings.TrimSpace(resp.Body.Token) == "" {
+		return nil, errors.New("support login returned empty token")
+	}
+	return &resp.Body, nil
+}
+
+// GetCustomerInfo 查询客户信息
+func (c *Client) GetCustomerInfo(ctx context.Context, bearerToken, tradeNo string) (*GetCustomerInfoBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(tradeNo) == "" {
+		return nil, errors.New("trade_no is required")
+	}
+
+	reqBody := GetCustomerInfoRequest{TradeNo: tradeNo}
+	var resp GetCustomerInfoResponse
+	if err := c.doPostJSON(ctx, defaultGetCustomerInfoPath, bearerToken, reqBody, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("get customer info failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
+}
+
+func (c *Client) doPostJSON(ctx context.Context, pathOrURL, bearerToken string, reqBody any, respObj any) error {
+	payload, err := json.Marshal(reqBody)
+	if err != nil {
+		return fmt.Errorf("marshal request failed: %w", err)
+	}
+
+	requestCtx := ctx
+	if requestCtx == nil {
+		requestCtx = context.Background()
+	}
+	if _, hasDeadline := requestCtx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		requestCtx, cancel = context.WithTimeout(requestCtx, defaultRequestTimeout)
+		defer cancel()
+	}
+
+	targetURL := pathOrURL
+	if !strings.HasPrefix(pathOrURL, "http://") && !strings.HasPrefix(pathOrURL, "https://") {
+		targetURL = c.BaseURL + ensureLeadingSlash(pathOrURL)
+	}
+
+	httpReq, err := http.NewRequestWithContext(requestCtx, http.MethodPost, targetURL, bytes.NewReader(payload))
+	if err != nil {
+		return fmt.Errorf("build request failed: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if strings.TrimSpace(bearerToken) != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+bearerToken)
+	}
+
+	httpResp, err := c.HTTPClient.Do(httpReq)
+	if err != nil {
+		return fmt.Errorf("request failed: %w", err)
+	}
+	defer func() { _ = httpResp.Body.Close() }()
+
+	respBytes, err := io.ReadAll(httpResp.Body)
+	if err != nil {
+		return fmt.Errorf("read response failed: %w", err)
+	}
+	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
+		return fmt.Errorf("request http status=%d body=%s", httpResp.StatusCode, string(respBytes))
+	}
+	if err := json.Unmarshal(respBytes, respObj); err != nil {
+		return fmt.Errorf("unmarshal response failed: %w", err)
+	}
+	return nil
+}
+
+func ensureLeadingSlash(path string) string {
+	if path == "" {
+		return ""
+	}
+	if strings.HasPrefix(path, "/") {
+		return path
+	}
+	return "/" + path
+}

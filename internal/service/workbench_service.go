@@ -1,9 +1,11 @@
 package service
 
 import (
+	"context"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/dto/enum"
+	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
@@ -100,19 +102,68 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		return []dto.WorkbenchCallSummary{}, 0, nil
 	}
 
+	// 取登录用户邮箱作为第三方登录参数
+	userSvc := GetUserService()
+	user, err := userSvc.GetByID(ctx.Request.Context(), userID)
+	if err != nil {
+		logger.Error(ctx, "GetAllCallSummaries 获取登录用户信息失败: user_id=%d err=%v", userID, err)
+		return nil, 0, err
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	// 登录第三方，后续按手机号查询客户信息
+	client := milkteaapi.NewClient("", nil)
+	token := ""
+	if user != nil && strings.TrimSpace(user.Email) != "" {
+		loginBody, loginErr := client.Login(requestCtx, user.Email)
+		if loginErr != nil {
+			logger.Error(ctx, "GetAllCallSummaries third-party login failed: email=%s err=%v", user.Email, loginErr)
+		} else {
+			token = loginBody.Token
+		}
+	} else {
+		logger.Error(ctx, "GetAllCallSummaries user email is empty: user_id=%d", userID)
+	}
+
 	//TODO : 先使用写死的默认值进行展示，后续完善数据后再调整这里的逻辑
 	summaries := make([]dto.WorkbenchCallSummary, 0, len(calls))
+	// 相同手机号只查询一次第三方，后续直接复用首次结果
+	customerNameCache := make(map[string]string)
 	for _, c := range calls {
 		trunk := c.TrunkNumber + "（中继号码）"
 		skill := c.GroupCode
 		agent := c.SeatName + "(" + c.SeatCode + ")"
-		queueWait := "1s"
-		customerNames := "杨王陈"
+		queueWait := "xs"
+		customerNames := "未知"
 		location := c.CustomerProvince + c.CustomerCity
 		if skill == "" {
 			skill = "1828383技能组"
 		}
 		statusName := enum.CallStatus(c.CallStatus).String()
+
+		phone := strings.TrimSpace(c.CustomerPhone)
+		if phone != "" {
+			if cachedName, ok := customerNameCache[phone]; ok {
+				customerNames = cachedName
+			} else if token != "" {
+				cachedName := "未知"
+				customerBody, customerErr := client.GetCustomerInfo(requestCtx, token, phone)
+				if customerErr != nil {
+					logger.Error(ctx, "GetAllCallSummaries query customer info failed: phone=%s err=%v", phone, customerErr)
+				} else if customerBody != nil && len(customerBody.CustomerInfos) > 0 {
+					info := customerBody.CustomerInfos[0]
+					if strings.TrimSpace(info.CustomerName) != "" {
+						cachedName = info.CustomerName
+					}
+				}
+				customerNameCache[phone] = cachedName
+				customerNames = cachedName
+			}
+		}
 
 		summaries = append(summaries, dto.WorkbenchCallSummary{
 			CallID:         c.CallID,

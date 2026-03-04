@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"eggtart-backend/pkg/client/milkteaapi"
 	"github.com/gin-gonic/gin"
 )
 
@@ -162,4 +163,21 @@ func ResolveSeatInfoFromContext(ctx context.Context, lookup UserLookupFunc) (sea
 	}
 
 	return seatName, seatCode, claims, nil
+}
+
+// 兼容旧代码：以下类型别名到公共客户端定义，避免调用方改动
+type SupportLoginRequest = milkteaapi.SupportLoginRequest
+type SupportLoginResponse = milkteaapi.SupportLoginResponse
+type SupportLoginBody = milkteaapi.SupportLoginBody
+
+// GetSupportLoginToken 使用默认地址调用第三方接口并返回登录信息（含 token）
+func GetSupportLoginToken(ctx context.Context, agentEmail string) (*SupportLoginBody, error) {
+	client := milkteaapi.NewClient("", nil)
+	return client.Login(ctx, agentEmail)
+}
+
+// GetSupportLoginTokenWithURL 调用指定地址获取第三方登录信息
+func GetSupportLoginTokenWithURL(ctx context.Context, endpointURL, agentEmail string) (*SupportLoginBody, error) {
+	client := milkteaapi.NewClient("", nil)
+	return client.LoginWithURL(ctx, endpointURL, agentEmail)
 }
