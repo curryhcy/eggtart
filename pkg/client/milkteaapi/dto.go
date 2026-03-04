@@ -62,3 +62,29 @@ type CustomerInfo struct {
 	PhoneLocation     string `json:"phone_location"`
 	IDCardLocation    string `json:"id_card_location"`
 }
+
+// GetComplaintIndexRequest 投诉查询请求
+type GetComplaintIndexRequest struct {
+	TradeNo string `json:"trade_no"`
+}
+
+// GetComplaintIndexResponse 投诉查询响应
+type GetComplaintIndexResponse struct {
+	Code    int               `json:"code"`
+	Message string            `json:"message"`
+	Body    ComplaintInfoBody `json:"body"`
+}
+
+// ComplaintInfoBody 投诉信息
+// 第三方字段为大写开头，这里按原始字段映射
+type ComplaintInfoBody struct {
+	ID                      int    `json:"ID"`
+	Phone                   string `json:"Phone"`
+	Channel                 string `json:"Channel"`
+	CreatedAt               string `json:"CreatedAt"`
+	Type                    string `json:"Type"`
+	PrimaryClassification   string `json:"PrimaryClassification"`
+	SecondaryClassification string `json:"SecondaryClassification"`
+	RelatedID               string `json:"RelatedID"`
+	CallInPhone             string `json:"CallInPhone"`
+}

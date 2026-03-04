@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -16,6 +17,7 @@ const (
 	DefaultBaseURL             = "https://growth.tianjinzhaofa.cn"
 	defaultLoginPath           = "/api/api/zhichi_login"
 	defaultGetCustomerInfoPath = "/api/vip/insurance/get_customer_info"
+	defaultGetComplaintPath    = "/api/vip/complaint/index"
 	defaultRequestTimeout      = 8 * time.Second
 )
 
@@ -99,6 +101,29 @@ func (c *Client) GetCustomerInfo(ctx context.Context, bearerToken, tradeNo strin
 	return &resp.Body, nil
 }
 
+// GetComplaintIndex 查询投诉信息（按手机号）
+func (c *Client) GetComplaintIndex(ctx context.Context, bearerToken, phone string) (*ComplaintInfoBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(phone) == "" {
+		return nil, errors.New("phone is required")
+	}
+
+	query := url.Values{}
+	query.Set("phone", phone)
+	pathWithQuery := defaultGetComplaintPath + "?" + query.Encode()
+
+	var resp GetComplaintIndexResponse
+	if err := c.doGetJSON(ctx, pathWithQuery, bearerToken, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("get complaint info failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
+}
+
 func (c *Client) doPostJSON(ctx context.Context, pathOrURL, bearerToken string, reqBody any, respObj any) error {
 	payload, err := json.Marshal(reqBody)
 	if err != nil {
@@ -121,6 +146,50 @@ func (c *Client) doPostJSON(ctx context.Context, pathOrURL, bearerToken string, 
 	}
 
 	httpReq, err := http.NewRequestWithContext(requestCtx, http.MethodPost, targetURL, bytes.NewReader(payload))
+	if err != nil {
+		return fmt.Errorf("build request failed: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if strings.TrimSpace(bearerToken) != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+bearerToken)
+	}
+
+	httpResp, err := c.HTTPClient.Do(httpReq)
+	if err != nil {
+		return fmt.Errorf("request failed: %w", err)
+	}
+	defer func() { _ = httpResp.Body.Close() }()
+
+	respBytes, err := io.ReadAll(httpResp.Body)
+	if err != nil {
+		return fmt.Errorf("read response failed: %w", err)
+	}
+	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
+		return fmt.Errorf("request http status=%d body=%s", httpResp.StatusCode, string(respBytes))
+	}
+	if err := json.Unmarshal(respBytes, respObj); err != nil {
+		return fmt.Errorf("unmarshal response failed: %w", err)
+	}
+	return nil
+}
+
+func (c *Client) doGetJSON(ctx context.Context, pathOrURL, bearerToken string, respObj any) error {
+	requestCtx := ctx
+	if requestCtx == nil {
+		requestCtx = context.Background()
+	}
+	if _, hasDeadline := requestCtx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		requestCtx, cancel = context.WithTimeout(requestCtx, defaultRequestTimeout)
+		defer cancel()
+	}
+
+	targetURL := pathOrURL
+	if !strings.HasPrefix(pathOrURL, "http://") && !strings.HasPrefix(pathOrURL, "https://") {
+		targetURL = c.BaseURL + ensureLeadingSlash(pathOrURL)
+	}
+
+	httpReq, err := http.NewRequestWithContext(requestCtx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		return fmt.Errorf("build request failed: %w", err)
 	}

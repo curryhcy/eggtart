@@ -260,10 +260,31 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, customerPhone strin
 		return nil, nil
 	}
 
+	complaintBody, complaintErr := client.GetComplaintIndex(requestCtx, loginBody.Token, phone)
+	if complaintErr != nil {
+		logger.Error(ctx, "GetCustomerInfo complaint query failed: phone=%s err=%v", phone, complaintErr)
+		return nil, complaintErr
+	}
+
 	info := customerBody.CustomerInfos[0]
 	customerPhoneResp := strings.TrimSpace(info.CustomerPhone)
 	if customerPhoneResp == "" {
 		customerPhoneResp = phone
+	}
+
+	var complaintInfo *dto.ComplaintInfo
+	if complaintBody != nil {
+		complaintInfo = &dto.ComplaintInfo{
+			ID:                      complaintBody.ID,
+			Phone:                   complaintBody.Phone,
+			Channel:                 complaintBody.Channel,
+			CreatedAt:               complaintBody.CreatedAt,
+			Type:                    complaintBody.Type,
+			PrimaryClassification:   complaintBody.PrimaryClassification,
+			SecondaryClassification: complaintBody.SecondaryClassification,
+			RelatedID:               complaintBody.RelatedID,
+			CallInPhone:             complaintBody.CallInPhone,
+		}
 	}
 
 	resp := &dto.CustomerInfo{
@@ -277,6 +298,7 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, customerPhone strin
 		HasKnowledgeOrder: info.HasKnowledgeOrder,
 		PhoneLocation:     info.PhoneLocation,
 		IDCardLocation:    info.IDCardLocation,
+		ComplaintInfo:     complaintInfo,
 	}
 	return resp, nil
 }
