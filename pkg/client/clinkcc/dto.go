@@ -115,3 +115,20 @@ type Exten struct {
 	IsDirect    int    `json:"isDirect"`
 	JittBuffer  int    `json:"jittBuffer"`
 }
+
+// DescribeRecordFileURLRequest 获取录音地址请求
+// mainUniqueId 必填；其余为可选参数
+type DescribeRecordFileURLRequest struct {
+	MainUniqueID string  `json:"mainUniqueId"`
+	RecordSide   int     `json:"recordSide,omitempty"`
+	Timeout      int64   `json:"timeout,omitempty"`
+	Download     *int    `json:"download,omitempty"`
+	RecordType   *string `json:"recordType,omitempty"`
+}
+
+// DescribeRecordFileURLResponse 获取录音地址响应
+type DescribeRecordFileURLResponse struct {
+	RequestID     string           `json:"requestId"`
+	RecordFileURL string           `json:"recordFileUrl"`
+	AudioFlows    []map[string]any `json:"audioFlows,omitempty"`
+}

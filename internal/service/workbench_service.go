@@ -11,7 +11,6 @@ import (
 	"eggtart-backend/pkg/utils"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +24,7 @@ type WorkbenchService interface {
 	GetAllCallSummaries(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
 	GetPaymentOrders(*gin.Context, dto.WorkbenchFindPaymentsRequest, *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error)
 	GetInsurancePolicies(*gin.Context, dto.WorkbenchInsuranceIndexRequest, *utils.Claims) (*dto.WorkbenchInsuranceIndexResponse, error)
+	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
 }
 
 type workbenchService struct {
@@ -138,8 +138,6 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	summaries := make([]dto.WorkbenchCallSummary, 0, len(calls))
 	// 相同手机号只查询一次第三方，后续直接复用首次结果
 	customerNameCache := make(map[string]string)
-	// 相同 seat_id 只查询一次用户信息
-	agentNameCache := make(map[string]string)
 	for _, c := range calls {
 		trunk := c.TrunkNumber + "（中继号码）"
 		queueNo := strings.TrimSpace(c.QueueNumber)
@@ -149,27 +147,8 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		}
 
 		agent := strings.TrimSpace(c.SeatName)
-		seatIDStr := strings.TrimSpace(c.SeatId)
-		if cachedAgent, ok := agentNameCache[seatIDStr]; ok {
-			agent = cachedAgent
-		} else {
-			if seatIDStr != "" {
-				if seatIDUint64, parseErr := strconv.ParseUint(seatIDStr, 10, 64); parseErr != nil {
-					logger.Error(ctx, "GetAllCallSummaries parse seat_id failed: seat_id=%s err=%v", seatIDStr, parseErr)
-				} else {
-					agentInfo, getErr := userSvc.GetByID(requestCtx, uint(seatIDUint64))
-					if getErr != nil {
-						logger.Error(ctx, "GetAllCallSummaries query seat user failed: seat_id=%s err=%v", seatIDStr, getErr)
-					} else if agentInfo != nil {
-						if strings.TrimSpace(agentInfo.Nickname) != "" {
-							agent = agentInfo.Nickname
-						} else if strings.TrimSpace(agentInfo.Username) != "" {
-							agent = agentInfo.Username
-						}
-					}
-				}
-			}
-			agentNameCache[seatIDStr] = agent
+		if agent == "" {
+			agent = "-"
 		}
 
 		queueWait := "xs"
@@ -468,6 +447,101 @@ func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.Workbe
 	return resp, nil
 }
 
+func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error) {
+	repo := s.getRepo()
+	paramNum := strings.TrimSpace(req.ParamNum)
+	if paramNum == "" {
+		return []dto.WorkbenchCallHistoryItem{}, 0, errors.New("paramNum is required")
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 10
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	phone := paramNum
+	if !isLikelyPhone(paramNum) {
+		data, exists, err := repo.FindTaskCallByCallId(requestCtx, paramNum)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !exists || data == nil || strings.TrimSpace(data.CustomerPhone) == "" {
+			return []dto.WorkbenchCallHistoryItem{}, 0, nil
+		}
+		phone = strings.TrimSpace(data.CustomerPhone)
+	}
+
+	calls, total, err := repo.FindCallsByPhone(requestCtx, phone, req.Page, req.PageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	if total == 0 || len(calls) == 0 {
+		return []dto.WorkbenchCallHistoryItem{}, 0, nil
+	}
+
+	items := make([]dto.WorkbenchCallHistoryItem, 0, len(calls))
+	recordURLCache := make(map[string]string)
+	for _, c := range calls {
+		callTime := "-"
+		if c.CallStartTime != nil {
+			callTime = c.CallStartTime.In(time.Local).Format("2006-01-02 15:04:05")
+		}
+
+		incomingPhone := "-"
+		if strings.TrimSpace(c.CallerPhone) != "" {
+			incomingPhone = c.CallerPhone
+		}
+
+		answerSeat := "-"
+		if strings.TrimSpace(c.SeatName) != "" {
+			answerSeat = strings.TrimSpace(c.SeatName)
+		}
+
+		map3URL := ""
+		mainID := strings.TrimSpace(c.MainID)
+		if mainID != "" {
+			if cached, ok := recordURLCache[mainID]; ok {
+				map3URL = cached
+			} else {
+				url, recErr := utils.GetRecordFileURLByMainID(requestCtx, mainID)
+				if recErr != nil {
+					logger.Error(ctx, "GetCallHistoryByParam get record url failed: mainID=%s err=%v", mainID, recErr)
+					recordURLCache[mainID] = ""
+				} else {
+					map3URL = url
+					recordURLCache[mainID] = url
+				}
+			}
+		}
+
+		items = append(items, dto.WorkbenchCallHistoryItem{
+			CallTypeName:         enum.CallType(c.CallType).String(),
+			CallType:             c.CallType,
+			CallTime:             callTime,
+			CallDuration:         c.DurationSeconds,
+			AnswerStatus:         answerStatusName(c.CallStatus),
+			IncomingPhone:        incomingPhone,
+			AnswerSeat:           answerSeat,
+			TransferSeat:         "-",
+			CustomerPhone:        c.CustomerPhone,
+			CallID:               c.CallID,
+			MainID:               c.MainID,
+			Map3Url:              map3URL,
+			SummaryClassifyNames: "-",
+			SummaryTemplateName:  "-",
+			Remark:               "-",
+		})
+	}
+
+	return items, total, nil
+}
+
 // humanizeCallTime 格式化通话时间：
 // - 当天：返回 "HH:MM"
 // - 同月：返回 "N天前 HH:MM"
@@ -523,4 +597,39 @@ func toInt(v any, def int) int {
 	default:
 		return def
 	}
+}
+
+func isLikelyPhone(s string) bool {
+	if len(s) < 6 {
+		return false
+	}
+	for _, ch := range s {
+		if ch < '0' || ch > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func answerStatusName(status int) string {
+	switch status {
+	case 2:
+		return "双方已接听"
+	case 1:
+		return "未接通"
+	case 3:
+		return "通话中"
+	default:
+		return "未知"
+	}
+}
+
+func formatSecondsToHHMMSS(seconds int) string {
+	if seconds < 0 {
+		seconds = 0
+	}
+	h := seconds / 3600
+	m := (seconds % 3600) / 60
+	s := seconds % 60
+	return fmt.Sprintf("%02d:%02d:%02d", h, m, s)
 }

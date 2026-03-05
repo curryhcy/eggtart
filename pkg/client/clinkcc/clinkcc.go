@@ -265,3 +265,12 @@ func (c *Client) UpdateClient(req *CreateClientRequest) (*CreateClientResponse, 
 	}
 	return &resp, nil
 }
+
+// 获取录音URL
+func (c *Client) DescribeRecordFileURL(req *DescribeRecordFileURLRequest) (*DescribeRecordFileURLResponse, error) {
+	var resp DescribeRecordFileURLResponse
+	if err := c.doGet("/cc/describe_record_file_url", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}

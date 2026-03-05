@@ -168,3 +168,41 @@ func (c *WorkbenchController) GetInsurancePolicies(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// GetCallHistoryByParam POST /api/v1/workbench/callHistory
+// 请求体: {"paramNum":"callId或手机号","page":1,"pageSize":10}
+func (c *WorkbenchController) GetCallHistoryByParam(ctx *gin.Context) {
+	var req dto.WorkbenchCallHistoryRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "GetCallHistoryByParam 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+
+	req.ParamNum = strings.TrimSpace(req.ParamNum)
+	if req.ParamNum == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "参数 不能为空"))
+		return
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 10
+	}
+
+	list, total, err := c.service.GetCallHistoryByParam(ctx, req)
+	if err != nil {
+		logger.Error(ctx, "GetCallHistoryByParam service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询通话历史失败"))
+		return
+	}
+
+	resp := dto.PageResp[dto.WorkbenchCallHistoryItem]{
+		List:     list,
+		Total:    total,
+		Page:     req.Page,
+		PageSize: req.PageSize,
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

@@ -15,6 +15,7 @@ type TaskCallRepository interface {
 	FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
+	FindCallsByPhone(ctx context.Context, phone string, page, pageSize int) ([]model.TaskCall, int64, error)
 }
 
 type taskCallRepository struct {
@@ -86,23 +87,26 @@ func (t *taskCallRepository) CreateTaskCall(ctx context.Context, data model.Task
 // FindCallsByFilters 实现按条件分页查询
 func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
 	var list []model.TaskCall
-	db := t.db.WithContext(ctx).Model(&model.TaskCall{})
+	db := t.db.WithContext(ctx).
+		Table("t_task_call tc").
+		Select("tc.*, COALESCE(NULLIF(u.nickname, ''), tc.seat_name) AS seat_name").
+		Joins("LEFT JOIN users u ON u.id = CAST(tc.seat_id AS UNSIGNED) AND u.is_deleted = 0")
+
 	if userId != 0 {
-		db = db.Where("seat_id = ?", userId)
+		db = db.Where("tc.seat_id = ?", userId)
 	}
 	if customerPhone != "" {
-		db = db.Where("customer_phone = ?", customerPhone)
+		db = db.Where("tc.customer_phone = ?", customerPhone)
 	}
 	if callStatus != 0 {
-		db = db.Where("call_status = ?", callStatus)
+		db = db.Where("tc.call_status = ?", callStatus)
 	}
 	if startTime != nil {
-		db = db.Where("call_start_time >= ?", *startTime)
+		db = db.Where("tc.call_start_time >= ?", *startTime)
 	}
 	if endTime != nil {
-		db = db.Where("call_start_time <= ?", *endTime)
+		db = db.Where("tc.call_start_time <= ?", *endTime)
 	}
-	// count total
 	var total int64
 	if err := db.Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -116,7 +120,36 @@ func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPho
 	}
 	offset := (page - 1) * pageSize
 
-	if err := db.Order("call_start_time desc").Limit(pageSize).Offset(offset).Find(&list).Error; err != nil {
+	if err := db.Order("tc.call_start_time desc").Limit(pageSize).Offset(offset).Find(&list).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return list, total, nil
+}
+
+func (t *taskCallRepository) FindCallsByPhone(ctx context.Context, phone string, page, pageSize int) ([]model.TaskCall, int64, error) {
+	var list []model.TaskCall
+
+	db := t.db.WithContext(ctx).
+		Table("t_task_call tc").
+		Select("tc.*, COALESCE(NULLIF(u.nickname, ''), tc.seat_name) AS seat_name").
+		Joins("LEFT JOIN users u ON u.id = CAST(tc.seat_id AS UNSIGNED) AND u.is_deleted = 0").
+		Where("tc.customer_phone = ?", phone)
+
+	var total int64
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	offset := (page - 1) * pageSize
+
+	if err := db.Order("tc.call_start_time desc").Limit(pageSize).Offset(offset).Find(&list).Error; err != nil {
 		return nil, 0, err
 	}
 

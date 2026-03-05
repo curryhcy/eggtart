@@ -57,3 +57,32 @@ type WorkbenchInsuranceIndexResponse struct {
 	Page     int              `json:"page"`
 	PageSize int              `json:"pageSize"`
 }
+
+// WorkbenchCallHistoryRequest 按 callId 或手机号查询该手机号通话历史
+// paramNum: 可能是 callId，也可能是手机号
+type WorkbenchCallHistoryRequest struct {
+	ParamNum string `json:"paramNum"`
+	Page     int    `json:"page"`
+	PageSize int    `json:"pageSize"`
+}
+
+// WorkbenchCallHistoryItem 通话历史展示项
+// 部分字段先按固定值返回，后续可按业务数据补齐
+type WorkbenchCallHistoryItem struct {
+	CallTypeName         string `json:"callTypeName"`         // 呼叫类型
+	CallType             int    `json:"callType"`             // 呼叫类型
+	CallTime             string `json:"callTime"`             // 通话时间
+	CallDuration         int    `json:"callDuration"`         // 通话时长 HH:MM:SS
+	AnswerStatus         string `json:"answerStatus"`         // 接听状态
+	IncomingPhone        string `json:"incomingPhone"`        // 来电手机号
+	AnswerSeat           string `json:"answerSeat"`           // 接听坐席
+	TransferSeat         string `json:"transferSeat"`         // 转接坐席
+	CustomerPhone        string `json:"customerPhone"`        // 客户手机号
+	CallID               string `json:"callId"`               // 通话编号
+	MainID               string `json:"mainId"`               // 主通话编号
+	Map3Url              string `json:"map3Url"`              // 通话录音URL
+	SummaryClassifyNames string `json:"summaryClassifyNames"` // 服务分类
+	SummaryTemplateName  string `json:"summaryTemplateName"`  // 服务模板
+	Remark               string `json:"remark"`               // 备注
+
+}
