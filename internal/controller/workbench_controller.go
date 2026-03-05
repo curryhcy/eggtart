@@ -128,7 +128,7 @@ func (c *WorkbenchController) GetPaymentOrders(ctx *gin.Context) {
 		return
 	}
 	if resp == nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(200, "未查询到订单信息"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "未查询到订单信息"))
 		return
 	}
 
@@ -162,7 +162,7 @@ func (c *WorkbenchController) GetInsurancePolicies(ctx *gin.Context) {
 		return
 	}
 	if resp == nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(200, "未查询到保单信息"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "未查询到保单信息"))
 		return
 	}
 
