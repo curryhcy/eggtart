@@ -142,7 +142,11 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	agentNameCache := make(map[string]string)
 	for _, c := range calls {
 		trunk := c.TrunkNumber + "（中继号码）"
-		skill := c.GroupCode
+		queueNo := strings.TrimSpace(c.QueueNumber)
+		skill := "-技能组"
+		if queueNo != "" {
+			skill = queueNo + "技能组"
+		}
 
 		agent := strings.TrimSpace(c.SeatName)
 		seatIDStr := strings.TrimSpace(c.SeatId)
@@ -171,10 +175,6 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		queueWait := "xs"
 		customerNames := "未知"
 		location := c.CustomerProvince + c.CustomerCity
-		if skill == "" {
-			skill = "1828383技能组"
-		}
-
 		phone := strings.TrimSpace(c.CustomerPhone)
 		if phone != "" {
 			if cachedName, ok := customerNameCache[phone]; ok {
@@ -361,9 +361,26 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 		return nil, nil
 	}
 
+	page := req.Current
+	pageSize := req.PageSize
+	total := int64(0)
+	if paymentsBody.Pagination != nil {
+		if v, ok := paymentsBody.Pagination["current"]; ok {
+			page = toInt(v, page)
+		}
+		if v, ok := paymentsBody.Pagination["pageSize"]; ok {
+			pageSize = toInt(v, pageSize)
+		}
+		if v, ok := paymentsBody.Pagination["total"]; ok {
+			total = int64(toInt(v, 0))
+		}
+	}
+
 	resp := &dto.WorkbenchFindPaymentsResponse{
-		List:       paymentsBody.List,
-		Pagination: paymentsBody.Pagination,
+		List:     paymentsBody.List,
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
 	}
 	return resp, nil
 }
@@ -427,9 +444,26 @@ func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.Workbe
 		return nil, nil
 	}
 
+	page := req.Current
+	pageSize := req.PageSize
+	total := int64(0)
+	if insuranceBody.Pagination != nil {
+		if v, ok := insuranceBody.Pagination["current"]; ok {
+			page = toInt(v, page)
+		}
+		if v, ok := insuranceBody.Pagination["pageSize"]; ok {
+			pageSize = toInt(v, pageSize)
+		}
+		if v, ok := insuranceBody.Pagination["total"]; ok {
+			total = int64(toInt(v, 0))
+		}
+	}
+
 	resp := &dto.WorkbenchInsuranceIndexResponse{
-		List:       insuranceBody.List,
-		Pagination: insuranceBody.Pagination,
+		List:     insuranceBody.List,
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
 	}
 	return resp, nil
 }
@@ -458,4 +492,35 @@ func humanizeCallTime(t *time.Time) string {
 		return fmt.Sprintf("%d天前 %s", days, timePart)
 	}
 	return timePart
+}
+
+func toInt(v any, def int) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case int8:
+		return int(n)
+	case int16:
+		return int(n)
+	case int32:
+		return int(n)
+	case int64:
+		return int(n)
+	case uint:
+		return int(n)
+	case uint8:
+		return int(n)
+	case uint16:
+		return int(n)
+	case uint32:
+		return int(n)
+	case uint64:
+		return int(n)
+	case float32:
+		return int(n)
+	case float64:
+		return int(n)
+	default:
+		return def
+	}
 }

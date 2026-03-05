@@ -26,15 +26,17 @@ type WorkbenchAgentInfo struct {
 // WorkbenchFindPaymentsRequest 查询订单参数
 type WorkbenchFindPaymentsRequest struct {
 	TradeNo  string `json:"trade_no"`
-	Current  int    `json:"page"`
+	Current  int    `json:"current"`
 	PageSize int    `json:"pageSize"`
 	Total    int    `json:"total"`
 }
 
-// WorkbenchFindPaymentsResponse 查询订单返回体
+// WorkbenchFindPaymentsResponse 查询订单返回体（映射后的分页结构）
 type WorkbenchFindPaymentsResponse struct {
-	List       []map[string]any `json:"list"`
-	Pagination map[string]any   `json:"pagination"`
+	List     []map[string]any `json:"list"`
+	Total    int64            `json:"total"`
+	Page     int              `json:"page"`
+	PageSize int              `json:"pageSize"`
 }
 
 // WorkbenchInsuranceIndexRequest 查询保单参数
@@ -43,13 +45,15 @@ type WorkbenchInsuranceIndexRequest struct {
 	PolicyholderName   *string `json:"policyholder_name"`
 	PolicyholderIDCard *string `json:"policyholder_id_card"`
 	Status             *int    `json:"status"`
-	Current            int     `json:"page"`
+	Current            int     `json:"current"`
 	PageSize           int     `json:"pageSize"`
 	Total              int     `json:"total"`
 }
 
-// WorkbenchInsuranceIndexResponse 查询保单返回体
+// WorkbenchInsuranceIndexResponse 查询保单返回体（映射后的分页结构）
 type WorkbenchInsuranceIndexResponse struct {
-	List       []map[string]any `json:"list"`
-	Pagination map[string]any   `json:"pagination"`
+	List     []map[string]any `json:"list"`
+	Total    int64            `json:"total"`
+	Page     int              `json:"page"`
+	PageSize int              `json:"pageSize"`
 }
