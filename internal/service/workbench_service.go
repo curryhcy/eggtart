@@ -11,6 +11,7 @@ import (
 	"eggtart-backend/pkg/utils"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -151,7 +152,10 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 			agent = "-"
 		}
 
-		queueWait := "xs"
+		queueWait := "-秒"
+		if c.WaitQueueDuration != 0 {
+			queueWait = strconv.Itoa(c.WaitQueueDuration) + "秒"
+		}
 		customerNames := "未知"
 		location := c.CustomerProvince + c.CustomerCity
 		phone := strings.TrimSpace(c.CustomerPhone)

@@ -39,7 +39,8 @@ type TaskCall struct {
 	DurationSeconds int `json:"duration_seconds" gorm:"comment:通话总时长（秒）"`
 	ConnectDuration int `json:"connect_duration" gorm:"comment:接通后通话时长（秒）"`
 
-	HangupBy int `json:"hangup_by" gorm:"comment:挂断方：1-主叫方，2-被叫方，3-网络异常，4-系统挂断"`
+	WaitQueueDuration int `json:"wait_queue_duration" gorm:"comment:排队队列时长（秒）"`
+	HangupBy          int `json:"hangup_by" gorm:"comment:挂断方：1-主叫方，2-被叫方，3-网络异常，4-系统挂断"`
 
 	// 录音相关字段
 	RecordingURL  string `json:"recording_url" gorm:"type:varchar(512);comment:通话录音地址"`

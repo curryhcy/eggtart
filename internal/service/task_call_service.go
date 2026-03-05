@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -257,6 +258,19 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 
 		}
 		updateData["call_status"] = callStatus
+
+		// 计算队列到结果节点的秒数：
+		// - 已接通：bridgeTime - joinQueueTime
+		// - 未接通：endTime - joinQueueTime
+		waitSeconds := 0
+		if callStatus == 2 {
+			waitSeconds = diffTimestampSeconds(data.BridgeTime, data.JoinQueueTime)
+		} else {
+			waitSeconds = diffTimestampSeconds(data.EndTime, data.JoinQueueTime)
+		}
+		if waitSeconds > 0 {
+			updateData["wait_queue_duration"] = waitSeconds
+		}
 	}
 
 	// 号码类型转换
@@ -409,7 +423,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	//	updateData["company_code"] = strconv.Itoa(data.EnterpriseId)
 	//}
 
-	// 如果没有要更新的数据，直接返回（只有 updated_at 不���为需要更新）
+	// 如果没有要更新的数据，直接返回（只有 updated_at 不作为需要更新）
 	if len(updateData) == 1 {
 		if _, ok := updateData["updated_at"]; ok {
 			return nil
@@ -444,4 +458,35 @@ func convertTimestampIntToTime(ts int) (*time.Time, error) {
 		t = time.Unix(int64(ts), 0)
 	}
 	return &t, nil
+}
+
+func diffTimestampSeconds(endTS, startTS string) int {
+	end, ok := parseTimestampToSeconds(endTS)
+	if !ok {
+		return 0
+	}
+	start, ok := parseTimestampToSeconds(startTS)
+	if !ok {
+		return 0
+	}
+	if end <= start {
+		return 0
+	}
+	return int(end - start)
+}
+
+func parseTimestampToSeconds(ts string) (int64, bool) {
+	ts = strings.TrimSpace(ts)
+	if ts == "" {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	// 毫秒时间戳归一化为秒
+	if v > 1e12 {
+		v = v / 1000
+	}
+	return v, true
 }
