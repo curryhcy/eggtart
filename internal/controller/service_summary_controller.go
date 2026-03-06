@@ -1,0 +1,174 @@
+package controller
+
+import (
+	"eggtart-backend/internal/dto"
+	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/utils"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+type ServiceSummaryController struct {
+	service service.ServiceSummaryService
+}
+
+func NewServiceSummaryController() *ServiceSummaryController {
+	return &ServiceSummaryController{service: service.GetServiceSummaryTemplateFieldService()}
+}
+
+// GetServiceSummaryTemplateFields 字段列表分页查询
+func (c *ServiceSummaryController) GetServiceSummaryTemplateFields(ctx *gin.Context) {
+	var req dto.ServiceSummaryTemplateFieldPageReq
+	// 先尝试 JSON（当前路由是 POST）
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "GetServiceSummaryTemplateFields 参数错误: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 10
+	}
+
+	list, total, err := c.service.GetServiceSummaryTemplateFields(ctx.Request.Context(), req)
+	if err != nil {
+		logger.Error(ctx, "GetServiceSummaryTemplateFields 查询失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询字段列表失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.PageResp[dto.ServiceSummaryTemplateFieldListItem]{
+		List:     list,
+		Total:    total,
+		Page:     req.Page,
+		PageSize: req.PageSize,
+	}))
+}
+
+// DeleteServiceSummaryTemplateField 删除字段
+func (c *ServiceSummaryController) DeleteServiceSummaryTemplateField(ctx *gin.Context) {
+	id, err := strconv.ParseUint(ctx.Param("id"), 10, 64)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效ID"))
+		return
+	}
+
+	updatedBy := ""
+	if claims, parseErr := utils.ParseClaimsFromGin(ctx); parseErr == nil && claims != nil {
+		updatedBy = claims.ID
+	}
+
+	if err := c.service.DeleteServiceSummaryTemplateField(ctx.Request.Context(), uint(id), updatedBy); err != nil {
+		logger.Error(ctx, "DeleteServiceSummaryTemplateField 删除失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "删除字段失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+// UpdateServiceSummaryTemplateFieldStatus 启用/禁用字段
+func (c *ServiceSummaryController) UpdateServiceSummaryTemplateFieldStatus(ctx *gin.Context) {
+	var req dto.UpdateServiceSummaryTemplateFieldStatusReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "UpdateServiceSummaryTemplateFieldStatus 参数错误: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	if req.ID == 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "id 不能为空"))
+		return
+	}
+
+	updatedBy := ""
+	if claims, parseErr := utils.ParseClaimsFromGin(ctx); parseErr == nil && claims != nil {
+		updatedBy = claims.ID
+	}
+
+	// isEnabled 与 isDeleted 二选一
+	if req.IsEnabled != nil && req.IsDeleted != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	if req.IsEnabled == nil && req.IsDeleted == nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+
+	if req.IsDeleted != nil {
+		if err := c.service.DeleteServiceSummaryTemplateField(ctx.Request.Context(), req.ID, updatedBy); err != nil {
+			logger.Error(ctx, "UpdateServiceSummaryTemplateFieldStatus 删除失败: %v", err)
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "删除字段失败"))
+			return
+		}
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+		return
+	}
+
+	isEnabled := *req.IsEnabled
+	if isEnabled != 0 && isEnabled != 1 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "isEnabled 仅支持 0/1"))
+		return
+	}
+	if err := c.service.UpdateStatus(ctx.Request.Context(), req.ID, isEnabled, updatedBy); err != nil {
+		logger.Error(ctx, "UpdateServiceSummaryTemplateFieldStatus 更新失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "更新状态失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+// GetServiceSummaryTemplateFieldByID 根据ID查询字段详情
+func (c *ServiceSummaryController) GetServiceSummaryTemplateFieldByID(ctx *gin.Context) {
+	idStr := ctx.Query("id")
+	if idStr == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "参数不能为空"))
+		return
+	}
+	id, err := strconv.ParseUint(idStr, 10, 64)
+	if err != nil || id == 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "参数非法"))
+		return
+	}
+
+	item, err := c.service.GetServiceSummaryTemplateFieldByID(ctx.Request.Context(), uint(id))
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "字段不存在"))
+			return
+		}
+		logger.Error(ctx, "GetServiceSummaryTemplateFieldByID 查询失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询字段详情失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(item))
+}
+
+// SaveServiceSummaryTemplateField 保存/编辑字段
+func (c *ServiceSummaryController) SaveServiceSummaryTemplateField(ctx *gin.Context) {
+	var req dto.SaveServiceSummaryTemplateFieldReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "SaveServiceSummaryTemplateField 参数错误: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
+		return
+	}
+
+	updatedBy := ""
+	if claims, parseErr := utils.ParseClaimsFromGin(ctx); parseErr == nil && claims != nil {
+		updatedBy = claims.ID
+	}
+
+	item, err := c.service.SaveServiceSummaryTemplateField(ctx.Request.Context(), req, updatedBy)
+	if err != nil {
+		logger.Error(ctx, "SaveServiceSummaryTemplateField 保存失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(item))
+}

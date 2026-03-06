@@ -36,6 +36,7 @@ func SetupRouter() *gin.Engine {
 	tiTaskCtrl := controller.NewTaskCallController()
 	milkTeaCtrl := controller.NewMilkTeaController()
 	workbenchCtrl := controller.NewWorkbenchController()
+	serviceSummaryTemplateFieldCtrl := controller.NewServiceSummaryController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -80,6 +81,9 @@ func SetupRouter() *gin.Engine {
 
 		// 工作台相关路由
 		workbenchRoutes(protected, workbenchCtrl)
+
+		// 服务总结模板字段管理
+		serviceSummaryTemplateFieldRoutes(protected, serviceSummaryTemplateFieldCtrl)
 	}
 
 	return r
@@ -168,5 +172,15 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		wb.POST("/paymentOrders", ctrl.GetPaymentOrders)
 		wb.POST("/insurancePolicies", ctrl.GetInsurancePolicies)
 		wb.POST("/callHistory", ctrl.GetCallHistoryByParam)
+	}
+}
+
+func serviceSummaryTemplateFieldRoutes(group *gin.RouterGroup, ctrl *controller.ServiceSummaryController) {
+	fields := group.Group("/serviceSummary")
+	{
+		fields.POST("/getTemplateFieldsList", ctrl.GetServiceSummaryTemplateFields)
+		fields.POST("/changeTemplateFieldStatus", ctrl.UpdateServiceSummaryTemplateFieldStatus)
+		fields.GET("/getTemplateFieldById", ctrl.GetServiceSummaryTemplateFieldByID)
+		fields.POST("/saveTemplateField", ctrl.SaveServiceSummaryTemplateField)
 	}
 }
