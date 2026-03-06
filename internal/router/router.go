@@ -182,5 +182,9 @@ func serviceSummaryTemplateFieldRoutes(group *gin.RouterGroup, ctrl *controller.
 		fields.POST("/changeTemplateFieldStatus", ctrl.UpdateServiceSummaryTemplateFieldStatus)
 		fields.GET("/getTemplateFieldById", ctrl.GetServiceSummaryTemplateFieldByID)
 		fields.POST("/saveTemplateField", ctrl.SaveServiceSummaryTemplateField)
+		fields.POST("/saveTemplate", ctrl.SaveServiceSummaryTemplate)
+		fields.GET("/getTemplateById", ctrl.GetServiceSummaryTemplateByID)
+		fields.POST("/getTemplateList", ctrl.GetServiceSummaryTemplateList)
+		fields.POST("/changeTemplateStatus", ctrl.ChangeServiceSummaryTemplateStatus)
 	}
 }

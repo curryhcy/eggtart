@@ -13,6 +13,7 @@ import (
 type ServiceSummaryTemplateFieldRepository interface {
 	ListByPage(ctx context.Context, req dto.ServiceSummaryTemplateFieldPageReq) ([]model.ServiceSummaryTemplateField, int64, error)
 	FindByID(ctx context.Context, id uint) (*model.ServiceSummaryTemplateField, error)
+	FindByFieldIDs(ctx context.Context, fieldIDs []string) ([]model.ServiceSummaryTemplateField, error)
 	Create(ctx context.Context, row *model.ServiceSummaryTemplateField) error
 	UpdateBasic(ctx context.Context, id uint, updates map[string]any) error
 	Delete(ctx context.Context, id uint, updatedBy string) error
@@ -54,6 +55,18 @@ func (r *serviceSummaryTemplateFieldRepository) FindByID(ctx context.Context, id
 		return nil, err
 	}
 	return &row, nil
+}
+
+func (r *serviceSummaryTemplateFieldRepository) FindByFieldIDs(ctx context.Context, fieldIDs []string) ([]model.ServiceSummaryTemplateField, error) {
+	if len(fieldIDs) == 0 {
+		return []model.ServiceSummaryTemplateField{}, nil
+	}
+	var rows []model.ServiceSummaryTemplateField
+	err := r.db.WithContext(ctx).Unscoped().Where("field_id IN ? AND is_deleted = 0", fieldIDs).Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
 func (r *serviceSummaryTemplateFieldRepository) Create(ctx context.Context, row *model.ServiceSummaryTemplateField) error {

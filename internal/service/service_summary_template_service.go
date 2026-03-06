@@ -1,0 +1,279 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"eggtart-backend/internal/dao"
+	"eggtart-backend/internal/dto"
+	"eggtart-backend/internal/dto/enum"
+	"eggtart-backend/internal/model"
+	"eggtart-backend/pkg/database"
+)
+
+type ServiceSummaryTemplateService interface {
+	SaveServiceSummaryTemplate(ctx context.Context, req dto.SaveServiceSummaryTemplateReq, updatedBy string) (*dto.ServiceSummaryTemplateDetailResp, error)
+	GetServiceSummaryTemplateByID(ctx context.Context, id uint) (*dto.ServiceSummaryTemplateDetailResp, error)
+	GetServiceSummaryTemplatePage(ctx context.Context, req dto.ServiceSummaryTemplatePageReq) ([]dto.ServiceSummaryTemplateListItem, int64, error)
+	ChangeServiceSummaryTemplateStatus(ctx context.Context, req dto.UpdateServiceSummaryTemplateStatusReq, updatedBy string) error
+}
+
+type serviceSummaryTemplateService struct {
+	repo      dao.ServiceSummaryTemplateRepository
+	fieldRepo dao.ServiceSummaryTemplateFieldRepository
+	once      sync.Once
+}
+
+var (
+	serviceSummaryTemplateServiceInstance *serviceSummaryTemplateService
+	serviceSummaryTemplateServiceOnce     sync.Once
+)
+
+func GetServiceSummaryTemplateService() ServiceSummaryTemplateService {
+	serviceSummaryTemplateServiceOnce.Do(func() {
+		serviceSummaryTemplateServiceInstance = &serviceSummaryTemplateService{}
+	})
+	return serviceSummaryTemplateServiceInstance
+}
+
+func (s *serviceSummaryTemplateService) getRepo() dao.ServiceSummaryTemplateRepository {
+	s.once.Do(func() {
+		s.repo = dao.NewServiceSummaryTemplateRepository(database.GetDB())
+		s.fieldRepo = dao.NewServiceSummaryTemplateFieldRepository(database.GetDB())
+	})
+	return s.repo
+}
+
+func (s *serviceSummaryTemplateService) SaveServiceSummaryTemplate(ctx context.Context, req dto.SaveServiceSummaryTemplateReq, updatedBy string) (*dto.ServiceSummaryTemplateDetailResp, error) {
+	name := strings.TrimSpace(req.TemplateName)
+	if name == "" {
+		return nil, errors.New("templateName 不能为空")
+	}
+	if req.IsEnabled != 0 && req.IsEnabled != 1 {
+		return nil, errors.New("isEnabled 仅支持 0/1")
+	}
+	if len(req.FieldItems) == 0 {
+		return nil, errors.New("fieldItems 不能为空")
+	}
+
+	items := normalizeFieldItems(req.FieldItems)
+	_, fieldIDsRaw, fieldConfigRaw, err := buildTemplateFieldPayload(items)
+	if err != nil {
+		return nil, err
+	}
+
+	if req.ID == 0 {
+		row := &model.ServiceSummaryTemplate{
+			TemplateID:   generateShortTemplateID(),
+			TemplateName: name,
+			TemplateDesc: strings.TrimSpace(req.TemplateDesc),
+			FieldIDs:     fieldIDsRaw,
+			FieldConfig:  fieldConfigRaw,
+			IsEnabled:    req.IsEnabled,
+			CreatedBy:    updatedBy,
+			UpdatedBy:    updatedBy,
+		}
+		if err := s.getRepo().Create(ctx, row); err != nil {
+			return nil, err
+		}
+		// 统一返回结构：新增后也走详情查询，确保 fieldItems 回填 fieldName
+		return s.GetServiceSummaryTemplateByID(ctx, row.ID)
+	}
+
+	updates := map[string]any{
+		"template_name": name,
+		"template_desc": strings.TrimSpace(req.TemplateDesc),
+		"field_ids":     fieldIDsRaw,
+		"field_config":  fieldConfigRaw,
+		"is_enabled":    req.IsEnabled,
+	}
+	if updatedBy != "" {
+		updates["updated_by"] = updatedBy
+	}
+	if err := s.getRepo().UpdateBasic(ctx, req.ID, updates); err != nil {
+		return nil, err
+	}
+	return s.GetServiceSummaryTemplateByID(ctx, req.ID)
+}
+
+func (s *serviceSummaryTemplateService) GetServiceSummaryTemplateByID(ctx context.Context, id uint) (*dto.ServiceSummaryTemplateDetailResp, error) {
+	row, err := s.getRepo().FindByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	items, fieldIDs := parseTemplateFieldPayload(row.FieldIDs, row.FieldConfig)
+	items, err = s.fillFieldNames(ctx, items, fieldIDs)
+	if err != nil {
+		return nil, err
+	}
+	return &dto.ServiceSummaryTemplateDetailResp{
+		ID:           row.ID,
+		TemplateID:   row.TemplateID,
+		TemplateName: row.TemplateName,
+		TemplateDesc: row.TemplateDesc,
+		IsEnabled:    row.IsEnabled,
+		FieldItems:   items,
+		FieldIDs:     fieldIDs,
+		FieldConfig:  row.FieldConfig,
+	}, nil
+}
+
+func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx context.Context, req dto.ServiceSummaryTemplatePageReq) ([]dto.ServiceSummaryTemplateListItem, int64, error) {
+	rows, total, err := s.getRepo().ListByPage(ctx, req)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(rows) == 0 {
+		return []dto.ServiceSummaryTemplateListItem{}, total, nil
+	}
+
+	// 收集所有 fieldId，批量查字段名
+	allFieldIDs := make([]string, 0, len(rows)*2)
+	perRowFieldIDs := make([][]string, len(rows))
+	for i, r := range rows {
+		_, ids := parseTemplateFieldPayload(r.FieldIDs, r.FieldConfig)
+		perRowFieldIDs[i] = ids
+		allFieldIDs = append(allFieldIDs, ids...)
+	}
+	nameMap := map[string]string{}
+	if len(allFieldIDs) > 0 {
+		fieldRows, qErr := s.fieldRepo.FindByFieldIDs(ctx, allFieldIDs)
+		if qErr != nil {
+			return nil, 0, qErr
+		}
+		for _, fr := range fieldRows {
+			nameMap[fr.FieldID] = fr.FieldName
+		}
+	}
+
+	list := make([]dto.ServiceSummaryTemplateListItem, 0, len(rows))
+	for i, r := range rows {
+		names := make([]string, 0, len(perRowFieldIDs[i]))
+		for _, fid := range perRowFieldIDs[i] {
+			if n, ok := nameMap[fid]; ok && n != "" {
+				names = append(names, n)
+			}
+		}
+		list = append(list, dto.ServiceSummaryTemplateListItem{
+			ID:                 r.ID,
+			TemplateID:         r.TemplateID,
+			TemplateName:       r.TemplateName,
+			SelectedFieldNames: strings.Join(names, ","),
+			IsEnabled:          r.IsEnabled,
+			IsEnabledName:      enum.ServiceSummaryFieldEnabledStatus(r.IsEnabled).String(),
+			CreatedAt:          r.CreatedAt.Format("2006-01-02 15:04:05"),
+			UpdatedAt:          r.UpdatedAt.Format("2006-01-02 15:04:05"),
+		})
+	}
+	return list, total, nil
+}
+
+func (s *serviceSummaryTemplateService) ChangeServiceSummaryTemplateStatus(ctx context.Context, req dto.UpdateServiceSummaryTemplateStatusReq, updatedBy string) error {
+	if req.ID == 0 {
+		return fmt.Errorf("id 不能为空")
+	}
+	if req.IsDeleted != nil && req.IsEnabled != nil {
+		return fmt.Errorf("isDeleted 与 isEnabled 只能传一个")
+	}
+	if req.IsDeleted == nil && req.IsEnabled == nil {
+		return fmt.Errorf("isDeleted 或 isEnabled 必传其一")
+	}
+	if req.IsDeleted != nil {
+		if *req.IsDeleted != 1 {
+			return fmt.Errorf("isDeleted 仅支持 1")
+		}
+		return s.getRepo().Delete(ctx, req.ID, updatedBy)
+	}
+	if *req.IsEnabled != 0 && *req.IsEnabled != 1 {
+		return fmt.Errorf("isEnabled 仅支持 0/1")
+	}
+	return s.getRepo().UpdateStatus(ctx, req.ID, *req.IsEnabled, updatedBy)
+}
+
+func normalizeFieldItems(items []dto.TemplateFieldOrder) []dto.TemplateFieldOrder {
+	out := make([]dto.TemplateFieldOrder, 0, len(items))
+	for _, it := range items {
+		fid := strings.TrimSpace(it.FieldID)
+		if fid == "" {
+			continue
+		}
+		out = append(out, dto.TemplateFieldOrder{FieldID: fid, Sort: it.Sort})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Sort < out[j].Sort })
+	return out
+}
+
+func buildTemplateFieldPayload(items []dto.TemplateFieldOrder) ([]string, json.RawMessage, json.RawMessage, error) {
+	ids := make([]string, 0, len(items))
+	for _, it := range items {
+		ids = append(ids, it.FieldID)
+	}
+	idsRaw, err := json.Marshal(ids)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	cfgRaw, err := json.Marshal(items)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return ids, json.RawMessage(idsRaw), json.RawMessage(cfgRaw), nil
+}
+
+func parseTemplateFieldPayload(fieldIDsRaw, fieldConfigRaw json.RawMessage) ([]dto.TemplateFieldOrder, []string) {
+	var ids []string
+	_ = json.Unmarshal(fieldIDsRaw, &ids)
+	var items []dto.TemplateFieldOrder
+	if len(fieldConfigRaw) > 0 {
+		_ = json.Unmarshal(fieldConfigRaw, &items)
+	}
+	if len(items) == 0 && len(ids) > 0 {
+		items = make([]dto.TemplateFieldOrder, 0, len(ids))
+		for i, id := range ids {
+			items = append(items, dto.TemplateFieldOrder{FieldID: id, Sort: i + 1})
+		}
+	}
+	return items, ids
+}
+
+func (s *serviceSummaryTemplateService) fillFieldNames(ctx context.Context, items []dto.TemplateFieldOrder, fieldIDs []string) ([]dto.TemplateFieldOrder, error) {
+	if len(items) == 0 {
+		return items, nil
+	}
+	if len(fieldIDs) == 0 {
+		fieldIDs = make([]string, 0, len(items))
+		for _, it := range items {
+			if it.FieldID != "" {
+				fieldIDs = append(fieldIDs, it.FieldID)
+			}
+		}
+	}
+	rows, err := s.fieldRepo.FindByFieldIDs(ctx, fieldIDs)
+	if err != nil {
+		return nil, err
+	}
+	nameMap := make(map[string]string, len(rows))
+	for _, r := range rows {
+		nameMap[r.FieldID] = r.FieldName
+	}
+	for i := range items {
+		if name, ok := nameMap[items[i].FieldID]; ok {
+			items[i].FieldName = name
+		}
+	}
+	return items, nil
+}
+
+func generateShortTemplateID() string {
+	base := strings.ToUpper(strconv.FormatInt(time.Now().UnixNano(), 36))
+	if len(base) > 8 {
+		base = base[len(base)-8:]
+	}
+	return "T" + base
+}
