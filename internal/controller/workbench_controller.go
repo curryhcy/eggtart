@@ -29,22 +29,20 @@ func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 		return
 	}
 
-	var body struct {
-		CustomerPhone string `json:"customerPhone"`
-	}
+	var body dto.WorkbenchCustomerInfoQuery
 	if err := ctx.ShouldBindJSON(&body); err != nil {
 		logger.Error(ctx, "GetCustomerInfo 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
 
-	body.CustomerPhone = strings.TrimSpace(body.CustomerPhone)
-	if body.CustomerPhone == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "手机号不能为空"))
+	body.TradeNo = strings.TrimSpace(body.TradeNo)
+	if body.TradeNo == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "trade_no 不能为空"))
 		return
 	}
 
-	resp, err := c.service.GetCustomerInfo(ctx, body.CustomerPhone, claims)
+	resp, err := c.service.GetCustomerInfo(ctx, body, claims)
 	if err != nil {
 		logger.Error(ctx, "GetCustomerInfo service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询客户信息失败"))

@@ -84,5 +84,12 @@ type WorkbenchCallHistoryItem struct {
 	SummaryClassifyNames string `json:"summaryClassifyNames"` // 服务分类
 	SummaryTemplateName  string `json:"summaryTemplateName"`  // 服务模板
 	Remark               string `json:"remark"`               // 备注
+}
 
+// WorkbenchCustomerInfoQuery 客户信息查询参数（转发第三方保单接口）
+type WorkbenchCustomerInfoQuery struct {
+	TradeNo            string  `json:"trade_no"`
+	PolicyholderName   *string `json:"policyholder_name"`
+	PolicyholderIDCard *string `json:"policyholder_id_card"`
+	Status             *int    `json:"status"`
 }

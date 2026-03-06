@@ -21,7 +21,7 @@ import (
 
 // WorkbenchService 提供座席与通话查询功能
 type WorkbenchService interface {
-	GetCustomerInfo(*gin.Context, string, *utils.Claims) (*dto.CustomerInfo, error)
+	GetCustomerInfo(*gin.Context, dto.WorkbenchCustomerInfoQuery, *utils.Claims) (*dto.CustomerInfo, error)
 	GetAllCallSummaries(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
 	GetPaymentOrders(*gin.Context, dto.WorkbenchFindPaymentsRequest, *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error)
 	GetInsurancePolicies(*gin.Context, dto.WorkbenchInsuranceIndexRequest, *utils.Claims) (*dto.WorkbenchInsuranceIndexResponse, error)
@@ -200,14 +200,14 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	return summaries, total, nil
 }
 
-func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, customerPhone string, claims *utils.Claims) (*dto.CustomerInfo, error) {
+func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCustomerInfoQuery, claims *utils.Claims) (*dto.CustomerInfo, error) {
 	if claims == nil {
 		return nil, errors.New("claims is nil")
 	}
 
-	phone := strings.TrimSpace(customerPhone)
-	if phone == "" {
-		return nil, errors.New("customer phone is required")
+	tradeNo := strings.TrimSpace(q.TradeNo)
+	if tradeNo == "" {
+		return nil, errors.New("trade_no is required")
 	}
 
 	requestCtx := context.Background()
@@ -236,25 +236,35 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, customerPhone strin
 		return nil, err
 	}
 
-	customerBody, err := client.GetCustomerInfo(requestCtx, loginBody.Token, phone)
+	// 仅替换客户主数据来源为 insurance/index，支持 trade_no/policyholder_name/policyholder_id_card/status
+	insuranceBody, err := client.InsuranceIndex(requestCtx, loginBody.Token, milkteaapi.InsuranceIndexRequest{
+		TradeNo:            tradeNo,
+		PolicyholderName:   q.PolicyholderName,
+		PolicyholderIDCard: q.PolicyholderIDCard,
+		Status:             q.Status,
+		Current:            1,
+		PageSize:           1,
+		Total:              0,
+	})
 	if err != nil {
-		logger.Error(ctx, "GetCustomerInfo third-party query failed: phone=%s err=%v", phone, err)
+		logger.Error(ctx, "GetCustomerInfo insurance index query failed: trade_no=%s err=%v", tradeNo, err)
 		return nil, err
 	}
-	if customerBody == nil || len(customerBody.CustomerInfos) == 0 {
+	if insuranceBody == nil || len(insuranceBody.List) == 0 {
 		return nil, nil
 	}
 
-	complaintBody, complaintErr := client.GetComplaintIndex(requestCtx, loginBody.Token, phone)
-	if complaintErr != nil {
-		logger.Error(ctx, "GetCustomerInfo complaint query failed: phone=%s err=%v", phone, complaintErr)
-		return nil, complaintErr
+	first := insuranceBody.List[0]
+	customerPhone := strings.TrimSpace(toString(first["customer_phone_number"]))
+	if customerPhone == "" {
+		customerPhone = tradeNo
 	}
 
-	info := customerBody.CustomerInfos[0]
-	customerPhoneResp := strings.TrimSpace(info.CustomerPhone)
-	if customerPhoneResp == "" {
-		customerPhoneResp = phone
+	// 投诉接口保持原逻辑不变
+	complaintBody, complaintErr := client.GetComplaintIndex(requestCtx, loginBody.Token, customerPhone)
+	if complaintErr != nil {
+		logger.Error(ctx, "GetCustomerInfo complaint query failed: phone=%s err=%v", customerPhone, complaintErr)
+		return nil, complaintErr
 	}
 
 	var complaintInfo *dto.ComplaintInfo
@@ -273,16 +283,16 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, customerPhone strin
 	}
 
 	resp := &dto.CustomerInfo{
-		InsuredName:       info.InsuredName,
-		CustomerName:      info.CustomerName,
-		CustomerPhone:     customerPhoneResp,
-		CustomerAge:       info.CustomerAge,
-		CustomerLevel:     info.CustomerLevel,
-		CustomerIsBlack:   info.CustomerIsBlack,
-		CustomerSex:       info.CustomerSex,
-		HasKnowledgeOrder: info.HasKnowledgeOrder,
-		PhoneLocation:     info.PhoneLocation,
-		IDCardLocation:    info.IDCardLocation,
+		InsuredName:       toString(first["insured_name"]),
+		CustomerName:      firstNonEmpty(toString(first["policyholder_name"]), toString(first["insured_name"])),
+		CustomerPhone:     customerPhone,
+		CustomerAge:       0,
+		CustomerLevel:     toString(first["customer_level"]),
+		CustomerIsBlack:   false,
+		CustomerSex:       "",
+		HasKnowledgeOrder: false,
+		PhoneLocation:     toString(first["phone_location"]),
+		IDCardLocation:    toString(first["id_card_location"]),
 		ComplaintInfo:     complaintInfo,
 	}
 	return resp, nil
@@ -636,4 +646,26 @@ func formatSecondsToHHMMSS(seconds int) string {
 	m := (seconds % 3600) / 60
 	s := seconds % 60
 	return fmt.Sprintf("%02d:%02d:%02d", h, m, s)
+}
+
+func toString(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case fmt.Stringer:
+		return t.String()
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64, bool:
+		return fmt.Sprintf("%v", t)
+	default:
+		return ""
+	}
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
 }
