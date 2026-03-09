@@ -178,13 +178,16 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 func serviceSummaryTemplateFieldRoutes(group *gin.RouterGroup, ctrl *controller.ServiceSummaryController) {
 	fields := group.Group("/serviceSummary")
 	{
-		fields.POST("/getTemplateFieldsList", ctrl.GetServiceSummaryTemplateFields)
-		fields.POST("/changeTemplateFieldStatus", ctrl.UpdateServiceSummaryTemplateFieldStatus)
-		fields.GET("/getTemplateFieldById", ctrl.GetServiceSummaryTemplateFieldByID)
-		fields.POST("/saveTemplateField", ctrl.SaveServiceSummaryTemplateField)
-		fields.POST("/saveTemplate", ctrl.SaveServiceSummaryTemplate)
-		fields.GET("/getTemplateById", ctrl.GetServiceSummaryTemplateByID)
-		fields.POST("/getTemplateList", ctrl.GetServiceSummaryTemplateList)
-		fields.POST("/changeTemplateStatus", ctrl.ChangeServiceSummaryTemplateStatus)
+		fields.GET("/templateFields", ctrl.GetServiceSummaryTemplateFields)
+		fields.PATCH("/templateFields/:id/status", ctrl.UpdateServiceSummaryTemplateFieldStatus)
+		fields.GET("/templateFields/:id", ctrl.GetServiceSummaryTemplateFieldByID)
+		fields.GET("/templates/:id", ctrl.GetServiceSummaryTemplateByID)
+		fields.GET("/templates", ctrl.GetServiceSummaryTemplateList)
+		fields.PATCH("/templates/:id/status", ctrl.UpdateServiceSummaryTemplateStatus)
+
+		fields.POST("/saveTemplateField", ctrl.CreateServiceSummaryTemplateField)
+		fields.PUT("/saveTemplateField", ctrl.UpdateServiceSummaryTemplateField)
+		fields.POST("/saveTemplate", ctrl.CreateServiceSummaryTemplate)
+		fields.PUT("/saveTemplate", ctrl.UpdateServiceSummaryTemplate)
 	}
 }

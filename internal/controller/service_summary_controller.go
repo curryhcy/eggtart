@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -29,11 +30,13 @@ func NewServiceSummaryController() *ServiceSummaryController {
 // GetServiceSummaryTemplateFields 字段列表分页查询
 func (c *ServiceSummaryController) GetServiceSummaryTemplateFields(ctx *gin.Context) {
 	var req dto.ServiceSummaryTemplateFieldPageReq
-	// 先尝试 JSON（当前路由是 POST）
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "GetServiceSummaryTemplateFields 参数错误: %v", err)
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
-		return
+	// REST 风格优先走 query；兼容旧 POST JSON
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		if err2 := ctx.ShouldBindJSON(&req); err2 != nil {
+			logger.Error(ctx, "GetServiceSummaryTemplateFields 参数错误: %v", err2)
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+			return
+		}
 	}
 	if req.Page <= 0 {
 		req.Page = 1
@@ -86,6 +89,12 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateFieldStatus(ctx *
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
+	// REST 路由支持 /:id/status
+	if pathID := strings.TrimSpace(ctx.Param("id")); pathID != "" {
+		if id, parseErr := strconv.ParseUint(pathID, 10, 64); parseErr == nil {
+			req.ID = uint(id)
+		}
+	}
 	if req.ID == 0 {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "id 不能为空"))
 		return
@@ -131,7 +140,10 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateFieldStatus(ctx *
 
 // GetServiceSummaryTemplateFieldByID 根据ID查询字段详情
 func (c *ServiceSummaryController) GetServiceSummaryTemplateFieldByID(ctx *gin.Context) {
-	idStr := ctx.Query("id")
+	idStr := strings.TrimSpace(ctx.Param("id"))
+	if idStr == "" {
+		idStr = strings.TrimSpace(ctx.Query("id"))
+	}
 	if idStr == "" {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "参数不能为空"))
 		return
@@ -155,12 +167,16 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateFieldByID(ctx *gin.C
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(item))
 }
 
-// SaveServiceSummaryTemplateField 保存/编辑字段
-func (c *ServiceSummaryController) SaveServiceSummaryTemplateField(ctx *gin.Context) {
+// CreateServiceSummaryTemplateField 新增字段（POST）
+func (c *ServiceSummaryController) CreateServiceSummaryTemplateField(ctx *gin.Context) {
 	var req dto.SaveServiceSummaryTemplateFieldReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "SaveServiceSummaryTemplateField 参数错误: %v", err)
+		logger.Error(ctx, "CreateServiceSummaryTemplateField 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	if req.ID != 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "新增时不允许传 id"))
 		return
 	}
 
@@ -171,7 +187,34 @@ func (c *ServiceSummaryController) SaveServiceSummaryTemplateField(ctx *gin.Cont
 
 	item, err := c.service.SaveServiceSummaryTemplateField(ctx.Request.Context(), req, updatedBy)
 	if err != nil {
-		logger.Error(ctx, "SaveServiceSummaryTemplateField 保存失败: %v", err)
+		logger.Error(ctx, "CreateServiceSummaryTemplateField 保存失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(item))
+}
+
+// UpdateServiceSummaryTemplateField 更新字段（PUT）
+func (c *ServiceSummaryController) UpdateServiceSummaryTemplateField(ctx *gin.Context) {
+	var req dto.SaveServiceSummaryTemplateFieldReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "UpdateServiceSummaryTemplateField 参数错误: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	if req.ID == 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "更新时 id 不能为空"))
+		return
+	}
+
+	updatedBy := ""
+	if claims, parseErr := utils.ParseClaimsFromGin(ctx); parseErr == nil && claims != nil {
+		updatedBy = strconv.FormatUint(uint64(claims.UserID), 10)
+	}
+
+	item, err := c.service.SaveServiceSummaryTemplateField(ctx.Request.Context(), req, updatedBy)
+	if err != nil {
+		logger.Error(ctx, "UpdateServiceSummaryTemplateField 保存失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
@@ -201,9 +244,66 @@ func (c *ServiceSummaryController) SaveServiceSummaryTemplate(ctx *gin.Context) 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(item))
 }
 
+// CreateServiceSummaryTemplate 新增模板（POST）
+func (c *ServiceSummaryController) CreateServiceSummaryTemplate(ctx *gin.Context) {
+	var req dto.SaveServiceSummaryTemplateReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "CreateServiceSummaryTemplate 参数错误: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	if req.ID != 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "新增时不允许传 id"))
+		return
+	}
+
+	updatedBy := ""
+	if claims, parseErr := utils.ParseClaimsFromGin(ctx); parseErr == nil && claims != nil {
+		updatedBy = strconv.FormatUint(uint64(claims.UserID), 10)
+	}
+
+	item, err := c.templateService.SaveServiceSummaryTemplate(ctx.Request.Context(), req, updatedBy)
+	if err != nil {
+		logger.Error(ctx, "CreateServiceSummaryTemplate 保存失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(item))
+}
+
+// UpdateServiceSummaryTemplate 更新模板（PUT）
+func (c *ServiceSummaryController) UpdateServiceSummaryTemplate(ctx *gin.Context) {
+	var req dto.SaveServiceSummaryTemplateReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "UpdateServiceSummaryTemplate 参数错误: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	if req.ID == 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "更新时 id 不能为空"))
+		return
+	}
+
+	updatedBy := ""
+	if claims, parseErr := utils.ParseClaimsFromGin(ctx); parseErr == nil && claims != nil {
+		updatedBy = strconv.FormatUint(uint64(claims.UserID), 10)
+	}
+
+	item, err := c.templateService.SaveServiceSummaryTemplate(ctx.Request.Context(), req, updatedBy)
+	if err != nil {
+		logger.Error(ctx, "UpdateServiceSummaryTemplate 保存失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(item))
+}
+
 // GetServiceSummaryTemplateByID 根据ID查看模板
 func (c *ServiceSummaryController) GetServiceSummaryTemplateByID(ctx *gin.Context) {
-	idStr := ctx.Query("id")
+	idStr := strings.TrimSpace(ctx.Param("id"))
+	if idStr == "" {
+		idStr = strings.TrimSpace(ctx.Query("id"))
+	}
 	if idStr == "" {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "参数不能为空"))
 		return
@@ -230,10 +330,13 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateByID(ctx *gin.Contex
 // GetServiceSummaryTemplateList 模板列表分页（支持模板名称/状态搜索）
 func (c *ServiceSummaryController) GetServiceSummaryTemplateList(ctx *gin.Context) {
 	var req dto.ServiceSummaryTemplatePageReq
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "GetServiceSummaryTemplateList 参数错误: %v", err)
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
-		return
+	// REST 风格优先走 query；兼容旧 POST JSON
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		if err2 := ctx.ShouldBindJSON(&req); err2 != nil {
+			logger.Error(ctx, "GetServiceSummaryTemplateList 参数错误: %v", err2)
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+			return
+		}
 	}
 	if req.Page <= 0 {
 		req.Page = 1
@@ -257,12 +360,18 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateList(ctx *gin.Contex
 }
 
 // ChangeServiceSummaryTemplateStatus 根据id删除模板或更新模板状态
-func (c *ServiceSummaryController) ChangeServiceSummaryTemplateStatus(ctx *gin.Context) {
+func (c *ServiceSummaryController) UpdateServiceSummaryTemplateStatus(ctx *gin.Context) {
 	var req dto.UpdateServiceSummaryTemplateStatusReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "ChangeServiceSummaryTemplateStatus 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
+	}
+	// REST 路由支持 /:id/status
+	if pathID := strings.TrimSpace(ctx.Param("id")); pathID != "" {
+		if id, parseErr := strconv.ParseUint(pathID, 10, 64); parseErr == nil {
+			req.ID = uint(id)
+		}
 	}
 
 	updatedBy := ""
