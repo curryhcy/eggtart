@@ -16,14 +16,16 @@ import (
 )
 
 type ServiceSummaryController struct {
-	service         service.ServiceSummaryService
-	templateService service.ServiceSummaryTemplateService
+	service              service.ServiceSummaryService
+	templateService      service.ServiceSummaryTemplateService
+	summaryRecordService service.TaskCallServiceSummaryService
 }
 
 func NewServiceSummaryController() *ServiceSummaryController {
 	return &ServiceSummaryController{
-		service:         service.GetServiceSummaryTemplateFieldService(),
-		templateService: service.GetServiceSummaryTemplateService(),
+		service:              service.GetServiceSummaryTemplateFieldService(),
+		templateService:      service.GetServiceSummaryTemplateService(),
+		summaryRecordService: service.GetTaskCallServiceSummaryService(),
 	}
 }
 
@@ -385,4 +387,51 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateStatus(ctx *gin.C
 		return
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+// SaveTaskCallServiceSummary 保存一条服务总结（按通话记录）
+func (c *ServiceSummaryController) SaveTaskCallServiceSummary(ctx *gin.Context) {
+	var req dto.SaveTaskCallServiceSummaryReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "SaveTaskCallServiceSummary 参数错误: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	submitBy := ""
+	if claims, parseErr := utils.ParseClaimsFromGin(ctx); parseErr == nil && claims != nil {
+		submitBy = strconv.FormatUint(uint64(claims.UserID), 10)
+	}
+
+	resp, err := c.summaryRecordService.SaveTaskCallServiceSummary(ctx.Request.Context(), req, submitBy)
+	if err != nil {
+		logger.Error(ctx, "SaveTaskCallServiceSummary 保存失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetLatestTaskCallServiceSummaryByCallID 按 callId 查询最新一条服务总结
+func (c *ServiceSummaryController) GetLatestTaskCallServiceSummaryByCallID(ctx *gin.Context) {
+	callID := strings.TrimSpace(ctx.Query("callId"))
+	if callID == "" {
+		callID = strings.TrimSpace(ctx.Param("callId"))
+	}
+	if callID == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "callId 不能为空"))
+		return
+	}
+
+	resp, err := c.summaryRecordService.GetLatestTaskCallServiceSummaryByCallID(ctx.Request.Context(), callID)
+	if err != nil {
+		if service.IsSummaryNotFound(err) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeNotFound, "未找到服务总结"))
+			return
+		}
+		logger.Error(ctx, "GetLatestTaskCallServiceSummaryByCallID 查询失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询服务总结失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }

@@ -189,5 +189,9 @@ func serviceSummaryTemplateFieldRoutes(group *gin.RouterGroup, ctrl *controller.
 		fields.PUT("/saveTemplateField", ctrl.UpdateServiceSummaryTemplateField)
 		fields.POST("/saveTemplate", ctrl.CreateServiceSummaryTemplate)
 		fields.PUT("/saveTemplate", ctrl.UpdateServiceSummaryTemplate)
+
+		// 服务总结记录
+		fields.POST("/summaries", ctrl.SaveTaskCallServiceSummary)
+		fields.GET("/summaries/latest", ctrl.GetLatestTaskCallServiceSummaryByCallID)
 	}
 }
