@@ -91,12 +91,6 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateFieldStatus(ctx *
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
-	// REST 路由支持 /:id/status
-	if pathID := strings.TrimSpace(ctx.Param("id")); pathID != "" {
-		if id, parseErr := strconv.ParseUint(pathID, 10, 64); parseErr == nil {
-			req.ID = uint(id)
-		}
-	}
 	if req.ID == 0 {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "id 不能为空"))
 		return
@@ -353,11 +347,6 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateStatus(ctx *gin.C
 		logger.Error(ctx, "ChangeServiceSummaryTemplateStatus 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
-	}
-	if pathID := strings.TrimSpace(ctx.Param("id")); pathID != "" {
-		if id, parseErr := strconv.ParseUint(pathID, 10, 64); parseErr == nil {
-			req.ID = uint(id)
-		}
 	}
 	if req.ID == 0 {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "id 不能为空"))

@@ -179,18 +179,18 @@ func serviceSummaryTemplateFieldRoutes(group *gin.RouterGroup, ctrl *controller.
 	fields := group.Group("/serviceSummary")
 	{
 		fields.GET("/templateFields", ctrl.GetServiceSummaryTemplateFields)
-		fields.PUT("/templateFields/:id/status", ctrl.UpdateServiceSummaryTemplateFieldStatus)
+		fields.PUT("/templateFields/status", ctrl.UpdateServiceSummaryTemplateFieldStatus)
 		fields.DELETE("/templateFields/:id", ctrl.DeleteServiceSummaryTemplateField)
 		fields.GET("/templateFields/:id", ctrl.GetServiceSummaryTemplateFieldByID)
 		fields.POST("/templateFields", ctrl.CreateServiceSummaryTemplateField)
-		fields.PUT("/templateFields", ctrl.UpdateServiceSummaryTemplateField)
+		fields.PUT("/templateFields/:id", ctrl.UpdateServiceSummaryTemplateField)
 
 		fields.GET("/templates/:id", ctrl.GetServiceSummaryTemplateByID)
 		fields.GET("/templates", ctrl.GetServiceSummaryTemplateList)
-		fields.PUT("/templates/:id/status", ctrl.UpdateServiceSummaryTemplateStatus)
+		fields.PUT("/templates/status", ctrl.UpdateServiceSummaryTemplateStatus)
 		fields.DELETE("/templates/:id", ctrl.DeleteServiceSummaryTemplate)
 		fields.POST("/templates", ctrl.CreateServiceSummaryTemplate)
-		fields.PUT("/templates", ctrl.UpdateServiceSummaryTemplate)
+		fields.PUT("/templates/:id", ctrl.UpdateServiceSummaryTemplate)
 
 		// 服务总结记录
 		fields.POST("/summaries", ctrl.SaveTaskCallServiceSummary)
