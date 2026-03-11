@@ -83,7 +83,7 @@ func (c *ServiceSummaryController) DeleteServiceSummaryTemplateField(ctx *gin.Co
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
-// UpdateServiceSummaryTemplateFieldStatus 启用/禁用字段
+// UpdateServiceSummaryTemplateFieldStatus 启用/禁用字段（仅支持 isEnabled）
 func (c *ServiceSummaryController) UpdateServiceSummaryTemplateFieldStatus(ctx *gin.Context) {
 	var req dto.UpdateServiceSummaryTemplateFieldStatusReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -102,36 +102,21 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateFieldStatus(ctx *
 		return
 	}
 
-	updatedBy := ""
-	if claims, parseErr := utils.ParseClaimsFromGin(ctx); parseErr == nil && claims != nil {
-		updatedBy = strconv.FormatUint(uint64(claims.UserID), 10)
-	}
-
-	// isEnabled 与 isDeleted 二选一
-	if req.IsEnabled != nil && req.IsDeleted != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+	if req.IsEnabled == nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "isEnabled 不能为空"))
 		return
 	}
-	if req.IsEnabled == nil && req.IsDeleted == nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
-		return
-	}
-
-	if req.IsDeleted != nil {
-		if err := c.service.DeleteServiceSummaryTemplateField(ctx.Request.Context(), req.ID, updatedBy); err != nil {
-			logger.Error(ctx, "UpdateServiceSummaryTemplateFieldStatus 删除失败: %v", err)
-			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "删除字段失败"))
-			return
-		}
-		ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
-		return
-	}
-
 	isEnabled := *req.IsEnabled
 	if isEnabled != 0 && isEnabled != 1 {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "isEnabled 仅支持 0/1"))
 		return
 	}
+
+	updatedBy := ""
+	if claims, parseErr := utils.ParseClaimsFromGin(ctx); parseErr == nil && claims != nil {
+		updatedBy = strconv.FormatUint(uint64(claims.UserID), 10)
+	}
+
 	if err := c.service.UpdateStatus(ctx.Request.Context(), req.ID, isEnabled, updatedBy); err != nil {
 		logger.Error(ctx, "UpdateServiceSummaryTemplateFieldStatus 更新失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "更新状态失败"))
@@ -361,7 +346,7 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateList(ctx *gin.Contex
 	}))
 }
 
-// ChangeServiceSummaryTemplateStatus 根据id删除模板或更新模板状态
+// ChangeServiceSummaryTemplateStatus 根据id更新模板状态（仅支持 isEnabled）
 func (c *ServiceSummaryController) UpdateServiceSummaryTemplateStatus(ctx *gin.Context) {
 	var req dto.UpdateServiceSummaryTemplateStatusReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
@@ -369,11 +354,26 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateStatus(ctx *gin.C
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
-	// REST 路由支持 /:id/status
 	if pathID := strings.TrimSpace(ctx.Param("id")); pathID != "" {
 		if id, parseErr := strconv.ParseUint(pathID, 10, 64); parseErr == nil {
 			req.ID = uint(id)
 		}
+	}
+	if req.ID == 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "id 不能为空"))
+		return
+	}
+	if req.IsEnabled == nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "isEnabled 不能为空"))
+		return
+	}
+	if req.IsDeleted != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "该接口仅支持 isEnabled"))
+		return
+	}
+	if *req.IsEnabled != 0 && *req.IsEnabled != 1 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "isEnabled 仅支持 0/1"))
+		return
 	}
 
 	updatedBy := ""
@@ -383,6 +383,32 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateStatus(ctx *gin.C
 
 	if err := c.templateService.ChangeServiceSummaryTemplateStatus(ctx.Request.Context(), req, updatedBy); err != nil {
 		logger.Error(ctx, "ChangeServiceSummaryTemplateStatus 更新失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+// DeleteServiceSummaryTemplate 删除模板
+func (c *ServiceSummaryController) DeleteServiceSummaryTemplate(ctx *gin.Context) {
+	id, err := strconv.ParseUint(ctx.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "无效ID"))
+		return
+	}
+
+	updatedBy := ""
+	if claims, parseErr := utils.ParseClaimsFromGin(ctx); parseErr == nil && claims != nil {
+		updatedBy = strconv.FormatUint(uint64(claims.UserID), 10)
+	}
+
+	isDeleted := int8(1)
+	req := dto.UpdateServiceSummaryTemplateStatusReq{
+		ID:        uint(id),
+		IsDeleted: &isDeleted,
+	}
+	if err := c.templateService.ChangeServiceSummaryTemplateStatus(ctx.Request.Context(), req, updatedBy); err != nil {
+		logger.Error(ctx, "DeleteServiceSummaryTemplate 删除失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
