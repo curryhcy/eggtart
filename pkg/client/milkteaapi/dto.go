@@ -33,7 +33,10 @@ type SupportLoginBody struct {
 
 // GetCustomerInfoRequest 客户信息查询请求
 type GetCustomerInfoRequest struct {
-	TradeNo string `json:"trade_no"`
+	TradeNo            string  `json:"trade_no"`
+	PolicyholderName   *string `json:"policyholder_name"`
+	PolicyholderIDCard *string `json:"policyholder_id_card"`
+	Status             *int    `json:"status"`
 }
 
 // GetCustomerInfoResponse 客户信息查询响应
@@ -132,4 +135,58 @@ type InsuranceIndexResponse struct {
 type InsuranceIndexBody struct {
 	List       []map[string]any `json:"list"`
 	Pagination map[string]any   `json:"pagination"`
+}
+
+// CustomerSMSRecordRequest 查询客户短信记录请求
+type CustomerSMSRecordRequest struct {
+	PhoneNumber string `json:"phone_number"`
+	Page        int    `json:"page"`
+	PageSize    int    `json:"page_size"`
+}
+
+// CustomerSMSRecordResponse 查询客户短信记录响应
+type CustomerSMSRecordResponse struct {
+	Code    int                   `json:"code"`
+	Message string                `json:"message"`
+	Body    CustomerSMSRecordBody `json:"body"`
+}
+
+// CustomerSMSRecordBody 短信记录业务体
+type CustomerSMSRecordBody struct {
+	PhoneNumber string                  `json:"phone_number"`
+	Total       int64                   `json:"total"`
+	SendCount   int64                   `json:"send_count"`
+	ReplyCount  int64                   `json:"reply_count"`
+	Page        int                     `json:"page"`
+	PageSize    int                     `json:"page_size"`
+	TotalPages  int                     `json:"total_pages"`
+	HasNext     bool                    `json:"has_next"`
+	Records     []CustomerSMSRecordItem `json:"records"`
+}
+
+// CustomerSMSRecordItem 单条短信记录
+type CustomerSMSRecordItem struct {
+	ID                int64  `json:"id"`
+	PhoneNumber       string `json:"phone_number"`
+	CustomerName      string `json:"customer_name"`
+	RecordType        string `json:"record_type"`
+	SendFormattedTime string `json:"send_formatted_time"`
+	SMSContent        string `json:"sms_content"`
+	TemplateName      string `json:"template_name"`
+	Sender            string `json:"sender"`
+	SMSSignature      string `json:"sms_signature"`
+	SMSType           string `json:"sms_type"`
+	SMSTypeName       string `json:"sms_type_name"`
+	SendStatus        int    `json:"send_status"`
+	SendStatusName    string `json:"send_status_name"`
+	SendPlatform      string `json:"send_platform"`
+	SendPlatformName  string `json:"send_platform_name"`
+	SendTime          string `json:"send_time"`
+	BusinessScene     int    `json:"business_scene"`
+	BusinessSceneName string `json:"business_scene_name"`
+	Carrier           string `json:"carrier"`
+	IsRetry           string `json:"isRetry"`
+	ReceiveTime       string `json:"receive_time"`
+	SenderTypeCN      string `json:"sender_type_cn"`
+	ReplyTime         string `json:"reply_time"`
 }

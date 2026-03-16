@@ -11,11 +11,12 @@ type TemplateFieldOrder struct {
 
 // SaveServiceSummaryTemplateReq 保存/编辑模板请求
 // id 不传或为0时新增；id>0时更新
+// isEnabled: 可不传，不传按默认值 0（启用）处理；更新不传保持原值
 type SaveServiceSummaryTemplateReq struct {
 	ID           uint                 `json:"id,omitempty"`
 	TemplateName string               `json:"templateName"`
 	TemplateDesc string               `json:"templateDesc,omitempty"`
-	IsEnabled    int8                 `json:"isEnabled"`
+	IsEnabled    *int8                `json:"isEnabled,omitempty"`
 	FieldItems   []TemplateFieldOrder `json:"fieldItems"`
 }
 

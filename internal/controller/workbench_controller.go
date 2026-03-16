@@ -204,3 +204,58 @@ func (c *WorkbenchController) GetCallHistoryByParam(ctx *gin.Context) {
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// GetCustomerSMSRecords POST /api/v1/workbench/customerSmsRecords
+// 请求体: {"phone_number":"137...","page":1,"page_size":20}
+func (c *WorkbenchController) GetCustomerSMSRecords(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchCustomerSMSRecordRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "GetCustomerSMSRecords 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	req.PhoneNumber = strings.TrimSpace(req.PhoneNumber)
+	if req.PhoneNumber == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "phone_number 不能为空"))
+		return
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 20
+	}
+
+	resp, err := c.service.GetCustomerSMSRecords(ctx, req, claims)
+	if err != nil {
+		logger.Error(ctx, "GetCustomerSMSRecords service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询短信记录失败"))
+		return
+	}
+	if resp == nil {
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.WorkbenchCustomerSMSRecordResponse{
+			PhoneNumber: req.PhoneNumber,
+			Total:       0,
+			SendCount:   0,
+			ReplyCount:  0,
+			Page:        req.Page,
+			PageSize:    req.PageSize,
+			TotalPages:  0,
+			HasNext:     false,
+			Records:     []dto.WorkbenchCustomerSMSRecordItem{},
+		}))
+		return
+	}
+	if resp.Records == nil {
+		resp.Records = []dto.WorkbenchCustomerSMSRecordItem{}
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

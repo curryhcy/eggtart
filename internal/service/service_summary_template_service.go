@@ -56,9 +56,6 @@ func (s *serviceSummaryTemplateService) SaveServiceSummaryTemplate(ctx context.C
 	if name == "" {
 		return nil, errors.New("templateName 不能为空")
 	}
-	if req.IsEnabled != 0 && req.IsEnabled != 1 {
-		return nil, errors.New("isEnabled 仅支持 0/1")
-	}
 	if len(req.FieldItems) == 0 {
 		return nil, errors.New("fieldItems 不能为空")
 	}
@@ -70,13 +67,21 @@ func (s *serviceSummaryTemplateService) SaveServiceSummaryTemplate(ctx context.C
 	}
 
 	if req.ID == 0 {
+		enabled := int8(0)
+		if req.IsEnabled != nil {
+			if *req.IsEnabled != 0 && *req.IsEnabled != 1 {
+				return nil, errors.New("isEnabled 仅支持 0/1")
+			}
+			enabled = *req.IsEnabled
+		}
+
 		row := &model.ServiceSummaryTemplate{
 			TemplateID:   generateShortTemplateID(),
 			TemplateName: name,
 			TemplateDesc: strings.TrimSpace(req.TemplateDesc),
 			FieldIDs:     fieldIDsRaw,
 			FieldConfig:  fieldConfigRaw,
-			IsEnabled:    req.IsEnabled,
+			IsEnabled:    enabled,
 			CreatedBy:    updatedBy,
 			UpdatedBy:    updatedBy,
 		}
@@ -87,12 +92,26 @@ func (s *serviceSummaryTemplateService) SaveServiceSummaryTemplate(ctx context.C
 		return s.GetServiceSummaryTemplateByID(ctx, row.ID)
 	}
 
+	enabled := int8(0)
+	if req.IsEnabled != nil {
+		if *req.IsEnabled != 0 && *req.IsEnabled != 1 {
+			return nil, errors.New("isEnabled 仅支持 0/1")
+		}
+		enabled = *req.IsEnabled
+	} else {
+		current, findErr := s.getRepo().FindByID(ctx, req.ID)
+		if findErr != nil {
+			return nil, findErr
+		}
+		enabled = current.IsEnabled
+	}
+
 	updates := map[string]any{
 		"template_name": name,
 		"template_desc": strings.TrimSpace(req.TemplateDesc),
 		"field_ids":     fieldIDsRaw,
 		"field_config":  fieldConfigRaw,
-		"is_enabled":    req.IsEnabled,
+		"is_enabled":    enabled,
 	}
 	if updatedBy != "" {
 		updates["updated_by"] = updatedBy

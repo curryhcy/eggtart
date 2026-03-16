@@ -20,6 +20,7 @@ const (
 	defaultGetComplaintPath    = "/api/vip/complaint/index"
 	defaultFindPaymentsPath    = "/api/vip/insurance/find_payments"
 	defaultInsuranceIndexPath  = "/api/vip/insurance/index"
+	defaultCustomerSMSPath     = "/api/vip/sms_send_record/customer_sms_record"
 	defaultRequestTimeout      = 8 * time.Second
 )
 
@@ -84,17 +85,16 @@ func (c *Client) LoginWithURL(ctx context.Context, endpointURL, agentEmail strin
 }
 
 // GetCustomerInfo 查询客户信息
-func (c *Client) GetCustomerInfo(ctx context.Context, bearerToken, tradeNo string) (*GetCustomerInfoBody, error) {
+func (c *Client) GetCustomerInfo(ctx context.Context, bearerToken string, req GetCustomerInfoRequest) (*GetCustomerInfoBody, error) {
 	if strings.TrimSpace(bearerToken) == "" {
 		return nil, errors.New("bearer token is required")
 	}
-	if strings.TrimSpace(tradeNo) == "" {
+	if strings.TrimSpace(req.TradeNo) == "" {
 		return nil, errors.New("trade_no is required")
 	}
 
-	reqBody := GetCustomerInfoRequest{TradeNo: tradeNo}
 	var resp GetCustomerInfoResponse
-	if err := c.doPostJSON(ctx, defaultGetCustomerInfoPath, bearerToken, reqBody, &resp); err != nil {
+	if err := c.doPostJSON(ctx, defaultGetCustomerInfoPath, bearerToken, req, &resp); err != nil {
 		return nil, err
 	}
 	if resp.Code != 0 {
@@ -172,6 +172,31 @@ func (c *Client) InsuranceIndex(ctx context.Context, bearerToken string, req Ins
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("insurance index failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
+}
+
+// CustomerSMSRecord 查询客户短信记录
+func (c *Client) CustomerSMSRecord(ctx context.Context, bearerToken string, req CustomerSMSRecordRequest) (*CustomerSMSRecordBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(req.PhoneNumber) == "" {
+		return nil, errors.New("phone_number is required")
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 20
+	}
+
+	var resp CustomerSMSRecordResponse
+	if err := c.doPostJSON(ctx, defaultCustomerSMSPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("customer sms record failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp.Body, nil
 }

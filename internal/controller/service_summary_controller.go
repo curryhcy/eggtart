@@ -23,7 +23,6 @@ type ServiceSummaryController struct {
 }
 
 // serviceSummaryTemplateFieldDetailResp 仅用于字段详情接口返回
-// 不直接暴露 fieldConfig，将 selectOptions 提升到顶层。
 type serviceSummaryTemplateFieldDetailResp struct {
 	ID             uint   `json:"id"`
 	FieldID        string `json:"fieldId"`
@@ -230,6 +229,20 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateField(ctx *gin.Co
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
+
+	idStr := strings.TrimSpace(ctx.Param("id"))
+	if idStr != "" {
+		id, err := strconv.ParseUint(idStr, 10, 64)
+		if err != nil || id == 0 {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "路径 id 非法"))
+			return
+		}
+		if req.ID != 0 && req.ID != uint(id) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "路径 id 与请求体 id 不一致"))
+			return
+		}
+		req.ID = uint(id)
+	}
 	if req.ID == 0 {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "更新时 id 不能为空"))
 		return
@@ -306,6 +319,20 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplate(ctx *gin.Context
 		logger.Error(ctx, "UpdateServiceSummaryTemplate 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
+	}
+
+	idStr := strings.TrimSpace(ctx.Param("id"))
+	if idStr != "" {
+		id, err := strconv.ParseUint(idStr, 10, 64)
+		if err != nil || id == 0 {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "路径 id 非法"))
+			return
+		}
+		if req.ID != 0 && req.ID != uint(id) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "路径 id 与请求体 id 不一致"))
+			return
+		}
+		req.ID = uint(id)
 	}
 	if req.ID == 0 {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "更新时 id 不能为空"))

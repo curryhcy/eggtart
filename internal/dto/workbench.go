@@ -93,3 +93,50 @@ type WorkbenchCustomerInfoQuery struct {
 	PolicyholderIDCard *string `json:"policyholder_id_card"`
 	Status             *int    `json:"status"`
 }
+
+// WorkbenchCustomerSMSRecordRequest 查询短信记录参数
+type WorkbenchCustomerSMSRecordRequest struct {
+	PhoneNumber string `json:"phone_number"`
+	Page        int    `json:"page"`
+	PageSize    int    `json:"page_size"`
+}
+
+// WorkbenchCustomerSMSRecordItem 单条短信记录
+type WorkbenchCustomerSMSRecordItem struct {
+	ID                int64  `json:"id"`
+	PhoneNumber       string `json:"phone_number"`
+	CustomerName      string `json:"customer_name"`
+	RecordType        string `json:"record_type"`
+	SendFormattedTime string `json:"send_formatted_time"`
+	SMSContent        string `json:"sms_content"`
+	TemplateName      string `json:"template_name"`
+	Sender            string `json:"sender"`
+	SMSSignature      string `json:"sms_signature"`
+	SMSType           string `json:"sms_type"`
+	SMSTypeName       string `json:"sms_type_name"`
+	SendStatus        int    `json:"send_status"`
+	SendStatusName    string `json:"send_status_name"`
+	SendPlatform      string `json:"send_platform"`
+	SendPlatformName  string `json:"send_platform_name"`
+	SendTime          string `json:"send_time"`
+	BusinessScene     int    `json:"business_scene"`
+	BusinessSceneName string `json:"business_scene_name"`
+	Carrier           string `json:"carrier"`
+	IsRetry           string `json:"isRetry"`
+	ReceiveTime       string `json:"receive_time"`
+	SenderTypeCN      string `json:"sender_type_cn"`
+	ReplyTime         string `json:"reply_time"`
+}
+
+// WorkbenchCustomerSMSRecordResponse 短信记录分页结果
+type WorkbenchCustomerSMSRecordResponse struct {
+	PhoneNumber string                           `json:"phone_number"`
+	Total       int64                            `json:"total"`
+	SendCount   int64                            `json:"send_count"`
+	ReplyCount  int64                            `json:"reply_count"`
+	Page        int                              `json:"page"`
+	PageSize    int                              `json:"page_size"`
+	TotalPages  int                              `json:"total_pages"`
+	HasNext     bool                             `json:"has_next"`
+	Records     []WorkbenchCustomerSMSRecordItem `json:"records"`
+}

@@ -25,6 +25,7 @@ type WorkbenchService interface {
 	GetAllCallSummaries(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
 	GetPaymentOrders(*gin.Context, dto.WorkbenchFindPaymentsRequest, *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error)
 	GetInsurancePolicies(*gin.Context, dto.WorkbenchInsuranceIndexRequest, *utils.Claims) (*dto.WorkbenchInsuranceIndexResponse, error)
+	GetCustomerSMSRecords(*gin.Context, dto.WorkbenchCustomerSMSRecordRequest, *utils.Claims) (*dto.WorkbenchCustomerSMSRecordResponse, error)
 	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
 }
 
@@ -164,7 +165,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 				customerNames = cachedName
 			} else if token != "" {
 				cachedName := "未知"
-				customerBody, customerErr := client.GetCustomerInfo(requestCtx, token, phone)
+				customerBody, customerErr := client.GetCustomerInfo(requestCtx, token, milkteaapi.GetCustomerInfoRequest{TradeNo: phone})
 				if customerErr != nil {
 					logger.Error(ctx, "GetAllCallSummaries query customer info failed: phone=%s err=%v", phone, customerErr)
 				} else if customerBody != nil && len(customerBody.CustomerInfos) > 0 {
@@ -236,31 +237,30 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 		return nil, err
 	}
 
-	// 仅替换客户主数据来源为 insurance/index，支持 trade_no/policyholder_name/policyholder_id_card/status
-	insuranceBody, err := client.InsuranceIndex(requestCtx, loginBody.Token, milkteaapi.InsuranceIndexRequest{
+	// 主数据改为直接走 get_customer_info，避免字段丢失。
+	customerBody, err := client.GetCustomerInfo(requestCtx, loginBody.Token, milkteaapi.GetCustomerInfoRequest{
 		TradeNo:            tradeNo,
 		PolicyholderName:   q.PolicyholderName,
 		PolicyholderIDCard: q.PolicyholderIDCard,
 		Status:             q.Status,
-		Current:            1,
-		PageSize:           1,
-		Total:              0,
 	})
+
 	if err != nil {
-		logger.Error(ctx, "GetCustomerInfo insurance index query failed: trade_no=%s err=%v", tradeNo, err)
+		logger.Error(ctx, "GetCustomerInfo get_customer_info query failed: trade_no=%s err=%v", tradeNo, err)
 		return nil, err
 	}
-	if insuranceBody == nil || len(insuranceBody.List) == 0 {
+	logger.Info(ctx, "GetCustomerInfo third-party customerBody: %+v", customerBody)
+	if customerBody == nil || len(customerBody.CustomerInfos) == 0 {
 		return nil, nil
 	}
 
-	first := insuranceBody.List[0]
-	customerPhone := strings.TrimSpace(toString(first["customer_phone_number"]))
+	first := customerBody.CustomerInfos[0]
+	customerPhone := strings.TrimSpace(first.CustomerPhone)
 	if customerPhone == "" {
 		customerPhone = tradeNo
 	}
 
-	// 投诉接口保持原逻辑不变
+	// 投诉接口保持原逻辑
 	complaintBody, complaintErr := client.GetComplaintIndex(requestCtx, loginBody.Token, customerPhone)
 	if complaintErr != nil {
 		logger.Error(ctx, "GetCustomerInfo complaint query failed: phone=%s err=%v", customerPhone, complaintErr)
@@ -283,16 +283,16 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	}
 
 	resp := &dto.CustomerInfo{
-		InsuredName:       toString(first["insured_name"]),
-		CustomerName:      firstNonEmpty(toString(first["policyholder_name"]), toString(first["insured_name"])),
+		InsuredName:       first.InsuredName,
+		CustomerName:      firstNonEmpty(first.CustomerName, first.InsuredName),
 		CustomerPhone:     customerPhone,
-		CustomerAge:       0,
-		CustomerLevel:     toString(first["customer_level"]),
-		CustomerIsBlack:   false,
-		CustomerSex:       "",
-		HasKnowledgeOrder: false,
-		PhoneLocation:     toString(first["phone_location"]),
-		IDCardLocation:    toString(first["id_card_location"]),
+		CustomerAge:       first.CustomerAge,
+		CustomerLevel:     first.CustomerLevel,
+		CustomerIsBlack:   first.CustomerIsBlack,
+		CustomerSex:       first.CustomerSex,
+		HasKnowledgeOrder: first.HasKnowledgeOrder,
+		PhoneLocation:     first.PhoneLocation,
+		IDCardLocation:    first.IDCardLocation,
 		ComplaintInfo:     complaintInfo,
 	}
 	return resp, nil
@@ -457,6 +457,110 @@ func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.Workbe
 		Total:    total,
 		Page:     page,
 		PageSize: pageSize,
+	}
+	return resp, nil
+}
+
+func (s *workbenchService) GetCustomerSMSRecords(ctx *gin.Context, req dto.WorkbenchCustomerSMSRecordRequest, claims *utils.Claims) (*dto.WorkbenchCustomerSMSRecordResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	phone := strings.TrimSpace(req.PhoneNumber)
+	if phone == "" {
+		return nil, errors.New("phone_number is required")
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 20
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Error(ctx, "GetCustomerSMSRecords 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Error(ctx, "GetCustomerSMSRecords third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	smsBody, err := client.CustomerSMSRecord(requestCtx, loginBody.Token, milkteaapi.CustomerSMSRecordRequest{
+		PhoneNumber: phone,
+		Page:        req.Page,
+		PageSize:    req.PageSize,
+	})
+	if err != nil {
+		logger.Error(ctx, "GetCustomerSMSRecords customer sms record failed: phone=%s err=%v", phone, err)
+		return nil, err
+	}
+	if smsBody == nil {
+		return nil, nil
+	}
+
+	records := make([]dto.WorkbenchCustomerSMSRecordItem, 0, len(smsBody.Records))
+	for _, r := range smsBody.Records {
+		records = append(records, dto.WorkbenchCustomerSMSRecordItem{
+			ID:                r.ID,
+			PhoneNumber:       r.PhoneNumber,
+			CustomerName:      r.CustomerName,
+			RecordType:        r.RecordType,
+			SendFormattedTime: r.SendFormattedTime,
+			SMSContent:        r.SMSContent,
+			TemplateName:      r.TemplateName,
+			Sender:            r.Sender,
+			SMSSignature:      r.SMSSignature,
+			SMSType:           r.SMSType,
+			SMSTypeName:       r.SMSTypeName,
+			SendStatus:        r.SendStatus,
+			SendStatusName:    r.SendStatusName,
+			SendPlatform:      r.SendPlatform,
+			SendPlatformName:  r.SendPlatformName,
+			SendTime:          r.SendTime,
+			BusinessScene:     r.BusinessScene,
+			BusinessSceneName: r.BusinessSceneName,
+			Carrier:           r.Carrier,
+			IsRetry:           r.IsRetry,
+			ReceiveTime:       r.ReceiveTime,
+			SenderTypeCN:      r.SenderTypeCN,
+			ReplyTime:         r.ReplyTime,
+		})
+	}
+
+	resp := &dto.WorkbenchCustomerSMSRecordResponse{
+		PhoneNumber: smsBody.PhoneNumber,
+		Total:       smsBody.Total,
+		SendCount:   smsBody.SendCount,
+		ReplyCount:  smsBody.ReplyCount,
+		Page:        smsBody.Page,
+		PageSize:    smsBody.PageSize,
+		TotalPages:  smsBody.TotalPages,
+		HasNext:     smsBody.HasNext,
+		Records:     records,
+	}
+	if resp.Page <= 0 {
+		resp.Page = req.Page
+	}
+	if resp.PageSize <= 0 {
+		resp.PageSize = req.PageSize
 	}
 	return resp, nil
 }
