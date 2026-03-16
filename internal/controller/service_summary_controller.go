@@ -513,6 +513,10 @@ func (c *ServiceSummaryController) GetLatestTaskCallServiceSummaryByCallID(ctx *
 
 	resp, err := c.summaryRecordService.GetLatestTaskCallServiceSummaryByCallID(ctx.Request.Context(), callID)
 	if err != nil {
+		if service.IsSummaryNotFound(err) {
+			ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+			return
+		}
 		logger.Error(ctx, "GetLatestTaskCallServiceSummaryByCallID 查询失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询最新服务总结失败"))
 		return
