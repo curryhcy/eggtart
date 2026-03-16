@@ -173,7 +173,7 @@ func parseFieldDesc(raw json.RawMessage) string {
 
 func buildFieldConfig(fieldType, desc string, selectOptionsRaw json.RawMessage) (json.RawMessage, error) {
 	m := map[string]any{"description": strings.TrimSpace(desc)}
-	if enum.ServiceSummaryFieldType(fieldType) == enum.ServiceSummaryFieldTypeSelect {
+	if supportsSelectOptionsFieldType(fieldType) {
 		opts, err := normalizeSelectOptions(selectOptionsRaw)
 		if err != nil {
 			return nil, err
@@ -185,6 +185,17 @@ func buildFieldConfig(fieldType, desc string, selectOptionsRaw json.RawMessage) 
 		return nil, fmt.Errorf("fieldConfig 生成失败: %w", err)
 	}
 	return json.RawMessage(b), nil
+}
+
+func supportsSelectOptionsFieldType(fieldType string) bool {
+	switch enum.ServiceSummaryFieldType(fieldType) {
+	case enum.ServiceSummaryFieldTypeSelect,
+		enum.ServiceSummaryFieldTypeRadio,
+		enum.ServiceSummaryFieldTypeCheckbox:
+		return true
+	default:
+		return false
+	}
 }
 
 func normalizeSelectOptions(raw json.RawMessage) ([]dto.ServiceSummarySelectOption, error) {
