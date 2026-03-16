@@ -16,6 +16,7 @@ import (
 	"eggtart-backend/internal/dto/enum"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/logger"
 )
 
 type ServiceSummaryTemplateService interface {
@@ -153,7 +154,6 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx contex
 		return []dto.ServiceSummaryTemplateListItem{}, total, nil
 	}
 
-	// 收集所有 fieldId，批量查字段名
 	allFieldIDs := make([]string, 0, len(rows)*2)
 	perRowFieldIDs := make([][]string, len(rows))
 	perRowItems := make([][]dto.TemplateFieldOrder, len(rows))
@@ -163,14 +163,24 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx contex
 		perRowFieldIDs[i] = ids
 		allFieldIDs = append(allFieldIDs, ids...)
 	}
-	nameMap := map[string]string{}
+
+	type fieldExtra struct {
+		name          string
+		fieldType     string
+		selectOptions string
+	}
+	extraMap := map[string]fieldExtra{}
 	if len(allFieldIDs) > 0 {
 		fieldRows, qErr := s.fieldRepo.FindByFieldIDs(ctx, allFieldIDs)
 		if qErr != nil {
 			return nil, 0, qErr
 		}
 		for _, fr := range fieldRows {
-			nameMap[fr.FieldID] = fr.FieldName
+			extraMap[fr.FieldID] = fieldExtra{
+				name:          fr.FieldName,
+				fieldType:     fr.FieldType,
+				selectOptions: parseTemplateFieldSelectOptions(fr.FieldConfig),
+			}
 		}
 	}
 
@@ -179,9 +189,15 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx contex
 		names := make([]string, 0, len(perRowFieldIDs[i]))
 		items := perRowItems[i]
 		for j := range items {
-			if n, ok := nameMap[items[j].FieldID]; ok && n != "" {
-				items[j].FieldName = n
-				names = append(names, n)
+			if extra, ok := extraMap[items[j].FieldID]; ok {
+				if extra.name != "" {
+					items[j].FieldName = extra.name
+					names = append(names, extra.name)
+				}
+				items[j].FieldType = extra.fieldType
+				if extra.selectOptions != "" {
+					items[j].SelectOptions = extra.selectOptions
+				}
 			}
 		}
 		list = append(list, dto.ServiceSummaryTemplateListItem{
@@ -284,19 +300,51 @@ func (s *serviceSummaryTemplateService) fillFieldNames(ctx context.Context, item
 		}
 	}
 	rows, err := s.fieldRepo.FindByFieldIDs(ctx, fieldIDs)
+
 	if err != nil {
 		return nil, err
 	}
-	nameMap := make(map[string]string, len(rows))
+	logger.Info(nil, " rows: %+v", rows)
+	type fieldExtra struct {
+		name          string
+		fieldType     string
+		selectOptions string
+	}
+	extraMap := make(map[string]fieldExtra, len(rows))
 	for _, r := range rows {
-		nameMap[r.FieldID] = r.FieldName
+		extraMap[r.FieldID] = fieldExtra{
+			name:          r.FieldName,
+			fieldType:     r.FieldType,
+			selectOptions: parseTemplateFieldSelectOptions(r.FieldConfig),
+		}
 	}
 	for i := range items {
-		if name, ok := nameMap[items[i].FieldID]; ok {
-			items[i].FieldName = name
+		if extra, ok := extraMap[items[i].FieldID]; ok {
+			items[i].FieldName = extra.name
+			items[i].FieldType = extra.fieldType
+			if extra.selectOptions != "" {
+				items[i].SelectOptions = extra.selectOptions
+			}
 		}
 	}
 	return items, nil
+}
+
+func parseTemplateFieldSelectOptions(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var cfg struct {
+		SelectOptions []dto.ServiceSummarySelectOption `json:"selectOptions"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil || len(cfg.SelectOptions) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(cfg.SelectOptions)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 func generateShortTemplateID() string {

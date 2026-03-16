@@ -4,9 +4,11 @@ import "encoding/json"
 
 // TemplateFieldOrder 模板字段项（带顺序）
 type TemplateFieldOrder struct {
-	FieldID   string `json:"fieldId"`
-	FieldName string `json:"fieldName,omitempty"`
-	Sort      int    `json:"sort"`
+	FieldID       string `json:"fieldId"`
+	FieldName     string `json:"fieldName,omitempty"`
+	FieldType     string `json:"fieldType,omitempty"`
+	SelectOptions string `json:"selectOptions,omitempty"`
+	Sort          int    `json:"sort"`
 }
 
 // SaveServiceSummaryTemplateReq 保存/编辑模板请求
