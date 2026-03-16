@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -116,7 +117,7 @@ func (s *serviceSummaryTemplateFieldService) SaveServiceSummaryTemplateField(ctx
 		return nil, errors.New("isRequired 仅支持 0/1")
 	}
 
-	fieldConfig, err := buildFieldConfig(req.FieldDesc)
+	fieldConfig, err := buildFieldConfig(fieldType, req.FieldDesc, req.SelectOptions)
 	if err != nil {
 		return nil, err
 	}
@@ -170,13 +171,49 @@ func parseFieldDesc(raw json.RawMessage) string {
 	return ""
 }
 
-func buildFieldConfig(desc string) (json.RawMessage, error) {
+func buildFieldConfig(fieldType, desc string, selectOptionsRaw json.RawMessage) (json.RawMessage, error) {
 	m := map[string]any{"description": strings.TrimSpace(desc)}
+	if enum.ServiceSummaryFieldType(fieldType) == enum.ServiceSummaryFieldTypeSelect {
+		opts, err := normalizeSelectOptions(selectOptionsRaw)
+		if err != nil {
+			return nil, err
+		}
+		m["selectOptions"] = opts
+	}
 	b, err := json.Marshal(m)
 	if err != nil {
 		return nil, fmt.Errorf("fieldConfig 生成失败: %w", err)
 	}
 	return json.RawMessage(b), nil
+}
+
+func normalizeSelectOptions(raw json.RawMessage) ([]dto.ServiceSummarySelectOption, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return []dto.ServiceSummarySelectOption{}, nil
+	}
+
+	// 兼容前端把数组整体作为字符串传入的场景。
+	if len(trimmed) > 0 && trimmed[0] == '"' {
+		var encoded string
+		if err := json.Unmarshal(trimmed, &encoded); err != nil {
+			return nil, errors.New("selectOptions 格式错误")
+		}
+		trimmed = bytes.TrimSpace([]byte(encoded))
+	}
+
+	if len(trimmed) == 0 {
+		return []dto.ServiceSummarySelectOption{}, nil
+	}
+
+	var options []dto.ServiceSummarySelectOption
+	if err := json.Unmarshal(trimmed, &options); err != nil {
+		return nil, errors.New("selectOptions 必须是合法 JSON 数组")
+	}
+	if options == nil {
+		options = []dto.ServiceSummarySelectOption{}
+	}
+	return options, nil
 }
 
 func isValidFieldType(t string) bool {

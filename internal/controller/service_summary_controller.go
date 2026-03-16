@@ -6,6 +6,7 @@ import (
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -21,6 +22,47 @@ type ServiceSummaryController struct {
 	summaryRecordService service.TaskCallServiceSummaryService
 }
 
+// serviceSummaryTemplateFieldDetailResp 仅用于字段详情接口返回
+// 不直接暴露 fieldConfig，将 selectOptions 提升到顶层。
+type serviceSummaryTemplateFieldDetailResp struct {
+	ID             uint   `json:"id"`
+	FieldID        string `json:"fieldId"`
+	FieldName      string `json:"fieldName"`
+	FieldType      string `json:"fieldType"`
+	FieldTypeName  string `json:"fieldTypeName"`
+	IsRequired     int8   `json:"isRequired"`
+	IsRequiredName string `json:"IsRequiredName"`
+	FieldDesc      string `json:"fieldDesc"`
+	IsEnabled      int8   `json:"isEnabled"`
+	IsEnabledName  string `json:"isEnabledName"`
+	SelectOptions  string `json:"selectOptions,omitempty"`
+}
+
+func buildTemplateFieldDetailResp(item *dto.ServiceSummaryTemplateFieldListItem) serviceSummaryTemplateFieldDetailResp {
+	resp := serviceSummaryTemplateFieldDetailResp{
+		ID:             item.ID,
+		FieldID:        item.FieldID,
+		FieldName:      item.FieldName,
+		FieldType:      item.FieldType,
+		FieldTypeName:  item.FieldTypeName,
+		IsRequired:     item.IsRequired,
+		IsRequiredName: item.IsRequiredName,
+		FieldDesc:      item.FieldDesc,
+		IsEnabled:      item.IsEnabled,
+		IsEnabledName:  item.IsEnabledName,
+	}
+
+	var cfg struct {
+		SelectOptions []dto.ServiceSummarySelectOption `json:"selectOptions"`
+	}
+	if len(item.FieldConfig) > 0 && json.Unmarshal(item.FieldConfig, &cfg) == nil && len(cfg.SelectOptions) > 0 {
+		if b, err := json.Marshal(cfg.SelectOptions); err == nil {
+			resp.SelectOptions = string(b)
+		}
+	}
+	return resp
+}
+
 func NewServiceSummaryController() *ServiceSummaryController {
 	return &ServiceSummaryController{
 		service:              service.GetServiceSummaryTemplateFieldService(),
@@ -32,7 +74,6 @@ func NewServiceSummaryController() *ServiceSummaryController {
 // GetServiceSummaryTemplateFields 字段列表分页查询
 func (c *ServiceSummaryController) GetServiceSummaryTemplateFields(ctx *gin.Context) {
 	var req dto.ServiceSummaryTemplateFieldPageReq
-	// REST 风格优先走 query；兼容旧 POST JSON
 	if err := ctx.ShouldBindQuery(&req); err != nil {
 		if err2 := ctx.ShouldBindJSON(&req); err2 != nil {
 			logger.Error(ctx, "GetServiceSummaryTemplateFields 参数错误: %v", err2)
@@ -54,8 +95,13 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateFields(ctx *gin.Cont
 		return
 	}
 
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.PageResp[dto.ServiceSummaryTemplateFieldListItem]{
-		List:     list,
+	respList := make([]serviceSummaryTemplateFieldDetailResp, 0, len(list))
+	for i := range list {
+		respList = append(respList, buildTemplateFieldDetailResp(&list[i]))
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.PageResp[serviceSummaryTemplateFieldDetailResp]{
+		List:     respList,
 		Total:    total,
 		Page:     req.Page,
 		PageSize: req.PageSize,
@@ -145,7 +191,8 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateFieldByID(ctx *gin.C
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询字段详情失败"))
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(item))
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(buildTemplateFieldDetailResp(item)))
 }
 
 // CreateServiceSummaryTemplateField 新增字段（POST）
@@ -172,7 +219,7 @@ func (c *ServiceSummaryController) CreateServiceSummaryTemplateField(ctx *gin.Co
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(item))
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(buildTemplateFieldDetailResp(item)))
 }
 
 // UpdateServiceSummaryTemplateField 更新字段（PUT）
@@ -199,7 +246,7 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateField(ctx *gin.Co
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(item))
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(buildTemplateFieldDetailResp(item)))
 }
 
 // SaveServiceSummaryTemplate 保存/编辑模板
@@ -439,12 +486,8 @@ func (c *ServiceSummaryController) GetLatestTaskCallServiceSummaryByCallID(ctx *
 
 	resp, err := c.summaryRecordService.GetLatestTaskCallServiceSummaryByCallID(ctx.Request.Context(), callID)
 	if err != nil {
-		if service.IsSummaryNotFound(err) {
-			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeNotFound, "未找到服务总结"))
-			return
-		}
 		logger.Error(ctx, "GetLatestTaskCallServiceSummaryByCallID 查询失败: %v", err)
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询服务总结失败"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询最新服务总结失败"))
 		return
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))

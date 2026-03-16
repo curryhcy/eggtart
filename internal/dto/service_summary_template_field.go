@@ -39,12 +39,20 @@ type ServiceSummaryTemplateFieldDetailReq struct {
 	ID uint `json:"id"`
 }
 
-// SaveServiceSummaryTemplateFieldReq 保存/编辑字段请求
-// id=0 或不传：新增；id>0：更新
+// ServiceSummarySelectOption 下拉/单选等可选项
+// value 使用 any 以兼容数字、字符串等前端传值类型
+type ServiceSummarySelectOption struct {
+	Label string `json:"label"`
+	Value any    `json:"value"`
+}
+
+// 1) JSON 数组: [{"label":"A","value":"1"}]
+// 2) JSON 字符串: "[{\"label\":\"A\",\"value\":\"1\"}]"
 type SaveServiceSummaryTemplateFieldReq struct {
-	ID         uint   `json:"id,omitempty"`
-	FieldName  string `json:"fieldName"`
-	FieldType  string `json:"fieldType"`
-	IsRequired int8   `json:"isRequired"`
-	FieldDesc  string `json:"fieldDesc,omitempty"`
+	ID            uint            `json:"id,omitempty"`
+	FieldName     string          `json:"fieldName"`
+	FieldType     string          `json:"fieldType"`
+	IsRequired    int8            `json:"isRequired"`
+	FieldDesc     string          `json:"fieldDesc,omitempty"`
+	SelectOptions json.RawMessage `json:"selectOptions,omitempty"`
 }

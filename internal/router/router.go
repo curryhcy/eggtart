@@ -194,6 +194,6 @@ func serviceSummaryTemplateFieldRoutes(group *gin.RouterGroup, ctrl *controller.
 
 		// 服务总结记录
 		fields.POST("/summaries", ctrl.SaveTaskCallServiceSummary)
-		fields.GET("/summaries/latest", ctrl.GetLatestTaskCallServiceSummaryByCallID)
+		fields.GET("/summaries/:callId", ctrl.GetLatestTaskCallServiceSummaryByCallID)
 	}
 }
