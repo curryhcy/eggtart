@@ -40,14 +40,20 @@ type ServiceSummaryTemplatePageReq struct {
 
 // ServiceSummaryTemplateListItem 模板列表项
 type ServiceSummaryTemplateListItem struct {
-	ID                 uint   `json:"id"`
-	TemplateID         string `json:"templateId"`
-	TemplateName       string `json:"templateName"`
-	SelectedFieldNames string `json:"selectedFieldNames"` // 中文字段名逗号分割
-	IsEnabled          int8   `json:"isEnabled"`
-	IsEnabledName      string `json:"isEnabledName"`
-	CreatedAt          string `json:"createdAt"`
-	UpdatedAt          string `json:"updatedAt"`
+	ID                 uint                 `json:"id"`
+	TemplateID         string               `json:"templateId"`
+	TemplateName       string               `json:"templateName"`
+	TemplateDesc       string               `json:"templateDesc"`
+	FieldItems         []TemplateFieldOrder `json:"fieldItems"`
+	FieldIDs           []string             `json:"fieldIds"`
+	FieldConfig        json.RawMessage      `json:"fieldConfig"`
+	SelectedFieldNames string               `json:"selectedFieldNames"` // 中文字段名逗号分割
+	IsEnabled          int8                 `json:"isEnabled"`
+	IsEnabledName      string               `json:"isEnabledName"`
+	CreatedBy          string               `json:"createdBy"`
+	UpdatedBy          string               `json:"updatedBy"`
+	CreatedAt          string               `json:"createdAt"`
+	UpdatedAt          string               `json:"updatedAt"`
 }
 
 // UpdateServiceSummaryTemplateStatusReq 模板删除/状态更新请求

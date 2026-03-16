@@ -311,7 +311,6 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateByID(ctx *gin.Contex
 // GetServiceSummaryTemplateList 模板列表分页（支持模板名称/状态搜索）
 func (c *ServiceSummaryController) GetServiceSummaryTemplateList(ctx *gin.Context) {
 	var req dto.ServiceSummaryTemplatePageReq
-	// REST 风格优先走 query；兼容旧 POST JSON
 	if err := ctx.ShouldBindQuery(&req); err != nil {
 		if err2 := ctx.ShouldBindJSON(&req); err2 != nil {
 			logger.Error(ctx, "GetServiceSummaryTemplateList 参数错误: %v", err2)
@@ -340,7 +339,7 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateList(ctx *gin.Contex
 	}))
 }
 
-// ChangeServiceSummaryTemplateStatus 根据id更新模板状态（仅支持 isEnabled）
+// ChangeServiceSummaryTemplateStatus
 func (c *ServiceSummaryController) UpdateServiceSummaryTemplateStatus(ctx *gin.Context) {
 	var req dto.UpdateServiceSummaryTemplateStatusReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {

@@ -137,8 +137,10 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx contex
 	// 收集所有 fieldId，批量查字段名
 	allFieldIDs := make([]string, 0, len(rows)*2)
 	perRowFieldIDs := make([][]string, len(rows))
+	perRowItems := make([][]dto.TemplateFieldOrder, len(rows))
 	for i, r := range rows {
-		_, ids := parseTemplateFieldPayload(r.FieldIDs, r.FieldConfig)
+		items, ids := parseTemplateFieldPayload(r.FieldIDs, r.FieldConfig)
+		perRowItems[i] = items
 		perRowFieldIDs[i] = ids
 		allFieldIDs = append(allFieldIDs, ids...)
 	}
@@ -156,8 +158,10 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx contex
 	list := make([]dto.ServiceSummaryTemplateListItem, 0, len(rows))
 	for i, r := range rows {
 		names := make([]string, 0, len(perRowFieldIDs[i]))
-		for _, fid := range perRowFieldIDs[i] {
-			if n, ok := nameMap[fid]; ok && n != "" {
+		items := perRowItems[i]
+		for j := range items {
+			if n, ok := nameMap[items[j].FieldID]; ok && n != "" {
+				items[j].FieldName = n
 				names = append(names, n)
 			}
 		}
@@ -165,9 +169,15 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx contex
 			ID:                 r.ID,
 			TemplateID:         r.TemplateID,
 			TemplateName:       r.TemplateName,
+			TemplateDesc:       r.TemplateDesc,
+			FieldItems:         items,
+			FieldIDs:           perRowFieldIDs[i],
+			FieldConfig:        r.FieldConfig,
 			SelectedFieldNames: strings.Join(names, ","),
 			IsEnabled:          r.IsEnabled,
 			IsEnabledName:      enum.ServiceSummaryFieldEnabledStatus(r.IsEnabled).String(),
+			CreatedBy:          r.CreatedBy,
+			UpdatedBy:          r.UpdatedBy,
 			CreatedAt:          r.CreatedAt.Format("2006-01-02 15:04:05"),
 			UpdatedAt:          r.UpdatedAt.Format("2006-01-02 15:04:05"),
 		})
