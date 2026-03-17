@@ -14,14 +14,15 @@ import (
 )
 
 const (
-	DefaultBaseURL             = "https://growth.tianjinzhaofa.cn"
-	defaultLoginPath           = "/api/api/zhichi_login"
-	defaultGetCustomerInfoPath = "/api/vip/insurance/get_customer_info"
-	defaultGetComplaintPath    = "/api/vip/complaint/index"
-	defaultFindPaymentsPath    = "/api/vip/insurance/find_payments"
-	defaultInsuranceIndexPath  = "/api/vip/insurance/index"
-	defaultCustomerSMSPath     = "/api/vip/sms_send_record/customer_sms_record"
-	defaultRequestTimeout      = 8 * time.Second
+	DefaultBaseURL                    = "https://growth.tianjinzhaofa.cn"
+	defaultLoginPath                  = "/api/api/zhichi_login"
+	defaultGetCustomerInfoPath        = "/api/vip/insurance/get_customer_info"
+	defaultGetComplaintPath           = "/api/vip/complaint/index"
+	defaultFindPaymentsPath           = "/api/vip/insurance/find_payments"
+	defaultInsuranceIndexPath         = "/api/vip/insurance/index"
+	defaultCustomerSMSPath            = "/api/vip/sms_send_record/customer_sms_record"
+	defaultInsuranceBlockUserSavePath = "/api/vip/insurance_block_user/save"
+	defaultRequestTimeout             = 8 * time.Second
 )
 
 // Client 奶茶第三方接口客户端
@@ -192,6 +193,25 @@ func (c *Client) CustomerSMSRecord(ctx context.Context, bearerToken string, req 
 		return nil, fmt.Errorf("customer sms record failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp.Body, nil
+}
+
+// InsuranceBlockUserSave 保存保险屏蔽用户
+func (c *Client) InsuranceBlockUserSave(ctx context.Context, bearerToken string, req InsuranceBlockUserSaveRequest) (*InsuranceBlockUserSaveResponse, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(req.ShieldType) == "" {
+		return nil, errors.New("shieldType is required")
+	}
+
+	var resp InsuranceBlockUserSaveResponse
+	if err := c.doPostJSON(ctx, defaultInsuranceBlockUserSavePath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("insurance block user save failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp, nil
 }
 
 func (c *Client) doPostJSON(ctx context.Context, pathOrURL, bearerToken string, reqBody any, respObj any) error {

@@ -142,3 +142,20 @@ type WorkbenchCustomerSMSRecordResponse struct {
 	HasNext     bool                             `json:"has_next"`
 	Records     []WorkbenchCustomerSMSRecordItem `json:"records"`
 }
+
+// WorkbenchInsuranceBlockUserSaveRequest 屏蔽用户保存请求
+// shieldType: phone_number / id_card
+type WorkbenchInsuranceBlockUserSaveRequest struct {
+	ID          int64    `json:"id"`
+	ShieldType  string   `json:"shieldType"`
+	PhoneNumber []string `json:"phone_number"`
+	IDCard      []string `json:"id_card"`
+	BlockTypes  []int    `json:"block_types"`
+	Remark      string   `json:"remark"`
+}
+
+// WorkbenchInsuranceBlockUserSaveResponse 屏蔽用户保存结果
+type WorkbenchInsuranceBlockUserSaveResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}

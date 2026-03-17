@@ -175,6 +175,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		wb.POST("/insurancePolicies", ctrl.GetInsurancePolicies)
 		wb.POST("/callHistory", ctrl.GetCallHistoryByParam)
 		wb.POST("/customerSmsRecords", ctrl.GetCustomerSMSRecords)
+		wb.POST("/insuranceBlockUserSave", ctrl.SaveInsuranceBlockUser)
 	}
 }
 

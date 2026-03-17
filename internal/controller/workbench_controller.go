@@ -248,3 +248,40 @@ func (c *WorkbenchController) GetCustomerSMSRecords(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// SaveInsuranceBlockUser POST /api/v1/workbench/insuranceBlockUserSave
+func (c *WorkbenchController) SaveInsuranceBlockUser(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchInsuranceBlockUserSaveRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "SaveInsuranceBlockUser 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	req.ShieldType = strings.TrimSpace(req.ShieldType)
+	if req.ShieldType == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "shieldType 不能为空"))
+		return
+	}
+
+	resp, err := c.service.SaveInsuranceBlockUser(ctx, req, claims)
+	if err != nil {
+		logger.Error(ctx, "SaveInsuranceBlockUser service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		return
+	}
+	if resp == nil {
+		ctx.JSON(http.StatusOK, dto.WorkbenchInsuranceBlockUserSaveResponse{Code: 200, Message: "操作成功"})
+		return
+	}
+	if resp.Code == 0 {
+		resp.Code = 200
+	}
+	ctx.JSON(http.StatusOK, resp)
+}

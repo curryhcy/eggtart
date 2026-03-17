@@ -26,6 +26,7 @@ type WorkbenchService interface {
 	GetPaymentOrders(*gin.Context, dto.WorkbenchFindPaymentsRequest, *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error)
 	GetInsurancePolicies(*gin.Context, dto.WorkbenchInsuranceIndexRequest, *utils.Claims) (*dto.WorkbenchInsuranceIndexResponse, error)
 	GetCustomerSMSRecords(*gin.Context, dto.WorkbenchCustomerSMSRecordRequest, *utils.Claims) (*dto.WorkbenchCustomerSMSRecordResponse, error)
+	SaveInsuranceBlockUser(*gin.Context, dto.WorkbenchInsuranceBlockUserSaveRequest, *utils.Claims) (*dto.WorkbenchInsuranceBlockUserSaveResponse, error)
 	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
 }
 
@@ -559,6 +560,81 @@ func (s *workbenchService) GetCustomerSMSRecords(ctx *gin.Context, req dto.Workb
 		resp.PageSize = req.PageSize
 	}
 	return resp, nil
+}
+
+func (s *workbenchService) SaveInsuranceBlockUser(ctx *gin.Context, req dto.WorkbenchInsuranceBlockUserSaveRequest, claims *utils.Claims) (*dto.WorkbenchInsuranceBlockUserSaveResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	shieldType := strings.TrimSpace(req.ShieldType)
+	if shieldType == "" {
+		return nil, errors.New("shieldType is required")
+	}
+	switch shieldType {
+	case "phone_number":
+		if len(req.PhoneNumber) == 0 {
+			return nil, errors.New("phone_number is required")
+		}
+	case "id_card":
+		if len(req.IDCard) == 0 {
+			return nil, errors.New("id_card is required")
+		}
+	default:
+		return nil, errors.New("shieldType 仅支持 phone_number/id_card")
+	}
+	if len(req.BlockTypes) == 0 {
+		return nil, errors.New("block_types is required")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Error(ctx, "SaveInsuranceBlockUser 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	username := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+		username = strings.TrimSpace(user.Username)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Error(ctx, "SaveInsuranceBlockUser third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	thirdResp, err := client.InsuranceBlockUserSave(requestCtx, loginBody.Token, milkteaapi.InsuranceBlockUserSaveRequest{
+		ID:          req.ID,
+		ShieldType:  shieldType,
+		UserName:    username,
+		PhoneNumber: req.PhoneNumber,
+		IDCard:      req.IDCard,
+		BlockTypes:  req.BlockTypes,
+		Remark:      strings.TrimSpace(req.Remark),
+		Source:      "eggtart_agent",
+		InputMode:   "manual",
+	})
+	if err != nil {
+		logger.Error(ctx, "SaveInsuranceBlockUser third-party save failed: shieldType=%s err=%v", shieldType, err)
+		return nil, err
+	}
+
+	return &dto.WorkbenchInsuranceBlockUserSaveResponse{
+		Code:    thirdResp.Code,
+		Message: thirdResp.Message,
+	}, nil
 }
 
 func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error) {

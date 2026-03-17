@@ -191,3 +191,23 @@ type CustomerSMSRecordItem struct {
 	SenderTypeCN      string `json:"sender_type_cn"`
 	ReplyTime         string `json:"reply_time"`
 }
+
+// InsuranceBlockUserSaveRequest 屏蔽用户保存请求
+type InsuranceBlockUserSaveRequest struct {
+	ID          int64    `json:"id"`
+	ShieldType  string   `json:"shieldType"`
+	UserName    string   `json:"user_name"`
+	PhoneNumber []string `json:"phone_number"`
+	IDCard      []string `json:"id_card"`
+	BlockType   int      `json:"block_type"`
+	BlockTypes  []int    `json:"block_types"`
+	Remark      string   `json:"remark"`
+	Source      string   `json:"source"`
+	InputMode   string   `json:"input_mode"`
+}
+
+// InsuranceBlockUserSaveResponse 屏蔽用户保存响应
+type InsuranceBlockUserSaveResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
