@@ -36,12 +36,6 @@ func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 		return
 	}
 
-	body.TradeNo = strings.TrimSpace(body.TradeNo)
-	if body.TradeNo == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "trade_no 不能为空"))
-		return
-	}
-
 	resp, err := c.service.GetCustomerInfo(ctx, body, claims)
 	if err != nil {
 		logger.Error(ctx, "GetCustomerInfo service failed: %v", err)

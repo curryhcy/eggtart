@@ -47,7 +47,9 @@ func SetupRouter() *gin.Engine {
 		public.POST("/login", authCtrl.Login)
 		public.POST("/register", authCtrl.Register)
 		public.POST("/tiCallBack", tiTaskCtrl.TiCallBack)
-		// 奶茶示例
+		//public.POST("/tiChildCallBack", tiTaskCtrl.TiChildCallBack)
+
+		//
 		public.GET("/milktea/menu", milkTeaCtrl.ListMenu)
 	}
 

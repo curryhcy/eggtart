@@ -89,9 +89,6 @@ func (c *Client) GetCustomerInfo(ctx context.Context, bearerToken string, req Ge
 	if strings.TrimSpace(bearerToken) == "" {
 		return nil, errors.New("bearer token is required")
 	}
-	if strings.TrimSpace(req.TradeNo) == "" {
-		return nil, errors.New("trade_no is required")
-	}
 
 	var resp GetCustomerInfoResponse
 	if err := c.doPostJSON(ctx, defaultGetCustomerInfoPath, bearerToken, req, &resp); err != nil {
@@ -131,9 +128,7 @@ func (c *Client) FindPayments(ctx context.Context, bearerToken string, req FindP
 	if strings.TrimSpace(bearerToken) == "" {
 		return nil, errors.New("bearer token is required")
 	}
-	if strings.TrimSpace(req.TradeNo) == "" {
-		return nil, errors.New("trade_no is required")
-	}
+
 	if req.Current <= 0 {
 		req.Current = 1
 	}
@@ -156,9 +151,7 @@ func (c *Client) InsuranceIndex(ctx context.Context, bearerToken string, req Ins
 	if strings.TrimSpace(bearerToken) == "" {
 		return nil, errors.New("bearer token is required")
 	}
-	if strings.TrimSpace(req.TradeNo) == "" {
-		return nil, errors.New("trade_no is required")
-	}
+
 	if req.Current <= 0 {
 		req.Current = 1
 	}

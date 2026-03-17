@@ -136,3 +136,8 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
+
+//
+//func (c TaskCallController) TiChildCallBack(context *gin.Context) {
+//
+//}

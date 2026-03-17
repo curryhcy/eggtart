@@ -207,9 +207,6 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	}
 
 	tradeNo := strings.TrimSpace(q.TradeNo)
-	if tradeNo == "" {
-		return nil, errors.New("trade_no is required")
-	}
 
 	requestCtx := context.Background()
 	if ctx != nil && ctx.Request != nil {
@@ -304,9 +301,7 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 	}
 
 	tradeNo := strings.TrimSpace(req.TradeNo)
-	if tradeNo == "" {
-		return nil, errors.New("trade_no is required")
-	}
+
 	if req.Current <= 0 {
 		req.Current = 1
 	}
@@ -384,9 +379,7 @@ func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.Workbe
 	}
 
 	tradeNo := strings.TrimSpace(req.TradeNo)
-	if tradeNo == "" {
-		return nil, errors.New("trade_no is required")
-	}
+
 	if req.Current <= 0 {
 		req.Current = 1
 	}
