@@ -258,6 +258,15 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 		customerPhone = tradeNo
 	}
 
+	customerLevel := ""
+	if customerPhone != "" {
+		riskLevel, riskErr := client.GetCustomerRisk(requestCtx, loginBody.Token, customerPhone)
+		if riskErr != nil {
+			logger.Error(ctx, "GetCustomerInfo get_customer_risk query failed: phone=%s err=%v", customerPhone, riskErr)
+		} else {
+			customerLevel = riskLevel
+		}
+	}
 	// 投诉接口保持原逻辑
 	complaintBody, complaintErr := client.GetComplaintIndex(requestCtx, loginBody.Token, customerPhone)
 	if complaintErr != nil {
@@ -285,7 +294,7 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 		CustomerName:      firstNonEmpty(first.CustomerName, first.InsuredName),
 		CustomerPhone:     customerPhone,
 		CustomerAge:       first.CustomerAge,
-		CustomerLevel:     first.CustomerLevel,
+		CustomerLevel:     customerLevel,
 		CustomerIsBlack:   first.CustomerIsBlack,
 		CustomerSex:       first.CustomerSex,
 		HasKnowledgeOrder: first.HasKnowledgeOrder,

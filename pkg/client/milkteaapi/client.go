@@ -17,6 +17,7 @@ const (
 	DefaultBaseURL                    = "https://growth.tianjinzhaofa.cn"
 	defaultLoginPath                  = "/api/api/zhichi_login"
 	defaultGetCustomerInfoPath        = "/api/vip/insurance/get_customer_info"
+	defaultGetCustomerRiskPath        = "/api/vip/insurance/get_customer_risk"
 	defaultGetComplaintPath           = "/api/vip/complaint/index"
 	defaultFindPaymentsPath           = "/api/vip/insurance/find_payments"
 	defaultInsuranceIndexPath         = "/api/vip/insurance/index"
@@ -99,6 +100,25 @@ func (c *Client) GetCustomerInfo(ctx context.Context, bearerToken string, req Ge
 		return nil, fmt.Errorf("get customer info failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp.Body, nil
+}
+
+// GetCustomerRisk 查询客户风险等级
+func (c *Client) GetCustomerRisk(ctx context.Context, bearerToken, phone string) (string, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return "", errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(phone) == "" {
+		return "", errors.New("phone is required")
+	}
+
+	var resp GetCustomerRiskResponse
+	if err := c.doPostJSON(ctx, defaultGetCustomerRiskPath, bearerToken, GetCustomerRiskRequest{Phone: phone}, &resp); err != nil {
+		return "", err
+	}
+	if resp.Code != 0 {
+		return "", fmt.Errorf("get customer risk failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return strings.TrimSpace(resp.Body), nil
 }
 
 // GetComplaintIndex 查询投诉信息（按手机号）

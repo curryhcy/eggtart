@@ -73,7 +73,6 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 
 	// 根据 call_back_type 进行不同的处理
 	switch base.CallBackType {
-	// TODO : 目前先注释掉外呼挂机的处理逻辑，后续完善后再放开
 	case "1": // 外呼挂机推送
 		var hangUpData req.TiCallHangUpReq
 		if err := json.Unmarshal(body, &hangUpData); err != nil {
@@ -136,8 +135,3 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
-
-//
-//func (c TaskCallController) TiChildCallBack(context *gin.Context) {
-//
-//}

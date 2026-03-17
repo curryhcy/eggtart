@@ -211,3 +211,15 @@ type InsuranceBlockUserSaveResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 }
+
+// GetCustomerRiskRequest 客户风险等级查询请求
+type GetCustomerRiskRequest struct {
+	Phone string `json:"Phone"`
+}
+
+// GetCustomerRiskResponse 客户风险等级查询响应
+type GetCustomerRiskResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Body    string `json:"body"`
+}
