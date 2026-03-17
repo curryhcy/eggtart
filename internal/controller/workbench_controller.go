@@ -108,10 +108,6 @@ func (c *WorkbenchController) GetPaymentOrders(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
-	if strings.TrimSpace(req.TradeNo) == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "trade_no 不能为空"))
-		return
-	}
 
 	resp, err := c.service.GetPaymentOrders(ctx, req, claims)
 	if err != nil {
@@ -120,7 +116,9 @@ func (c *WorkbenchController) GetPaymentOrders(ctx *gin.Context) {
 		return
 	}
 	if resp == nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "未查询到订单信息"))
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+
+		//ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "未查询到订单信息"))
 		return
 	}
 
@@ -142,10 +140,6 @@ func (c *WorkbenchController) GetInsurancePolicies(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
-	if strings.TrimSpace(req.TradeNo) == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "trade_no 不能为空"))
-		return
-	}
 
 	resp, err := c.service.GetInsurancePolicies(ctx, req, claims)
 	if err != nil {
@@ -154,7 +148,8 @@ func (c *WorkbenchController) GetInsurancePolicies(ctx *gin.Context) {
 		return
 	}
 	if resp == nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "未查询到保单信息"))
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+		//ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "未查询到保单信息"))
 		return
 	}
 
