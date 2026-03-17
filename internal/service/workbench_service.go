@@ -301,7 +301,9 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 	}
 
 	tradeNo := strings.TrimSpace(req.TradeNo)
-
+	if req.Current <= 0 && req.Page > 0 {
+		req.Current = req.Page
+	}
 	if req.Current <= 0 {
 		req.Current = 1
 	}
@@ -336,13 +338,14 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 	}
 
 	paymentsBody, err := client.FindPayments(requestCtx, loginBody.Token, milkteaapi.FindPaymentsRequest{
-		TradeNo:  tradeNo,
-		Current:  req.Current,
-		PageSize: req.PageSize,
-		Total:    req.Total,
+		TradeNo:            tradeNo,
+		PolicyholderIDCard: req.PolicyholderIDCard,
+		Current:            req.Current,
+		PageSize:           req.PageSize,
+		Total:              req.Total,
 	})
 	if err != nil {
-		logger.Error(ctx, "GetPaymentOrders find payments failed: trade_no=%s err=%v", tradeNo, err)
+		logger.Error(ctx, "GetPaymentOrders find payments failed: trade_no=%s policyholder_id_card=%v err=%v", tradeNo, req.PolicyholderIDCard, err)
 		return nil, err
 	}
 	if paymentsBody == nil {

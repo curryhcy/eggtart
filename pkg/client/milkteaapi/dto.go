@@ -94,10 +94,11 @@ type ComplaintInfoBody struct {
 
 // FindPaymentsRequest 查订单请求
 type FindPaymentsRequest struct {
-	TradeNo  string `json:"trade_no"`
-	Current  int    `json:"current"`
-	PageSize int    `json:"pageSize"`
-	Total    int    `json:"total"`
+	TradeNo            string  `json:"trade_no"`
+	PolicyholderIDCard *string `json:"policyholder_id_card"`
+	Current            int     `json:"current"`
+	PageSize           int     `json:"pageSize"`
+	Total              int     `json:"total"`
 }
 
 // FindPaymentsResponse 查订单响应

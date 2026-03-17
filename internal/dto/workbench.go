@@ -25,10 +25,12 @@ type WorkbenchAgentInfo struct {
 
 // WorkbenchFindPaymentsRequest 查询订单参数
 type WorkbenchFindPaymentsRequest struct {
-	TradeNo  string `json:"trade_no"`
-	Current  int    `json:"current"`
-	PageSize int    `json:"pageSize"`
-	Total    int    `json:"total"`
+	TradeNo            string  `json:"trade_no"`
+	PolicyholderIDCard *string `json:"policyholder_id_card"`
+	Current            int     `json:"current"`
+	Page               int     `json:"page"`
+	PageSize           int     `json:"pageSize"`
+	Total              int     `json:"total"`
 }
 
 // WorkbenchFindPaymentsResponse 查询订单返回体（映射后的分页结构）
