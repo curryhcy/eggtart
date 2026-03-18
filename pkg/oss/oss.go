@@ -10,10 +10,16 @@ import (
 	"strings"
 	"time"
 
-	"eggtart-backend/pkg/config"
 	"eggtart-backend/pkg/logger"
 
 	"github.com/tencentyun/cos-go-sdk-v5"
+)
+
+// COS常量配置
+const (
+	cosBaseURL       = "https://assets-1312649216.cos.ap-nanjing.myqcloud.com"
+	cosSecretID      = "REDACTED_TENCENT_SECRET_ID"
+	cosSecretKey     = "REDACTED_TENCENT_SECRET_KEY"
 )
 
 // Client COS客户端
@@ -27,16 +33,10 @@ var ossClient *Client
 
 // InitOSS 初始化COS客户端
 func InitOSS() error {
-	cfg := config.GlobalConfig.OSS
-	if cfg.BaseURL == "" || cfg.AccessKeyID == "" || cfg.AccessKeySecret == "" {
-		logger.Info(nil, "COS配置不完整，跳过初始化")
-		return nil
-	}
-
 	ossClient = &Client{
-		bucketURL: cfg.BaseURL,
-		secretID:  cfg.AccessKeyID,
-		secretKey: cfg.AccessKeySecret,
+		bucketURL: cosBaseURL,
+		secretID:  cosSecretID,
+		secretKey: cosSecretKey,
 	}
 
 	logger.Info(nil, "COS客户端初始化成功")
@@ -90,7 +90,7 @@ func (c *Client) UploadRecording(file multipart.File, header *multipart.FileHead
 	if ext == "" {
 		ext = ".mp3" // 默认扩展名
 	}
-
+	
 	fileName := fmt.Sprintf("%d_%d%s", ticketID, now.UnixMilli(), ext)
 	objectKey := fmt.Sprintf("recordings/%d/%02d/%02d/%s", now.Year(), now.Month(), now.Day(), fileName)
 
