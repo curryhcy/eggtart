@@ -1,0 +1,180 @@
+package model
+
+import (
+	"time"
+)
+
+// TicketStatus 工单状态
+type TicketStatus int
+
+const (
+	TicketStatusPendingAssign TicketStatus = 1 // 待分配
+	TicketStatusPending       TicketStatus = 2 // 待处理
+	TicketStatusProcessing    TicketStatus = 3 // 处理中
+	TicketStatusSuspended     TicketStatus = 4 // 挂起中
+	TicketStatusClosed        TicketStatus = 5 // 已关闭
+)
+
+// TicketSource 工单来源
+type TicketSource int
+
+const (
+	TicketSourceFirstLine TicketSource = 1 // 一线升级
+	TicketSourceSystem    TicketSource = 2 // 系统自动创建
+	TicketSourceManual    TicketSource = 3 // 手动创建
+)
+
+// TicketCreateType 工单创建方式
+type TicketCreateType int
+
+const (
+	TicketCreateTypeAuto   TicketCreateType = 1 // 自动创建
+	TicketCreateTypeManual TicketCreateType = 2 // 手动创建
+)
+
+// SuspendType 挂起类型
+type SuspendType int
+
+const (
+	SuspendTypeNormal  SuspendType = 1 // 常规挂起
+	SuspendTypeAbnormal SuspendType = 2 // 保司/系统异常挂起
+)
+
+// Ticket 工单主表
+type Ticket struct {
+	ID uint64 `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
+
+	// 工单编号: YYYYMMDD + 6位自增序列
+	TicketNo string `json:"ticket_no" gorm:"type:varchar(20);not null;uniqueIndex:idx_ticket_no;comment:工单编号"`
+
+	// 业务主体
+	BusinessType string `json:"business_type" gorm:"type:varchar(32);not null;comment:业务主体，如车险业务、健康险业务等"`
+
+	// 工单来源
+	Source TicketSource `json:"source" gorm:"type:tinyint;not null;default:1;comment:工单来源:1-一线升级,2-系统自动创建,3-手动创建"`
+
+	// 创建方式
+	CreateType TicketCreateType `json:"create_type" gorm:"type:tinyint;not null;default:1;comment:创建方式:1-自动创建,2-手动创建"`
+
+	// 创建人
+	CreatedBy string `json:"created_by" gorm:"type:varchar(64);not null;comment:创建人"`
+	CreatorID uint64 `json:"creator_id" gorm:"comment:创建人ID"`
+
+	// 处理人
+	AssigneeID   uint64 `json:"assignee_id" gorm:"index:idx_assignee;comment:处理人ID"`
+	AssigneeName string `json:"assignee_name" gorm:"type:varchar(64);comment:处理人姓名"`
+
+	// 投诉信息
+	ComplaintTime  *time.Time `json:"complaint_time" gorm:"type:datetime;comment:投诉时间"`
+	ComplaintPhone string     `json:"complaint_phone" gorm:"type:varchar(32);not null;index:idx_complaint_phone;comment:投诉电话"`
+
+	// 服务分类
+	CategoryID1   int    `json:"category_id1" gorm:"comment:一级分类ID"`
+	CategoryName1 string `json:"category_name1" gorm:"type:varchar(64);comment:一级分类名称"`
+	CategoryID2   int    `json:"category_id2" gorm:"comment:二级分类ID"`
+	CategoryName2 string `json:"category_name2" gorm:"type:varchar(64);comment:二级分类名称"`
+
+	// 关联信息
+	RelatedPolicyNo string `json:"related_policy_no" gorm:"type:varchar(64);comment:关联保单号"`
+
+	// 工单状态
+	Status TicketStatus `json:"status" gorm:"type:tinyint;not null;default:1;index:idx_status;comment:工单状态:1-待分配,2-待处理,3-处理中,4-挂起中,5-已关闭"`
+
+	// 挂起信息
+	SuspendType   SuspendType `json:"suspend_type" gorm:"type:tinyint;comment:挂起类型:1-常规挂起,2-异常挂起"`
+	SuspendReason string      `json:"suspend_reason" gorm:"type:varchar(255);comment:挂起原因"`
+	SuspendTime   *time.Time  `json:"suspend_time" gorm:"type:datetime;comment:挂起时间"`
+	ResumeTime    *time.Time  `json:"resume_time" gorm:"type:datetime;comment:恢复时间"`
+
+	// 关闭信息
+	CloseReason  string     `json:"close_reason" gorm:"type:varchar(255);comment:关闭原因"`
+	CloseTime    *time.Time `json:"close_time" gorm:"type:datetime;comment:关闭时间"`
+	Satisfaction int        `json:"satisfaction" gorm:"type:tinyint;comment:满意度:1-5星"`
+
+	// 时间统计
+	FirstAssignTime *time.Time `json:"first_assign_time" gorm:"type:datetime;comment:首次分配时间"`
+	FirstHandleTime *time.Time `json:"first_handle_time" gorm:"type:datetime;comment:首次处理时间"`
+	HandleDuration  int        `json:"handle_duration" gorm:"comment:处理时长(秒)"`
+	SuspendDuration int        `json:"suspend_duration" gorm:"comment:挂起时长(秒)"`
+
+	// 备注
+	Remark string `json:"remark" gorm:"type:text;comment:备注"`
+
+	// 创建和更新时间
+	CreatedAt time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`
+	UpdatedAt time.Time `json:"updated_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;comment:更新时间"`
+}
+
+// TableName 指定表名
+func (Ticket) TableName() string {
+	return "t_ticket"
+}
+
+// IsClosed 检查工单是否已关闭
+func (t *Ticket) IsClosed() bool {
+	return t.Status == TicketStatusClosed
+}
+
+// CanAssign 检查工单是否可以被分配
+func (t *Ticket) CanAssign() bool {
+	return t.Status == TicketStatusPendingAssign || t.Status == TicketStatusPending
+}
+
+// CanSuspend 检查工单是否可以挂起
+func (t *Ticket) CanSuspend() bool {
+	return t.Status == TicketStatusPending || t.Status == TicketStatusProcessing
+}
+
+// CanResume 检查工单是否可以恢复
+func (t *Ticket) CanResume() bool {
+	return t.Status == TicketStatusSuspended
+}
+
+// CanClose 检查工单是否可以关闭
+func (t *Ticket) CanClose() bool {
+	return t.Status == TicketStatusProcessing || t.Status == TicketStatusSuspended
+}
+
+// GetStatusName 获取状态名称
+func (s TicketStatus) GetStatusName() string {
+	switch s {
+	case TicketStatusPendingAssign:
+		return "待分配"
+	case TicketStatusPending:
+		return "待处理"
+	case TicketStatusProcessing:
+		return "处理中"
+	case TicketStatusSuspended:
+		return "挂起中"
+	case TicketStatusClosed:
+		return "已关闭"
+	default:
+		return "未知"
+	}
+}
+
+// GetSourceName 获取来源名称
+func (s TicketSource) GetSourceName() string {
+	switch s {
+	case TicketSourceFirstLine:
+		return "一线升级"
+	case TicketSourceSystem:
+		return "系统自动创建"
+	case TicketSourceManual:
+		return "手动创建"
+	default:
+		return "未知"
+	}
+}
+
+// GetSuspendTypeName 获取挂起类型名称
+func (s SuspendType) GetSuspendTypeName() string {
+	switch s {
+	case SuspendTypeNormal:
+		return "常规挂起"
+	case SuspendTypeAbnormal:
+		return "保司/系统异常挂起"
+	default:
+		return "未知"
+	}
+}

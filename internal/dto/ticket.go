@@ -1,0 +1,240 @@
+package dto
+
+import (
+	"time"
+)
+
+// CreateTicketReq 创建工单请求
+type CreateTicketReq struct {
+	BusinessType   string `json:"businessType" binding:"required"`
+	Source         int    `json:"source" binding:"required,oneof=1 2 3"`
+	CreateType     int    `json:"createType" binding:"required,oneof=1 2"`
+	ComplaintTime  string `json:"complaintTime"` // 格式：2006-01-02 15:04:05
+	ComplaintPhone string `json:"complaintPhone" binding:"required"`
+	CategoryID1    int    `json:"categoryId1" binding:"required"`
+	CategoryID2    int    `json:"categoryId2" binding:"required"`
+	RelatedPolicyNo string `json:"relatedPolicyNo"`
+	Remark         string `json:"remark"`
+
+	// 一线升级专用字段
+	CallTime      string `json:"callTime"`      // source=1时必填
+	CallPhone     string `json:"callPhone"`     // source=1时必填
+	UpgradeReason string `json:"upgradeReason"` // source=1时必填
+	RelatedPolicy string `json:"relatedPolicy"`
+	ServiceRecord string `json:"serviceRecord"`
+	SeatName      string `json:"seatName"` // source=1时必填
+	SeatID        string `json:"seatId"`
+
+	// 其他来源字段
+	FeedbackContent string `json:"feedbackContent"` // source!=1时必填
+}
+
+// CreateTicketResp 创建工单响应
+type CreateTicketResp struct {
+	TicketID   uint64 `json:"ticketId"`
+	TicketNo   string `json:"ticketNo"`
+	Status     int    `json:"status"`
+	StatusName string `json:"statusName"`
+}
+
+// CheckTicketExistReq 查询工单是否存在请求
+type CheckTicketExistReq struct {
+	ComplaintPhone string `form:"complaintPhone" binding:"required"`
+}
+
+// CheckTicketExistResp 查询工单是否存在响应
+type CheckTicketExistResp struct {
+	Exist      bool   `json:"exist"`
+	TicketID   uint64 `json:"ticketId,omitempty"`
+	TicketNo   string `json:"ticketNo,omitempty"`
+	Status     int    `json:"status,omitempty"`
+	StatusName string `json:"statusName,omitempty"`
+}
+
+// TicketListReq 工单列表请求
+type TicketListReq struct {
+	PageReq
+	TicketNo       string `form:"ticketNo"`
+	ComplaintPhone string `form:"complaintPhone"`
+	Status         int    `form:"status"`
+	AssigneeID     uint64 `form:"assigneeId"`
+	CategoryID1    int    `form:"categoryId1"`
+	StartTime      string `form:"startTime"` // 格式：2006-01-02
+	EndTime        string `form:"endTime"`   // 格式：2006-01-02
+}
+
+// TicketListResp 工单列表响应
+type TicketListResp struct {
+	List     []TicketListItem `json:"list"`
+	Total    int64            `json:"total"`
+	Page     int              `json:"page"`
+	PageSize int              `json:"pageSize"`
+}
+
+// TicketListItem 工单列表项
+type TicketListItem struct {
+	TicketID        uint64 `json:"ticketId"`
+	TicketNo        string `json:"ticketNo"`
+	BusinessType    string `json:"businessType"`
+	Source          int    `json:"source"`
+	SourceName      string `json:"sourceName"`
+	Status          int    `json:"status"`
+	StatusName      string `json:"statusName"`
+	ComplaintPhone  string `json:"complaintPhone"`
+	CategoryID1     int    `json:"categoryId1"`
+	CategoryName1   string `json:"categoryName1"`
+	CategoryID2     int    `json:"categoryId2"`
+	CategoryName2   string `json:"categoryName2"`
+	AssigneeID      uint64 `json:"assigneeId"`
+	AssigneeName    string `json:"assigneeName"`
+	CreatedBy       string `json:"createdBy"`
+	CreatedAt       string `json:"createdAt"`
+	UpdatedAt       string `json:"updatedAt"`
+}
+
+// TicketDetailReq 工单详情请求
+type TicketDetailReq struct {
+	TicketID uint64 `form:"ticketId" binding:"required"`
+}
+
+// TicketDetailResp 工单详情响应
+type TicketDetailResp struct {
+	TicketID        uint64                 `json:"ticketId"`
+	TicketNo        string                 `json:"ticketNo"`
+	BusinessType    string                 `json:"businessType"`
+	Source          int                    `json:"source"`
+	SourceName      string                 `json:"sourceName"`
+	CreateType      int                    `json:"createType"`
+	CreateTypeName  string                 `json:"createTypeName"`
+	Status          int                    `json:"status"`
+	StatusName      string                 `json:"statusName"`
+	ComplaintTime   string                 `json:"complaintTime"`
+	ComplaintPhone  string                 `json:"complaintPhone"`
+	CategoryID1     int                    `json:"categoryId1"`
+	CategoryName1   string                 `json:"categoryName1"`
+	CategoryID2     int                    `json:"categoryId2"`
+	CategoryName2   string                 `json:"categoryName2"`
+	RelatedPolicyNo string                 `json:"relatedPolicyNo"`
+	AssigneeID      uint64                 `json:"assigneeId"`
+	AssigneeName    string                 `json:"assigneeName"`
+	SuspendType     int                    `json:"suspendType,omitempty"`
+	SuspendTypeName string                 `json:"suspendTypeName,omitempty"`
+	SuspendReason   string                 `json:"suspendReason,omitempty"`
+	SuspendTime     string                 `json:"suspendTime,omitempty"`
+	ResumeTime      string                 `json:"resumeTime,omitempty"`
+	CloseReason     string                 `json:"closeReason,omitempty"`
+	CloseTime       string                 `json:"closeTime,omitempty"`
+	Satisfaction    int                    `json:"satisfaction,omitempty"`
+	Remark          string                 `json:"remark"`
+	CreatedBy       string                 `json:"createdBy"`
+	CreatorID       uint64                 `json:"creatorId"`
+	CreatedAt       string                 `json:"createdAt"`
+	UpdatedAt       string                 `json:"updatedAt"`
+	FeedbackList    []TicketFeedbackItem   `json:"feedbackList"`
+}
+
+// TicketFeedbackItem 工单反馈项
+type TicketFeedbackItem struct {
+	FeedbackID    uint64 `json:"feedbackId"`
+	CallTime      string `json:"callTime,omitempty"`
+	CallPhone     string `json:"callPhone,omitempty"`
+	UpgradeReason string `json:"upgradeReason,omitempty"`
+	CategoryID1   int    `json:"categoryId1,omitempty"`
+	CategoryName1 string `json:"categoryName1,omitempty"`
+	CategoryID2   int    `json:"categoryId2,omitempty"`
+	CategoryName2 string `json:"categoryName2,omitempty"`
+	RelatedPolicy string `json:"relatedPolicy,omitempty"`
+	ServiceRecord string `json:"serviceRecord,omitempty"`
+	SeatName      string `json:"seatName,omitempty"`
+	Content       string `json:"content,omitempty"` // 富文本内容
+	CreatedBy     string `json:"createdBy"`
+	CreatedAt     string `json:"createdAt"`
+}
+
+// UpdateTicketReq 修改工单请求
+type UpdateTicketReq struct {
+	TicketID        uint64 `json:"ticketId" binding:"required"`
+	BusinessType    string `json:"businessType"`
+	CategoryID1     int    `json:"categoryId1"`
+	CategoryID2     int    `json:"categoryId2"`
+	RelatedPolicyNo string `json:"relatedPolicyNo"`
+	Remark          string `json:"remark"`
+}
+
+// CloseTicketReq 关闭工单请求
+type CloseTicketReq struct {
+	TicketID     uint64 `json:"ticketId" binding:"required"`
+	CloseReason  string `json:"closeReason" binding:"required"`
+	Satisfaction int    `json:"satisfaction"` // 1-5
+}
+
+// SuspendTicketReq 挂起工单请求
+type SuspendTicketReq struct {
+	TicketID      uint64 `json:"ticketId" binding:"required"`
+	SuspendType   int    `json:"suspendType" binding:"required,oneof=1 2"` // 1-常规挂起 2-异常挂起
+	SuspendReason string `json:"suspendReason" binding:"required"`
+}
+
+// UnsuspendTicketReq 解除挂起请求
+type UnsuspendTicketReq struct {
+	TicketID uint64 `json:"ticketId" binding:"required"`
+}
+
+// ResumeTicketReq 恢复工单请求
+type ResumeTicketReq struct {
+	TicketID uint64 `json:"ticketId" binding:"required"`
+}
+
+// AppendFeedbackReq 追加反馈请求
+type AppendFeedbackReq struct {
+	TicketID uint64 `json:"ticketId" binding:"required"`
+
+	// 一线升级字段
+	CallTime      string `json:"callTime"`
+	CallPhone     string `json:"callPhone"`
+	UpgradeReason string `json:"upgradeReason"`
+	CategoryID1   int    `json:"categoryId1"`
+	CategoryID2   int    `json:"categoryId2"`
+	RelatedPolicy string `json:"relatedPolicy"`
+	ServiceRecord string `json:"serviceRecord"`
+	SeatName      string `json:"seatName"`
+	SeatID        string `json:"seatId"`
+
+	// 其他来源字段
+	FeedbackContent string `json:"feedbackContent"`
+}
+
+// AssignTicketReq 分配工单请求
+type AssignTicketReq struct {
+	TicketID   uint64 `json:"ticketId" binding:"required"`
+	AssigneeID uint64 `json:"assigneeId" binding:"required"`
+	Remark     string `json:"remark"`
+}
+
+// BatchAssignTicketReq 批量分配工单请求
+type BatchAssignTicketReq struct {
+	TicketIDs  []uint64 `json:"ticketIds" binding:"required"`
+	AssigneeID uint64   `json:"assigneeId" binding:"required"`
+	Remark     string   `json:"remark"`
+}
+
+// BatchAssignTicketResp 批量分配工单响应
+type BatchAssignTicketResp struct {
+	SuccessCount int `json:"successCount"`
+	FailCount    int `json:"failCount"`
+}
+
+// TransferTicketReq 转分配工单请求
+type TransferTicketReq struct {
+	TicketID   uint64 `json:"ticketId" binding:"required"`
+	AssigneeID uint64 `json:"assigneeId" binding:"required"`
+	Remark     string `json:"remark"`
+}
+
+// FormatTime 格式化时间
+func FormatTime(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.Format("2006-01-02 15:04:05")
+}

@@ -37,6 +37,9 @@ func SetupRouter() *gin.Engine {
 	milkTeaCtrl := controller.NewMilkTeaController()
 	workbenchCtrl := controller.NewWorkbenchController()
 	serviceSummaryTemplateFieldCtrl := controller.NewServiceSummaryController()
+	ticketCtrl := controller.NewTicketController()
+	ticketServiceRecordCtrl := controller.NewTicketServiceRecordController()
+	dictCtrl := controller.NewDictController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -86,6 +89,15 @@ func SetupRouter() *gin.Engine {
 
 		// 服务总结模板字段管理
 		serviceSummaryTemplateFieldRoutes(protected, serviceSummaryTemplateFieldCtrl)
+
+		// 工单管理
+		ticketRoutes(protected, ticketCtrl)
+
+		// 服务记录管理
+		ticketServiceRecordRoutes(protected, ticketServiceRecordCtrl)
+
+		// 字典管理
+		dictRoutes(protected, dictCtrl)
 	}
 
 	return r
@@ -199,5 +211,50 @@ func serviceSummaryTemplateFieldRoutes(group *gin.RouterGroup, ctrl *controller.
 		// 服务总结记录
 		fields.POST("/summaries", ctrl.SaveTaskCallServiceSummary)
 		fields.GET("/summaries/:callId", ctrl.GetLatestTaskCallServiceSummaryByCallID)
+	}
+}
+
+// ticketRoutes 工单相关路由
+func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
+	ticket := group.Group("/ticket")
+	{
+		// 工单管理
+		ticket.POST("/create", ctrl.Create)
+		ticket.GET("/checkExist", ctrl.CheckExist)
+		ticket.GET("/list", ctrl.List)
+		ticket.GET("/detail", ctrl.Detail)
+		ticket.POST("/update", ctrl.Update)
+		ticket.POST("/close", ctrl.Close)
+		ticket.POST("/suspend", ctrl.Suspend)
+		ticket.POST("/unsuspend", ctrl.Unsuspend)
+		ticket.POST("/resume", ctrl.Resume)
+		ticket.POST("/appendFeedback", ctrl.AppendFeedback)
+
+		// 分配管理
+		ticket.POST("/assign", ctrl.Assign)
+		ticket.POST("/batchAssign", ctrl.BatchAssign)
+		ticket.POST("/transfer", ctrl.Transfer)
+	}
+}
+
+// ticketServiceRecordRoutes 服务记录相关路由
+func ticketServiceRecordRoutes(group *gin.RouterGroup, ctrl *controller.TicketServiceRecordController) {
+	record := group.Group("/ticket/serviceRecord")
+	{
+		record.POST("/create", ctrl.Create)
+		record.GET("/list", ctrl.List)
+		record.POST("/update", ctrl.Update)
+		record.POST("/delete", ctrl.Delete)
+		record.POST("/uploadRecording", ctrl.UploadRecording)
+	}
+}
+
+// dictRoutes 字典相关路由
+func dictRoutes(group *gin.RouterGroup, ctrl *controller.DictController) {
+	dict := group.Group("/dict")
+	{
+		dict.GET("/typeList", ctrl.TypeList)
+		dict.GET("/data", ctrl.Data)
+		dict.GET("/cascade", ctrl.Cascade)
 	}
 }
