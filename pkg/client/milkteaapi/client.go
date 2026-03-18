@@ -14,16 +14,21 @@ import (
 )
 
 const (
-	DefaultBaseURL                    = "https://growth.tianjinzhaofa.cn"
-	defaultLoginPath                  = "/api/api/zhichi_login"
-	defaultGetCustomerInfoPath        = "/api/vip/insurance/get_customer_info"
-	defaultGetCustomerRiskPath        = "/api/vip/insurance/get_customer_risk"
-	defaultGetComplaintPath           = "/api/vip/complaint/index"
-	defaultFindPaymentsPath           = "/api/vip/insurance/find_payments"
-	defaultInsuranceIndexPath         = "/api/vip/insurance/index"
-	defaultCustomerSMSPath            = "/api/vip/sms_send_record/customer_sms_record"
-	defaultInsuranceBlockUserSavePath = "/api/vip/insurance_block_user/save"
-	defaultRequestTimeout             = 8 * time.Second
+	DefaultBaseURL                          = "https://growth.tianjinzhaofa.cn"
+	defaultLoginPath                        = "/api/api/zhichi_login"
+	defaultGetCustomerInfoPath              = "/api/vip/insurance/get_customer_info"
+	defaultGetCustomerRiskPath              = "/api/vip/insurance/get_customer_risk"
+	defaultGetComplaintPath                 = "/api/vip/complaint/index"
+	defaultFindPaymentsPath                 = "/api/vip/insurance/find_payments"
+	defaultInsuranceIndexPath               = "/api/vip/insurance/index"
+	defaultCustomerSMSPath                  = "/api/vip/sms_send_record/customer_sms_record"
+	defaultQuerySignPath                    = "/api/vip/sms_send_record/query_sign"
+	defaultSMSignOptionsPath                = "/api/vip/sms_sign/options"
+	defaultSMSTemplateSelfIndexPath         = "/api/vip/sms_template_self/index"
+	defaultInsuranceBlockUserSavePath       = "/api/vip/insurance_block_user/save"
+	defaultRequestTimeout                   = 8 * time.Second
+	defaultSMSInsurancePlaceholderQueryPath = "/api/vip/sms_send_record/kf/insurance_placeholder_query"
+	defaultSMSInsuranceSendPath             = "/api/vip/sms_send_record/kf/insurance_sms_send"
 )
 
 // Client 奶茶第三方接口客户端
@@ -230,6 +235,125 @@ func (c *Client) InsuranceBlockUserSave(ctx context.Context, bearerToken string,
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("insurance block user save failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp, nil
+}
+
+// QuerySign 查询短信签名
+func (c *Client) QuerySign(ctx context.Context, bearerToken string, req QuerySignRequest) (*QuerySignBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(req.ProductNo) == "" {
+		return nil, errors.New("product_no is required")
+	}
+	if req.PayScene <= 0 {
+		return nil, errors.New("pay_scene is required")
+	}
+
+	var resp QuerySignResponse
+	if err := c.doPostJSON(ctx, defaultQuerySignPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("query sign failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
+}
+
+// SMSignOptions 查询短信签名选项
+func (c *Client) SMSignOptions(ctx context.Context, bearerToken string, req SMSignOptionsRequest) ([]SMSignOptionDTO, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(req.Platform) == "" {
+		return nil, errors.New("platform is required")
+	}
+	if req.ProductTag <= 0 {
+		return nil, errors.New("product_tag is required")
+	}
+
+	var resp SMSignOptionsResponse
+	if err := c.doPostJSON(ctx, defaultSMSignOptionsPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("sms sign options failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	if resp.Body == nil {
+		return []SMSignOptionDTO{}, nil
+	}
+	return resp.Body, nil
+}
+
+// SMSTemplateSelfIndex 查询自建短信模板列表
+func (c *Client) SMSTemplateSelfIndex(ctx context.Context, bearerToken string, req SMSTemplateSelfIndexRequest) (*SMSTemplateSelfIndexBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if req.ProductTag <= 0 {
+		return nil, errors.New("productTag is required")
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 1000
+	}
+
+	var resp SMSTemplateSelfIndexResponse
+	if err := c.doPostJSON(ctx, defaultSMSTemplateSelfIndexPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("sms template self index failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
+}
+
+// SMSInsurancePlaceholderQuery 查询短信占位符
+func (c *Client) SMSInsurancePlaceholderQuery(ctx context.Context, bearerToken string, req SMSInsurancePlaceholderQueryRequest) (*SMSInsurancePlaceholderQueryBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(req.SMSSign) == "" {
+		return nil, errors.New("sms_sign is required")
+	}
+	if strings.TrimSpace(req.PhoneNumber) == "" {
+		return nil, errors.New("phone_number is required")
+	}
+	if req.TemplateID <= 0 {
+		return nil, errors.New("template_id is required")
+	}
+
+	var resp SMSInsurancePlaceholderQueryResponse
+	if err := c.doPostJSON(ctx, defaultSMSInsurancePlaceholderQueryPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("sms insurance placeholder query failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
+}
+
+// SMSInsuranceSend 发送保险短信
+func (c *Client) SMSInsuranceSend(ctx context.Context, bearerToken string, req SMSInsuranceSendRequest) (*SMSInsuranceSendResponse, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(req.SMSSign) == "" {
+		return nil, errors.New("sms_sign is required")
+	}
+	if strings.TrimSpace(req.PhoneNumber) == "" {
+		return nil, errors.New("phone_number is required")
+	}
+	if req.TemplateID <= 0 {
+		return nil, errors.New("template_id is required")
+	}
+
+	var resp SMSInsuranceSendResponse
+	if err := c.doPostJSON(ctx, defaultSMSInsuranceSendPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("sms insurance send failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp, nil
 }

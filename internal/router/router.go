@@ -176,6 +176,11 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		wb.POST("/callHistory", ctrl.GetCallHistoryByParam)
 		wb.POST("/customerSmsRecords", ctrl.GetCustomerSMSRecords)
 		wb.POST("/insuranceBlockUserSave", ctrl.SaveInsuranceBlockUser)
+		wb.POST("/smsQuerySign", ctrl.GetSMSQuerySign)
+		wb.POST("/smsSignOptions", ctrl.GetSMSSignOptions)
+		wb.POST("/smsTemplateSelf", ctrl.GetSMSTemplateSelfIndex)
+		wb.POST("/smsInsurancePlaceholderQuery", ctrl.GetSMSInsurancePlaceholderQuery)
+		wb.POST("/smsInsuranceSend", ctrl.GetSMSInsuranceSend)
 	}
 }
 
