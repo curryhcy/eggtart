@@ -1458,3 +1458,60 @@ paths:
                           pageSize:
                             type: integer
                             example: 10
+                            # 追加到 二、服务记录接口 下方
+  /ticket/record/uploadRecording:
+    post:
+      summary: 上传录音文件
+      description: 为指定工单上传录音文件，支持多种音频格式，最大50MB
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, ticketId]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 录音文件，支持mp3、wav、ogg、aac、m4a格式，最大50MB
+                ticketId:
+                  type: integer
+                  description: 工单ID
+                  example: 123
+            encoding:
+              file:
+                contentType: audio/mpeg, audio/wav, audio/ogg, audio/aac, audio/mp4
+      responses:
+        '200':
+          description: 上传成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          fileUrl:
+                            type: string
+                            description: 录音文件OSS地址
+                            example: https://eggtart-recording.oss-cn-shanghai.aliyuncs.com/recordings/2026/03/18/123_1710745825000.mp3
+                          fileName:
+                            type: string
+                            description: 录音文件名
+                            example: 录音文件.mp3
+        '400':
+          description: 请求参数错误（如文件格式/大小不符合要求）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '500':
+          description: 服务器上传失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
