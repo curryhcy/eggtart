@@ -262,3 +262,30 @@ type WorkbenchSMSInsuranceSendResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 }
+
+// WorkbenchCallPhoneAssociationSaveRequest 保存通话手机号关联请求
+type WorkbenchCallPhoneAssociationSaveRequest struct {
+	MainID        string `json:"mainId"`
+	IncomingPhone string `json:"incomingPhone"`
+	ProvidedPhone string `json:"providedPhone"`
+}
+
+// WorkbenchCallPhoneAssociationSaveResponse 保存通话手机号关联响应
+type WorkbenchCallPhoneAssociationSaveResponse struct {
+	ID            uint64 `json:"id"`
+	MainID        string `json:"mainId"`
+	IncomingPhone string `json:"incomingPhone"`
+	ProvidedPhone string `json:"providedPhone"`
+}
+
+// WorkbenchCallPhoneAssociationQueryRequest 查询关联手机号请求
+type WorkbenchCallPhoneAssociationQueryRequest struct {
+	MainID        string `json:"mainId"`
+	IncomingPhone string `json:"incomingPhone"`
+}
+
+// WorkbenchCallPhoneAssociationQueryResponse 查询关联手机号响应
+type WorkbenchCallPhoneAssociationQueryResponse struct {
+	ProvidedPhones []string `json:"providedPhones"`
+	MatchBy        string   `json:"matchBy"` // mainId / incomingPhone / none
+}
