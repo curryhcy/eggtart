@@ -23,7 +23,7 @@ import (
 type TicketService interface {
 	Create(ctx context.Context, req dto.CreateTicketReq, operator string, operatorID uint64) (*dto.CreateTicketResp, error)
 	CheckExist(ctx context.Context, req dto.CheckTicketExistReq) (*dto.CheckTicketExistResp, error)
-	List(ctx context.Context, req dto.TicketListReq) (*dto.TicketListResp, error)
+	List(ctx context.Context, req dto.TicketListReq, userID uint, username string) (*dto.TicketListResp, error)
 	Detail(ctx context.Context, req dto.TicketDetailReq) (*dto.TicketDetailResp, error)
 	Update(ctx context.Context, req dto.UpdateTicketReq, operator string, operatorID uint64) error
 	Close(ctx context.Context, req dto.CloseTicketReq, operator string, operatorID uint64) error
@@ -42,6 +42,7 @@ type ticketService struct {
 	feedbackFirstLineRepo dao.TicketFeedbackFirstLineRepository
 	feedbackTextRepo      dao.TicketFeedbackTextRepository
 	dictRepo              dao.DictRepository
+	roleRepo              dao.RoleRepository
 	logDAO                *dao.OperationLogDAO
 	once                  sync.Once
 }
@@ -67,6 +68,7 @@ func (s *ticketService) initRepos() {
 		s.feedbackFirstLineRepo = dao.NewTicketFeedbackFirstLineRepository(db)
 		s.feedbackTextRepo = dao.NewTicketFeedbackTextRepository(db)
 		s.dictRepo = dao.NewDictRepository(db)
+		s.roleRepo = dao.NewRoleRepository(db)
 		s.logDAO = dao.NewOperationLogDAO(db)
 	})
 }
@@ -241,7 +243,7 @@ func (s *ticketService) getCategoryNames(ctx context.Context, categoryID1, categ
 }
 
 // List 工单列表
-func (s *ticketService) List(ctx context.Context, req dto.TicketListReq) (*dto.TicketListResp, error) {
+func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID uint, username string) (*dto.TicketListResp, error) {
 	s.initRepos()
 
 	var startTime, endTime *time.Time
@@ -254,12 +256,24 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq) (*dto.T
 		endTime = &t
 	}
 
+	// 检查用户是否为管理员
+	isAdmin := s.isAdmin(ctx, userID)
+
+	// 如果不是管理员，只能查看处理人是自己的工单
+	var assigneeID uint64
+	if !isAdmin {
+		assigneeID = uint64(userID)
+	} else {
+		// 管理员可以查看所有，但如果请求中指定了处理人，则使用请求中的值
+		assigneeID = req.AssigneeID
+	}
+
 	query := dao.TicketListQuery{
 		TicketNo:          req.TicketNo,
 		ComplaintPhone:    req.ComplaintPhone,
 		Status:            req.Status,
 		StatusList:        req.StatusList,
-		AssigneeID:        req.AssigneeID,
+		AssigneeID:        assigneeID,
 		CategoryID1:       req.CategoryID1,
 		StartTime:         startTime,
 		EndTime:           endTime,
@@ -306,6 +320,23 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq) (*dto.T
 		Page:     req.Page,
 		PageSize: req.PageSize,
 	}, nil
+}
+
+// isAdmin 检查用户是否为管理员
+// 管理员角色code为 "admin"
+func (s *ticketService) isAdmin(ctx context.Context, userID uint) bool {
+	roles, err := s.roleRepo.FindRolesByUserID(ctx, userID)
+	if err != nil {
+		logger.Error(nil, "获取用户角色失败: %v", err)
+		return false
+	}
+
+	for _, role := range roles {
+		if role.Code == "admin" {
+			return true
+		}
+	}
+	return false
 }
 
 // Detail 工单详情

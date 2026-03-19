@@ -84,7 +84,11 @@ func (c *TicketController) List(ctx *gin.Context) {
 		return
 	}
 
-	resp, err := c.ticketService.List(ctx, req)
+	// 获取当前用户信息
+	userID := ctx.GetUint("user_id")
+	username := ctx.GetString("username")
+
+	resp, err := c.ticketService.List(ctx, req, userID, username)
 	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
