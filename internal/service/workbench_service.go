@@ -27,6 +27,11 @@ type WorkbenchService interface {
 	GetInsurancePolicies(*gin.Context, dto.WorkbenchInsuranceIndexRequest, *utils.Claims) (*dto.WorkbenchInsuranceIndexResponse, error)
 	GetCustomerSMSRecords(*gin.Context, dto.WorkbenchCustomerSMSRecordRequest, *utils.Claims) (*dto.WorkbenchCustomerSMSRecordResponse, error)
 	SaveInsuranceBlockUser(*gin.Context, dto.WorkbenchInsuranceBlockUserSaveRequest, *utils.Claims) (*dto.WorkbenchInsuranceBlockUserSaveResponse, error)
+	GetSMSQuerySign(*gin.Context, dto.WorkbenchSMSQuerySignRequest, *utils.Claims) (*dto.WorkbenchSMSQuerySignResponse, error)
+	GetSMSSignOptions(*gin.Context, dto.WorkbenchSMSSignOptionsRequest, *utils.Claims) (*dto.WorkbenchSMSSignOptionsResponse, error)
+	GetSMSTemplateSelfIndex(*gin.Context, dto.WorkbenchSMSTemplateSelfIndexRequest, *utils.Claims) (*dto.WorkbenchSMSTemplateSelfIndexResponse, error)
+	GetSMSInsurancePlaceholderQuery(*gin.Context, dto.WorkbenchSMSPlaceholderQueryRequest, *utils.Claims) (*dto.WorkbenchSMSPlaceholderQueryResponse, error)
+	GetSMSInsuranceSend(*gin.Context, dto.WorkbenchSMSInsuranceSendRequest, *utils.Claims) (*dto.WorkbenchSMSInsuranceSendResponse, error)
 	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
 }
 
@@ -853,4 +858,325 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func (s *workbenchService) GetSMSQuerySign(ctx *gin.Context, req dto.WorkbenchSMSQuerySignRequest, claims *utils.Claims) (*dto.WorkbenchSMSQuerySignResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+	if strings.TrimSpace(req.ProductNo) == "" {
+		return nil, errors.New("product_no is required")
+	}
+	if req.PayScene <= 0 {
+		return nil, errors.New("pay_scene is required")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Error(ctx, "GetSMSQuerySign 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Error(ctx, "GetSMSQuerySign third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	body, err := client.QuerySign(requestCtx, loginBody.Token, milkteaapi.QuerySignRequest{
+		ProductNo: strings.TrimSpace(req.ProductNo),
+		PayScene:  req.PayScene,
+	})
+	if err != nil {
+		logger.Error(ctx, "GetSMSQuerySign third-party query sign failed: product_no=%s pay_scene=%d err=%v", req.ProductNo, req.PayScene, err)
+		return nil, err
+	}
+	if body == nil {
+		return &dto.WorkbenchSMSQuerySignResponse{Signature: ""}, nil
+	}
+
+	return &dto.WorkbenchSMSQuerySignResponse{Signature: body.Signature}, nil
+}
+
+func (s *workbenchService) GetSMSSignOptions(ctx *gin.Context, req dto.WorkbenchSMSSignOptionsRequest, claims *utils.Claims) (*dto.WorkbenchSMSSignOptionsResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+	req.Platform = strings.TrimSpace(req.Platform)
+	if req.Platform == "" {
+		return nil, errors.New("platform is required")
+	}
+	if req.ProductTag <= 0 {
+		return nil, errors.New("product_tag is required")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Error(ctx, "GetSMSSignOptions 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Error(ctx, "GetSMSSignOptions third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	items, err := client.SMSignOptions(requestCtx, loginBody.Token, milkteaapi.SMSignOptionsRequest{
+		Platform:   req.Platform,
+		ProductTag: req.ProductTag,
+	})
+	if err != nil {
+		logger.Error(ctx, "GetSMSSignOptions third-party options failed: platform=%s product_tag=%d err=%v", req.Platform, req.ProductTag, err)
+		return nil, err
+	}
+
+	resp := &dto.WorkbenchSMSSignOptionsResponse{Options: make([]dto.WorkbenchSMSSignOptionItem, 0, len(items))}
+	for _, it := range items {
+		resp.Options = append(resp.Options, dto.WorkbenchSMSSignOptionItem{
+			Enable: it.Enable,
+			ID:     it.ID,
+			Key:    it.Key,
+			Name:   it.Name,
+		})
+	}
+	return resp, nil
+}
+
+func (s *workbenchService) GetSMSTemplateSelfIndex(ctx *gin.Context, req dto.WorkbenchSMSTemplateSelfIndexRequest, claims *utils.Claims) (*dto.WorkbenchSMSTemplateSelfIndexResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+	if req.ProductTag <= 0 {
+		return nil, errors.New("productTag is required")
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 1000
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Error(ctx, "GetSMSTemplateSelfIndex 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Error(ctx, "GetSMSTemplateSelfIndex third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	body, err := client.SMSTemplateSelfIndex(requestCtx, loginBody.Token, milkteaapi.SMSTemplateSelfIndexRequest{
+		ApplicationScopes: req.ApplicationScopes,
+		ProductTag:        req.ProductTag,
+		PageSize:          req.PageSize,
+	})
+	if err != nil {
+		logger.Error(ctx, "GetSMSTemplateSelfIndex third-party index failed: productTag=%d err=%v", req.ProductTag, err)
+		return nil, err
+	}
+
+	resp := &dto.WorkbenchSMSTemplateSelfIndexResponse{
+		List:       []dto.WorkbenchSMSTemplateSelfTemplateItem{},
+		Pagination: map[string]any{},
+	}
+	if body == nil {
+		return resp, nil
+	}
+	if body.Pagination != nil {
+		resp.Pagination = body.Pagination
+	}
+	for _, it := range body.List {
+		resp.List = append(resp.List, dto.WorkbenchSMSTemplateSelfTemplateItem{
+			ID:                it.ID,
+			Name:              it.Name,
+			Type:              it.Type,
+			Content:           it.Content,
+			Enable:            it.Enable,
+			Mark:              it.Mark,
+			CreatorID:         it.CreatorID,
+			CreatedAt:         it.CreatedAt,
+			UpdaterID:         it.UpdaterID,
+			UpdatedAt:         it.UpdatedAt,
+			OriginURL:         it.OriginURL,
+			ShortURLDomain:    it.ShortURLDomain,
+			IsReported:        it.IsReported,
+			ProductTag:        it.ProductTag,
+			ApplicationScopes: it.ApplicationScopes,
+			TypeCN:            it.TypeCN,
+			CreatorCN:         it.CreatorCN,
+			UpdaterCN:         it.UpdaterCN,
+		})
+	}
+	return resp, nil
+}
+
+func (s *workbenchService) GetSMSInsurancePlaceholderQuery(ctx *gin.Context, req dto.WorkbenchSMSPlaceholderQueryRequest, claims *utils.Claims) (*dto.WorkbenchSMSPlaceholderQueryResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+	if strings.TrimSpace(req.SMSSign) == "" {
+		return nil, errors.New("sms_sign is required")
+	}
+	if strings.TrimSpace(req.PhoneNumber) == "" {
+		return nil, errors.New("phone_number is required")
+	}
+	if req.TemplateID <= 0 {
+		return nil, errors.New("template_id is required")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Error(ctx, "GetSMSInsurancePlaceholderQuery 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Error(ctx, "GetSMSInsurancePlaceholderQuery third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+	logger.InfoJSON(ctx, "GetSMSInsurancePlaceholderQuery third-party loginBody: %+v", loginBody)
+
+	body, err := client.SMSInsurancePlaceholderQuery(requestCtx, loginBody.Token, milkteaapi.SMSInsurancePlaceholderQueryRequest{
+		SMSSign:     strings.TrimSpace(req.SMSSign),
+		PolicyNo:    strings.TrimSpace(req.PolicyNo),
+		OutTradeNo:  strings.TrimSpace(req.OutTradeNo),
+		PhoneNumber: strings.TrimSpace(req.PhoneNumber),
+		TemplateID:  req.TemplateID,
+	})
+	if err != nil {
+		logger.Error(ctx, "GetSMSInsurancePlaceholderQuery third-party query failed: template_id=%d phone=%s err=%v", req.TemplateID, req.PhoneNumber, err)
+		return nil, err
+	}
+
+	resp := &dto.WorkbenchSMSPlaceholderQueryResponse{Items: []dto.WorkbenchSMSPlaceholderItem{}}
+	if body == nil {
+		return resp, nil
+	}
+	resp.Source = body.Source
+	for _, it := range body.Items {
+		resp.Items = append(resp.Items, dto.WorkbenchSMSPlaceholderItem{Key: it.Key, Value: it.Value})
+	}
+	return resp, nil
+}
+
+func (s *workbenchService) GetSMSInsuranceSend(ctx *gin.Context, req dto.WorkbenchSMSInsuranceSendRequest, claims *utils.Claims) (*dto.WorkbenchSMSInsuranceSendResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+	if strings.TrimSpace(req.SMSSign) == "" {
+		return nil, errors.New("sms_sign is required")
+	}
+	if strings.TrimSpace(req.PhoneNumber) == "" {
+		return nil, errors.New("phone_number is required")
+	}
+	if req.TemplateID <= 0 {
+		return nil, errors.New("template_id is required")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Error(ctx, "GetSMSInsuranceSend 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Error(ctx, "GetSMSInsuranceSend third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	params := make([]milkteaapi.SMSPlaceholderItem, 0, len(req.Params))
+	for _, p := range req.Params {
+		params = append(params, milkteaapi.SMSPlaceholderItem{Key: p.Key, Value: p.Value})
+	}
+
+	sendResp, err := client.SMSInsuranceSend(requestCtx, loginBody.Token, milkteaapi.SMSInsuranceSendRequest{
+		SMSSign:     strings.TrimSpace(req.SMSSign),
+		PolicyNo:    strings.TrimSpace(req.PolicyNo),
+		OutTradeNo:  strings.TrimSpace(req.OutTradeNo),
+		PhoneNumber: strings.TrimSpace(req.PhoneNumber),
+		TemplateID:  req.TemplateID,
+		Params:      params,
+		Source:      strings.TrimSpace(req.Source),
+	})
+	if err != nil {
+		logger.Error(ctx, "GetSMSInsuranceSend third-party send failed: template_id=%d phone=%s err=%v", req.TemplateID, req.PhoneNumber, err)
+		return nil, err
+	}
+	if sendResp == nil {
+		return &dto.WorkbenchSMSInsuranceSendResponse{Code: 0, Message: "操作成功"}, nil
+	}
+	return &dto.WorkbenchSMSInsuranceSendResponse{Code: sendResp.Code, Message: sendResp.Message}, nil
 }

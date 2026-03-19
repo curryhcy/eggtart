@@ -154,3 +154,28 @@ func (c *UserController) DeleteUser(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse("删除成功"))
 }
+
+// ResetPassword 重置用户密码并返回新密码（短信发送预留）
+// @Summary 重置用户密码
+// @Tags 用户管理
+// @Produce json
+// @Param id path int true "用户ID"
+// @Success 200 {object} dto.Response
+// @Router /api/v1/users/:id/reset-password [post]
+func (c *UserController) ResetPassword(ctx *gin.Context) {
+	idStr := ctx.Param("id")
+	id, err := strconv.ParseUint(idStr, 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效的用户ID"))
+		return
+	}
+
+	reqCtx := ctx.Request.Context()
+	resp, err := c.userService.ResetPassword(reqCtx, uint(id))
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

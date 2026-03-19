@@ -8,6 +8,8 @@ type TemplateFieldOrder struct {
 	FieldName     string `json:"fieldName,omitempty"`
 	FieldType     string `json:"fieldType,omitempty"`
 	SelectOptions string `json:"selectOptions,omitempty"`
+	IsRequired    int8   `json:"isRequired"`
+	IsEnabled     int8   `json:"isEnabled"`
 	Sort          int    `json:"sort"`
 }
 

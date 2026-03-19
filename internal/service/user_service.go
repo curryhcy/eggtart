@@ -2,13 +2,17 @@ package service
 
 import (
 	"context"
+	crand "crypto/rand"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/client/clinkcc"
+	"eggtart-backend/pkg/client/sms"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/utils"
 	"fmt"
+	"log"
+	"math/big"
 	"sync"
 )
 
@@ -21,6 +25,7 @@ type UserService interface {
 	Create(ctx context.Context, user dto.UserCreateRequest) error
 	Update(ctx context.Context, user dto.UserUpdateRequest) error
 	Delete(ctx context.Context, id uint) error
+	ResetPassword(ctx context.Context, id uint) (*dto.UserResetPasswordResponse, error)
 	FindPermissionsByUserID(ctx context.Context, userID uint) ([]model.Permission, error)
 	// 根据用户id获取角色列表
 	FindRolesByUserID(ctx context.Context, userID uint) ([]model.Role, error)
@@ -160,6 +165,11 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 		}
 	}
 
+	if user.Phone != "" {
+		msgID, smsErr := sms.SendPasswordResetSMS(ctx, user.Phone, password)
+		log.Printf("创建用户发送初始密码短信: userID=%d phone=%s msgID=%s err=%v", user.ID, user.Phone, msgID, smsErr)
+	}
+
 	return nil
 }
 
@@ -268,6 +278,67 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 // Delete 删除用户
 func (s *userService) Delete(ctx context.Context, id uint) error {
 	return s.getRepo().Delete(ctx, id)
+}
+
+// ResetPassword 重置密码
+func (s *userService) ResetPassword(ctx context.Context, id uint) (*dto.UserResetPasswordResponse, error) {
+	user, err := s.getRepo().FindByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if user.Phone == "" {
+		return nil, fmt.Errorf("用户手机号为空，无法发送重置密码短信")
+	}
+
+	plainPwd, err := generateRandomPassword(10)
+	if err != nil {
+		return nil, err
+	}
+	hashedPassword, err := utils.HashPassword(plainPwd)
+	if err != nil {
+		return nil, err
+	}
+
+	user.Password = hashedPassword
+	if err := s.getRepo().Update(ctx, user); err != nil {
+		return nil, err
+	}
+
+	smsContent := fmt.Sprintf("您的密码是%s", plainPwd)
+	resp := &dto.UserResetPasswordResponse{
+		UserID:        user.ID,
+		Phone:         user.Phone,
+		PlainPassword: plainPwd,
+		SMSContent:    smsContent,
+	}
+
+	msgID, smsErr := sms.SendPasswordResetSMS(ctx, user.Phone, plainPwd)
+	log.Printf("发送重置密码短信给用户 %d，手机号 %s，结果: msgID=%s, error=%v", user.ID, user.Phone, msgID, smsErr)
+	if smsErr != nil {
+		resp.SendStatus = "failed"
+		resp.SendError = smsErr.Error()
+		return resp, nil
+	}
+
+	resp.SendStatus = "sent"
+	return resp, nil
+}
+
+func generateRandomPassword(length int) (string, error) {
+	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+	if length <= 0 {
+		return "", fmt.Errorf("length must be greater than 0")
+	}
+	bytes := make([]byte, length)
+	maxN := big.NewInt(int64(len(alphabet)))
+	for i := 0; i < length; i++ {
+		n, err := crand.Int(crand.Reader, maxN)
+		if err != nil {
+			return "", err
+		}
+		bytes[i] = alphabet[n.Int64()]
+	}
+	return string(bytes), nil
 }
 
 // FindPermissionsByUserID 根据用户ID查找权限

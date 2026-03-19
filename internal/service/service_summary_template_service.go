@@ -168,6 +168,8 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx contex
 		name          string
 		fieldType     string
 		selectOptions string
+		isRequired    int8
+		isEnabled     int8
 	}
 	extraMap := map[string]fieldExtra{}
 	if len(allFieldIDs) > 0 {
@@ -180,6 +182,8 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx contex
 				name:          fr.FieldName,
 				fieldType:     fr.FieldType,
 				selectOptions: parseTemplateFieldSelectOptions(fr.FieldConfig),
+				isRequired:    fr.IsRequired,
+				isEnabled:     fr.IsEnabled,
 			}
 		}
 	}
@@ -195,6 +199,8 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx contex
 					names = append(names, extra.name)
 				}
 				items[j].FieldType = extra.fieldType
+				items[j].IsRequired = extra.isRequired
+				items[j].IsEnabled = extra.isEnabled
 				if extra.selectOptions != "" {
 					items[j].SelectOptions = extra.selectOptions
 				}
@@ -309,6 +315,8 @@ func (s *serviceSummaryTemplateService) fillFieldNames(ctx context.Context, item
 		name          string
 		fieldType     string
 		selectOptions string
+		isRequired    int8
+		isEnabled     int8
 	}
 	extraMap := make(map[string]fieldExtra, len(rows))
 	for _, r := range rows {
@@ -316,12 +324,16 @@ func (s *serviceSummaryTemplateService) fillFieldNames(ctx context.Context, item
 			name:          r.FieldName,
 			fieldType:     r.FieldType,
 			selectOptions: parseTemplateFieldSelectOptions(r.FieldConfig),
+			isRequired:    r.IsRequired,
+			isEnabled:     r.IsEnabled,
 		}
 	}
 	for i := range items {
 		if extra, ok := extraMap[items[i].FieldID]; ok {
 			items[i].FieldName = extra.name
 			items[i].FieldType = extra.fieldType
+			items[i].IsRequired = extra.isRequired
+			items[i].IsEnabled = extra.isEnabled
 			if extra.selectOptions != "" {
 				items[i].SelectOptions = extra.selectOptions
 			}

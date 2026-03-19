@@ -124,6 +124,7 @@ func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
 		users.POST("", ctrl.CreateUser)
 		users.PUT("/:id", ctrl.UpdateUser)
 		users.DELETE("/:id", ctrl.DeleteUser)
+		users.GET("/:id/resetPassword", ctrl.ResetPassword)
 	}
 }
 
@@ -192,6 +193,11 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		wb.POST("/callHistory", ctrl.GetCallHistoryByParam)
 		wb.POST("/customerSmsRecords", ctrl.GetCustomerSMSRecords)
 		wb.POST("/insuranceBlockUserSave", ctrl.SaveInsuranceBlockUser)
+		wb.POST("/smsQuerySign", ctrl.GetSMSQuerySign)
+		wb.POST("/smsSignOptions", ctrl.GetSMSSignOptions)
+		wb.POST("/smsTemplateSelf", ctrl.GetSMSTemplateSelfIndex)
+		wb.POST("/smsInsurancePlaceholderQuery", ctrl.GetSMSInsurancePlaceholderQuery)
+		wb.POST("/smsInsuranceSend", ctrl.GetSMSInsuranceSend)
 	}
 }
 

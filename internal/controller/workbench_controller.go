@@ -285,3 +285,220 @@ func (c *WorkbenchController) SaveInsuranceBlockUser(ctx *gin.Context) {
 	}
 	ctx.JSON(http.StatusOK, resp)
 }
+
+// GetSMSQuerySign POST /api/v1/workbench/smsQuerySign
+// 请求体: {"product_no":"...","pay_scene":138}
+func (c *WorkbenchController) GetSMSQuerySign(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchSMSQuerySignRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "GetSMSQuerySign 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	req.ProductNo = strings.TrimSpace(req.ProductNo)
+	if req.ProductNo == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "product_no 不能为空"))
+		return
+	}
+	if req.PayScene <= 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "pay_scene 不能为空"))
+		return
+	}
+
+	resp, err := c.service.GetSMSQuerySign(ctx, req, claims)
+	if err != nil {
+		logger.Error(ctx, "GetSMSQuerySign service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询短信签名失败"))
+		return
+	}
+	if resp == nil {
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.WorkbenchSMSQuerySignResponse{Signature: ""}))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetSMSSignOptions POST /api/v1/workbench/smsSignOptions
+// 请求体: {"platform":"dahan","product_tag":2}
+func (c *WorkbenchController) GetSMSSignOptions(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchSMSSignOptionsRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "GetSMSSignOptions 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	req.Platform = strings.TrimSpace(req.Platform)
+	if req.Platform == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "platform 不能为空"))
+		return
+	}
+	if req.ProductTag <= 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "product_tag 不能为空"))
+		return
+	}
+
+	resp, err := c.service.GetSMSSignOptions(ctx, req, claims)
+	if err != nil {
+		logger.Error(ctx, "GetSMSSignOptions service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询短信签名选项失败"))
+		return
+	}
+	if resp == nil {
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.WorkbenchSMSSignOptionsResponse{Options: []dto.WorkbenchSMSSignOptionItem{}}))
+		return
+	}
+	if resp.Options == nil {
+		resp.Options = []dto.WorkbenchSMSSignOptionItem{}
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetSMSTemplateSelfIndex POST /api/v1/workbench/smsTemplateSelfIndex
+// 请求体: {"application_scopes":["customer_service_send"],"productTag":2,"pageSize":1000}
+func (c *WorkbenchController) GetSMSTemplateSelfIndex(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchSMSTemplateSelfIndexRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "GetSMSTemplateSelfIndex 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	if req.ProductTag <= 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "productTag 不能为空"))
+		return
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 1000
+	}
+
+	resp, err := c.service.GetSMSTemplateSelfIndex(ctx, req, claims)
+	if err != nil {
+		logger.Error(ctx, "GetSMSTemplateSelfIndex service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询短信模板失败"))
+		return
+	}
+	if resp == nil {
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.WorkbenchSMSTemplateSelfIndexResponse{List: []dto.WorkbenchSMSTemplateSelfTemplateItem{}, Pagination: map[string]any{}}))
+		return
+	}
+	if resp.List == nil {
+		resp.List = []dto.WorkbenchSMSTemplateSelfTemplateItem{}
+	}
+	if resp.Pagination == nil {
+		resp.Pagination = map[string]any{}
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetSMSInsurancePlaceholderQuery POST /api/v1/workbench/smsInsurancePlaceholderQuery
+// 请求体: {"sms_sign":"源泰保","policy_no":"...","out_trade_no":"","phone_number":"136...","template_id":244}
+func (c *WorkbenchController) GetSMSInsurancePlaceholderQuery(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchSMSPlaceholderQueryRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "GetSMSInsurancePlaceholderQuery 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	req.SMSSign = strings.TrimSpace(req.SMSSign)
+	req.PhoneNumber = strings.TrimSpace(req.PhoneNumber)
+	if req.SMSSign == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "sms_sign 不能为空"))
+		return
+	}
+	if req.PhoneNumber == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "phone_number 不能为空"))
+		return
+	}
+	if req.TemplateID <= 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "template_id 不能为空"))
+		return
+	}
+
+	resp, err := c.service.GetSMSInsurancePlaceholderQuery(ctx, req, claims)
+	if err != nil {
+		logger.Error(ctx, "GetSMSInsurancePlaceholderQuery service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询短信占位符失败"))
+		return
+	}
+	if resp == nil {
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.WorkbenchSMSPlaceholderQueryResponse{Items: []dto.WorkbenchSMSPlaceholderItem{}, Source: ""}))
+		return
+	}
+	if resp.Items == nil {
+		resp.Items = []dto.WorkbenchSMSPlaceholderItem{}
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetSMSInsuranceSend POST /api/v1/workbench/smsInsuranceSend
+// 请求体: {"sms_sign":"源泰保","policy_no":"...","out_trade_no":"","phone_number":"136...","template_id":244,"params":[{"key":"single_policy_url","value":"..."}],"source":"huanping-zhonghui"}
+func (c *WorkbenchController) GetSMSInsuranceSend(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchSMSInsuranceSendRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "GetSMSInsuranceSend 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	req.SMSSign = strings.TrimSpace(req.SMSSign)
+	req.PhoneNumber = strings.TrimSpace(req.PhoneNumber)
+	if req.SMSSign == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "sms_sign 不能为空"))
+		return
+	}
+	if req.PhoneNumber == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "phone_number 不能为空"))
+		return
+	}
+	if req.TemplateID <= 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "template_id 不能为空"))
+		return
+	}
+
+	resp, err := c.service.GetSMSInsuranceSend(ctx, req, claims)
+	if err != nil {
+		logger.Error(ctx, "GetSMSInsuranceSend service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "发送短信失败"))
+		return
+	}
+
+	if resp == nil || resp.Code == 0 {
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

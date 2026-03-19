@@ -94,5 +94,13 @@ type UserListItem struct {
 	Status       int      `json:"status"`
 	RoleIDs      []uint   `json:"role_ids"`
 	Qnos         []string `gorm:"type:json" json:"qnos"` // 设置员工组
+}
 
+type UserResetPasswordResponse struct {
+	UserID        uint   `json:"userId"`
+	Phone         string `json:"phone"`
+	PlainPassword string `json:"plainPassword"`
+	SMSContent    string `json:"smsContent"`
+	SendStatus    string `json:"sendStatus"`
+	SendError     string `json:"sendError,omitempty"`
 }

@@ -29,6 +29,7 @@ type SupportLoginBody struct {
 	LarkState          string   `json:"lark_state"`
 	PhoneBound         bool     `json:"phone_bound"`
 	IsCustomerManager  int      `json:"is_customer_manager"`
+	KefuLevel          int      `json:"kefu_level"` // 客服级别
 }
 
 // GetCustomerInfoRequest 客户信息查询请求
@@ -222,4 +223,130 @@ type GetCustomerRiskResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 	Body    string `json:"body"`
+}
+
+// QuerySignRequest 短信签名查询请求
+type QuerySignRequest struct {
+	ProductNo string `json:"product_no"`
+	PayScene  int    `json:"pay_scene"`
+}
+
+// QuerySignResponse 短信签名查询响应
+type QuerySignResponse struct {
+	Code    int           `json:"code"`
+	Message string        `json:"message"`
+	Body    QuerySignBody `json:"body"`
+}
+
+// QuerySignBody 短信签名查询响应体
+type QuerySignBody struct {
+	Signature string `json:"signature"`
+}
+
+// SMSignOptionsRequest 短信签名选项请求
+type SMSignOptionsRequest struct {
+	Platform   string `json:"platform"`
+	ProductTag int    `json:"product_tag"`
+}
+
+// SMSignOptionsResponse 短信签名选项响应
+type SMSignOptionsResponse struct {
+	Code    int               `json:"code"`
+	Message string            `json:"message"`
+	Body    []SMSignOptionDTO `json:"body"`
+}
+
+// SMSignOptionDTO 短信签名选项
+type SMSignOptionDTO struct {
+	Enable bool   `json:"enable"`
+	ID     int64  `json:"id"`
+	Key    string `json:"key"`
+	Name   string `json:"name"`
+}
+
+// SMSTemplateSelfIndexRequest 自建短信模板列表请求
+type SMSTemplateSelfIndexRequest struct {
+	ApplicationScopes []string `json:"application_scopes"`
+	ProductTag        int      `json:"productTag"`
+	PageSize          int      `json:"pageSize"`
+}
+
+// SMSTemplateSelfIndexResponse 自建短信模板列表响应
+type SMSTemplateSelfIndexResponse struct {
+	Code    int                      `json:"code"`
+	Message string                   `json:"message"`
+	Body    SMSTemplateSelfIndexBody `json:"body"`
+}
+
+// SMSTemplateSelfIndexBody 自建短信模板列表响应体
+type SMSTemplateSelfIndexBody struct {
+	List       []SMSTemplateSelfItem `json:"list"`
+	Pagination map[string]any        `json:"pagination"`
+}
+
+// SMSTemplateSelfItem 自建短信模板项
+type SMSTemplateSelfItem struct {
+	ID                int64    `json:"id"`
+	Name              string   `json:"name"`
+	Type              string   `json:"type"`
+	Content           string   `json:"content"`
+	Enable            bool     `json:"enable"`
+	Mark              string   `json:"mark"`
+	CreatorID         int64    `json:"creator_id"`
+	CreatedAt         string   `json:"created_at"`
+	UpdaterID         int64    `json:"updater_id"`
+	UpdatedAt         string   `json:"updated_at"`
+	OriginURL         string   `json:"origin_url"`
+	ShortURLDomain    string   `json:"short_url_domain"`
+	IsReported        bool     `json:"is_reported"`
+	ProductTag        int      `json:"product_tag"`
+	ApplicationScopes []string `json:"application_scopes"`
+	TypeCN            string   `json:"type_cn"`
+	CreatorCN         string   `json:"creator_cn"`
+	UpdaterCN         string   `json:"updater_cn"`
+}
+
+// SMSInsurancePlaceholderQueryRequest 短信占位符查询请求
+type SMSInsurancePlaceholderQueryRequest struct {
+	SMSSign     string `json:"sms_sign"`
+	PolicyNo    string `json:"policy_no"`
+	OutTradeNo  string `json:"out_trade_no"`
+	PhoneNumber string `json:"phone_number"`
+	TemplateID  int64  `json:"template_id"`
+}
+
+// SMSInsurancePlaceholderQueryResponse 短信占位符查询响应
+type SMSInsurancePlaceholderQueryResponse struct {
+	Code    int                              `json:"code"`
+	Message string                           `json:"message"`
+	Body    SMSInsurancePlaceholderQueryBody `json:"body"`
+}
+
+// SMSInsurancePlaceholderQueryBody 短信占位符查询响应体
+type SMSInsurancePlaceholderQueryBody struct {
+	Items  []SMSPlaceholderItem `json:"items"`
+	Source string               `json:"source"`
+}
+
+// SMSPlaceholderItem 占位符项
+type SMSPlaceholderItem struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// SMSInsuranceSendRequest 保险短信发送请求
+type SMSInsuranceSendRequest struct {
+	SMSSign     string               `json:"sms_sign"`
+	PolicyNo    string               `json:"policy_no"`
+	OutTradeNo  string               `json:"out_trade_no"`
+	PhoneNumber string               `json:"phone_number"`
+	TemplateID  int64                `json:"template_id"`
+	Params      []SMSPlaceholderItem `json:"params"`
+	Source      string               `json:"source"`
+}
+
+// SMSInsuranceSendResponse 保险短信发送响应
+type SMSInsuranceSendResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
 }
