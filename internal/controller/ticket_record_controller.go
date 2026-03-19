@@ -13,20 +13,20 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// TicketServiceRecordController 工单服务记录控制器
-type TicketServiceRecordController struct {
-	recordService service.TicketServiceRecordService
+// TicketRecordController 工单记录控制器
+type TicketRecordController struct {
+	recordService service.TicketRecordService
 }
 
-// NewTicketServiceRecordController 创建工单服务记录控制器
-func NewTicketServiceRecordController() *TicketServiceRecordController {
-	return &TicketServiceRecordController{
-		recordService: service.GetTicketServiceRecordService(),
+// NewTicketRecordController 创建工单记录控制器
+func NewTicketRecordController() *TicketRecordController {
+	return &TicketRecordController{
+		recordService: service.GetTicketRecordService(),
 	}
 }
 
 // buildLogContext 构建日志上下文
-func (c *TicketServiceRecordController) buildLogContext(ctx *gin.Context) *gormplugin.LogContext {
+func (c *TicketRecordController) buildLogContext(ctx *gin.Context) *gormplugin.LogContext {
 	return &gormplugin.LogContext{
 		OperatorID:    uint64(ctx.GetUint("user_id")),
 		OperatorName:  ctx.GetString("username"),
@@ -37,9 +37,9 @@ func (c *TicketServiceRecordController) buildLogContext(ctx *gin.Context) *gormp
 	}
 }
 
-// Create 创建服务记录
-func (c *TicketServiceRecordController) Create(ctx *gin.Context) {
-	var req dto.CreateServiceRecordReq
+// Create 创建工单记录
+func (c *TicketRecordController) Create(ctx *gin.Context) {
+	var req dto.CreateTicketRecordReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
 		return
@@ -61,9 +61,9 @@ func (c *TicketServiceRecordController) Create(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
-// List 服务记录列表
-func (c *TicketServiceRecordController) List(ctx *gin.Context) {
-	var req dto.ServiceRecordListReq
+// List 工单记录列表
+func (c *TicketRecordController) List(ctx *gin.Context) {
+	var req dto.TicketRecordListReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
 		return
@@ -78,9 +78,9 @@ func (c *TicketServiceRecordController) List(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
-// Update 更新服务记录
-func (c *TicketServiceRecordController) Update(ctx *gin.Context) {
-	var req dto.UpdateServiceRecordReq
+// Update 更新工单记录
+func (c *TicketRecordController) Update(ctx *gin.Context) {
+	var req dto.UpdateTicketRecordReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
 		return
@@ -101,9 +101,9 @@ func (c *TicketServiceRecordController) Update(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
-// Delete 删除服务记录
-func (c *TicketServiceRecordController) Delete(ctx *gin.Context) {
-	var req dto.DeleteServiceRecordReq
+// Delete 删除工单记录
+func (c *TicketRecordController) Delete(ctx *gin.Context) {
+	var req dto.DeleteTicketRecordReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
 		return
@@ -128,7 +128,7 @@ func (c *TicketServiceRecordController) Delete(ctx *gin.Context) {
 // 表单参数:
 //   - file: 录音文件 (required)
 //   - ticketId: 工单ID (required)
-func (c *TicketServiceRecordController) UploadRecording(ctx *gin.Context) {
+func (c *TicketRecordController) UploadRecording(ctx *gin.Context) {
 	// 获取上传的文件
 	file, header, err := ctx.Request.FormFile("file")
 	if err != nil {

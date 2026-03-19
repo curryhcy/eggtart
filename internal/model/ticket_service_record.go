@@ -6,21 +6,21 @@ import (
 	"time"
 )
 
-// ServiceRecordType 服务记录类型
-type ServiceRecordType int
+// TicketRecordType 工单记录类型
+type TicketRecordType int
 
 const (
-	ServiceRecordTypeManual   ServiceRecordType = 1 // 手动记录
-	ServiceRecordTypeUpload   ServiceRecordType = 2 // 上传录音
-	ServiceRecordTypeOutbound ServiceRecordType = 3 // 外呼记录
+	TicketRecordTypeManual   TicketRecordType = 1 // 手动记录
+	TicketRecordTypeUpload   TicketRecordType = 2 // 上传录音
+	TicketRecordTypeOutbound TicketRecordType = 3 // 外呼记录
 )
 
-// TicketServiceRecord 工单服务记录表
-type TicketServiceRecord struct {
+// TicketRecord 工单记录表
+type TicketRecord struct {
 	ID uint64 `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
 
-	// 服务记录编号：SR + 时间戳 + 随机数
-	RecordNo string `json:"record_no" gorm:"type:varchar(32);not null;uniqueIndex:idx_record_no;comment:服务记录编号"`
+	// 工单记录编号：SR + 时间戳 + 随机数
+	RecordNo string `json:"record_no" gorm:"type:varchar(32);not null;uniqueIndex:idx_record_no;comment:工单记录编号"`
 
 	// 关联工单
 	TicketID uint64 `json:"ticket_id" gorm:"not null;index:idx_ticket_id;comment:关联工单ID"`
@@ -29,7 +29,7 @@ type TicketServiceRecord struct {
 	CallID string `json:"call_id" gorm:"type:varchar(64);comment:关联通话ID"`
 
 	// 记录类型
-	RecordType ServiceRecordType `json:"record_type" gorm:"type:tinyint;not null;comment:记录类型:1-手动记录,2-上传录音,3-外呼记录"`
+	RecordType TicketRecordType `json:"record_type" gorm:"type:tinyint;not null;comment:记录类型:1-手动记录,2-上传录音,3-外呼记录"`
 
 	// 通话信息
 	IsAnswered int `json:"is_answered" gorm:"type:tinyint;default:1;comment:是否接听:0-否,1-是"`
@@ -50,18 +50,18 @@ type TicketServiceRecord struct {
 }
 
 // TableName 指定表名
-func (TicketServiceRecord) TableName() string {
-	return "t_ticket_service_record"
+func (TicketRecord) TableName() string {
+	return "t_ticket_record"
 }
 
 // GetRecordTypeName 获取记录类型名称
-func (t ServiceRecordType) GetRecordTypeName() string {
+func (t TicketRecordType) GetRecordTypeName() string {
 	switch t {
-	case ServiceRecordTypeManual:
+	case TicketRecordTypeManual:
 		return "手动记录"
-	case ServiceRecordTypeUpload:
+	case TicketRecordTypeUpload:
 		return "上传录音"
-	case ServiceRecordTypeOutbound:
+	case TicketRecordTypeOutbound:
 		return "外呼记录"
 	default:
 		return "未知"
@@ -69,29 +69,29 @@ func (t ServiceRecordType) GetRecordTypeName() string {
 }
 
 // IsAnsweredBool 获取是否接听布尔值
-func (r *TicketServiceRecord) IsAnsweredBool() bool {
+func (r *TicketRecord) IsAnsweredBool() bool {
 	return r.IsAnswered == 1
 }
 
 // ==================== 实现 Loggable 接口 ====================
 
 // GetBizID 获取业务ID
-func (t *TicketServiceRecord) GetBizID() string {
+func (t *TicketRecord) GetBizID() string {
 	return fmt.Sprintf("%d", t.ID)
 }
 
 // GetBizNo 获取业务编号
-func (t *TicketServiceRecord) GetBizNo() string {
+func (t *TicketRecord) GetBizNo() string {
 	return t.RecordNo
 }
 
 // GetModule 获取业务模块
-func (t *TicketServiceRecord) GetModule() LogModule {
-	return LogModuleServiceRecord
+func (t *TicketRecord) GetModule() LogModule {
+	return LogModuleTicketRecord
 }
 
 // ToJSON 转换为JSON
-func (t *TicketServiceRecord) ToJSON() (string, error) {
+func (t *TicketRecord) ToJSON() (string, error) {
 	bytes, err := json.Marshal(t)
 	if err != nil {
 		return "", err

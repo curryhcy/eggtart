@@ -394,11 +394,11 @@
 
 ---
 
-## 二、服务记录接口
+## 二、工单记录接口
 
-### 1. 创建服务记录
+### 1. 创建工单记录
 
-**接口地址**: `POST /ticket/serviceRecord/create`
+**接口地址**: `POST /ticket/record/create`
 
 **请求参数**:
 
@@ -428,9 +428,9 @@
 
 ---
 
-### 2. 服务记录列表
+### 2. 工单记录列表
 
-**接口地址**: `GET /ticket/serviceRecord/list`
+**接口地址**: `GET /ticket/record/list`
 
 **请求参数**:
 
@@ -470,9 +470,9 @@
 
 ---
 
-### 3. 更新服务记录
+### 3. 更新工单记录
 
-**接口地址**: `POST /ticket/serviceRecord/update`
+**接口地址**: `POST /ticket/record/update`
 
 **请求参数**:
 
@@ -495,9 +495,9 @@
 
 ---
 
-### 4. 删除服务记录
+### 4. 删除工单记录
 
-**接口地址**: `POST /ticket/serviceRecord/delete`
+**接口地址**: `POST /ticket/record/delete`
 
 **请求参数**:
 
@@ -519,7 +519,7 @@
 
 ### 5. 上传录音文件
 
-**接口地址**: `POST /ticket/serviceRecord/uploadRecording`
+**接口地址**: `POST /ticket/record/uploadRecording`
 
 **请求方式**: `multipart/form-data`
 
@@ -766,7 +766,7 @@
 | 1 | 常规挂起 | 常规原因挂起 |
 | 2 | 异常挂起 | 保司/系统异常挂起 |
 
-### 服务记录类型枚举
+### 工单记录类型枚举
 
 | 值 | 名称 | 说明 |
 |----|------|------|
@@ -786,7 +786,7 @@
 
 | 参数名 | 类型 | 必填 | 说明 |
 |--------|------|------|------|
-| module | string | 是 | 业务模块：ticket-工单, ticket_feedback-反馈, service_record-服务记录 |
+| module | string | 是 | 业务模块：ticket-工单, ticket_feedback-反馈, ticket_record-工单记录 |
 | bizId | string | 是 | 业务ID |
 | page | int | 否 | 页码，默认1 |
 | pageSize | int | 否 | 每页数量，默认10 |

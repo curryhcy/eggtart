@@ -159,11 +159,11 @@ type TicketFeedbackItem struct {
 
 // UpdateTicketReq 修改工单请求
 type UpdateTicketReq struct {
-	TicketID        uint64 `json:"ticketId" binding:"required"`
-	BusinessType    string `json:"businessType"`
-	CategoryID1     int    `json:"categoryId1"`
-	CategoryID2 int    `json:"categoryId2"`
-	Remark      string `json:"remark"`
+	TicketID     uint64 `json:"ticketId" binding:"required"`
+	BusinessType string `json:"businessType"`
+	CategoryID1  int    `json:"categoryId1"`
+	CategoryID2  int    `json:"categoryId2"`
+	Remark       string `json:"remark"`
 }
 
 // CloseTicketReq 关闭工单请求

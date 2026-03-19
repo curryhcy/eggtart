@@ -19,7 +19,7 @@ type LogModule string
 const (
 	LogModuleTicket         LogModule = "ticket"          // 工单管理
 	LogModuleTicketFeedback LogModule = "ticket_feedback" // 工单反馈
-	LogModuleServiceRecord  LogModule = "service_record"  // 服务记录
+	LogModuleTicketRecord   LogModule = "ticket_record"   // 工单记录
 	LogModuleUser           LogModule = "user"            // 用户管理
 	LogModuleRole           LogModule = "role"            // 角色管理
 	LogModuleDict           LogModule = "dict"            // 字典管理
@@ -30,7 +30,7 @@ type OperationLog struct {
 	ID uint64 `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
 
 	// 业务模块
-	Module LogModule `json:"module" gorm:"type:varchar(32);not null;index:idx_module;comment:业务模块:ticket-工单,ticket_feedback-反馈,service_record-服务记录等"`
+	Module LogModule `json:"module" gorm:"type:varchar(32);not null;index:idx_module;comment:业务模块:ticket-工单,ticket_feedback-反馈,ticket_record-工单记录等"`
 
 	// 操作类型
 	Action LogAction `json:"action" gorm:"type:tinyint;not null;index:idx_action;comment:操作类型:1-新增,2-修改,3-删除"`
@@ -55,8 +55,8 @@ type OperationLog struct {
 	RequestMethod string `json:"request_method" gorm:"type:varchar(10);comment:请求方法:GET/POST/PUT/DELETE"`
 
 	// 执行信息
-	ExecuteTime int `json:"execute_time" gorm:"comment:执行时长(毫秒)"`
-	Status      int `json:"status" gorm:"type:tinyint;default:1;comment:操作状态:0-失败,1-成功"`
+	ExecuteTime int    `json:"execute_time" gorm:"comment:执行时长(毫秒)"`
+	Status      int    `json:"status" gorm:"type:tinyint;default:1;comment:操作状态:0-失败,1-成功"`
 	ErrorMsg    string `json:"error_msg" gorm:"type:varchar(500);comment:错误信息"`
 
 	// 操作时间
@@ -89,8 +89,8 @@ func (m LogModule) GetModuleName() string {
 		return "工单管理"
 	case LogModuleTicketFeedback:
 		return "工单反馈"
-	case LogModuleServiceRecord:
-		return "服务记录"
+	case LogModuleTicketRecord:
+		return "工单记录"
 	case LogModuleUser:
 		return "用户管理"
 	case LogModuleRole:

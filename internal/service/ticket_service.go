@@ -671,8 +671,8 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 	return nil
 }
 
-// GenerateServiceRecordNo 生成服务记录编号
-func GenerateServiceRecordNo() string {
+// GenerateTicketRecordNo 生成工单记录编号
+func GenerateTicketRecordNo() string {
 	timestamp := time.Now().Format("20060102150405")
 	random := rand.Intn(10000)
 	return fmt.Sprintf("SR%s%04d", timestamp, random)

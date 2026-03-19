@@ -27,16 +27,16 @@ type TicketFeedbackFirstLine struct {
 	CategoryName2 string `json:"category_name2" gorm:"type:varchar(64);comment:二级分类名称"`
 
 	// 关联信息
-	RelatedPolicy  string `json:"related_policy" gorm:"type:varchar(64);comment:关联保单"`
-	ServiceRecord  string `json:"service_record" gorm:"type:text;comment:服务记录"`
+	RelatedPolicy string `json:"related_policy" gorm:"type:varchar(64);comment:关联保单"`
+	ServiceRecord string `json:"service_record" gorm:"type:text;comment:服务记录"`
 
 	// 坐席信息
 	SeatName string `json:"seat_name" gorm:"type:varchar(64);not null;comment:接线坐席"`
 	SeatID   string `json:"seat_id" gorm:"type:varchar(32);comment:坐席ID"`
 
 	// 创建信息
-	CreatedBy string `json:"created_by" gorm:"type:varchar(64);not null;comment:创建人"`
-	CreatorID uint64 `json:"creator_id" gorm:"comment:创建人ID"`
+	CreatedBy string    `json:"created_by" gorm:"type:varchar(64);not null;comment:创建人"`
+	CreatorID uint64    `json:"creator_id" gorm:"comment:创建人ID"`
 	CreatedAt time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`
 }
 

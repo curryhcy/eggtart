@@ -38,7 +38,7 @@ func SetupRouter() *gin.Engine {
 	workbenchCtrl := controller.NewWorkbenchController()
 	serviceSummaryTemplateFieldCtrl := controller.NewServiceSummaryController()
 	ticketCtrl := controller.NewTicketController()
-	ticketServiceRecordCtrl := controller.NewTicketServiceRecordController()
+	ticketRecordCtrl := controller.NewTicketRecordController()
 	dictCtrl := controller.NewDictController()
 	operationLogCtrl := controller.NewOperationLogController()
 
@@ -94,8 +94,8 @@ func SetupRouter() *gin.Engine {
 		// 工单管理
 		ticketRoutes(protected, ticketCtrl)
 
-		// 服务记录管理
-		ticketServiceRecordRoutes(protected, ticketServiceRecordCtrl)
+		// 工单记录管理
+		ticketRecordRoutes(protected, ticketRecordCtrl)
 
 		// 字典管理
 		dictRoutes(protected, dictCtrl)
@@ -241,9 +241,9 @@ func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
 	}
 }
 
-// ticketServiceRecordRoutes 服务记录相关路由
-func ticketServiceRecordRoutes(group *gin.RouterGroup, ctrl *controller.TicketServiceRecordController) {
-	record := group.Group("/ticket/serviceRecord")
+// ticketRecordRoutes 工单记录相关路由
+func ticketRecordRoutes(group *gin.RouterGroup, ctrl *controller.TicketRecordController) {
+	record := group.Group("/ticket/record")
 	{
 		record.POST("/create", ctrl.Create)
 		record.GET("/list", ctrl.List)

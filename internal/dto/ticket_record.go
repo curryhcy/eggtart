@@ -1,7 +1,7 @@
 package dto
 
-// CreateServiceRecordReq 创建服务记录请求
-type CreateServiceRecordReq struct {
+// CreateTicketRecordReq 创建工单记录请求
+type CreateTicketRecordReq struct {
 	TicketID      uint64 `json:"ticketId" binding:"required"`
 	RecordType    int    `json:"recordType" binding:"required,oneof=1 2 3"` // 1-手动记录 2-上传录音 3-外呼记录
 	IsAnswered    int    `json:"isAnswered"`                                // 0-否 1-是，默认1
@@ -12,25 +12,25 @@ type CreateServiceRecordReq struct {
 	CallID        string `json:"callId"`                                    // 关联通话ID（外呼记录时使用）
 }
 
-// CreateServiceRecordResp 创建服务记录响应
-type CreateServiceRecordResp struct {
+// CreateTicketRecordResp 创建工单记录响应
+type CreateTicketRecordResp struct {
 	RecordID   uint64 `json:"recordId"`
 	RecordNo   string `json:"recordNo"`
 	RecordType int    `json:"recordType"`
 }
 
-// ServiceRecordListReq 服务记录列表请求
-type ServiceRecordListReq struct {
+// TicketRecordListReq 工单记录列表请求
+type TicketRecordListReq struct {
 	TicketID uint64 `form:"ticketId" binding:"required"`
 }
 
-// ServiceRecordListResp 服务记录列表响应
-type ServiceRecordListResp struct {
-	List []ServiceRecordItem `json:"list"`
+// TicketRecordListResp 工单记录列表响应
+type TicketRecordListResp struct {
+	List []TicketRecordItem `json:"list"`
 }
 
-// ServiceRecordItem 服务记录项
-type ServiceRecordItem struct {
+// TicketRecordItem 工单记录项
+type TicketRecordItem struct {
 	RecordID       uint64          `json:"recordId"`
 	RecordNo       string          `json:"recordNo"`
 	RecordType     int             `json:"recordType"`
@@ -55,16 +55,16 @@ type CallDetailItem struct {
 	Duration      int    `json:"duration"`
 }
 
-// UpdateServiceRecordReq 更新服务记录请求
-type UpdateServiceRecordReq struct {
+// UpdateTicketRecordReq 更新工单记录请求
+type UpdateTicketRecordReq struct {
 	RecordID   uint64 `json:"recordId" binding:"required"`
 	IsAnswered int    `json:"isAnswered"`
 	Duration   int    `json:"duration"`
 	Remark     string `json:"remark"`
 }
 
-// DeleteServiceRecordReq 删除服务记录请求
-type DeleteServiceRecordReq struct {
+// DeleteTicketRecordReq 删除工单记录请求
+type DeleteTicketRecordReq struct {
 	RecordID uint64 `json:"recordId" binding:"required"`
 }
 

@@ -6,7 +6,7 @@
 -- - t_ticket: 50万/年
 -- - t_ticket_feedback_firstline: 100万/年
 -- - t_ticket_feedback_text: 50万/年
--- - t_ticket_service_record: 150万/年
+-- - t_ticket_record: 150万/年
 -- - sys_operation_log: 300万+/年（所有增删改操作）
 -- =====================================================
 -- =====================================================
@@ -118,11 +118,11 @@ CREATE TABLE IF NOT EXISTS `t_ticket_feedback_text` (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '其他来源工单反馈内容表';
 
 -- =====================================================
--- 4. 工单服务记录表 t_ticket_service_record
+-- 4. 工单记录表 t_ticket_record
 -- =====================================================
-CREATE TABLE IF NOT EXISTS `t_ticket_service_record` (
+CREATE TABLE IF NOT EXISTS `t_ticket_record` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    `record_no` VARCHAR(32) NOT NULL COMMENT '服务记录编号:SR+时间戳+随机数',
+    `record_no` VARCHAR(32) NOT NULL COMMENT '工单记录编号:SR+时间戳+随机数',
     `ticket_id` BIGINT UNSIGNED NOT NULL COMMENT '关联工单ID',
     `call_id` VARCHAR(64) DEFAULT NULL COMMENT '关联通话ID',
     `record_type` TINYINT NOT NULL COMMENT '记录类型:1-手动记录,2-上传录音,3-外呼记录',
@@ -148,14 +148,14 @@ CREATE TABLE IF NOT EXISTS `t_ticket_service_record` (
     KEY `idx_record_type` (`record_type`),
     -- 复合索引：工单+类型
     KEY `idx_ticket_type` (`ticket_id`, `record_type`)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '工单服务记录表';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '工单记录表';
 
 -- =====================================================
 -- 5. 通用操作日志表 sys_operation_log
 -- =====================================================
 CREATE TABLE IF NOT EXISTS `sys_operation_log` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    `module` VARCHAR(32) NOT NULL COMMENT '业务模块:ticket-工单,feedback-反馈,service_record-服务记录,user-用户等',
+    `module` VARCHAR(32) NOT NULL COMMENT '业务模块:ticket-工单,feedback-反馈,ticket_record-工单记录,user-用户等',
     `action` TINYINT NOT NULL COMMENT '操作类型:1-新增,2-修改,3-删除',
     `biz_id` VARCHAR(64) NOT NULL COMMENT '业务主键ID，如工单ID、反馈ID等',
     `biz_no` VARCHAR(64) DEFAULT NULL COMMENT '业务编号，如工单编号（便于查询展示）',
@@ -217,10 +217,10 @@ CREATE TABLE IF NOT EXISTS `sys_operation_log` (
 1. idx_ticket_id - 查询工单的所有反馈
 2. idx_ticket_created (复合) - 工单反馈历史：工单ID+时间倒序
 
-【t_ticket_service_record 服务记录表 - 预估150万/年】
-1. uk_record_no (唯一索引) - 服务记录编号唯一性
-2. idx_ticket_id - 查询工单的所有服务记录
-3. idx_ticket_created (复合) - 工单服务记录：工单ID+时间倒序
+【t_ticket_record 工单记录表 - 预估150万/年】
+1. uk_record_no (唯一索引) - 工单记录编号唯一性
+2. idx_ticket_id - 查询工单的所有工单记录
+3. idx_ticket_created (复合) - 工单记录：工单ID+时间倒序
 4. idx_call_id - 外呼记录关联查询
 5. idx_record_type - 按记录类型筛选
 6. idx_ticket_type (复合) - 工单+类型筛选
@@ -538,7 +538,7 @@ VALUES
         '保司或系统异常挂起'
     );
 
--- 5. 服务记录类型
+-- 5. 工单记录类型
 INSERT INTO
     `sys_dict_type` (
         `dict_type`,
@@ -552,14 +552,14 @@ INSERT INTO
     )
 VALUES
     (
-        'service_record_type',
-        '服务记录类型',
+        'ticket_record_type',
+        '工单记录类型',
         0,
         'system',
         NOW (),
         'system',
         NOW (),
-        '服务记录类型枚举'
+        '工单记录类型枚举'
     );
 
 INSERT INTO
@@ -577,7 +577,7 @@ INSERT INTO
     )
 VALUES
     (
-        'service_record_type',
+        'ticket_record_type',
         '手动记录',
         '1',
         1,
@@ -586,10 +586,10 @@ VALUES
         NOW (),
         'system',
         NOW (),
-        '手动记录服务'
+        '手动记录'
     ),
     (
-        'service_record_type',
+        'ticket_record_type',
         '上传录音',
         '2',
         2,
@@ -601,7 +601,7 @@ VALUES
         '上传录音文件'
     ),
     (
-        'service_record_type',
+        'ticket_record_type',
         '外呼记录',
         '3',
         3,
@@ -863,15 +863,15 @@ VALUES
     ),
     (
         'log_module',
-        '服务记录',
-        'service_record',
+        '工单记录',
+        'ticket_record',
         3,
         0,
         'system',
         NOW (),
         'system',
         NOW (),
-        '服务记录相关操作'
+        '工单记录相关操作'
     ),
     (
         'log_module',
@@ -993,7 +993,7 @@ VALUES
 - t_ticket: 50万/年，3年150万，不需要分表
 - t_ticket_feedback_firstline: 100万/年，3年300万，观察性能后决定是否归档
 - t_ticket_feedback_text: 50万/年，3年150万
-- t_ticket_service_record: 150万/年，3年450万，建议2年后归档
+- t_ticket_record: 150万/年，3年450万，建议2年后归档
 - sys_operation_log: 300万+/年，建议按年归档或分区
 
 2. 分区建议（数据量大时）：

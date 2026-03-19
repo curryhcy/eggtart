@@ -203,8 +203,8 @@ func (s *OperationLogService) generateOperationDesc(log *model.OperationLog) str
 		return s.generateTicketOperationDesc(log)
 	case model.LogModuleTicketFeedback:
 		return s.generateFeedbackOperationDesc(log)
-	case model.LogModuleServiceRecord:
-		return s.generateServiceRecordOperationDesc(log)
+	case model.LogModuleTicketRecord:
+		return s.generateTicketRecordOperationDesc(log)
 	default:
 		return log.Action.GetActionName() + "数据"
 	}
@@ -253,17 +253,17 @@ func (s *OperationLogService) generateFeedbackOperationDesc(log *model.Operation
 	}
 }
 
-// generateServiceRecordOperationDesc 生成服务记录操作描述
-func (s *OperationLogService) generateServiceRecordOperationDesc(log *model.OperationLog) string {
+// generateTicketRecordOperationDesc 生成工单记录操作描述
+func (s *OperationLogService) generateTicketRecordOperationDesc(log *model.OperationLog) string {
 	switch log.Action {
 	case model.LogActionCreate:
-		return "保存服务记录"
+		return "保存工单记录"
 	case model.LogActionUpdate:
-		return "修改服务记录"
+		return "修改工单记录"
 	case model.LogActionDelete:
-		return "删除服务记录"
+		return "删除工单记录"
 	default:
-		return "操作服务记录"
+		return "操作工单记录"
 	}
 }
 
