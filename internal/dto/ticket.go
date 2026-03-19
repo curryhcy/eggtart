@@ -13,7 +13,6 @@ type CreateTicketReq struct {
 	ComplaintPhone string `json:"complaintPhone" binding:"required"`
 	CategoryID1    int    `json:"categoryId1" binding:"required"`
 	CategoryID2    int    `json:"categoryId2" binding:"required"`
-	RelatedPolicyNo string `json:"relatedPolicyNo"`
 	Remark         string `json:"remark"`
 
 	// 一线升级专用字段
@@ -54,13 +53,17 @@ type CheckTicketExistResp struct {
 // TicketListReq 工单列表请求
 type TicketListReq struct {
 	PageReq
-	TicketNo       string `form:"ticketNo"`
-	ComplaintPhone string `form:"complaintPhone"`
-	Status         int    `form:"status"`
-	AssigneeID     uint64 `form:"assigneeId"`
-	CategoryID1    int    `form:"categoryId1"`
-	StartTime      string `form:"startTime"` // 格式：2006-01-02
-	EndTime        string `form:"endTime"`   // 格式：2006-01-02
+	TicketNo          string `form:"ticketNo"`
+	ComplaintPhone    string `form:"complaintPhone"`
+	Status            int    `form:"status"`
+	StatusList        []int  `form:"statusList[]"` // 状态数组，支持多选
+	AssigneeID        uint64 `form:"assigneeId"`
+	CategoryID1       int    `form:"categoryId1"`
+	StartTime         string `form:"startTime"` // 格式：2006-01-02
+	EndTime           string `form:"endTime"`   // 格式：2006-01-02
+	Keyword           string `form:"keyword"`   // 综合查询：投保人手机号/投诉电话/投保人姓名
+	PolicyholderPhone string `form:"policyholderPhone"`
+	PolicyholderName  string `form:"policyholderName"`
 }
 
 // TicketListResp 工单列表响应
@@ -73,23 +76,25 @@ type TicketListResp struct {
 
 // TicketListItem 工单列表项
 type TicketListItem struct {
-	TicketID        uint64 `json:"ticketId"`
-	TicketNo        string `json:"ticketNo"`
-	BusinessType    string `json:"businessType"`
-	Source          int    `json:"source"`
-	SourceName      string `json:"sourceName"`
-	Status          int    `json:"status"`
-	StatusName      string `json:"statusName"`
-	ComplaintPhone  string `json:"complaintPhone"`
-	CategoryID1     int    `json:"categoryId1"`
-	CategoryName1   string `json:"categoryName1"`
-	CategoryID2     int    `json:"categoryId2"`
-	CategoryName2   string `json:"categoryName2"`
-	AssigneeID      uint64 `json:"assigneeId"`
-	AssigneeName    string `json:"assigneeName"`
-	CreatedBy       string `json:"createdBy"`
-	CreatedAt       string `json:"createdAt"`
-	UpdatedAt       string `json:"updatedAt"`
+	TicketID          uint64 `json:"ticketId"`
+	TicketNo          string `json:"ticketNo"`
+	BusinessType      string `json:"businessType"`
+	Source            int    `json:"source"`
+	SourceName        string `json:"sourceName"`
+	Status            int    `json:"status"`
+	StatusName        string `json:"statusName"`
+	ComplaintPhone    string `json:"complaintPhone"`
+	PolicyholderPhone string `json:"policyholderPhone"`
+	PolicyholderName  string `json:"policyholderName"`
+	CategoryID1       int    `json:"categoryId1"`
+	CategoryName1     string `json:"categoryName1"`
+	CategoryID2       int    `json:"categoryId2"`
+	CategoryName2     string `json:"categoryName2"`
+	AssigneeID        uint64 `json:"assigneeId"`
+	AssigneeName      string `json:"assigneeName"`
+	CreatedBy         string `json:"createdBy"`
+	CreatedAt         string `json:"createdAt"`
+	UpdatedAt         string `json:"updatedAt"`
 }
 
 // TicketDetailReq 工单详情请求
@@ -99,38 +104,39 @@ type TicketDetailReq struct {
 
 // TicketDetailResp 工单详情响应
 type TicketDetailResp struct {
-	TicketID        uint64                 `json:"ticketId"`
-	TicketNo        string                 `json:"ticketNo"`
-	BusinessType    string                 `json:"businessType"`
-	Source          int                    `json:"source"`
-	SourceName      string                 `json:"sourceName"`
-	CreateType      int                    `json:"createType"`
-	CreateTypeName  string                 `json:"createTypeName"`
-	Status          int                    `json:"status"`
-	StatusName      string                 `json:"statusName"`
-	ComplaintTime   string                 `json:"complaintTime"`
-	ComplaintPhone  string                 `json:"complaintPhone"`
-	CategoryID1     int                    `json:"categoryId1"`
-	CategoryName1   string                 `json:"categoryName1"`
-	CategoryID2     int                    `json:"categoryId2"`
-	CategoryName2   string                 `json:"categoryName2"`
-	RelatedPolicyNo string                 `json:"relatedPolicyNo"`
-	AssigneeID      uint64                 `json:"assigneeId"`
-	AssigneeName    string                 `json:"assigneeName"`
-	SuspendType     int                    `json:"suspendType,omitempty"`
-	SuspendTypeName string                 `json:"suspendTypeName,omitempty"`
-	SuspendReason   string                 `json:"suspendReason,omitempty"`
-	SuspendTime     string                 `json:"suspendTime,omitempty"`
-	ResumeTime      string                 `json:"resumeTime,omitempty"`
-	CloseReason     string                 `json:"closeReason,omitempty"`
-	CloseTime       string                 `json:"closeTime,omitempty"`
-	Satisfaction    int                    `json:"satisfaction,omitempty"`
-	Remark          string                 `json:"remark"`
-	CreatedBy       string                 `json:"createdBy"`
-	CreatorID       uint64                 `json:"creatorId"`
-	CreatedAt       string                 `json:"createdAt"`
-	UpdatedAt       string                 `json:"updatedAt"`
-	FeedbackList    []TicketFeedbackItem   `json:"feedbackList"`
+	TicketID          uint64               `json:"ticketId"`
+	TicketNo          string               `json:"ticketNo"`
+	BusinessType      string               `json:"businessType"`
+	Source            int                  `json:"source"`
+	SourceName        string               `json:"sourceName"`
+	CreateType        int                  `json:"createType"`
+	CreateTypeName    string               `json:"createTypeName"`
+	Status            int                  `json:"status"`
+	StatusName        string               `json:"statusName"`
+	ComplaintTime     string               `json:"complaintTime"`
+	ComplaintPhone    string               `json:"complaintPhone"`
+	PolicyholderPhone string               `json:"policyholderPhone"`
+	PolicyholderName  string               `json:"policyholderName"`
+	CategoryID1       int                  `json:"categoryId1"`
+	CategoryName1     string               `json:"categoryName1"`
+	CategoryID2       int                  `json:"categoryId2"`
+	CategoryName2     string               `json:"categoryName2"`
+	AssigneeID        uint64               `json:"assigneeId"`
+	AssigneeName      string               `json:"assigneeName"`
+	SuspendType       int                  `json:"suspendType,omitempty"`
+	SuspendTypeName   string               `json:"suspendTypeName,omitempty"`
+	SuspendReason     string               `json:"suspendReason,omitempty"`
+	SuspendTime       string               `json:"suspendTime,omitempty"`
+	ResumeTime        string               `json:"resumeTime,omitempty"`
+	CloseReason       string               `json:"closeReason,omitempty"`
+	CloseTime         string               `json:"closeTime,omitempty"`
+	Satisfaction      int                  `json:"satisfaction,omitempty"`
+	Remark            string               `json:"remark"`
+	CreatedBy         string               `json:"createdBy"`
+	CreatorID         uint64               `json:"creatorId"`
+	CreatedAt         string               `json:"createdAt"`
+	UpdatedAt         string               `json:"updatedAt"`
+	FeedbackList      []TicketFeedbackItem `json:"feedbackList"`
 }
 
 // TicketFeedbackItem 工单反馈项
@@ -156,15 +162,14 @@ type UpdateTicketReq struct {
 	TicketID        uint64 `json:"ticketId" binding:"required"`
 	BusinessType    string `json:"businessType"`
 	CategoryID1     int    `json:"categoryId1"`
-	CategoryID2     int    `json:"categoryId2"`
-	RelatedPolicyNo string `json:"relatedPolicyNo"`
-	Remark          string `json:"remark"`
+	CategoryID2 int    `json:"categoryId2"`
+	Remark      string `json:"remark"`
 }
 
 // CloseTicketReq 关闭工单请求
 type CloseTicketReq struct {
 	TicketID     uint64 `json:"ticketId" binding:"required"`
-	CloseReason  string `json:"closeReason" binding:"required"`
+	CloseReason  string `json:"closeReason"`
 	Satisfaction int    `json:"satisfaction"` // 1-5
 }
 

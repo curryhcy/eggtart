@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"eggtart-backend/internal/pkg/gormplugin"
 	"eggtart-backend/pkg/config"
 	"eggtart-backend/pkg/logger"
 
@@ -43,6 +44,12 @@ func InitDB(cfg *config.Config) error {
 	sqlDB.SetMaxOpenConns(cfg.Database.MaxOpenConns)
 	sqlDB.SetConnMaxLifetime(time.Hour)
 
+	// 初始化操作日志插件
+	if err := gormplugin.InitOperationLogPlugin(DB); err != nil {
+		log.Printf("Warning: 操作日志插件初始化失败: %v", err)
+		// 插件初始化失败不影响主流程
+	}
+
 	log.Println("Database connected successfully")
 	return nil
 }
@@ -54,6 +61,9 @@ func GetDB() *gorm.DB {
 
 // CloseDB 关闭数据库连接
 func CloseDB() error {
+	// 关闭操作日志插件
+	gormplugin.CloseOperationLogPlugin()
+
 	if DB != nil {
 		sqlDB, err := DB.DB()
 		if err != nil {

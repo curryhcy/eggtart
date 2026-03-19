@@ -1,4 +1,4 @@
-package oss
+package cos
 
 import (
 	"context"
@@ -17,9 +17,9 @@ import (
 
 // COS常量配置
 const (
-	cosBaseURL       = "https://assets-1312649216.cos.ap-nanjing.myqcloud.com"
-	cosSecretID      = "REDACTED_TENCENT_SECRET_ID"
-	cosSecretKey     = "REDACTED_TENCENT_SECRET_KEY"
+	cosBaseURL   = "https://assets-1312649216.cos.ap-nanjing.myqcloud.com"
+	cosSecretID  = "REDACTED_TENCENT_SECRET_ID"
+	cosSecretKey = "REDACTED_TENCENT_SECRET_KEY"
 )
 
 // Client COS客户端
@@ -31,8 +31,8 @@ type Client struct {
 
 var ossClient *Client
 
-// InitOSS 初始化COS客户端
-func InitOSS() error {
+// InitCOS 初始化COS客户端
+func InitCOS() error {
 	ossClient = &Client{
 		bucketURL: cosBaseURL,
 		secretID:  cosSecretID,
@@ -70,6 +70,7 @@ func (c *Client) newCOSClient() (*cos.Client, error) {
 // 参数:
 //   - file: 上传的文件
 //   - ticketID: 工单ID，用于生成路径
+//
 // 返回:
 //   - fileURL: 文件访问URL
 //   - fileName: 文件名
@@ -90,7 +91,7 @@ func (c *Client) UploadRecording(file multipart.File, header *multipart.FileHead
 	if ext == "" {
 		ext = ".mp3" // 默认扩展名
 	}
-	
+
 	fileName := fmt.Sprintf("%d_%d%s", ticketID, now.UnixMilli(), ext)
 	objectKey := fmt.Sprintf("recordings/%d/%02d/%02d/%s", now.Year(), now.Month(), now.Day(), fileName)
 

@@ -44,9 +44,10 @@
 | createType | int | 是 | 创建方式：1-自动创建 2-手动创建 |
 | complaintTime | string | 否 | 投诉时间，格式：2026-03-18 10:30:00，默认当前时间 |
 | complaintPhone | string | 是 | 投诉电话，支持手机号/固话 |
+| policyholderPhone | string | 否 | 投保人手机号 |
+| policyholderName | string | 否 | 投保人姓名 |
 | categoryId1 | int | 是 | 一级分类ID |
 | categoryId2 | int | 是 | 二级分类ID |
-| relatedPolicyNo | string | 否 | 关联保单号 |
 | remark | string | 否 | 备注 |
 
 **一线升级专用字段**（source=1时必填）:
@@ -124,11 +125,15 @@
 | pageSize | int | 是 | 每页数量，1-100 |
 | ticketNo | string | 否 | 工单编号 |
 | complaintPhone | string | 否 | 投诉电话 |
-| status | int | 否 | 工单状态 |
+| status | int | 否 | 工单状态（单选） |
+| statusList | array | 否 | 工单状态数组（多选），如[1,2,3] |
 | assigneeId | int | 否 | 处理人ID |
 | categoryId1 | int | 否 | 一级分类ID |
 | startTime | string | 否 | 创建开始时间 |
 | endTime | string | 否 | 创建结束时间 |
+| keyword | string | 否 | 综合查询：投保人手机号/投诉电话/投保人姓名 |
+| policyholderPhone | string | 否 | 投保人手机号 |
+| policyholderName | string | 否 | 投保人姓名 |
 
 **响应示例**:
 
@@ -147,6 +152,8 @@
         "status": 2,
         "statusName": "待处理",
         "complaintPhone": "13800138000",
+        "policyholderPhone": "13900139000",
+        "policyholderName": "王五",
         "categoryId1": 1,
         "categoryName1": "保司反馈",
         "categoryId2": 2,
@@ -192,11 +199,12 @@
     "status": 2,
     "complaintTime": "2026-03-18 10:00:00",
     "complaintPhone": "13800138000",
+    "policyholderPhone": "13900139000",
+    "policyholderName": "王五",
     "categoryId1": 1,
     "categoryName1": "保司反馈",
     "categoryId2": 2,
     "categoryName2": "平安",
-    "relatedPolicyNo": "POL202403180001",
     "assigneeId": 100,
     "assigneeName": "张三",
     "createdBy": "李四",
@@ -209,6 +217,10 @@
         "callTime": "2026-03-18 10:00:00",
         "callPhone": "13800138000",
         "upgradeReason": "客户要求投诉",
+        "categoryId1": 1,
+        "categoryName1": "保司反馈",
+        "categoryId2": 2,
+        "categoryName2": "平安",
         "relatedPolicy": "POL202403180001",
         "serviceRecord": "客户反馈理赔进度慢",
         "seatName": "王五",
@@ -234,7 +246,6 @@
 | businessType | string | 否 | 业务主体 |
 | categoryId1 | int | 否 | 一级分类ID |
 | categoryId2 | int | 否 | 二级分类ID |
-| relatedPolicyNo | string | 否 | 关联保单号 |
 | remark | string | 否 | 备注 |
 
 **响应示例**:
@@ -258,7 +269,7 @@
 | 参数名 | 类型 | 必填 | 说明 |
 |--------|------|------|------|
 | ticketId | int | 是 | 工单ID |
-| closeReason | string | 是 | 关闭原因 |
+| closeReason | string | 否 | 关闭原因 |
 | satisfaction | int | 否 | 满意度：1-5星 |
 
 **响应示例**:
@@ -282,8 +293,8 @@
 | 参数名 | 类型 | 必填 | 说明 |
 |--------|------|------|------|
 | ticketId | int | 是 | 工单ID |
-| suspendType | int | 是 | 挂起类型：1-常规挂起 2-保司/系统异常挂起 |
-| suspendReason | string | 是 | 挂起原因 |
+| suspendType | int | 否 | 挂起类型：1-常规挂起 2-保司/系统异常挂起 |
+| suspendReason | string | 否 | 挂起原因 |
 
 **响应示例**:
 
@@ -762,3 +773,188 @@
 | 1 | 手动记录 | 手动录入 |
 | 2 | 上传录音 | 上传录音文件 |
 | 3 | 外呼记录 | 系统外呼记录 |
+
+---
+
+## 五、操作日志接口
+
+### 1. 查询操作日志列表
+
+**接口地址**: `GET /operationLog/list`
+
+**请求参数**:
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| module | string | 是 | 业务模块：ticket-工单, ticket_feedback-反馈, service_record-服务记录 |
+| bizId | string | 是 | 业务ID |
+| page | int | 否 | 页码，默认1 |
+| pageSize | int | 否 | 每页数量，默认10 |
+
+**响应示例**:
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "list": [
+      {
+        "logId": 10001,
+        "module": "ticket",
+        "moduleName": "工单管理",
+        "action": 1,
+        "actionName": "新增",
+        "bizId": "123",
+        "bizNo": "20260318000001",
+        "operatorId": 100,
+        "operatorName": "张三",
+        "operationDesc": "创建工单",
+        "createdAt": "2026-03-18 10:30:00"
+      },
+      {
+        "logId": 10002,
+        "module": "ticket",
+        "moduleName": "工单管理",
+        "action": 2,
+        "actionName": "修改",
+        "bizId": "123",
+        "bizNo": "20260318000001",
+        "operatorId": 101,
+        "operatorName": "李四",
+        "operationDesc": "分配工单",
+        "createdAt": "2026-03-18 12:01:10"
+      }
+    ],
+    "total": 5,
+    "page": 1,
+    "pageSize": 10
+  }
+}
+```
+
+---
+
+### 2. 查询操作日志详情
+
+**接口地址**: `GET /operationLog/detail`
+
+**请求参数**:
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| logId | int | 是 | 日志ID |
+
+**响应示例**:
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "logId": 10002,
+    "module": "ticket",
+    "moduleName": "工单管理",
+    "action": 2,
+    "actionName": "修改",
+    "bizId": "123",
+    "bizNo": "20260318000001",
+    "operatorId": 101,
+    "operatorName": "李四",
+    "operationDesc": "分配工单",
+    "beforeData": {
+      "status": 1,
+      "assigneeId": 0
+    },
+    "afterData": {
+      "status": 2,
+      "assigneeId": 100
+    },
+    "diffData": {
+      "status": {
+        "before": 1,
+        "after": 2
+      },
+      "assigneeId": {
+        "before": 0,
+        "after": 100
+      }
+    },
+    "ipAddress": "192.168.1.100",
+    "requestUrl": "/api/v1/ticket/assign",
+    "requestMethod": "POST",
+    "createdAt": "2026-03-18 12:01:10"
+  }
+}
+```
+
+---
+
+### 3. 查询工单操作日志（快捷接口）
+
+**接口地址**: `GET /operationLog/ticket`
+
+**请求参数**:
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| ticketId | int | 是 | 工单ID |
+| page | int | 否 | 页码，默认1 |
+| pageSize | int | 否 | 每页数量，默认10 |
+
+**响应示例**:
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "list": [
+      {
+        "logId": 10001,
+        "module": "ticket",
+        "moduleName": "工单管理",
+        "action": 1,
+        "actionName": "新增",
+        "bizId": "123",
+        "bizNo": "20260318000001",
+        "operatorId": 100,
+        "operatorName": "一线-xxx-张三",
+        "operationDesc": "创建工单",
+        "createdAt": "2025-03-11 11:59:40"
+      },
+      {
+        "logId": 10002,
+        "module": "ticket",
+        "moduleName": "工单管理",
+        "action": 2,
+        "actionName": "修改",
+        "bizId": "123",
+        "bizNo": "20260318000001",
+        "operatorId": 0,
+        "operatorName": "SYSTEM",
+        "operationDesc": "分配工单",
+        "createdAt": "2025-03-11 12:01:10"
+      },
+      {
+        "logId": 10003,
+        "module": "ticket",
+        "moduleName": "工单管理",
+        "action": 2,
+        "actionName": "修改",
+        "bizId": "123",
+        "bizNo": "20260318000001",
+        "operatorId": 101,
+        "operatorName": "二线-xxx-李四",
+        "operationDesc": "处理工单",
+        "createdAt": "2025-03-11 13:05:10"
+      }
+    ],
+    "total": 5,
+    "page": 1,
+    "pageSize": 10
+  }
+}
+```
+
+---

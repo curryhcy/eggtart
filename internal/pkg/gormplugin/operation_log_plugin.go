@@ -1,0 +1,379 @@
+package gormplugin
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
+	"sync"
+	"time"
+
+	"eggtart-backend/internal/model"
+
+	"gorm.io/gorm"
+)
+
+// LogContextKey 日志上下文在 context 中的 key
+type LogContextKey struct{}
+
+// LogContext 日志上下文信息
+type LogContext struct {
+	OperatorID    uint64
+	OperatorName  string
+	IPAddress     string
+	UserAgent     string
+	RequestURL    string
+	RequestMethod string
+}
+
+// OperationLogPlugin GORM 操作日志插件
+type OperationLogPlugin struct {
+	logChan    chan *model.OperationLog
+	batchSize  int
+	flushInterval time.Duration
+	wg         sync.WaitGroup
+	stopChan   chan struct{}
+}
+
+// NewOperationLogPlugin 创建操作日志插件
+func NewOperationLogPlugin() *OperationLogPlugin {
+	plugin := &OperationLogPlugin{
+		logChan:       make(chan *model.OperationLog, 1000),
+		batchSize:     100,
+		flushInterval: 5 * time.Second,
+		stopChan:      make(chan struct{}),
+	}
+
+	// 启动异步消费协程
+	plugin.wg.Add(1)
+	go plugin.consume()
+
+	return plugin
+}
+
+// Name 插件名称
+func (p *OperationLogPlugin) Name() string {
+	return "operation_log_plugin"
+}
+
+// Initialize 初始化插件
+func (p *OperationLogPlugin) Initialize(db *gorm.DB) error {
+	// 注册回调函数
+	if err := db.Callback().Create().After("gorm:create").Register("operation_log:create", p.afterCreate); err != nil {
+		return err
+	}
+	if err := db.Callback().Update().After("gorm:update").Register("operation_log:update", p.afterUpdate); err != nil {
+		return err
+	}
+	if err := db.Callback().Delete().After("gorm:delete").Register("operation_log:delete", p.afterDelete); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// Close 关闭插件
+func (p *OperationLogPlugin) Close() {
+	close(p.stopChan)
+	p.wg.Wait()
+	close(p.logChan)
+}
+
+// afterCreate 创建后回调
+func (p *OperationLogPlugin) afterCreate(db *gorm.DB) {
+	if db.Error != nil {
+		return
+	}
+
+	// 检查是否是操作日志表本身，避免循环记录
+	if p.isOperationLogTable(db.Statement.Table) {
+		return
+	}
+
+	// 获取可日志记录的模型
+	loggable, ok := db.Statement.Dest.(model.Loggable)
+	if !ok {
+		return
+	}
+
+	logCtx := p.getLogContext(db.Statement.Context)
+	if logCtx == nil {
+		return
+	}
+
+	afterJSON, _ := json.Marshal(loggable)
+
+	log := &model.OperationLog{
+		Module:        loggable.GetModule(),
+		Action:        model.LogActionCreate,
+		BizID:         loggable.GetBizID(),
+		BizNo:         loggable.GetBizNo(),
+		AfterData:     string(afterJSON),
+		OperatorID:    logCtx.OperatorID,
+		OperatorName:  logCtx.OperatorName,
+		IPAddress:     logCtx.IPAddress,
+		UserAgent:     logCtx.UserAgent,
+		RequestURL:    logCtx.RequestURL,
+		RequestMethod: logCtx.RequestMethod,
+		Status:        1,
+		CreatedAt:     time.Now(),
+	}
+
+	p.sendLog(log)
+}
+
+// afterUpdate 更新后回调
+func (p *OperationLogPlugin) afterUpdate(db *gorm.DB) {
+	if db.Error != nil {
+		return
+	}
+
+	if p.isOperationLogTable(db.Statement.Table) {
+		return
+	}
+
+	loggable, ok := db.Statement.Dest.(model.Loggable)
+	if !ok {
+		return
+	}
+
+	logCtx := p.getLogContext(db.Statement.Context)
+	if logCtx == nil {
+		return
+	}
+
+	// 获取变更前的数据
+	beforeData := db.Statement.Context.Value("before_data")
+
+	afterJSON, _ := json.Marshal(loggable)
+	beforeJSON := ""
+	diffJSON := ""
+
+	if beforeData != nil {
+		beforeJSONBytes, _ := json.Marshal(beforeData)
+		beforeJSON = string(beforeJSONBytes)
+		diffJSON = p.calculateDiff(beforeData, loggable)
+	}
+
+	log := &model.OperationLog{
+		Module:        loggable.GetModule(),
+		Action:        model.LogActionUpdate,
+		BizID:         loggable.GetBizID(),
+		BizNo:         loggable.GetBizNo(),
+		BeforeData:    beforeJSON,
+		AfterData:     string(afterJSON),
+		DiffData:      diffJSON,
+		OperatorID:    logCtx.OperatorID,
+		OperatorName:  logCtx.OperatorName,
+		IPAddress:     logCtx.IPAddress,
+		UserAgent:     logCtx.UserAgent,
+		RequestURL:    logCtx.RequestURL,
+		RequestMethod: logCtx.RequestMethod,
+		Status:        1,
+		CreatedAt:     time.Now(),
+	}
+
+	p.sendLog(log)
+}
+
+// afterDelete 删除后回调
+func (p *OperationLogPlugin) afterDelete(db *gorm.DB) {
+	if db.Error != nil {
+		return
+	}
+
+	if p.isOperationLogTable(db.Statement.Table) {
+		return
+	}
+
+	loggable, ok := db.Statement.Dest.(model.Loggable)
+	if !ok {
+		return
+	}
+
+	logCtx := p.getLogContext(db.Statement.Context)
+	if logCtx == nil {
+		return
+	}
+
+	beforeJSON, _ := json.Marshal(loggable)
+
+	log := &model.OperationLog{
+		Module:        loggable.GetModule(),
+		Action:        model.LogActionDelete,
+		BizID:         loggable.GetBizID(),
+		BizNo:         loggable.GetBizNo(),
+		BeforeData:    string(beforeJSON),
+		OperatorID:    logCtx.OperatorID,
+		OperatorName:  logCtx.OperatorName,
+		IPAddress:     logCtx.IPAddress,
+		UserAgent:     logCtx.UserAgent,
+		RequestURL:    logCtx.RequestURL,
+		RequestMethod: logCtx.RequestMethod,
+		Status:        1,
+		CreatedAt:     time.Now(),
+	}
+
+	p.sendLog(log)
+}
+
+// getLogContext 从 context 获取日志上下文
+func (p *OperationLogPlugin) getLogContext(ctx context.Context) *LogContext {
+	if ctx == nil {
+		return nil
+	}
+	logCtx, ok := ctx.Value(LogContextKey{}).(*LogContext)
+	if !ok {
+		return nil
+	}
+	return logCtx
+}
+
+// isOperationLogTable 检查是否是操作日志表
+func (p *OperationLogPlugin) isOperationLogTable(tableName string) bool {
+	return tableName == "sys_operation_log" || strings.Contains(tableName, "operation_log")
+}
+
+// sendLog 发送日志到通道
+func (p *OperationLogPlugin) sendLog(log *model.OperationLog) {
+	select {
+	case p.logChan <- log:
+	default:
+		// 通道满了，丢弃日志（可以改为记录到文件或告警）
+	}
+}
+
+// consume 消费日志队列
+func (p *OperationLogPlugin) consume() {
+	defer p.wg.Done()
+
+	ticker := time.NewTicker(p.flushInterval)
+	defer ticker.Stop()
+
+	batch := make([]*model.OperationLog, 0, p.batchSize)
+
+	for {
+		select {
+		case log, ok := <-p.logChan:
+			if !ok {
+				// 通道关闭，刷新剩余日志
+				if len(batch) > 0 {
+					p.flush(batch)
+				}
+				return
+			}
+			batch = append(batch, log)
+			if len(batch) >= p.batchSize {
+				p.flush(batch)
+				batch = make([]*model.OperationLog, 0, p.batchSize)
+			}
+
+		case <-ticker.C:
+			if len(batch) > 0 {
+				p.flush(batch)
+				batch = make([]*model.OperationLog, 0, p.batchSize)
+			}
+
+		case <-p.stopChan:
+			// 刷新剩余日志
+			if len(batch) > 0 {
+				p.flush(batch)
+			}
+			return
+		}
+	}
+}
+
+// flush 批量写入日志
+func (p *OperationLogPlugin) flush(logs []*model.OperationLog) {
+	if len(logs) == 0 {
+		return
+	}
+
+	// TODO: 这里需要获取数据库连接并批量插入
+	// 由于插件无法直接访问 DAO，可以通过全局变量或回调函数方式实现
+	// 简化起见，这里直接调用全局的日志插入方法
+	for _, log := range logs {
+		GlobalLogInserter.Insert(log)
+	}
+}
+
+// calculateDiff 计算数据差异
+func (p *OperationLogPlugin) calculateDiff(before, after interface{}) string {
+	if before == nil || after == nil {
+		return ""
+	}
+
+	beforeVal := reflect.ValueOf(before)
+	afterVal := reflect.ValueOf(after)
+
+	if beforeVal.Kind() == reflect.Ptr {
+		beforeVal = beforeVal.Elem()
+	}
+	if afterVal.Kind() == reflect.Ptr {
+		afterVal = afterVal.Elem()
+	}
+
+	if beforeVal.Kind() != reflect.Struct || afterVal.Kind() != reflect.Struct {
+		return ""
+	}
+
+	diff := make(map[string]interface{})
+	beforeType := beforeVal.Type()
+
+	for i := 0; i < beforeVal.NumField(); i++ {
+		field := beforeType.Field(i)
+		beforeFieldVal := beforeVal.Field(i)
+		afterFieldVal := afterVal.Field(i)
+
+		if !beforeFieldVal.CanInterface() {
+			continue
+		}
+
+		if !reflect.DeepEqual(beforeFieldVal.Interface(), afterFieldVal.Interface()) {
+			diff[field.Name] = map[string]interface{}{
+				"before": beforeFieldVal.Interface(),
+				"after":  afterFieldVal.Interface(),
+			}
+		}
+	}
+
+	diffJSON, _ := json.Marshal(diff)
+	return string(diffJSON)
+}
+
+// ==================== 全局日志插入器 ====================
+
+// LogInserter 日志插入器接口
+type LogInserter interface {
+	Insert(log *model.OperationLog)
+}
+
+// GlobalLogInserter 全局日志插入器
+var GlobalLogInserter LogInserter = &defaultLogInserter{}
+
+// SetLogInserter 设置全局日志插入器
+func SetLogInserter(inserter LogInserter) {
+	GlobalLogInserter = inserter
+}
+
+// defaultLogInserter 默认日志插入器（空实现）
+type defaultLogInserter struct{}
+
+func (d *defaultLogInserter) Insert(log *model.OperationLog) {
+	// 默认空实现，需要在初始化时设置实际的插入器
+	fmt.Printf("[OperationLog] %s %s %s\n", log.Module, log.Action.GetActionName(), log.BizNo)
+}
+
+// ==================== Context 工具函数 ====================
+
+// WithLogContext 将日志上下文添加到 context
+func WithLogContext(ctx context.Context, logCtx *LogContext) context.Context {
+	return context.WithValue(ctx, LogContextKey{}, logCtx)
+}
+
+// WithBeforeData 将更新前数据添加到 context
+func WithBeforeData(ctx context.Context, beforeData interface{}) context.Context {
+	return context.WithValue(ctx, "before_data", beforeData)
+}

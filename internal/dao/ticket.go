@@ -28,15 +28,19 @@ type TicketRepository interface {
 
 // TicketListQuery 工单列表查询条件
 type TicketListQuery struct {
-	TicketNo       string
-	ComplaintPhone string
-	Status         int
-	AssigneeID     uint64
-	CategoryID1    int
-	StartTime      *time.Time
-	EndTime        *time.Time
-	Page           int
-	PageSize       int
+	TicketNo          string
+	ComplaintPhone    string
+	Status            int
+	StatusList        []int
+	AssigneeID        uint64
+	CategoryID1       int
+	StartTime         *time.Time
+	EndTime           *time.Time
+	Page              int
+	PageSize          int
+	Keyword           string
+	PolicyholderPhone string
+	PolicyholderName  string
 }
 
 // ticketRepository 工单数据访问实现
@@ -106,7 +110,10 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	if req.ComplaintPhone != "" {
 		db = db.Where("complaint_phone = ?", req.ComplaintPhone)
 	}
-	if req.Status > 0 {
+	// 优先使用状态数组查询
+	if len(req.StatusList) > 0 {
+		db = db.Where("status IN ?", req.StatusList)
+	} else if req.Status > 0 {
 		db = db.Where("status = ?", req.Status)
 	}
 	if req.AssigneeID > 0 {
@@ -120,6 +127,19 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	}
 	if req.EndTime != nil {
 		db = db.Where("created_at <= ?", req.EndTime)
+	}
+	// 投保人手机号查询
+	if req.PolicyholderPhone != "" {
+		db = db.Where("policyholder_phone = ?", req.PolicyholderPhone)
+	}
+	// 投保人姓名查询
+	if req.PolicyholderName != "" {
+		db = db.Where("policyholder_name = ?", req.PolicyholderName)
+	}
+	// 综合查询：投保人手机号/投诉电话/投保人姓名
+	if req.Keyword != "" {
+		db = db.Where("policyholder_phone = ? OR complaint_phone = ? OR policyholder_name = ?",
+			req.Keyword, req.Keyword, req.Keyword)
 	}
 
 	err := db.Count(&total).Error
@@ -187,8 +207,8 @@ func (r *ticketRepository) Unsuspend(ctx context.Context, id uint64) error {
 		Model(&model.Ticket{}).
 		Where("id = ?", id).
 		Updates(map[string]interface{}{
-			"status":        model.TicketStatusPending,
-			"suspend_type":  0,
+			"status":         model.TicketStatusPending,
+			"suspend_type":   0,
 			"suspend_reason": "",
 		}).Error
 }

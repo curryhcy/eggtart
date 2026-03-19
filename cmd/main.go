@@ -54,9 +54,9 @@ func main() {
 		cfg.ClinkCC.APIURL,
 	)
 
-	// 初始化OSS客户端
-	if err := oss.InitOSS(); err != nil {
-		logger.Error(nil, "OSS客户端初始化失败: %v", err)
+	// 初始化COS客户端
+	if err := cos.InitCOS(); err != nil {
+		logger.Error(nil, "COS客户端初始化失败: %v", err)
 		// 不panic，允许服务继续启动
 	}
 

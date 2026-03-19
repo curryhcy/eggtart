@@ -5,9 +5,10 @@ import (
 	"strconv"
 
 	"eggtart-backend/internal/dto"
+	"eggtart-backend/internal/pkg/gormplugin"
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/logger"
-	"eggtart-backend/pkg/oss"
+	cos "eggtart-backend/pkg/oss"
 
 	"github.com/gin-gonic/gin"
 )
@@ -24,6 +25,18 @@ func NewTicketServiceRecordController() *TicketServiceRecordController {
 	}
 }
 
+// buildLogContext 构建日志上下文
+func (c *TicketServiceRecordController) buildLogContext(ctx *gin.Context) *gormplugin.LogContext {
+	return &gormplugin.LogContext{
+		OperatorID:    uint64(ctx.GetUint("user_id")),
+		OperatorName:  ctx.GetString("username"),
+		IPAddress:     ctx.ClientIP(),
+		UserAgent:     ctx.Request.UserAgent(),
+		RequestURL:    ctx.Request.URL.Path,
+		RequestMethod: ctx.Request.Method,
+	}
+}
+
 // Create 创建服务记录
 func (c *TicketServiceRecordController) Create(ctx *gin.Context) {
 	var req dto.CreateServiceRecordReq
@@ -35,7 +48,11 @@ func (c *TicketServiceRecordController) Create(ctx *gin.Context) {
 	operator := ctx.GetString("username")
 	operatorID := uint64(ctx.GetUint("user_id"))
 
-	resp, err := c.recordService.Create(ctx, req, operator, operatorID)
+	// 注入日志上下文
+	logCtx := c.buildLogContext(ctx)
+	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+
+	resp, err := c.recordService.Create(contextWithLog, req, operator, operatorID)
 	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
@@ -70,8 +87,13 @@ func (c *TicketServiceRecordController) Update(ctx *gin.Context) {
 	}
 
 	operator := ctx.GetString("username")
+	operatorID := uint64(ctx.GetUint("user_id"))
 
-	if err := c.recordService.Update(ctx, req, operator); err != nil {
+	// 注入日志上下文
+	logCtx := c.buildLogContext(ctx)
+	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+
+	if err := c.recordService.Update(contextWithLog, req, operator, operatorID); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
 	}
@@ -87,7 +109,14 @@ func (c *TicketServiceRecordController) Delete(ctx *gin.Context) {
 		return
 	}
 
-	if err := c.recordService.Delete(ctx, req); err != nil {
+	operator := ctx.GetString("username")
+	operatorID := uint64(ctx.GetUint("user_id"))
+
+	// 注入日志上下文
+	logCtx := c.buildLogContext(ctx)
+	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+
+	if err := c.recordService.Delete(contextWithLog, req, operator, operatorID); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
 	}
@@ -135,10 +164,10 @@ func (c *TicketServiceRecordController) UploadRecording(ctx *gin.Context) {
 		return
 	}
 
-	// 上传到OSS
-	client := oss.GetClient()
+	// 上传到COS
+	client := cos.GetClient()
 	if client == nil {
-		logger.Error(nil, "OSS客户端未初始化")
+		logger.Error(nil, "COS客户端未初始化")
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "文件上传服务暂不可用"))
 		return
 	}

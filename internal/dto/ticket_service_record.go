@@ -4,12 +4,12 @@ package dto
 type CreateServiceRecordReq struct {
 	TicketID      uint64 `json:"ticketId" binding:"required"`
 	RecordType    int    `json:"recordType" binding:"required,oneof=1 2 3"` // 1-手动记录 2-上传录音 3-外呼记录
-	IsAnswered    int    `json:"isAnswered"`                               // 0-否 1-是，默认1
-	Duration      int    `json:"duration"`                                 // 通话时长（秒）
-	RecordingURL  string `json:"recordingUrl"`                             // 录音URL
-	RecordingName string `json:"recordingName"`                            // 录音文件名
-	Remark        string `json:"remark"`                                   // 备注
-	CallID        string `json:"callId"`                                   // 关联通话ID（外呼记录时使用）
+	IsAnswered    int    `json:"isAnswered"`                                // 0-否 1-是，默认1
+	Duration      int    `json:"duration"`                                  // 通话时长（秒）
+	RecordingURL  string `json:"recordingUrl"`                              // 录音URL
+	RecordingName string `json:"recordingName"`                             // 录音文件名
+	Remark        string `json:"remark"`                                    // 备注
+	CallID        string `json:"callId"`                                    // 关联通话ID（外呼记录时使用）
 }
 
 // CreateServiceRecordResp 创建服务记录响应
@@ -31,18 +31,19 @@ type ServiceRecordListResp struct {
 
 // ServiceRecordItem 服务记录项
 type ServiceRecordItem struct {
-	RecordID        uint64          `json:"recordId"`
-	RecordNo        string          `json:"recordNo"`
-	RecordType      int             `json:"recordType"`
-	RecordTypeName  string          `json:"recordTypeName"`
-	IsAnswered      int             `json:"isAnswered"`
-	Duration        int             `json:"duration"`
-	RecordingURL    string          `json:"recordingUrl"`
-	RecordingName   string          `json:"recordingName"`
-	Remark          string          `json:"remark"`
-	CreatedBy       string          `json:"createdBy"`
-	CreatedAt       string          `json:"createdAt"`
-	CallDetail      *CallDetailItem `json:"callDetail,omitempty"` // 外呼记录时返回通话详情
+	RecordID       uint64          `json:"recordId"`
+	RecordNo       string          `json:"recordNo"`
+	RecordType     int             `json:"recordType"`
+	RecordTypeName string          `json:"recordTypeName"`
+	IsAnswered     int             `json:"isAnswered"`
+	Duration       int             `json:"duration"`
+	RecordingURL   string          `json:"recordingUrl"`
+	RecordingName  string          `json:"recordingName"`
+	Remark         string          `json:"remark"`
+	OperatorName   string          `json:"operatorName"`
+	CreatedAt      string          `json:"createdAt"`
+	UpdatedAt      string          `json:"updatedAt"`
+	CallDetail     *CallDetailItem `json:"callDetail,omitempty"` // 外呼记录时返回通话详情
 }
 
 // CallDetailItem 通话详情项

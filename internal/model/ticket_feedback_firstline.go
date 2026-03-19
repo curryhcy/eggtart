@@ -1,6 +1,8 @@
 package model
 
 import (
+	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -41,4 +43,30 @@ type TicketFeedbackFirstLine struct {
 // TableName 指定表名
 func (TicketFeedbackFirstLine) TableName() string {
 	return "t_ticket_feedback_firstline"
+}
+
+// ==================== 实现 Loggable 接口 ====================
+
+// GetBizID 获取业务ID
+func (t *TicketFeedbackFirstLine) GetBizID() string {
+	return fmt.Sprintf("%d", t.ID)
+}
+
+// GetBizNo 获取业务编号（使用关联工单编号）
+func (t *TicketFeedbackFirstLine) GetBizNo() string {
+	return fmt.Sprintf("%d", t.TicketID)
+}
+
+// GetModule 获取业务模块
+func (t *TicketFeedbackFirstLine) GetModule() LogModule {
+	return LogModuleTicketFeedback
+}
+
+// ToJSON 转换为JSON
+func (t *TicketFeedbackFirstLine) ToJSON() (string, error) {
+	bytes, err := json.Marshal(t)
+	if err != nil {
+		return "", err
+	}
+	return string(bytes), nil
 }

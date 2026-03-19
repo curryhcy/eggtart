@@ -1,6 +1,8 @@
 package model
 
 import (
+	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -36,7 +38,7 @@ const (
 type SuspendType int
 
 const (
-	SuspendTypeNormal  SuspendType = 1 // 常规挂起
+	SuspendTypeNormal   SuspendType = 1 // 常规挂起
 	SuspendTypeAbnormal SuspendType = 2 // 保司/系统异常挂起
 )
 
@@ -68,14 +70,15 @@ type Ticket struct {
 	ComplaintTime  *time.Time `json:"complaint_time" gorm:"type:datetime;comment:投诉时间"`
 	ComplaintPhone string     `json:"complaint_phone" gorm:"type:varchar(32);not null;index:idx_complaint_phone;comment:投诉电话"`
 
+	// 投保人信息
+	PolicyholderPhone string `json:"policyholder_phone" gorm:"type:varchar(32);index:idx_policyholder_phone;comment:投保人手机号"`
+	PolicyholderName  string `json:"policyholder_name" gorm:"type:varchar(64);comment:投保人姓名"`
+
 	// 服务分类
 	CategoryID1   int    `json:"category_id1" gorm:"comment:一级分类ID"`
 	CategoryName1 string `json:"category_name1" gorm:"type:varchar(64);comment:一级分类名称"`
 	CategoryID2   int    `json:"category_id2" gorm:"comment:二级分类ID"`
 	CategoryName2 string `json:"category_name2" gorm:"type:varchar(64);comment:二级分类名称"`
-
-	// 关联信息
-	RelatedPolicyNo string `json:"related_policy_no" gorm:"type:varchar(64);comment:关联保单号"`
 
 	// 工单状态
 	Status TicketStatus `json:"status" gorm:"type:tinyint;not null;default:1;index:idx_status;comment:工单状态:1-待分配,2-待处理,3-处理中,4-挂起中,5-已关闭"`
@@ -177,4 +180,30 @@ func (s SuspendType) GetSuspendTypeName() string {
 	default:
 		return "未知"
 	}
+}
+
+// ==================== 实现 Loggable 接口 ====================
+
+// GetBizID 获取业务ID
+func (t *Ticket) GetBizID() string {
+	return fmt.Sprintf("%d", t.ID)
+}
+
+// GetBizNo 获取业务编号
+func (t *Ticket) GetBizNo() string {
+	return t.TicketNo
+}
+
+// GetModule 获取业务模块
+func (t *Ticket) GetModule() LogModule {
+	return LogModuleTicket
+}
+
+// ToJSON 转换为JSON
+func (t *Ticket) ToJSON() (string, error) {
+	bytes, err := json.Marshal(t)
+	if err != nil {
+		return "", err
+	}
+	return string(bytes), nil
 }

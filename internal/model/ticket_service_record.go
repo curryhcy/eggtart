@@ -1,6 +1,8 @@
 package model
 
 import (
+	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -40,10 +42,11 @@ type TicketServiceRecord struct {
 	// 备注
 	Remark string `json:"remark" gorm:"type:text;comment:备注"`
 
-	// 创建信息
-	CreatedBy string `json:"created_by" gorm:"type:varchar(64);not null;comment:更新人"`
-	CreatorID uint64 `json:"creator_id" gorm:"comment:更新人ID"`
-	CreatedAt time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:记录时间"`
+	// 操作人信息（创建和更新都记录）
+	OperatorName string    `json:"operator_name" gorm:"type:varchar(64);not null;comment:操作人姓名"`
+	OperatorID   uint64    `json:"operator_id" gorm:"comment:操作人ID"`
+	CreatedAt    time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`
+	UpdatedAt    time.Time `json:"updated_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;comment:更新时间"`
 }
 
 // TableName 指定表名
@@ -68,4 +71,30 @@ func (t ServiceRecordType) GetRecordTypeName() string {
 // IsAnsweredBool 获取是否接听布尔值
 func (r *TicketServiceRecord) IsAnsweredBool() bool {
 	return r.IsAnswered == 1
+}
+
+// ==================== 实现 Loggable 接口 ====================
+
+// GetBizID 获取业务ID
+func (t *TicketServiceRecord) GetBizID() string {
+	return fmt.Sprintf("%d", t.ID)
+}
+
+// GetBizNo 获取业务编号
+func (t *TicketServiceRecord) GetBizNo() string {
+	return t.RecordNo
+}
+
+// GetModule 获取业务模块
+func (t *TicketServiceRecord) GetModule() LogModule {
+	return LogModuleServiceRecord
+}
+
+// ToJSON 转换为JSON
+func (t *TicketServiceRecord) ToJSON() (string, error) {
+	bytes, err := json.Marshal(t)
+	if err != nil {
+		return "", err
+	}
+	return string(bytes), nil
 }

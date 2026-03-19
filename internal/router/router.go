@@ -40,6 +40,7 @@ func SetupRouter() *gin.Engine {
 	ticketCtrl := controller.NewTicketController()
 	ticketServiceRecordCtrl := controller.NewTicketServiceRecordController()
 	dictCtrl := controller.NewDictController()
+	operationLogCtrl := controller.NewOperationLogController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -98,6 +99,9 @@ func SetupRouter() *gin.Engine {
 
 		// 字典管理
 		dictRoutes(protected, dictCtrl)
+
+		// 操作日志管理
+		operationLogRoutes(protected, operationLogCtrl)
 	}
 
 	return r
@@ -256,5 +260,15 @@ func dictRoutes(group *gin.RouterGroup, ctrl *controller.DictController) {
 		dict.GET("/typeList", ctrl.TypeList)
 		dict.GET("/data", ctrl.Data)
 		dict.GET("/cascade", ctrl.Cascade)
+	}
+}
+
+// operationLogRoutes 操作日志相关路由
+func operationLogRoutes(group *gin.RouterGroup, ctrl *controller.OperationLogController) {
+	log := group.Group("/operationLog")
+	{
+		log.GET("/list", ctrl.List)
+		log.GET("/detail", ctrl.Detail)
+		log.GET("/ticket", ctrl.ListByTicket)
 	}
 }

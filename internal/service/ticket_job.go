@@ -21,7 +21,6 @@ type TicketJobService interface {
 // ticketJobService 工单定时任务服务实现
 type ticketJobService struct {
 	ticketRepo dao.TicketRepository
-	flowRepo   dao.TicketFlowRepository
 	ticker     *time.Ticker
 	stopChan   chan bool
 	once       sync.Once
@@ -47,7 +46,6 @@ func (s *ticketJobService) initRepos() {
 	s.once.Do(func() {
 		db := database.GetDB()
 		s.ticketRepo = dao.NewTicketRepository(db)
-		s.flowRepo = dao.NewTicketFlowRepository(db)
 	})
 }
 
@@ -140,18 +138,7 @@ func (s *ticketJobService) autoAssignTickets() {
 		// 更新状态为待处理
 		s.ticketRepo.UpdateStatus(ctx, ticket.ID, model.TicketStatusPending)
 
-		// 记录流转日志
-		flow := &model.TicketFlow{
-			TicketID:        ticket.ID,
-			TicketNo:        ticket.TicketNo,
-			Action:          model.TicketFlowActionAssign,
-			BeforeStatus:    ticket.Status,
-			AfterStatus:     model.TicketStatusPending,
-			OperatorName:    "系统自动分配",
-			NewAssigneeID:   assignee.id,
-			NewAssigneeName: assigneeName,
-		}
-		s.flowRepo.Create(ctx, flow)
+		// 操作日志通过GORM钩子自动记录
 
 		logger.Info(nil, "自动分配工单成功, ticketId: %d, assigneeId: %d",
 			ticket.ID, assignee.id)

@@ -19,16 +19,17 @@ import (
 type TicketServiceRecordService interface {
 	Create(ctx context.Context, req dto.CreateServiceRecordReq, operator string, operatorID uint64) (*dto.CreateServiceRecordResp, error)
 	List(ctx context.Context, req dto.ServiceRecordListReq) (*dto.ServiceRecordListResp, error)
-	Update(ctx context.Context, req dto.UpdateServiceRecordReq, operator string) error
-	Delete(ctx context.Context, req dto.DeleteServiceRecordReq) error
+	Update(ctx context.Context, req dto.UpdateServiceRecordReq, operator string, operatorID uint64) error
+	Delete(ctx context.Context, req dto.DeleteServiceRecordReq, operator string, operatorID uint64) error
 }
 
 // ticketServiceRecordService 工单服务记录服务实现
 type ticketServiceRecordService struct {
-	recordRepo dao.TicketServiceRecordRepository
-	ticketRepo dao.TicketRepository
+	recordRepo   dao.TicketServiceRecordRepository
+	ticketRepo   dao.TicketRepository
 	taskCallRepo TaskCallRepository
-	once       sync.Once
+	logDAO       *dao.OperationLogDAO
+	once         sync.Once
 }
 
 var (
@@ -51,7 +52,20 @@ func (s *ticketServiceRecordService) initRepos() {
 		s.recordRepo = dao.NewTicketServiceRecordRepository(db)
 		s.ticketRepo = dao.NewTicketRepository(db)
 		s.taskCallRepo = NewTaskCallRepository(db)
+		s.logDAO = dao.NewOperationLogDAO(db)
 	})
+}
+
+// getLogContext 获取日志上下文
+func (s *ticketServiceRecordService) getLogContext(operator string, operatorID uint64) *LogContext {
+	return &LogContext{
+		OperatorID:    operatorID,
+		OperatorName:  operator,
+		IPAddress:     "",
+		UserAgent:     "",
+		RequestURL:    "",
+		RequestMethod: "POST",
+	}
 }
 
 // Create 创建服务记录
@@ -77,14 +91,17 @@ func (s *ticketServiceRecordService) Create(ctx context.Context, req dto.CreateS
 		RecordingURL:  req.RecordingURL,
 		RecordingName: req.RecordingName,
 		Remark:        req.Remark,
-		CreatedBy:     operator,
-		CreatorID:     operatorID,
+		OperatorName:  operator,
+		OperatorID:    operatorID,
 	}
 
 	if err := s.recordRepo.Create(ctx, record); err != nil {
 		logger.Error(nil, "创建服务记录失败: %v", err)
 		return nil, err
 	}
+
+	// 记录操作日志（异步）
+	go s.recordCreateLog(ctx, record, operator, operatorID)
 
 	return &dto.CreateServiceRecordResp{
 		RecordID:   record.ID,
@@ -120,8 +137,9 @@ func (s *ticketServiceRecordService) List(ctx context.Context, req dto.ServiceRe
 			RecordingURL:   record.RecordingURL,
 			RecordingName:  record.RecordingName,
 			Remark:         record.Remark,
-			CreatedBy:      record.CreatedBy,
+			OperatorName:   record.OperatorName,
 			CreatedAt:      dto.FormatTime(&record.CreatedAt),
+			UpdatedAt:      dto.FormatTime(&record.UpdatedAt),
 		}
 
 		// 外呼记录时查询通话详情
@@ -145,13 +163,16 @@ func (s *ticketServiceRecordService) List(ctx context.Context, req dto.ServiceRe
 }
 
 // Update 更新服务记录
-func (s *ticketServiceRecordService) Update(ctx context.Context, req dto.UpdateServiceRecordReq, operator string) error {
+func (s *ticketServiceRecordService) Update(ctx context.Context, req dto.UpdateServiceRecordReq, operator string, operatorID uint64) error {
 	s.initRepos()
 
 	record, err := s.recordRepo.FindByID(ctx, req.RecordID)
 	if err != nil {
 		return errors.New("服务记录不存在")
 	}
+
+	// 保存更新前的数据（用于日志）
+	beforeData := *record
 
 	// 更新字段
 	if req.IsAnswered >= 0 {
@@ -163,21 +184,68 @@ func (s *ticketServiceRecordService) Update(ctx context.Context, req dto.UpdateS
 	if req.Remark != "" {
 		record.Remark = req.Remark
 	}
-	record.CreatedBy = operator
+	record.OperatorName = operator
+	record.OperatorID = operatorID
 
-	return s.recordRepo.Update(ctx, record)
+	if err := s.recordRepo.Update(ctx, record); err != nil {
+		return err
+	}
+
+	// 记录更新日志（异步）
+	go s.recordUpdateLog(ctx, record, &beforeData, operator, operatorID)
+
+	return nil
 }
 
 // Delete 删除服务记录
-func (s *ticketServiceRecordService) Delete(ctx context.Context, req dto.DeleteServiceRecordReq) error {
+func (s *ticketServiceRecordService) Delete(ctx context.Context, req dto.DeleteServiceRecordReq, operator string, operatorID uint64) error {
 	s.initRepos()
 
-	_, err := s.recordRepo.FindByID(ctx, req.RecordID)
+	record, err := s.recordRepo.FindByID(ctx, req.RecordID)
 	if err != nil {
 		return errors.New("服务记录不存在")
 	}
 
-	return s.recordRepo.Delete(ctx, req.RecordID)
+	// 保存删除前的数据（用于日志）
+	beforeData := *record
+
+	if err := s.recordRepo.Delete(ctx, req.RecordID); err != nil {
+		return err
+	}
+
+	// 记录删除日志（异步）
+	go s.recordDeleteLog(ctx, record, &beforeData, operator, operatorID)
+
+	return nil
+}
+
+// ==================== 操作日志记录方法 ====================
+
+// recordCreateLog 记录服务记录创建日志
+func (s *ticketServiceRecordService) recordCreateLog(ctx context.Context, record *model.TicketServiceRecord, operator string, operatorID uint64) {
+	logCtx := s.getLogContext(operator, operatorID)
+	logService := NewOperationLogService(s.logDAO)
+
+	logService.CreateLog(ctx, model.LogModuleServiceRecord, model.LogActionCreate,
+		record.GetBizID(), record.GetBizNo(), record, logCtx)
+}
+
+// recordUpdateLog 记录服务记录更新日志
+func (s *ticketServiceRecordService) recordUpdateLog(ctx context.Context, record *model.TicketServiceRecord, beforeData *model.TicketServiceRecord, operator string, operatorID uint64) {
+	logCtx := s.getLogContext(operator, operatorID)
+	logService := NewOperationLogService(s.logDAO)
+
+	logService.UpdateLog(ctx, model.LogModuleServiceRecord,
+		record.GetBizID(), record.GetBizNo(), beforeData, record, logCtx)
+}
+
+// recordDeleteLog 记录服务记录删除日志
+func (s *ticketServiceRecordService) recordDeleteLog(ctx context.Context, record *model.TicketServiceRecord, beforeData *model.TicketServiceRecord, operator string, operatorID uint64) {
+	logCtx := s.getLogContext(operator, operatorID)
+	logService := NewOperationLogService(s.logDAO)
+
+	logService.DeleteLog(ctx, model.LogModuleServiceRecord,
+		record.GetBizID(), record.GetBizNo(), beforeData, logCtx)
 }
 
 // TaskCallRepository 通话记录仓库接口

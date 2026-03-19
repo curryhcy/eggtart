@@ -12,6 +12,7 @@ import (
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
+	"eggtart-backend/internal/pkg/gormplugin"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
 
@@ -24,7 +25,7 @@ type TicketService interface {
 	CheckExist(ctx context.Context, req dto.CheckTicketExistReq) (*dto.CheckTicketExistResp, error)
 	List(ctx context.Context, req dto.TicketListReq) (*dto.TicketListResp, error)
 	Detail(ctx context.Context, req dto.TicketDetailReq) (*dto.TicketDetailResp, error)
-	Update(ctx context.Context, req dto.UpdateTicketReq, operator string) error
+	Update(ctx context.Context, req dto.UpdateTicketReq, operator string, operatorID uint64) error
 	Close(ctx context.Context, req dto.CloseTicketReq, operator string, operatorID uint64) error
 	Suspend(ctx context.Context, req dto.SuspendTicketReq, operator string, operatorID uint64) error
 	Unsuspend(ctx context.Context, req dto.UnsuspendTicketReq, operator string, operatorID uint64) error
@@ -37,12 +38,12 @@ type TicketService interface {
 
 // ticketService 工单服务实现
 type ticketService struct {
-	ticketRepo              dao.TicketRepository
-	feedbackFirstLineRepo   dao.TicketFeedbackFirstLineRepository
-	feedbackTextRepo        dao.TicketFeedbackTextRepository
-	flowRepo                dao.TicketFlowRepository
-	dictRepo                dao.DictRepository
-	once                    sync.Once
+	ticketRepo            dao.TicketRepository
+	feedbackFirstLineRepo dao.TicketFeedbackFirstLineRepository
+	feedbackTextRepo      dao.TicketFeedbackTextRepository
+	dictRepo              dao.DictRepository
+	logDAO                *dao.OperationLogDAO
+	once                  sync.Once
 }
 
 var (
@@ -65,8 +66,8 @@ func (s *ticketService) initRepos() {
 		s.ticketRepo = dao.NewTicketRepository(db)
 		s.feedbackFirstLineRepo = dao.NewTicketFeedbackFirstLineRepository(db)
 		s.feedbackTextRepo = dao.NewTicketFeedbackTextRepository(db)
-		s.flowRepo = dao.NewTicketFlowRepository(db)
 		s.dictRepo = dao.NewDictRepository(db)
+		s.logDAO = dao.NewOperationLogDAO(db)
 	})
 }
 
@@ -122,21 +123,20 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 
 	// 创建工单
 	ticket := &model.Ticket{
-		TicketNo:        ticketNo,
-		BusinessType:    req.BusinessType,
-		Source:          model.TicketSource(req.Source),
-		CreateType:      model.TicketCreateType(req.CreateType),
-		CreatedBy:       operator,
-		CreatorID:       operatorID,
-		ComplaintTime:   complaintTime,
-		ComplaintPhone:  req.ComplaintPhone,
-		CategoryID1:     req.CategoryID1,
-		CategoryName1:   categoryName1,
-		CategoryID2:     req.CategoryID2,
-		CategoryName2:   categoryName2,
-		RelatedPolicyNo: req.RelatedPolicyNo,
-		Remark:          req.Remark,
-		Status:          model.TicketStatusPendingAssign,
+		TicketNo:       ticketNo,
+		BusinessType:   req.BusinessType,
+		Source:         model.TicketSource(req.Source),
+		CreateType:     model.TicketCreateType(req.CreateType),
+		CreatedBy:      operator,
+		CreatorID:      operatorID,
+		ComplaintTime:  complaintTime,
+		ComplaintPhone: req.ComplaintPhone,
+		CategoryID1:    req.CategoryID1,
+		CategoryName1:  categoryName1,
+		CategoryID2:    req.CategoryID2,
+		CategoryName2:  categoryName2,
+		Remark:         req.Remark,
+		Status:         model.TicketStatusPendingAssign,
 	}
 
 	if err := s.ticketRepo.Create(ctx, ticket); err != nil {
@@ -179,18 +179,6 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			return nil, err
 		}
 	}
-
-	// 记录流转日志
-	flow := &model.TicketFlow{
-		TicketID:     ticket.ID,
-		TicketNo:     ticket.TicketNo,
-		Action:       model.TicketFlowActionCreate,
-		BeforeStatus: 0,
-		AfterStatus:  ticket.Status,
-		OperatorID:   operatorID,
-		OperatorName: operator,
-	}
-	s.flowRepo.Create(ctx, flow)
 
 	return &dto.CreateTicketResp{
 		TicketID:   ticket.ID,
@@ -267,15 +255,19 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq) (*dto.T
 	}
 
 	query := dao.TicketListQuery{
-		TicketNo:       req.TicketNo,
-		ComplaintPhone: req.ComplaintPhone,
-		Status:         req.Status,
-		AssigneeID:     req.AssigneeID,
-		CategoryID1:    req.CategoryID1,
-		StartTime:      startTime,
-		EndTime:        endTime,
-		Page:           req.Page,
-		PageSize:       req.PageSize,
+		TicketNo:          req.TicketNo,
+		ComplaintPhone:    req.ComplaintPhone,
+		Status:            req.Status,
+		StatusList:        req.StatusList,
+		AssigneeID:        req.AssigneeID,
+		CategoryID1:       req.CategoryID1,
+		StartTime:         startTime,
+		EndTime:           endTime,
+		Page:              req.Page,
+		PageSize:          req.PageSize,
+		Keyword:           req.Keyword,
+		PolicyholderPhone: req.PolicyholderPhone,
+		PolicyholderName:  req.PolicyholderName,
 	}
 
 	tickets, total, err := s.ticketRepo.List(ctx, query)
@@ -286,23 +278,25 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq) (*dto.T
 	list := make([]dto.TicketListItem, 0, len(tickets))
 	for _, ticket := range tickets {
 		list = append(list, dto.TicketListItem{
-			TicketID:       ticket.ID,
-			TicketNo:       ticket.TicketNo,
-			BusinessType:   ticket.BusinessType,
-			Source:         int(ticket.Source),
-			SourceName:     ticket.Source.GetSourceName(),
-			Status:         int(ticket.Status),
-			StatusName:     ticket.Status.GetStatusName(),
-			ComplaintPhone: ticket.ComplaintPhone,
-			CategoryID1:    ticket.CategoryID1,
-			CategoryName1:  ticket.CategoryName1,
-			CategoryID2:    ticket.CategoryID2,
-			CategoryName2:  ticket.CategoryName2,
-			AssigneeID:     ticket.AssigneeID,
-			AssigneeName:   ticket.AssigneeName,
-			CreatedBy:      ticket.CreatedBy,
-			CreatedAt:      dto.FormatTime(&ticket.CreatedAt),
-			UpdatedAt:      dto.FormatTime(&ticket.UpdatedAt),
+			TicketID:          ticket.ID,
+			TicketNo:          ticket.TicketNo,
+			BusinessType:      ticket.BusinessType,
+			Source:            int(ticket.Source),
+			SourceName:        ticket.Source.GetSourceName(),
+			Status:            int(ticket.Status),
+			StatusName:        ticket.Status.GetStatusName(),
+			ComplaintPhone:    ticket.ComplaintPhone,
+			PolicyholderPhone: ticket.PolicyholderPhone,
+			PolicyholderName:  ticket.PolicyholderName,
+			CategoryID1:       ticket.CategoryID1,
+			CategoryName1:     ticket.CategoryName1,
+			CategoryID2:       ticket.CategoryID2,
+			CategoryName2:     ticket.CategoryName2,
+			AssigneeID:        ticket.AssigneeID,
+			AssigneeName:      ticket.AssigneeName,
+			CreatedBy:         ticket.CreatedBy,
+			CreatedAt:         dto.FormatTime(&ticket.CreatedAt),
+			UpdatedAt:         dto.FormatTime(&ticket.UpdatedAt),
 		})
 	}
 
@@ -361,38 +355,39 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 	}
 
 	return &dto.TicketDetailResp{
-		TicketID:        ticket.ID,
-		TicketNo:        ticket.TicketNo,
-		BusinessType:    ticket.BusinessType,
-		Source:          int(ticket.Source),
-		SourceName:      ticket.Source.GetSourceName(),
-		CreateType:      int(ticket.CreateType),
-		CreateTypeName:  s.getCreateTypeName(ticket.CreateType),
-		Status:          int(ticket.Status),
-		StatusName:      ticket.Status.GetStatusName(),
-		ComplaintTime:   dto.FormatTime(ticket.ComplaintTime),
-		ComplaintPhone:  ticket.ComplaintPhone,
-		CategoryID1:     ticket.CategoryID1,
-		CategoryName1:   ticket.CategoryName1,
-		CategoryID2:     ticket.CategoryID2,
-		CategoryName2:   ticket.CategoryName2,
-		RelatedPolicyNo: ticket.RelatedPolicyNo,
-		AssigneeID:      ticket.AssigneeID,
-		AssigneeName:    ticket.AssigneeName,
-		SuspendType:     int(ticket.SuspendType),
-		SuspendTypeName: ticket.SuspendType.GetSuspendTypeName(),
-		SuspendReason:   ticket.SuspendReason,
-		SuspendTime:     dto.FormatTime(ticket.SuspendTime),
-		ResumeTime:      dto.FormatTime(ticket.ResumeTime),
-		CloseReason:     ticket.CloseReason,
-		CloseTime:       dto.FormatTime(ticket.CloseTime),
-		Satisfaction:    ticket.Satisfaction,
-		Remark:          ticket.Remark,
-		CreatedBy:       ticket.CreatedBy,
-		CreatorID:       ticket.CreatorID,
-		CreatedAt:       dto.FormatTime(&ticket.CreatedAt),
-		UpdatedAt:       dto.FormatTime(&ticket.UpdatedAt),
-		FeedbackList:    feedbackList,
+		TicketID:          ticket.ID,
+		TicketNo:          ticket.TicketNo,
+		BusinessType:      ticket.BusinessType,
+		Source:            int(ticket.Source),
+		SourceName:        ticket.Source.GetSourceName(),
+		CreateType:        int(ticket.CreateType),
+		CreateTypeName:    s.getCreateTypeName(ticket.CreateType),
+		Status:            int(ticket.Status),
+		StatusName:        ticket.Status.GetStatusName(),
+		ComplaintTime:     dto.FormatTime(ticket.ComplaintTime),
+		ComplaintPhone:    ticket.ComplaintPhone,
+		PolicyholderPhone: ticket.PolicyholderPhone,
+		PolicyholderName:  ticket.PolicyholderName,
+		CategoryID1:       ticket.CategoryID1,
+		CategoryName1:     ticket.CategoryName1,
+		CategoryID2:       ticket.CategoryID2,
+		CategoryName2:     ticket.CategoryName2,
+		AssigneeID:        ticket.AssigneeID,
+		AssigneeName:      ticket.AssigneeName,
+		SuspendType:       int(ticket.SuspendType),
+		SuspendTypeName:   ticket.SuspendType.GetSuspendTypeName(),
+		SuspendReason:     ticket.SuspendReason,
+		SuspendTime:       dto.FormatTime(ticket.SuspendTime),
+		ResumeTime:        dto.FormatTime(ticket.ResumeTime),
+		CloseReason:       ticket.CloseReason,
+		CloseTime:         dto.FormatTime(ticket.CloseTime),
+		Satisfaction:      ticket.Satisfaction,
+		Remark:            ticket.Remark,
+		CreatedBy:         ticket.CreatedBy,
+		CreatorID:         ticket.CreatorID,
+		CreatedAt:         dto.FormatTime(&ticket.CreatedAt),
+		UpdatedAt:         dto.FormatTime(&ticket.UpdatedAt),
+		FeedbackList:      feedbackList,
 	}, nil
 }
 
@@ -409,7 +404,7 @@ func (s *ticketService) getCreateTypeName(createType model.TicketCreateType) str
 }
 
 // Update 修改工单
-func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, operator string) error {
+func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, operator string, operatorID uint64) error {
 	s.initRepos()
 
 	ticket, err := s.ticketRepo.FindByID(ctx, req.TicketID)
@@ -421,6 +416,9 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 		return errors.New("已关闭工单不能修改")
 	}
 
+	// 保存更新前的数据（用于日志）
+	beforeData := *ticket
+
 	// 更新字段
 	if req.BusinessType != "" {
 		ticket.BusinessType = req.BusinessType
@@ -431,27 +429,16 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	if req.CategoryID2 > 0 {
 		ticket.CategoryID2 = req.CategoryID2
 	}
-	if req.RelatedPolicyNo != "" {
-		ticket.RelatedPolicyNo = req.RelatedPolicyNo
-	}
 	if req.Remark != "" {
 		ticket.Remark = req.Remark
 	}
 
+	// 将更新前数据存入 context，供 GORM 钩子使用
+	ctx = gormplugin.WithBeforeData(ctx, &beforeData)
+
 	if err := s.ticketRepo.Update(ctx, ticket); err != nil {
 		return err
 	}
-
-	// 记录流转日志
-	flow := &model.TicketFlow{
-		TicketID:     ticket.ID,
-		TicketNo:     ticket.TicketNo,
-		Action:       model.TicketFlowActionUpdate,
-		BeforeStatus: ticket.Status,
-		AfterStatus:  ticket.Status,
-		OperatorName: operator,
-	}
-	s.flowRepo.Create(ctx, flow)
 
 	return nil
 }
@@ -469,23 +456,11 @@ func (s *ticketService) Close(ctx context.Context, req dto.CloseTicketReq, opera
 		return errors.New("当前状态不能关闭工单")
 	}
 
-	beforeStatus := ticket.Status
 	if err := s.ticketRepo.Close(ctx, req.TicketID, req.CloseReason, req.Satisfaction); err != nil {
 		return err
 	}
 
-	// 记录流转日志
-	flow := &model.TicketFlow{
-		TicketID:     ticket.ID,
-		TicketNo:     ticket.TicketNo,
-		Action:       model.TicketFlowActionClose,
-		BeforeStatus: beforeStatus,
-		AfterStatus:  model.TicketStatusClosed,
-		OperatorID:   operatorID,
-		OperatorName: operator,
-		Content:      req.CloseReason,
-	}
-	s.flowRepo.Create(ctx, flow)
+	// 操作日志通过GORM钩子自动记录
 
 	return nil
 }
@@ -503,23 +478,11 @@ func (s *ticketService) Suspend(ctx context.Context, req dto.SuspendTicketReq, o
 		return errors.New("当前状态不能挂起工单")
 	}
 
-	beforeStatus := ticket.Status
 	if err := s.ticketRepo.Suspend(ctx, req.TicketID, model.SuspendType(req.SuspendType), req.SuspendReason); err != nil {
 		return err
 	}
 
-	// 记录流转日志
-	flow := &model.TicketFlow{
-		TicketID:     ticket.ID,
-		TicketNo:     ticket.TicketNo,
-		Action:       model.TicketFlowActionSuspend,
-		BeforeStatus: beforeStatus,
-		AfterStatus:  model.TicketStatusSuspended,
-		OperatorID:   operatorID,
-		OperatorName: operator,
-		Content:      req.SuspendReason,
-	}
-	s.flowRepo.Create(ctx, flow)
+	// 操作日志通过GORM钩子自动记录
 
 	return nil
 }
@@ -537,22 +500,11 @@ func (s *ticketService) Unsuspend(ctx context.Context, req dto.UnsuspendTicketRe
 		return errors.New("当前状态不是挂起状态")
 	}
 
-	beforeStatus := ticket.Status
 	if err := s.ticketRepo.Unsuspend(ctx, req.TicketID); err != nil {
 		return err
 	}
 
-	// 记录流转日志
-	flow := &model.TicketFlow{
-		TicketID:     ticket.ID,
-		TicketNo:     ticket.TicketNo,
-		Action:       model.TicketFlowActionUnsuspend,
-		BeforeStatus: beforeStatus,
-		AfterStatus:  model.TicketStatusPending,
-		OperatorID:   operatorID,
-		OperatorName: operator,
-	}
-	s.flowRepo.Create(ctx, flow)
+	// 操作日志通过GORM钩子自动记录
 
 	return nil
 }
@@ -570,22 +522,11 @@ func (s *ticketService) Resume(ctx context.Context, req dto.ResumeTicketReq, ope
 		return errors.New("当前状态不能恢复工单")
 	}
 
-	beforeStatus := ticket.Status
 	if err := s.ticketRepo.Resume(ctx, req.TicketID); err != nil {
 		return err
 	}
 
-	// 记录流转日志
-	flow := &model.TicketFlow{
-		TicketID:     ticket.ID,
-		TicketNo:     ticket.TicketNo,
-		Action:       model.TicketFlowActionResume,
-		BeforeStatus: beforeStatus,
-		AfterStatus:  model.TicketStatusProcessing,
-		OperatorID:   operatorID,
-		OperatorName: operator,
-	}
-	s.flowRepo.Create(ctx, flow)
+	// 操作日志通过GORM钩子自动记录
 
 	return nil
 }
@@ -643,17 +584,7 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 		}
 	}
 
-	// 记录流转日志
-	flow := &model.TicketFlow{
-		TicketID:     ticket.ID,
-		TicketNo:     ticket.TicketNo,
-		Action:       model.TicketFlowActionAppend,
-		BeforeStatus: ticket.Status,
-		AfterStatus:  ticket.Status,
-		OperatorID:   operatorID,
-		OperatorName: operator,
-	}
-	s.flowRepo.Create(ctx, flow)
+	// 操作日志通过GORM钩子自动记录
 
 	return nil
 }
@@ -674,10 +605,6 @@ func (s *ticketService) Assign(ctx context.Context, req dto.AssignTicketReq, ope
 	// 查询处理人姓名（这里简化处理，实际应该从用户服务查询）
 	assigneeName := strconv.FormatUint(req.AssigneeID, 10)
 
-	beforeStatus := ticket.Status
-	oldAssigneeID := ticket.AssigneeID
-	oldAssigneeName := ticket.AssigneeName
-
 	if err := s.ticketRepo.Assign(ctx, req.TicketID, req.AssigneeID, assigneeName); err != nil {
 		return err
 	}
@@ -687,22 +614,7 @@ func (s *ticketService) Assign(ctx context.Context, req dto.AssignTicketReq, ope
 		s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusPending)
 	}
 
-	// 记录流转日志
-	flow := &model.TicketFlow{
-		TicketID:        ticket.ID,
-		TicketNo:        ticket.TicketNo,
-		Action:          model.TicketFlowActionAssign,
-		BeforeStatus:    beforeStatus,
-		AfterStatus:     model.TicketStatusPending,
-		OperatorID:      operatorID,
-		OperatorName:    operator,
-		OldAssigneeID:   oldAssigneeID,
-		OldAssigneeName: oldAssigneeName,
-		NewAssigneeID:   req.AssigneeID,
-		NewAssigneeName: assigneeName,
-		Content:         req.Remark,
-	}
-	s.flowRepo.Create(ctx, flow)
+	// 操作日志通过GORM钩子自动记录
 
 	return nil
 }
@@ -750,29 +662,11 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 	// 查询处理人姓名（这里简化处理）
 	assigneeName := strconv.FormatUint(req.AssigneeID, 10)
 
-	oldAssigneeID := ticket.AssigneeID
-	oldAssigneeName := ticket.AssigneeName
-
 	if err := s.ticketRepo.Assign(ctx, req.TicketID, req.AssigneeID, assigneeName); err != nil {
 		return err
 	}
 
-	// 记录流转日志
-	flow := &model.TicketFlow{
-		TicketID:        ticket.ID,
-		TicketNo:        ticket.TicketNo,
-		Action:          model.TicketFlowActionTransfer,
-		BeforeStatus:    ticket.Status,
-		AfterStatus:     ticket.Status,
-		OperatorID:      operatorID,
-		OperatorName:    operator,
-		OldAssigneeID:   oldAssigneeID,
-		OldAssigneeName: oldAssigneeName,
-		NewAssigneeID:   req.AssigneeID,
-		NewAssigneeName: assigneeName,
-		Content:         req.Remark,
-	}
-	s.flowRepo.Create(ctx, flow)
+	// 操作日志通过GORM钩子自动记录
 
 	return nil
 }

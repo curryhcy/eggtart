@@ -107,6 +107,14 @@ paths:
                   type: string
                   description: 投诉电话，支持手机号/固话
                   example: "13800138000"
+                policyholderPhone:
+                  type: string
+                  description: 投保人手机号
+                  example: "13900139000"
+                policyholderName:
+                  type: string
+                  description: 投保人姓名
+                  example: "王五"
                 categoryId1:
                   type: integer
                   description: 一级分类ID
@@ -115,10 +123,6 @@ paths:
                   type: integer
                   description: 二级分类ID
                   example: 2
-                relatedPolicyNo:
-                  type: string
-                  description: 关联保单号
-                  example: POL202403180001
                 remark:
                   type: string
                   description: 备注
@@ -256,8 +260,17 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/TicketStatus'
-          description: 工单状态
+          description: 工单状态（单选）
           example: 2
+        - name: statusList
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: integer
+          description: 工单状态数组（多选），如[1,2,3]
+          example: [1, 2, 3]
         - name: assigneeId
           in: query
           required: false
@@ -288,6 +301,27 @@ paths:
             format: date-time
           description: 创建结束时间
           example: 2026-03-31 23:59:59
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 综合查询：投保人手机号/投诉电话/投保人姓名
+          example: "13800138000"
+        - name: policyholderPhone
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 投保人手机号
+          example: "13900139000"
+        - name: policyholderName
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 投保人姓名
+          example: "王五"
       responses:
         '200':
           description: 成功
@@ -328,6 +362,12 @@ paths:
                                 complaintPhone:
                                   type: string
                                   example: "13800138000"
+                                policyholderPhone:
+                                  type: string
+                                  example: "13900139000"
+                                policyholderName:
+                                  type: string
+                                  example: "王五"
                                 categoryId1:
                                   type: integer
                                   example: 1
@@ -413,6 +453,12 @@ paths:
                           complaintPhone:
                             type: string
                             example: "13800138000"
+                          policyholderPhone:
+                            type: string
+                            example: "13900139000"
+                          policyholderName:
+                            type: string
+                            example: "王五"
                           categoryId1:
                             type: integer
                             example: 1
@@ -425,9 +471,6 @@ paths:
                           categoryName2:
                             type: string
                             example: 平安
-                          relatedPolicyNo:
-                            type: string
-                            example: POL202403180001
                           assigneeId:
                             type: integer
                             example: 100
@@ -466,6 +509,18 @@ paths:
                                 upgradeReason:
                                   type: string
                                   example: 客户要求投诉
+                                categoryId1:
+                                  type: integer
+                                  example: 1
+                                categoryName1:
+                                  type: string
+                                  example: 保司反馈
+                                categoryId2:
+                                  type: integer
+                                  example: 2
+                                categoryName2:
+                                  type: string
+                                  example: 平安
                                 relatedPolicy:
                                   type: string
                                   example: POL202403180001
@@ -510,10 +565,6 @@ paths:
                   type: integer
                   description: 二级分类ID
                   example: 3
-                relatedPolicyNo:
-                  type: string
-                  description: 关联保单号
-                  example: POL202403180002
                 remark:
                   type: string
                   description: 备注
@@ -535,7 +586,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [ticketId, closeReason]
+              required: [ticketId]
               properties:
                 ticketId:
                   type: integer
@@ -568,7 +619,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [ticketId, suspendType, suspendReason]
+              required: [ticketId]
               properties:
                 ticketId:
                   type: integer
@@ -818,10 +869,14 @@ paths:
                             remark:
                               type: string
                               example: 客户同意处理方案
-                            createdBy:
+                            operatorName:
                               type: string
                               example: 张三
                             createdAt:
+                              type: string
+                              format: date-time
+                              example: 2026-03-18 14:30:25
+                            updatedAt:
                               type: string
                               format: date-time
                               example: 2026-03-18 14:30:25
@@ -1131,3 +1186,275 @@ paths:
                                   label:
                                     type: string
                                     example: 国任
+
+  # ===================== 五、操作日志接口 =====================
+  /operationLog/list:
+    get:
+      summary: 查询操作日志列表
+      description: 根据业务模块和业务ID查询操作日志列表
+      parameters:
+        - name: module
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [ticket, ticket_feedback, service_record]
+          description: 业务模块
+          example: ticket
+        - name: bizId
+          in: query
+          required: true
+          schema:
+            type: string
+          description: 业务ID
+          example: "123"
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 页码
+          example: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 10
+          description: 每页数量
+          example: 10
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                logId:
+                                  type: integer
+                                  example: 10001
+                                module:
+                                  type: string
+                                  example: ticket
+                                moduleName:
+                                  type: string
+                                  example: 工单管理
+                                action:
+                                  type: integer
+                                  example: 1
+                                actionName:
+                                  type: string
+                                  example: 新增
+                                bizId:
+                                  type: string
+                                  example: "123"
+                                bizNo:
+                                  type: string
+                                  example: 20260318000001
+                                operatorId:
+                                  type: integer
+                                  example: 100
+                                operatorName:
+                                  type: string
+                                  example: 张三
+                                operationDesc:
+                                  type: string
+                                  example: 创建工单
+                                createdAt:
+                                  type: string
+                                  example: 2026-03-18 10:30:00
+                          total:
+                            type: integer
+                            example: 5
+                          page:
+                            type: integer
+                            example: 1
+                          pageSize:
+                            type: integer
+                            example: 10
+  /operationLog/detail:
+    get:
+      summary: 查询操作日志详情
+      description: 根据日志ID查询操作日志详情
+      parameters:
+        - name: logId
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: 日志ID
+          example: 10001
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          logId:
+                            type: integer
+                            example: 10002
+                          module:
+                            type: string
+                            example: ticket
+                          moduleName:
+                            type: string
+                            example: 工单管理
+                          action:
+                            type: integer
+                            example: 2
+                          actionName:
+                            type: string
+                            example: 修改
+                          bizId:
+                            type: string
+                            example: "123"
+                          bizNo:
+                            type: string
+                            example: 20260318000001
+                          operatorId:
+                            type: integer
+                            example: 101
+                          operatorName:
+                            type: string
+                            example: 李四
+                          operationDesc:
+                            type: string
+                            example: 分配工单
+                          beforeData:
+                            type: object
+                            example:
+                              status: 1
+                              assigneeId: 0
+                          afterData:
+                            type: object
+                            example:
+                              status: 2
+                              assigneeId: 100
+                          diffData:
+                            type: object
+                            example:
+                              status:
+                                before: 1
+                                after: 2
+                              assigneeId:
+                                before: 0
+                                after: 100
+                          ipAddress:
+                            type: string
+                            example: 192.168.1.100
+                          requestUrl:
+                            type: string
+                            example: /api/v1/ticket/assign
+                          requestMethod:
+                            type: string
+                            example: POST
+                          createdAt:
+                            type: string
+                            example: 2026-03-18 12:01:10
+  /operationLog/ticket:
+    get:
+      summary: 查询工单操作日志（快捷接口）
+      description: 根据工单ID查询该工单的所有操作日志
+      parameters:
+        - name: ticketId
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: 工单ID
+          example: 123
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 页码
+          example: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 10
+          description: 每页数量
+          example: 10
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/BaseResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          list:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                logId:
+                                  type: integer
+                                  example: 10001
+                                module:
+                                  type: string
+                                  example: ticket
+                                moduleName:
+                                  type: string
+                                  example: 工单管理
+                                action:
+                                  type: integer
+                                  example: 1
+                                actionName:
+                                  type: string
+                                  example: 新增
+                                bizId:
+                                  type: string
+                                  example: "123"
+                                bizNo:
+                                  type: string
+                                  example: 20260318000001
+                                operatorId:
+                                  type: integer
+                                  example: 100
+                                operatorName:
+                                  type: string
+                                  example: 一线-xxx-张三
+                                operationDesc:
+                                  type: string
+                                  example: 创建工单
+                                createdAt:
+                                  type: string
+                                  example: 2025-03-11 11:59:40
+                          total:
+                            type: integer
+                            example: 5
+                          page:
+                            type: integer
+                            example: 1
+                          pageSize:
+                            type: integer
+                            example: 10
