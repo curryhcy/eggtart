@@ -6,7 +6,6 @@ import "time"
 type CallPhoneAssociation struct {
 	ID            uint64     `json:"id" gorm:"primaryKey;column:id;autoIncrement"`
 	MainID        string     `json:"main_id" gorm:"column:main_id;type:varchar(64);not null;comment:当前通话唯一ID（前端传入）"`
-	CallID        *string    `json:"call_id" gorm:"column:call_id;type:varchar(64);comment:通话ID（可选，便于和通话表关联）"`
 	IncomingPhone string     `json:"incoming_phone" gorm:"column:incoming_phone;type:varchar(32);not null;comment:当前进线手机号"`
 	ProvidedPhone string     `json:"provided_phone" gorm:"column:provided_phone;type:varchar(32);not null;comment:用户提供的新手机号"`
 	CreatedBy     string     `json:"created_by" gorm:"column:created_by;type:varchar(64);comment:创建人"`
