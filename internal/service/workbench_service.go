@@ -1092,6 +1092,7 @@ func (s *workbenchService) GetSMSInsurancePlaceholderQuery(ctx *gin.Context, req
 		logger.Error(ctx, "GetSMSInsurancePlaceholderQuery third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+	logger.InfoJSON(ctx, "GetSMSInsurancePlaceholderQuery third-party loginBody: %+v", loginBody)
 
 	body, err := client.SMSInsurancePlaceholderQuery(requestCtx, loginBody.Token, milkteaapi.SMSInsurancePlaceholderQueryRequest{
 		SMSSign:     strings.TrimSpace(req.SMSSign),

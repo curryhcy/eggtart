@@ -23,6 +23,12 @@ type RegisterRequest struct {
 	Phone    string `json:"phone"`
 }
 
+type MilkteaInfo struct {
+	Token     string `json:"token"`
+	LarkState string `json:"lark_state"`
+	KefuLevel int    `json:"kefu_level"`
+}
+
 type UserInfo struct {
 	ID             uint               `json:"id"`
 	Username       string             `json:"username"`
@@ -34,4 +40,5 @@ type UserInfo struct {
 	Permissions    []model.Permission `json:"permissions,omitempty"`
 	DepartmentName string             `json:"department_name,omitempty"`
 	Roles          []model.Role       `json:"roles,omitempty"`
+	MilkteaInfo    *MilkteaInfo       `json:"milktea_info,omitempty"`
 }

@@ -29,6 +29,7 @@ type SupportLoginBody struct {
 	LarkState          string   `json:"lark_state"`
 	PhoneBound         bool     `json:"phone_bound"`
 	IsCustomerManager  int      `json:"is_customer_manager"`
+	KefuLevel          int      `json:"kefu_level"` // 客服级别
 }
 
 // GetCustomerInfoRequest 客户信息查询请求

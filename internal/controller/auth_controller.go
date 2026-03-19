@@ -3,10 +3,12 @@ package controller
 import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -101,6 +103,22 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 		Permissions:    permissions,
 		Roles:          roles,
 		DepartmentName: department.Name,
+	}
+
+	// 非阻断：主登录成功后再尝试获取第三方登录信息，失败不影响登录接口返回
+	email := strings.TrimSpace(user.Email)
+	if email != "" {
+		thirdClient := milkteaapi.NewClient("", nil)
+		loginBody, thirdErr := thirdClient.Login(reqCtx, email)
+		if thirdErr != nil {
+			logger.Error(ctx, "third-party login failed: email=%s err=%v", email, thirdErr)
+		} else {
+			userInfo.MilkteaInfo = &dto.MilkteaInfo{
+				Token:     loginBody.Token,
+				LarkState: loginBody.LarkState,
+				KefuLevel: loginBody.KefuLevel,
+			}
+		}
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.LoginResponse{
