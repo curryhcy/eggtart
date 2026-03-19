@@ -502,3 +502,83 @@ func (c *WorkbenchController) GetSMSInsuranceSend(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// SaveCallPhoneAssociation POST /api/v1/workbench/callPhoneAssociation
+// 请求体: {"mainId":"...","callId":"...","incomingPhone":"...","providedPhone":"..."}
+func (c *WorkbenchController) SaveCallPhoneAssociation(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchCallPhoneAssociationSaveRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "SaveCallPhoneAssociation 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	req.MainID = strings.TrimSpace(req.MainID)
+	req.IncomingPhone = strings.TrimSpace(req.IncomingPhone)
+	req.ProvidedPhone = strings.TrimSpace(req.ProvidedPhone)
+	if req.MainID == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "mainId 不能为空"))
+		return
+	}
+	if req.IncomingPhone == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "incomingPhone 不能为空"))
+		return
+	}
+	if req.ProvidedPhone == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "providedPhone 不能为空"))
+		return
+	}
+
+	resp, err := c.service.SaveCallPhoneAssociation(ctx, req, claims)
+	if err != nil {
+		logger.Error(ctx, "SaveCallPhoneAssociation service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "保存手机号关联失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// QueryCallPhoneAssociation POST /api/v1/workbench/callPhoneAssociation/query
+// 请求体: {"mainId":"...","incomingPhone":"..."}
+func (c *WorkbenchController) QueryCallPhoneAssociation(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Error(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchCallPhoneAssociationQueryRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "QueryCallPhoneAssociation 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
+		return
+	}
+	req.MainID = strings.TrimSpace(req.MainID)
+	req.IncomingPhone = strings.TrimSpace(req.IncomingPhone)
+	if req.MainID == "" && req.IncomingPhone == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "mainId 和 incomingPhone 不能同时为空"))
+		return
+	}
+
+	resp, err := c.service.QueryCallPhoneAssociation(ctx, req, claims)
+	if err != nil {
+		logger.Error(ctx, "QueryCallPhoneAssociation service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询关联手机号失败"))
+		return
+	}
+	if resp == nil {
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.WorkbenchCallPhoneAssociationQueryResponse{ProvidedPhones: []string{}, MatchBy: "none"}))
+		return
+	}
+	if resp.ProvidedPhones == nil {
+		resp.ProvidedPhones = []string{}
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

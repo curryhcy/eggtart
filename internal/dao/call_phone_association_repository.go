@@ -1,0 +1,88 @@
+package dao
+
+import (
+	"context"
+	"eggtart-backend/internal/model"
+
+	"gorm.io/gorm"
+)
+
+type CallPhoneAssociationRepository interface {
+	Create(ctx context.Context, row *model.CallPhoneAssociation) error
+	FindActiveByUniqueKey(ctx context.Context, mainID, incomingPhone, providedPhone string) (*model.CallPhoneAssociation, error)
+	FindActiveByMainID(ctx context.Context, mainID string) ([]model.CallPhoneAssociation, error)
+	FindActiveByIncomingPhone(ctx context.Context, incomingPhone string) ([]model.CallPhoneAssociation, error)
+	FindLatestActiveByIncomingPhone(ctx context.Context, incomingPhone string) (*model.CallPhoneAssociation, error)
+}
+
+type callPhoneAssociationRepository struct {
+	db *gorm.DB
+}
+
+func NewCallPhoneAssociationRepository(db *gorm.DB) CallPhoneAssociationRepository {
+	return &callPhoneAssociationRepository{db: db}
+}
+
+func (r *callPhoneAssociationRepository) Create(ctx context.Context, row *model.CallPhoneAssociation) error {
+	return r.db.WithContext(ctx).Create(row).Error
+}
+
+func (r *callPhoneAssociationRepository) FindActiveByUniqueKey(ctx context.Context, mainID, incomingPhone, providedPhone string) (*model.CallPhoneAssociation, error) {
+	var row model.CallPhoneAssociation
+	err := r.db.WithContext(ctx).
+		Where("main_id = ? AND incoming_phone = ? AND provided_phone = ? AND is_deleted = 0", mainID, incomingPhone, providedPhone).
+		First(&row).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *callPhoneAssociationRepository) FindActiveByMainID(ctx context.Context, mainID string) ([]model.CallPhoneAssociation, error) {
+	if mainID == "" {
+		return []model.CallPhoneAssociation{}, nil
+	}
+	var rows []model.CallPhoneAssociation
+	err := r.db.WithContext(ctx).
+		Where("main_id = ? AND is_deleted = 0", mainID).
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (r *callPhoneAssociationRepository) FindActiveByIncomingPhone(ctx context.Context, incomingPhone string) ([]model.CallPhoneAssociation, error) {
+	if incomingPhone == "" {
+		return []model.CallPhoneAssociation{}, nil
+	}
+	var rows []model.CallPhoneAssociation
+	err := r.db.WithContext(ctx).
+		Where("incoming_phone = ? AND is_deleted = 0", incomingPhone).
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (r *callPhoneAssociationRepository) FindLatestActiveByIncomingPhone(ctx context.Context, incomingPhone string) (*model.CallPhoneAssociation, error) {
+	if incomingPhone == "" {
+		return nil, nil
+	}
+	var row model.CallPhoneAssociation
+	err := r.db.WithContext(ctx).
+		Where("incoming_phone = ? AND is_deleted = 0", incomingPhone).
+		Order("id DESC").
+		First(&row).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &row, nil
+}

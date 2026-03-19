@@ -5,6 +5,7 @@ import (
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/dto/enum"
+	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
@@ -32,12 +33,15 @@ type WorkbenchService interface {
 	GetSMSTemplateSelfIndex(*gin.Context, dto.WorkbenchSMSTemplateSelfIndexRequest, *utils.Claims) (*dto.WorkbenchSMSTemplateSelfIndexResponse, error)
 	GetSMSInsurancePlaceholderQuery(*gin.Context, dto.WorkbenchSMSPlaceholderQueryRequest, *utils.Claims) (*dto.WorkbenchSMSPlaceholderQueryResponse, error)
 	GetSMSInsuranceSend(*gin.Context, dto.WorkbenchSMSInsuranceSendRequest, *utils.Claims) (*dto.WorkbenchSMSInsuranceSendResponse, error)
+	SaveCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationSaveRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationSaveResponse, error)
+	QueryCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationQueryRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryResponse, error)
 	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
 }
 
 type workbenchService struct {
-	repo dao.TaskCallRepository
-	once sync.Once
+	repo            dao.TaskCallRepository
+	associationRepo dao.CallPhoneAssociationRepository
+	once            sync.Once
 }
 
 var (
@@ -58,8 +62,17 @@ func (s *workbenchService) getRepo() dao.TaskCallRepository {
 	}
 	s.once.Do(func() {
 		s.repo = dao.NewTaskCallRepository(database.GetDB())
+		s.associationRepo = dao.NewCallPhoneAssociationRepository(database.GetDB())
 	})
 	return s.repo
+}
+
+func (s *workbenchService) getAssociationRepo() dao.CallPhoneAssociationRepository {
+	if s.associationRepo != nil {
+		return s.associationRepo
+	}
+	s.getRepo()
+	return s.associationRepo
 }
 
 func parseTimePtr(layout, val string) *time.Time {
@@ -649,6 +662,131 @@ func (s *workbenchService) SaveInsuranceBlockUser(ctx *gin.Context, req dto.Work
 		Code:    thirdResp.Code,
 		Message: thirdResp.Message,
 	}, nil
+}
+
+func (s *workbenchService) SaveCallPhoneAssociation(ctx *gin.Context, req dto.WorkbenchCallPhoneAssociationSaveRequest, claims *utils.Claims) (*dto.WorkbenchCallPhoneAssociationSaveResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	mainID := strings.TrimSpace(req.MainID)
+	incomingPhone := strings.TrimSpace(req.IncomingPhone)
+	providedPhone := strings.TrimSpace(req.ProvidedPhone)
+	if mainID == "" {
+		return nil, errors.New("mainId is required")
+	}
+	if incomingPhone == "" {
+		return nil, errors.New("incomingPhone is required")
+	}
+	if providedPhone == "" {
+		return nil, errors.New("providedPhone is required")
+	}
+
+	repo := s.getAssociationRepo()
+	existed, err := repo.FindActiveByUniqueKey(ctx.Request.Context(), mainID, incomingPhone, providedPhone)
+	if err != nil {
+		return nil, err
+	}
+	if existed != nil {
+		return &dto.WorkbenchCallPhoneAssociationSaveResponse{
+			ID:            existed.ID,
+			MainID:        existed.MainID,
+			IncomingPhone: existed.IncomingPhone,
+			ProvidedPhone: existed.ProvidedPhone,
+		}, nil
+	}
+
+	operator := strconv.FormatUint(uint64(claims.UserID), 10)
+	row := &model.CallPhoneAssociation{
+		MainID:        mainID,
+		IncomingPhone: incomingPhone,
+		ProvidedPhone: providedPhone,
+		CreatedBy:     operator,
+		UpdatedBy:     operator,
+		IsDeleted:     0,
+	}
+	if err := repo.Create(ctx.Request.Context(), row); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "duplicate") {
+			// 并发下重复写入时，回查并返回已有记录，保持接口幂等
+			existed, qErr := repo.FindActiveByUniqueKey(ctx.Request.Context(), mainID, incomingPhone, providedPhone)
+			if qErr == nil && existed != nil {
+				return &dto.WorkbenchCallPhoneAssociationSaveResponse{
+					ID:            existed.ID,
+					MainID:        existed.MainID,
+					IncomingPhone: existed.IncomingPhone,
+					ProvidedPhone: existed.ProvidedPhone,
+				}, nil
+			}
+		}
+		return nil, err
+	}
+
+	return &dto.WorkbenchCallPhoneAssociationSaveResponse{
+		ID:            row.ID,
+		MainID:        row.MainID,
+		IncomingPhone: row.IncomingPhone,
+		ProvidedPhone: row.ProvidedPhone,
+	}, nil
+}
+
+func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.WorkbenchCallPhoneAssociationQueryRequest, claims *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	mainID := strings.TrimSpace(req.MainID)
+	incomingPhone := strings.TrimSpace(req.IncomingPhone)
+	repo := s.getAssociationRepo()
+
+	result := &dto.WorkbenchCallPhoneAssociationQueryResponse{
+		ProvidedPhones: []string{},
+		MatchBy:        "none",
+	}
+
+	if mainID != "" {
+		rows, err := repo.FindActiveByMainID(ctx.Request.Context(), mainID)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) > 0 {
+			result.ProvidedPhones = dedupProvidedPhones(rows)
+			result.MatchBy = "mainId"
+			return result, nil
+		}
+	}
+
+	if incomingPhone != "" {
+		latest, err := repo.FindLatestActiveByIncomingPhone(ctx.Request.Context(), incomingPhone)
+		if err != nil {
+			return nil, err
+		}
+		if latest != nil {
+			p := strings.TrimSpace(latest.ProvidedPhone)
+			if p != "" {
+				result.ProvidedPhones = []string{p}
+				result.MatchBy = "incomingPhone"
+			}
+		}
+	}
+
+	return result, nil
+}
+
+func dedupProvidedPhones(rows []model.CallPhoneAssociation) []string {
+	seen := make(map[string]struct{}, len(rows))
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		p := strings.TrimSpace(r.ProvidedPhone)
+		if p == "" {
+			continue
+		}
+		if _, ok := seen[p]; ok {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, p)
+	}
+	return out
 }
 
 func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error) {
