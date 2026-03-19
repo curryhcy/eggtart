@@ -21,6 +21,7 @@ type TicketJobService interface {
 // ticketJobService 工单定时任务服务实现
 type ticketJobService struct {
 	ticketRepo dao.TicketRepository
+	roleRepo   dao.RoleRepository
 	ticker     *time.Ticker
 	stopChan   chan bool
 	once       sync.Once
@@ -46,6 +47,7 @@ func (s *ticketJobService) initRepos() {
 	s.once.Do(func() {
 		db := database.GetDB()
 		s.ticketRepo = dao.NewTicketRepository(db)
+		s.roleRepo = dao.NewRoleRepository(db)
 	})
 }
 
@@ -94,23 +96,32 @@ func (s *ticketJobService) autoAssignTickets() {
 		return
 	}
 
-	// 获取在线处理人员列表（这里简化处理，实际应该从用户服务获取）
-	// 假设所有用户ID 1-10都是处理人员
-	assignees := []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
+	// 获取具有接单权限的二线坐席用户列表（角色为secondLineSeat且接单开关开启）
+	users, err := s.getSecondLineSeatsWithAcceptOrderSwitch(ctx)
+	if err != nil {
+		logger.Error(nil, "获取二线坐席列表失败: %v", err)
+		return
+	}
+
+	if len(users) == 0 {
+		logger.Info(nil, "没有可用的二线坐席（接单开关关闭或无二线坐席角色）")
+		return
+	}
 
 	// 查询每个处理人员的待处理工单数量
 	type assigneeLoad struct {
 		id    uint64
+		name  string
 		count int64
 	}
-	loads := make([]assigneeLoad, 0, len(assignees))
+	loads := make([]assigneeLoad, 0, len(users))
 
-	for _, assigneeID := range assignees {
-		count, err := s.ticketRepo.CountPendingByAssignee(ctx, assigneeID)
+	for _, user := range users {
+		count, err := s.ticketRepo.CountPendingByAssignee(ctx, uint64(user.ID))
 		if err != nil {
 			continue
 		}
-		loads = append(loads, assigneeLoad{id: assigneeID, count: count})
+		loads = append(loads, assigneeLoad{id: uint64(user.ID), name: user.Nickname, count: count})
 	}
 
 	// 按工单数量升序排序
@@ -125,7 +136,10 @@ func (s *ticketJobService) autoAssignTickets() {
 		}
 
 		assignee := loads[i]
-		assigneeName := "处理人" + string(rune(assignee.id))
+		assigneeName := assignee.name
+		if assigneeName == "" {
+			assigneeName = "处理人" + string(rune(assignee.id))
+		}
 
 		// 分配工单
 		err := s.ticketRepo.Assign(ctx, ticket.ID, assignee.id, assigneeName)
@@ -150,4 +164,24 @@ func (s *ticketJobService) autoAssignTickets() {
 			return loads[i].count < loads[j].count
 		})
 	}
+}
+
+// getSecondLineSeatsWithAcceptOrderSwitch 获取具有接单权限的二线坐席用户列表
+// 条件：用户角色为secondLineSeat，且接单开关开启（accept_order_switch=1）
+func (s *ticketJobService) getSecondLineSeatsWithAcceptOrderSwitch(ctx context.Context) ([]model.User, error) {
+	// 1. 查询具有secondLineSeat角色的所有用户
+	users, err := s.roleRepo.FindUsersByRoleCode(ctx, "secondLineSeat")
+	if err != nil {
+		return nil, err
+	}
+
+	// 2. 过滤出接单开关开启的用户
+	var filteredUsers []model.User
+	for _, user := range users {
+		if user.AcceptOrderSwitch == 1 {
+			filteredUsers = append(filteredUsers, user)
+		}
+	}
+
+	return filteredUsers, nil
 }

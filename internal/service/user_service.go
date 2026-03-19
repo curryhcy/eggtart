@@ -76,15 +76,16 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 			}
 		}
 		userList = append(userList, dto.UserListItem{
-			ID:           user.ID,
-			Username:     user.Username,
-			Nickname:     user.Nickname,
-			Email:        user.Email,
-			Phone:        user.Phone,
-			Status:       user.Status,
-			DepartmentID: user.DepartmentID,
-			RoleIDs:      roleIds,
-			Qnos:         user.Qnos,
+			ID:                user.ID,
+			Username:          user.Username,
+			Nickname:          user.Nickname,
+			Email:             user.Email,
+			Phone:             user.Phone,
+			Status:            user.Status,
+			DepartmentID:      user.DepartmentID,
+			RoleIDs:           roleIds,
+			Qnos:              user.Qnos,
+			AcceptOrderSwitch: user.AcceptOrderSwitch,
 		})
 	}
 	return userList, total, nil
@@ -120,14 +121,15 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 		return err
 	}
 	user := &model.User{
-		Username:     req.Username,
-		Password:     hashedPassword,
-		Nickname:     req.Nickname,
-		Email:        req.Email,
-		Phone:        req.Phone,
-		Status:       int(req.Status),
-		DepartmentID: req.DepartmentID,
-		Qnos:         req.Qnos,
+		Username:          req.Username,
+		Password:          hashedPassword,
+		Nickname:          req.Nickname,
+		Email:             req.Email,
+		Phone:             req.Phone,
+		Status:            int(req.Status),
+		DepartmentID:      req.DepartmentID,
+		Qnos:              req.Qnos,
+		AcceptOrderSwitch: int(req.AcceptOrderSwitch),
 	}
 	if err := s.getRepo().Create(ctx, user); err != nil {
 		return err
@@ -182,17 +184,18 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 	}
 	// 更新用户信息
 	updatedUser := &model.User{
-		Username:     user.Username,
-		Nickname:     user.Nickname,
-		Email:        user.Email,
-		Phone:        user.Phone,
-		Status:       int(user.Status),
-		DepartmentID: user.DepartmentID,
-		Password:     currentUser.Password,
+		Username:          user.Username,
+		Nickname:          user.Nickname,
+		Email:             user.Email,
+		Phone:             user.Phone,
+		Status:            int(user.Status),
+		DepartmentID:      user.DepartmentID,
+		Password:          currentUser.Password,
 		BaseModel: model.BaseModel{
 			ID: user.ID,
 		},
-		Qnos: user.Qnos,
+		Qnos:              user.Qnos,
+		AcceptOrderSwitch: int(user.AcceptOrderSwitch),
 	}
 	if err := s.getRepo().Update(ctx, updatedUser); err != nil {
 		return err

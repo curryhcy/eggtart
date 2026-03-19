@@ -48,11 +48,15 @@ type TicketRecordItem struct {
 
 // CallDetailItem 通话详情项
 type CallDetailItem struct {
-	CallID        string `json:"callId"`
-	CallStartTime string `json:"callStartTime"`
-	CallEndTime   string `json:"callEndTime"`
-	SeatName      string `json:"seatName"`
-	Duration      int    `json:"duration"`
+	CallID        string `json:"callId"`        // 通话ID
+	CallStartTime string `json:"callStartTime"` // 呼叫开始时间
+	CallEndTime   string `json:"callEndTime"`   // 通话结束时间
+	SeatName      string `json:"seatName"`      // 坐席名称
+	Duration      int    `json:"duration"`      // 通话时长（秒）
+	IsAnswered    int    `json:"isAnswered"`    // 是否接听：0-否，1-是
+	RecordingURL  string `json:"recordingUrl"`  // 录音地址
+	CallerPhone   string `json:"callerPhone"`   // 主叫号码
+	CalleePhone   string `json:"calleePhone"`   // 被叫号码
 }
 
 // UpdateTicketRecordReq 更新工单记录请求

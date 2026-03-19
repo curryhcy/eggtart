@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"sync"
-	"time"
 
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
@@ -130,12 +129,31 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 		if record.RecordType == model.TicketRecordTypeOutbound && record.CallID != "" {
 			callDetail, err := s.taskCallRepo.FindByCallID(ctx, record.CallID)
 			if err == nil && callDetail != nil {
+				// 根据通话状态判断是否接听：2-已接通
+				isAnswered := 0
+				if callDetail.CallStatus == 2 {
+					isAnswered = 1
+				}
 				item.CallDetail = &dto.CallDetailItem{
 					CallID:        callDetail.CallID,
 					CallStartTime: dto.FormatTime(callDetail.CallStartTime),
 					CallEndTime:   dto.FormatTime(callDetail.CallEndTime),
 					SeatName:      callDetail.SeatName,
-					Duration:      callDetail.Duration,
+					Duration:      callDetail.DurationSeconds,
+					IsAnswered:    isAnswered,
+					RecordingURL:  callDetail.RecordingURL,
+					CallerPhone:   callDetail.CallerPhone,
+					CalleePhone:   callDetail.CalleePhone,
+				}
+				// 同步更新工单记录表的字段（如果为空）
+				if record.IsAnswered == 0 && isAnswered == 1 {
+					record.IsAnswered = isAnswered
+				}
+				if record.Duration == 0 && callDetail.DurationSeconds > 0 {
+					record.Duration = callDetail.DurationSeconds
+				}
+				if record.RecordingURL == "" && callDetail.RecordingURL != "" {
+					record.RecordingURL = callDetail.RecordingURL
 				}
 			}
 		}
@@ -202,16 +220,7 @@ func (s *ticketRecordService) Delete(ctx context.Context, req dto.DeleteTicketRe
 
 // TaskCallRepository 通话记录仓库接口
 type TaskCallRepository interface {
-	FindByCallID(ctx context.Context, callID string) (*TaskCallDetail, error)
-}
-
-// TaskCallDetail 通话记录详情
-type TaskCallDetail struct {
-	CallID        string
-	CallStartTime *time.Time
-	CallEndTime   *time.Time
-	SeatName      string
-	Duration      int
+	FindByCallID(ctx context.Context, callID string) (*model.TaskCall, error)
 }
 
 // taskCallRepository 通话记录仓库实现
@@ -225,12 +234,9 @@ func NewTaskCallRepository(db *gorm.DB) TaskCallRepository {
 }
 
 // FindByCallID 根据通话ID查询通话记录
-func (r *taskCallRepository) FindByCallID(ctx context.Context, callID string) (*TaskCallDetail, error) {
-	// 这里应该查询 t_task_call 表
-	// 简化实现，实际应该根据项目中的通话记录表结构查询
-	var call TaskCallDetail
+func (r *taskCallRepository) FindByCallID(ctx context.Context, callID string) (*model.TaskCall, error) {
+	var call model.TaskCall
 	err := r.db.WithContext(ctx).
-		Table("t_task_call").
 		Where("call_id = ?", callID).
 		First(&call).Error
 	if err != nil {

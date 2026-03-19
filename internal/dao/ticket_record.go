@@ -14,6 +14,8 @@ type TicketRecordRepository interface {
 	Delete(ctx context.Context, id uint64) error
 	FindByID(ctx context.Context, id uint64) (*model.TicketRecord, error)
 	ListByTicketID(ctx context.Context, ticketID uint64) ([]*model.TicketRecord, error)
+	// UpdateCallID 根据ID更新工单记录的call_id
+	UpdateCallID(ctx context.Context, id uint64, callID string) error
 }
 
 // ticketRecordRepository 工单记录数据访问实现
@@ -62,4 +64,12 @@ func (r *ticketRecordRepository) ListByTicketID(ctx context.Context, ticketID ui
 		return nil, err
 	}
 	return records, nil
+}
+
+// UpdateCallID 根据ID更新工单记录的call_id
+func (r *ticketRecordRepository) UpdateCallID(ctx context.Context, id uint64, callID string) error {
+	return r.db.WithContext(ctx).
+		Model(&model.TicketRecord{}).
+		Where("id = ?", id).
+		Update("call_id", callID).Error
 }

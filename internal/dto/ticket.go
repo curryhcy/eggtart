@@ -11,8 +11,8 @@ type CreateTicketReq struct {
 	CreateType     int    `json:"createType" binding:"required,oneof=1 2"`
 	ComplaintTime  string `json:"complaintTime"` // 格式：2006-01-02 15:04:05
 	ComplaintPhone string `json:"complaintPhone" binding:"required"`
-	CategoryID1    int    `json:"categoryId1" binding:"required"`
-	CategoryID2    int    `json:"categoryId2" binding:"required"`
+	CategoryID1    int    `json:"categoryId1"`
+	CategoryID2    int    `json:"categoryId2"`
 	Remark         string `json:"remark"`
 
 	// 一线升级专用字段
