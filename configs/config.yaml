@@ -51,11 +51,3 @@ clinkcc:
   api_key: "REDACTED_CLINK_API_KEY"
   api_secret: "REDACTED_CLINK_API_SECRET"
 
-# 腾讯云COS配置
-oss:
-  endpoint: ""
-  access_key_id: "REDACTED_TENCENT_SECRET_ID"
-  access_key_secret: "REDACTED_TENCENT_SECRET_KEY"
-  bucket_name: "assets-1312649216"
-  base_url: "https://assets-1312649216.cos.ap-nanjing.myqcloud.com"
-

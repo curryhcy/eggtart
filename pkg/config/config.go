@@ -15,7 +15,6 @@ type Config struct {
 	Redis    RedisConfig    `mapstructure:"redis"`
 	Log      LogConfig      `mapstructure:"log"`
 	ClinkCC  ClinkCCConfig  `mapstructure:"clinkcc"`
-	OSS      OSSConfig      `mapstructure:"oss"`
 }
 
 type ServerConfig struct {
@@ -58,14 +57,6 @@ type ClinkCCConfig struct {
 	APIURL    string `mapstructure:"api_url"`
 	APIKey    string `mapstructure:"api_key"`
 	APISecret string `mapstructure:"api_secret"`
-}
-
-type OSSConfig struct {
-	Endpoint      string `mapstructure:"endpoint"`
-	AccessKeyID   string `mapstructure:"access_key_id"`
-	AccessKeySecret string `mapstructure:"access_key_secret"`
-	BucketName    string `mapstructure:"bucket_name"`
-	BaseURL       string `mapstructure:"base_url"`
 }
 
 var GlobalConfig *Config
