@@ -223,5 +223,21 @@ func (ac *AuthController) GetUserInfo(ctx *gin.Context) {
 		DepartmentName: department.Name,
 	}
 
+	// 非阻断：尝试获取第三方登录信息，失败不影响 /me 原返回
+	email := strings.TrimSpace(user.Email)
+	if email != "" {
+		thirdClient := milkteaapi.NewClient("", nil)
+		loginBody, thirdErr := thirdClient.Login(reqCtx, email)
+		if thirdErr != nil {
+			logger.Error(ctx, "third-party login failed in /me: email=%s err=%v", email, thirdErr)
+		} else {
+			userInfo.MilkteaInfo = &dto.MilkteaInfo{
+				Token:     loginBody.Token,
+				LarkState: loginBody.LarkState,
+				KefuLevel: loginBody.KefuLevel,
+			}
+		}
+	}
+
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(userInfo))
 }
