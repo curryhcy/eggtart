@@ -125,12 +125,14 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 
 	// 创建工单
 	ticket := &model.Ticket{
+		AuditModel: model.AuditModel{
+			CreatedBy: uint(operatorID),
+			UpdatedBy: uint(operatorID),
+		},
 		TicketNo:       ticketNo,
 		BusinessType:   req.BusinessType,
 		Source:         model.TicketSource(req.Source),
 		CreateType:     model.TicketCreateType(req.CreateType),
-		CreatedBy:      operator,
-		CreatorID:      operatorID,
 		ComplaintTime:  complaintTime,
 		ComplaintPhone: req.ComplaintPhone,
 		CategoryID1:    req.CategoryID1,
@@ -150,7 +152,11 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 	if req.Source == 1 { // 一线升级
 		callTime, _ := time.Parse("2006-01-02 15:04:05", req.CallTime)
 		feedback := &model.TicketFeedbackFirstLine{
-			TicketID:      ticket.ID,
+			AuditModel: model.AuditModel{
+				CreatedBy: uint(operatorID),
+				UpdatedBy: uint(operatorID),
+			},
+			TicketID:      uint64(ticket.ID),
 			CallTime:      &callTime,
 			CallPhone:     req.CallPhone,
 			UpgradeReason: req.UpgradeReason,
@@ -162,8 +168,6 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			ServiceRecord: req.ServiceRecord,
 			SeatName:      req.SeatName,
 			SeatID:        req.SeatID,
-			CreatedBy:     operator,
-			CreatorID:     operatorID,
 		}
 		if err := s.feedbackFirstLineRepo.Create(ctx, feedback); err != nil {
 			logger.Error(nil, "创建反馈内容失败: %v", err)
@@ -171,10 +175,12 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		}
 	} else { // 其他来源
 		feedback := &model.TicketFeedbackText{
-			TicketID:  ticket.ID,
-			Content:   req.FeedbackContent,
-			CreatedBy: operator,
-			CreatorID: operatorID,
+			AuditModel: model.AuditModel{
+				CreatedBy: uint(operatorID),
+				UpdatedBy: uint(operatorID),
+			},
+			TicketID: uint64(ticket.ID),
+			Content:  req.FeedbackContent,
 		}
 		if err := s.feedbackTextRepo.Create(ctx, feedback); err != nil {
 			logger.Error(nil, "创建反馈内容失败: %v", err)
@@ -183,7 +189,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 	}
 
 	return &dto.CreateTicketResp{
-		TicketID:   ticket.ID,
+		TicketID:   uint64(ticket.ID),
 		TicketNo:   ticket.TicketNo,
 		Status:     int(ticket.Status),
 		StatusName: ticket.Status.GetStatusName(),
@@ -204,7 +210,7 @@ func (s *ticketService) CheckExist(ctx context.Context, req dto.CheckTicketExist
 
 	return &dto.CheckTicketExistResp{
 		Exist:      true,
-		TicketID:   ticket.ID,
+		TicketID:   uint64(ticket.ID),
 		TicketNo:   ticket.TicketNo,
 		Status:     int(ticket.Status),
 		StatusName: ticket.Status.GetStatusName(),
@@ -292,7 +298,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 	list := make([]dto.TicketListItem, 0, len(tickets))
 	for _, ticket := range tickets {
 		list = append(list, dto.TicketListItem{
-			TicketID:          ticket.ID,
+			TicketID:          uint64(ticket.ID),
 			TicketNo:          ticket.TicketNo,
 			BusinessType:      ticket.BusinessType,
 			Source:            int(ticket.Source),
@@ -308,7 +314,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 			CategoryName2:     ticket.CategoryName2,
 			AssigneeID:        ticket.AssigneeID,
 			AssigneeName:      ticket.AssigneeName,
-			CreatedBy:         ticket.CreatedBy,
+			CreatedBy:         strconv.Itoa(int(ticket.CreatedBy)),
 			CreatedAt:         dto.FormatTime(&ticket.CreatedAt),
 			UpdatedAt:         dto.FormatTime(&ticket.UpdatedAt),
 		})
@@ -351,11 +357,11 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 	// 查询反馈内容
 	feedbackList := make([]dto.TicketFeedbackItem, 0)
 	if ticket.Source == model.TicketSourceFirstLine {
-		feedbacks, err := s.feedbackFirstLineRepo.ListByTicketID(ctx, ticket.ID)
+		feedbacks, err := s.feedbackFirstLineRepo.ListByTicketID(ctx, uint64(ticket.ID))
 		if err == nil {
 			for _, f := range feedbacks {
 				feedbackList = append(feedbackList, dto.TicketFeedbackItem{
-					FeedbackID:    f.ID,
+					FeedbackID:    uint64(f.ID),
 					CallTime:      dto.FormatTime(f.CallTime),
 					CallPhone:     f.CallPhone,
 					UpgradeReason: f.UpgradeReason,
@@ -366,19 +372,19 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 					RelatedPolicy: f.RelatedPolicy,
 					ServiceRecord: f.ServiceRecord,
 					SeatName:      f.SeatName,
-					CreatedBy:     f.CreatedBy,
+					CreatedBy:     strconv.Itoa(int(f.CreatedBy)),
 					CreatedAt:     dto.FormatTime(&f.CreatedAt),
 				})
 			}
 		}
 	} else {
-		feedbacks, err := s.feedbackTextRepo.ListByTicketID(ctx, ticket.ID)
+		feedbacks, err := s.feedbackTextRepo.ListByTicketID(ctx, uint64(ticket.ID))
 		if err == nil {
 			for _, f := range feedbacks {
 				feedbackList = append(feedbackList, dto.TicketFeedbackItem{
-					FeedbackID: f.ID,
+					FeedbackID: uint64(f.ID),
 					Content:    f.Content,
-					CreatedBy:  f.CreatedBy,
+					CreatedBy:  strconv.Itoa(int(f.CreatedBy)),
 					CreatedAt:  dto.FormatTime(&f.CreatedAt),
 				})
 			}
@@ -386,7 +392,7 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 	}
 
 	return &dto.TicketDetailResp{
-		TicketID:          ticket.ID,
+		TicketID:          uint64(ticket.ID),
 		TicketNo:          ticket.TicketNo,
 		BusinessType:      ticket.BusinessType,
 		Source:            int(ticket.Source),
@@ -414,8 +420,7 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 		CloseTime:         dto.FormatTime(ticket.CloseTime),
 		Satisfaction:      ticket.Satisfaction,
 		Remark:            ticket.Remark,
-		CreatedBy:         ticket.CreatedBy,
-		CreatorID:         ticket.CreatorID,
+		CreatedBy:         strconv.Itoa(int(ticket.CreatedBy)),
 		CreatedAt:         dto.FormatTime(&ticket.CreatedAt),
 		UpdatedAt:         dto.FormatTime(&ticket.UpdatedAt),
 		FeedbackList:      feedbackList,
@@ -463,6 +468,8 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	if req.Remark != "" {
 		ticket.Remark = req.Remark
 	}
+	// 设置更新人
+	ticket.UpdatedBy = uint(operatorID)
 
 	// 将更新前数据存入 context，供 GORM 钩子使用
 	ctx = gormplugin.WithBeforeData(ctx, &beforeData)
@@ -487,7 +494,7 @@ func (s *ticketService) Close(ctx context.Context, req dto.CloseTicketReq, opera
 		return errors.New("当前状态不能关闭工单")
 	}
 
-	if err := s.ticketRepo.Close(ctx, req.TicketID, req.CloseReason, req.Satisfaction); err != nil {
+	if err := s.ticketRepo.Close(ctx, req.TicketID, req.CloseReason, req.Satisfaction, uint(operatorID)); err != nil {
 		return err
 	}
 
@@ -509,7 +516,7 @@ func (s *ticketService) Suspend(ctx context.Context, req dto.SuspendTicketReq, o
 		return errors.New("当前状态不能挂起工单")
 	}
 
-	if err := s.ticketRepo.Suspend(ctx, req.TicketID, model.SuspendType(req.SuspendType), req.SuspendReason); err != nil {
+	if err := s.ticketRepo.Suspend(ctx, req.TicketID, model.SuspendType(req.SuspendType), req.SuspendReason, uint(operatorID)); err != nil {
 		return err
 	}
 
@@ -531,7 +538,7 @@ func (s *ticketService) Unsuspend(ctx context.Context, req dto.UnsuspendTicketRe
 		return errors.New("当前状态不是挂起状态")
 	}
 
-	if err := s.ticketRepo.Unsuspend(ctx, req.TicketID); err != nil {
+	if err := s.ticketRepo.Unsuspend(ctx, req.TicketID, uint(operatorID)); err != nil {
 		return err
 	}
 
@@ -553,7 +560,7 @@ func (s *ticketService) Resume(ctx context.Context, req dto.ResumeTicketReq, ope
 		return errors.New("当前状态不能恢复工单")
 	}
 
-	if err := s.ticketRepo.Resume(ctx, req.TicketID); err != nil {
+	if err := s.ticketRepo.Resume(ctx, req.TicketID, uint(operatorID)); err != nil {
 		return err
 	}
 
@@ -585,7 +592,11 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 	if ticket.Source == model.TicketSourceFirstLine {
 		callTime, _ := time.Parse("2006-01-02 15:04:05", req.CallTime)
 		feedback := &model.TicketFeedbackFirstLine{
-			TicketID:      ticket.ID,
+			AuditModel: model.AuditModel{
+				CreatedBy: uint(operatorID),
+				UpdatedBy: uint(operatorID),
+			},
+			TicketID:      uint64(ticket.ID),
 			CallTime:      &callTime,
 			CallPhone:     req.CallPhone,
 			UpgradeReason: req.UpgradeReason,
@@ -597,18 +608,18 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 			ServiceRecord: req.ServiceRecord,
 			SeatName:      req.SeatName,
 			SeatID:        req.SeatID,
-			CreatedBy:     operator,
-			CreatorID:     operatorID,
 		}
 		if err := s.feedbackFirstLineRepo.Create(ctx, feedback); err != nil {
 			return err
 		}
 	} else {
 		feedback := &model.TicketFeedbackText{
-			TicketID:  ticket.ID,
-			Content:   req.FeedbackContent,
-			CreatedBy: operator,
-			CreatorID: operatorID,
+			AuditModel: model.AuditModel{
+				CreatedBy: uint(operatorID),
+				UpdatedBy: uint(operatorID),
+			},
+			TicketID: uint64(ticket.ID),
+			Content:  req.FeedbackContent,
 		}
 		if err := s.feedbackTextRepo.Create(ctx, feedback); err != nil {
 			return err
@@ -636,13 +647,13 @@ func (s *ticketService) Assign(ctx context.Context, req dto.AssignTicketReq, ope
 	// 查询处理人姓名（这里简化处理，实际应该从用户服务查询）
 	assigneeName := strconv.FormatUint(req.AssigneeID, 10)
 
-	if err := s.ticketRepo.Assign(ctx, req.TicketID, req.AssigneeID, assigneeName); err != nil {
+	if err := s.ticketRepo.Assign(ctx, req.TicketID, req.AssigneeID, assigneeName, uint(operatorID)); err != nil {
 		return err
 	}
 
 	// 更新状态为待处理
 	if ticket.Status == model.TicketStatusPendingAssign {
-		s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusPending)
+		s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusPending, uint(operatorID))
 	}
 
 	// 操作日志通过GORM钩子自动记录
@@ -693,7 +704,7 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 	// 查询处理人姓名（这里简化处理）
 	assigneeName := strconv.FormatUint(req.AssigneeID, 10)
 
-	if err := s.ticketRepo.Assign(ctx, req.TicketID, req.AssigneeID, assigneeName); err != nil {
+	if err := s.ticketRepo.Assign(ctx, req.TicketID, req.AssigneeID, assigneeName, uint(operatorID)); err != nil {
 		return err
 	}
 

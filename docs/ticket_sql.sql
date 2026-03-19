@@ -18,8 +18,8 @@ CREATE TABLE IF NOT EXISTS `t_ticket` (
     `business_type` VARCHAR(32) NOT NULL COMMENT '业务主体，如车险业务、健康险业务等',
     `source` TINYINT NOT NULL DEFAULT 1 COMMENT '工单来源:1-一线升级,2-系统自动创建,3-手动创建',
     `create_type` TINYINT NOT NULL DEFAULT 1 COMMENT '创建方式:1-自动创建,2-手动创建',
-    `created_by` VARCHAR(64) NOT NULL COMMENT '创建人',
-    `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人ID',
+    `created_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人ID',
+    `updated_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人ID',
     `assignee_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '处理人ID',
     `assignee_name` VARCHAR(64) DEFAULT NULL COMMENT '处理人姓名',
     `complaint_time` DATETIME DEFAULT NULL COMMENT '投诉时间',
@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS `t_ticket` (
     `remark` TEXT COMMENT '备注',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT NOT NULL DEFAULT '0' COMMENT '是否删除：0=否 1=是',
+    `deleted_at` DATETIME DEFAULT NULL COMMENT '删除时间',
     PRIMARY KEY (`id`),
     -- 唯一索引
     UNIQUE KEY `uk_ticket_no` (`ticket_no`),
@@ -60,7 +62,9 @@ CREATE TABLE IF NOT EXISTS `t_ticket` (
     -- 复合索引：用于业务类型查询
     KEY `idx_business_created` (`business_type`, `created_at` DESC),
     -- 复合索引：用于分类查询
-    KEY `idx_category` (`category_id1`, `category_id2`)
+    KEY `idx_category` (`category_id1`, `category_id2`),
+    -- 软删除索引
+    KEY `idx_is_deleted` (`is_deleted`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '工单主表';
 
 -- =====================================================
@@ -80,9 +84,12 @@ CREATE TABLE IF NOT EXISTS `t_ticket_feedback_firstline` (
     `service_record` TEXT COMMENT '服务记录',
     `seat_name` VARCHAR(64) NOT NULL COMMENT '接线坐席',
     `seat_id` VARCHAR(32) DEFAULT NULL COMMENT '坐席ID',
-    `created_by` VARCHAR(64) NOT NULL COMMENT '创建人',
-    `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人ID',
+    `created_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人ID',
+    `updated_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人ID',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT NOT NULL DEFAULT '0' COMMENT '是否删除：0=否 1=是',
+    `deleted_at` DATETIME DEFAULT NULL COMMENT '删除时间',
     PRIMARY KEY (`id`),
     -- 核心索引：工单ID查询
     KEY `idx_ticket_id` (`ticket_id`),
@@ -93,7 +100,9 @@ CREATE TABLE IF NOT EXISTS `t_ticket_feedback_firstline` (
     -- 索引：坐席查询
     KEY `idx_seat_id` (`seat_id`),
     -- 索引：进线时间范围查询
-    KEY `idx_call_time` (`call_time`)
+    KEY `idx_call_time` (`call_time`),
+    -- 软删除索引
+    KEY `idx_is_deleted` (`is_deleted`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '一线升级工单反馈内容表';
 
 -- =====================================================
@@ -107,14 +116,19 @@ CREATE TABLE IF NOT EXISTS `t_ticket_feedback_text` (
     `category_name1` VARCHAR(64) DEFAULT NULL COMMENT '一级分类名称',
     `category_id2` INT DEFAULT NULL COMMENT '二级分类ID',
     `category_name2` VARCHAR(64) DEFAULT NULL COMMENT '二级分类名称',
-    `created_by` VARCHAR(64) NOT NULL COMMENT '创建人',
-    `creator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人ID',
+    `created_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人ID',
+    `updated_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人ID',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT NOT NULL DEFAULT '0' COMMENT '是否删除：0=否 1=是',
+    `deleted_at` DATETIME DEFAULT NULL COMMENT '删除时间',
     PRIMARY KEY (`id`),
     -- 核心索引：工单ID查询
     KEY `idx_ticket_id` (`ticket_id`),
     -- 复合索引：工单+时间（用于查询工单的反馈历史）
-    KEY `idx_ticket_created` (`ticket_id`, `created_at` DESC)
+    KEY `idx_ticket_created` (`ticket_id`, `created_at` DESC),
+    -- 软删除索引
+    KEY `idx_is_deleted` (`is_deleted`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '其他来源工单反馈内容表';
 
 -- =====================================================
@@ -131,10 +145,12 @@ CREATE TABLE IF NOT EXISTS `t_ticket_record` (
     `recording_url` VARCHAR(512) DEFAULT NULL COMMENT '录音URL',
     `recording_name` VARCHAR(255) DEFAULT NULL COMMENT '录音文件名',
     `remark` TEXT COMMENT '备注',
-    `operator_name` VARCHAR(64) NOT NULL COMMENT '操作人姓名',
-    `operator_id` BIGINT UNSIGNED DEFAULT NULL COMMENT '操作人ID',
+    `created_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人ID',
+    `updated_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人ID',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT NOT NULL DEFAULT '0' COMMENT '是否删除：0=否 1=是',
+    `deleted_at` DATETIME DEFAULT NULL COMMENT '删除时间',
     PRIMARY KEY (`id`),
     -- 唯一索引
     UNIQUE KEY `uk_record_no` (`record_no`),
@@ -147,7 +163,9 @@ CREATE TABLE IF NOT EXISTS `t_ticket_record` (
     -- 索引：记录类型查询
     KEY `idx_record_type` (`record_type`),
     -- 复合索引：工单+类型
-    KEY `idx_ticket_type` (`ticket_id`, `record_type`)
+    KEY `idx_ticket_type` (`ticket_id`, `record_type`),
+    -- 软删除索引
+    KEY `idx_is_deleted` (`is_deleted`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '工单记录表';
 
 -- =====================================================

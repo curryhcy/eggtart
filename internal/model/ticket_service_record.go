@@ -3,7 +3,6 @@ package model
 import (
 	"encoding/json"
 	"fmt"
-	"time"
 )
 
 // TicketRecordType 工单记录类型
@@ -17,7 +16,7 @@ const (
 
 // TicketRecord 工单记录表
 type TicketRecord struct {
-	ID uint64 `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
+	AuditModel
 
 	// 工单记录编号：SR + 时间戳 + 随机数
 	RecordNo string `json:"record_no" gorm:"type:varchar(32);not null;uniqueIndex:idx_record_no;comment:工单记录编号"`
@@ -41,12 +40,6 @@ type TicketRecord struct {
 
 	// 备注
 	Remark string `json:"remark" gorm:"type:text;comment:备注"`
-
-	// 操作人信息（创建和更新都记录）
-	OperatorName string    `json:"operator_name" gorm:"type:varchar(64);not null;comment:操作人姓名"`
-	OperatorID   uint64    `json:"operator_id" gorm:"comment:操作人ID"`
-	CreatedAt    time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`
-	UpdatedAt    time.Time `json:"updated_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;comment:更新时间"`
 }
 
 // TableName 指定表名

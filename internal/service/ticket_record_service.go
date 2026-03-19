@@ -68,6 +68,10 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 	recordNo := GenerateTicketRecordNo()
 
 	record := &model.TicketRecord{
+		AuditModel: model.AuditModel{
+			CreatedBy: uint(operatorID),
+			UpdatedBy: uint(operatorID),
+		},
 		RecordNo:      recordNo,
 		TicketID:      req.TicketID,
 		CallID:        req.CallID,
@@ -77,8 +81,6 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 		RecordingURL:  req.RecordingURL,
 		RecordingName: req.RecordingName,
 		Remark:        req.Remark,
-		OperatorName:  operator,
-		OperatorID:    operatorID,
 	}
 
 	if err := s.recordRepo.Create(ctx, record); err != nil {
@@ -87,7 +89,7 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 	}
 
 	return &dto.CreateTicketRecordResp{
-		RecordID:   record.ID,
+		RecordID:   uint64(record.ID),
 		RecordNo:   record.RecordNo,
 		RecordType: int(record.RecordType),
 	}, nil
@@ -111,7 +113,7 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 	list := make([]dto.TicketRecordItem, 0, len(records))
 	for _, record := range records {
 		item := dto.TicketRecordItem{
-			RecordID:       record.ID,
+			RecordID:       uint64(record.ID),
 			RecordNo:       record.RecordNo,
 			RecordType:     int(record.RecordType),
 			RecordTypeName: record.RecordType.GetRecordTypeName(),
@@ -120,7 +122,6 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 			RecordingURL:   record.RecordingURL,
 			RecordingName:  record.RecordingName,
 			Remark:         record.Remark,
-			OperatorName:   record.OperatorName,
 			CreatedAt:      dto.FormatTime(&record.CreatedAt),
 			UpdatedAt:      dto.FormatTime(&record.UpdatedAt),
 		}
@@ -186,8 +187,7 @@ func (s *ticketRecordService) Update(ctx context.Context, req dto.UpdateTicketRe
 	if req.Remark != "" {
 		record.Remark = req.Remark
 	}
-	record.OperatorName = operator
-	record.OperatorID = operatorID
+	record.UpdatedBy = uint(operatorID)
 
 	// 将更新前数据存入 context，供 GORM 钩子使用
 	ctx = gormplugin.WithBeforeData(ctx, &beforeData)

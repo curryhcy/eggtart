@@ -41,6 +41,7 @@ func SetupRouter() *gin.Engine {
 	ticketRecordCtrl := controller.NewTicketRecordController()
 	dictCtrl := controller.NewDictController()
 	operationLogCtrl := controller.NewOperationLogController()
+	agentProfileCtrl := controller.NewAgentProfileController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -102,6 +103,9 @@ func SetupRouter() *gin.Engine {
 
 		// 操作日志管理
 		operationLogRoutes(protected, operationLogCtrl)
+
+		// 坐席档案管理
+		agentProfileRoutes(protected, agentProfileCtrl)
 	}
 
 	return r
@@ -276,5 +280,24 @@ func operationLogRoutes(group *gin.RouterGroup, ctrl *controller.OperationLogCon
 		log.GET("/list", ctrl.List)
 		log.GET("/detail", ctrl.Detail)
 		log.GET("/ticket", ctrl.ListByTicket)
+	}
+}
+
+// agentProfileRoutes 坐席档案相关路由
+func agentProfileRoutes(group *gin.RouterGroup, ctrl *controller.AgentProfileController) {
+	profile := group.Group("/agent-profile")
+	{
+		// 获取坐席档案（根据user_id查询）
+		profile.GET("", ctrl.GetByUserID)
+		// 获取坐席档案列表
+		profile.GET("/list", ctrl.List)
+		// 更新坐席档案
+		profile.PUT("", ctrl.CreateOrUpdate)
+		// 批量更新坐席档案
+		profile.PUT("/batch", ctrl.BatchUpdate)
+		// 获取当前用户的坐席档案
+		profile.GET("/me", ctrl.GetMyProfile)
+		// 更新当前用户的坐席档案
+		profile.PUT("/me", ctrl.UpdateMyProfile)
 	}
 }

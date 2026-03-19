@@ -3,12 +3,11 @@ package model
 import (
 	"encoding/json"
 	"fmt"
-	"time"
 )
 
 // TicketFeedbackText 其他来源工单反馈内容表
 type TicketFeedbackText struct {
-	ID uint64 `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
+	AuditModel
 
 	// 关联工单
 	TicketID uint64 `json:"ticket_id" gorm:"not null;index:idx_ticket_id;comment:关联工单ID"`
@@ -21,11 +20,6 @@ type TicketFeedbackText struct {
 	CategoryName1 string `json:"category_name1" gorm:"type:varchar(64);comment:一级分类名称"`
 	CategoryID2   int    `json:"category_id2" gorm:"comment:二级分类ID"`
 	CategoryName2 string `json:"category_name2" gorm:"type:varchar(64);comment:二级分类名称"`
-
-	// 创建信息
-	CreatedBy string `json:"created_by" gorm:"type:varchar(64);not null;comment:创建人"`
-	CreatorID uint64 `json:"creator_id" gorm:"comment:创建人ID"`
-	CreatedAt time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`
 }
 
 // TableName 指定表名

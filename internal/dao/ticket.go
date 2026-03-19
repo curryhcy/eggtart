@@ -16,12 +16,12 @@ type TicketRepository interface {
 	FindByTicketNo(ctx context.Context, ticketNo string) (*model.Ticket, error)
 	FindByComplaintPhone(ctx context.Context, phone string) (*model.Ticket, error)
 	List(ctx context.Context, req TicketListQuery) ([]*model.Ticket, int64, error)
-	UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus) error
-	Assign(ctx context.Context, id uint64, assigneeID uint64, assigneeName string) error
-	Suspend(ctx context.Context, id uint64, suspendType model.SuspendType, reason string) error
-	Unsuspend(ctx context.Context, id uint64) error
-	Resume(ctx context.Context, id uint64) error
-	Close(ctx context.Context, id uint64, reason string, satisfaction int) error
+	UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error
+	Assign(ctx context.Context, id uint64, assigneeID uint64, assigneeName string, updatedBy uint) error
+	Suspend(ctx context.Context, id uint64, suspendType model.SuspendType, reason string, updatedBy uint) error
+	Unsuspend(ctx context.Context, id uint64, updatedBy uint) error
+	Resume(ctx context.Context, id uint64, updatedBy uint) error
+	Close(ctx context.Context, id uint64, reason string, satisfaction int, updatedBy uint) error
 	CountPendingByAssignee(ctx context.Context, assigneeID uint64) (int64, error)
 	ListPendingAssign(ctx context.Context) ([]*model.Ticket, error)
 }
@@ -157,18 +157,22 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 }
 
 // UpdateStatus 更新工单状态
-func (r *ticketRepository) UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus) error {
+func (r *ticketRepository) UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error {
 	return r.db.WithContext(ctx).
 		Model(&model.Ticket{}).
 		Where("id = ?", id).
-		Update("status", status).Error
+		Updates(map[string]interface{}{
+			"status":     status,
+			"updated_by": updatedBy,
+		}).Error
 }
 
 // Assign 分配工单
-func (r *ticketRepository) Assign(ctx context.Context, id uint64, assigneeID uint64, assigneeName string) error {
+func (r *ticketRepository) Assign(ctx context.Context, id uint64, assigneeID uint64, assigneeName string, updatedBy uint) error {
 	updates := map[string]interface{}{
 		"assignee_id":   assigneeID,
 		"assignee_name": assigneeName,
+		"updated_by":    updatedBy,
 	}
 
 	// 首次分配时更新首次分配时间
@@ -188,7 +192,7 @@ func (r *ticketRepository) Assign(ctx context.Context, id uint64, assigneeID uin
 }
 
 // Suspend 挂起工单
-func (r *ticketRepository) Suspend(ctx context.Context, id uint64, suspendType model.SuspendType, reason string) error {
+func (r *ticketRepository) Suspend(ctx context.Context, id uint64, suspendType model.SuspendType, reason string, updatedBy uint) error {
 	now := time.Now()
 	return r.db.WithContext(ctx).
 		Model(&model.Ticket{}).
@@ -198,11 +202,12 @@ func (r *ticketRepository) Suspend(ctx context.Context, id uint64, suspendType m
 			"suspend_type":   suspendType,
 			"suspend_reason": reason,
 			"suspend_time":   &now,
+			"updated_by":     updatedBy,
 		}).Error
 }
 
 // Unsuspend 解除挂起
-func (r *ticketRepository) Unsuspend(ctx context.Context, id uint64) error {
+func (r *ticketRepository) Unsuspend(ctx context.Context, id uint64, updatedBy uint) error {
 	return r.db.WithContext(ctx).
 		Model(&model.Ticket{}).
 		Where("id = ?", id).
@@ -210,11 +215,12 @@ func (r *ticketRepository) Unsuspend(ctx context.Context, id uint64) error {
 			"status":         model.TicketStatusPending,
 			"suspend_type":   0,
 			"suspend_reason": "",
+			"updated_by":     updatedBy,
 		}).Error
 }
 
 // Resume 恢复工单
-func (r *ticketRepository) Resume(ctx context.Context, id uint64) error {
+func (r *ticketRepository) Resume(ctx context.Context, id uint64, updatedBy uint) error {
 	now := time.Now()
 	return r.db.WithContext(ctx).
 		Model(&model.Ticket{}).
@@ -222,11 +228,12 @@ func (r *ticketRepository) Resume(ctx context.Context, id uint64) error {
 		Updates(map[string]interface{}{
 			"status":      model.TicketStatusProcessing,
 			"resume_time": &now,
+			"updated_by":  updatedBy,
 		}).Error
 }
 
 // Close 关闭工单
-func (r *ticketRepository) Close(ctx context.Context, id uint64, reason string, satisfaction int) error {
+func (r *ticketRepository) Close(ctx context.Context, id uint64, reason string, satisfaction int, updatedBy uint) error {
 	now := time.Now()
 	return r.db.WithContext(ctx).
 		Model(&model.Ticket{}).
@@ -236,6 +243,7 @@ func (r *ticketRepository) Close(ctx context.Context, id uint64, reason string, 
 			"close_reason": reason,
 			"close_time":   &now,
 			"satisfaction": satisfaction,
+			"updated_by":   updatedBy,
 		}).Error
 }
 

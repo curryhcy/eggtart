@@ -8,7 +8,7 @@ import (
 
 // TicketFeedbackFirstLine 一线升级工单反馈内容表
 type TicketFeedbackFirstLine struct {
-	ID uint64 `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
+	AuditModel
 
 	// 关联工单
 	TicketID uint64 `json:"ticket_id" gorm:"not null;index:idx_ticket_id;comment:关联工单ID"`
@@ -33,11 +33,6 @@ type TicketFeedbackFirstLine struct {
 	// 坐席信息
 	SeatName string `json:"seat_name" gorm:"type:varchar(64);not null;comment:接线坐席"`
 	SeatID   string `json:"seat_id" gorm:"type:varchar(32);comment:坐席ID"`
-
-	// 创建信息
-	CreatedBy string    `json:"created_by" gorm:"type:varchar(64);not null;comment:创建人"`
-	CreatorID uint64    `json:"creator_id" gorm:"comment:创建人ID"`
-	CreatedAt time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`
 }
 
 // TableName 指定表名

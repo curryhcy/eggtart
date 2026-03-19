@@ -44,7 +44,7 @@ const (
 
 // Ticket 工单主表
 type Ticket struct {
-	ID uint64 `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
+	AuditModel
 
 	// 工单编号: YYYYMMDD + 6位自增序列
 	TicketNo string `json:"ticket_no" gorm:"type:varchar(20);not null;uniqueIndex:idx_ticket_no;comment:工单编号"`
@@ -57,10 +57,6 @@ type Ticket struct {
 
 	// 创建方式
 	CreateType TicketCreateType `json:"create_type" gorm:"type:tinyint;not null;default:1;comment:创建方式:1-自动创建,2-手动创建"`
-
-	// 创建人
-	CreatedBy string `json:"created_by" gorm:"type:varchar(64);not null;comment:创建人"`
-	CreatorID uint64 `json:"creator_id" gorm:"comment:创建人ID"`
 
 	// 处理人
 	AssigneeID   uint64 `json:"assignee_id" gorm:"index:idx_assignee;comment:处理人ID"`
@@ -102,10 +98,6 @@ type Ticket struct {
 
 	// 备注
 	Remark string `json:"remark" gorm:"type:text;comment:备注"`
-
-	// 创建和更新时间
-	CreatedAt time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`
-	UpdatedAt time.Time `json:"updated_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;comment:更新时间"`
 }
 
 // TableName 指定表名

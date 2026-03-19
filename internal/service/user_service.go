@@ -34,8 +34,9 @@ type UserService interface {
 }
 
 type userService struct {
-	repo dao.UserRepository
-	once sync.Once
+	repo             dao.UserRepository
+	agentProfileRepo dao.AgentProfileRepository
+	once             sync.Once
 }
 
 var (
@@ -56,6 +57,7 @@ func GetUserService() UserService {
 func (s *userService) getRepo() dao.UserRepository {
 	s.once.Do(func() {
 		s.repo = dao.NewUserRepository(database.GetDB())
+		s.agentProfileRepo = dao.NewAgentProfileRepository(database.GetDB())
 	})
 	return s.repo
 }
@@ -66,6 +68,23 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 	if err != nil {
 		return nil, 0, err
 	}
+
+	// 批量获取用户ID
+	var userIDs []uint
+	for _, user := range users {
+		userIDs = append(userIDs, user.ID)
+	}
+
+	// 批量查询坐席档案
+	agentProfiles, err := s.agentProfileRepo.FindByUserIDs(ctx, userIDs)
+	if err != nil {
+		agentProfiles = []model.AgentProfile{}
+	}
+	profileMap := make(map[uint]*model.AgentProfile)
+	for i := range agentProfiles {
+		profileMap[agentProfiles[i].UserID] = &agentProfiles[i]
+	}
+
 	var userList []dto.UserListItem
 	for _, user := range users {
 		roleIds := []uint{}
@@ -75,6 +94,13 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 				roleIds = append(roleIds, ur.ID)
 			}
 		}
+
+		// 获取坐席档案，如果没有则使用默认值
+		acceptOrderSwitch := 0
+		if profile, exists := profileMap[user.ID]; exists {
+			acceptOrderSwitch = profile.AcceptOrderSwitch
+		}
+
 		userList = append(userList, dto.UserListItem{
 			ID:                user.ID,
 			Username:          user.Username,
@@ -85,7 +111,7 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 			DepartmentID:      user.DepartmentID,
 			RoleIDs:           roleIds,
 			Qnos:              user.Qnos,
-			AcceptOrderSwitch: user.AcceptOrderSwitch,
+			AcceptOrderSwitch: acceptOrderSwitch,
 		})
 	}
 	return userList, total, nil
@@ -121,19 +147,32 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 		return err
 	}
 	user := &model.User{
-		Username:          req.Username,
-		Password:          hashedPassword,
-		Nickname:          req.Nickname,
-		Email:             req.Email,
-		Phone:             req.Phone,
-		Status:            int(req.Status),
-		DepartmentID:      req.DepartmentID,
-		Qnos:              req.Qnos,
-		AcceptOrderSwitch: int(req.AcceptOrderSwitch),
+		Username:     req.Username,
+		Password:     hashedPassword,
+		Nickname:     req.Nickname,
+		Email:        req.Email,
+		Phone:        req.Phone,
+		Status:       int(req.Status),
+		DepartmentID: req.DepartmentID,
+		Qnos:         req.Qnos,
 	}
 	if err := s.getRepo().Create(ctx, user); err != nil {
 		return err
 	}
+
+	// 创建坐席档案
+	agentProfile := &model.AgentProfile{
+		AuditModel: model.AuditModel{
+			CreatedBy: user.ID,
+			UpdatedBy: user.ID,
+		},
+		UserID:            user.ID,
+		AcceptOrderSwitch: int(req.AcceptOrderSwitch),
+	}
+	if err := s.agentProfileRepo.Create(ctx, agentProfile); err != nil {
+		log.Printf("创建用户坐席档案失败: userID=%d, err=%v", user.ID, err)
+	}
+
 	// 分配角色
 	if len(req.RoleIDs) > 0 {
 		err := GetUserRoleService().AssignRolesToUser(ctx, user.ID, req.RoleIDs)
@@ -184,18 +223,17 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 	}
 	// 更新用户信息
 	updatedUser := &model.User{
-		Username:          user.Username,
-		Nickname:          user.Nickname,
-		Email:             user.Email,
-		Phone:             user.Phone,
-		Status:            int(user.Status),
-		DepartmentID:      user.DepartmentID,
-		Password:          currentUser.Password,
+		Username:     user.Username,
+		Nickname:     user.Nickname,
+		Email:        user.Email,
+		Phone:        user.Phone,
+		Status:       int(user.Status),
+		DepartmentID: user.DepartmentID,
+		Password:     currentUser.Password,
 		BaseModel: model.BaseModel{
 			ID: user.ID,
 		},
-		Qnos:              user.Qnos,
-		AcceptOrderSwitch: int(user.AcceptOrderSwitch),
+		Qnos: user.Qnos,
 	}
 	if err := s.getRepo().Update(ctx, updatedUser); err != nil {
 		return err

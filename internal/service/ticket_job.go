@@ -20,11 +20,12 @@ type TicketJobService interface {
 
 // ticketJobService 工单定时任务服务实现
 type ticketJobService struct {
-	ticketRepo dao.TicketRepository
-	roleRepo   dao.RoleRepository
-	ticker     *time.Ticker
-	stopChan   chan bool
-	once       sync.Once
+	ticketRepo       dao.TicketRepository
+	roleRepo         dao.RoleRepository
+	agentProfileRepo dao.AgentProfileRepository
+	ticker           *time.Ticker
+	stopChan         chan bool
+	once             sync.Once
 }
 
 var (
@@ -48,6 +49,7 @@ func (s *ticketJobService) initRepos() {
 		db := database.GetDB()
 		s.ticketRepo = dao.NewTicketRepository(db)
 		s.roleRepo = dao.NewRoleRepository(db)
+		s.agentProfileRepo = dao.NewAgentProfileRepository(db)
 	})
 }
 
@@ -142,7 +144,7 @@ func (s *ticketJobService) autoAssignTickets() {
 		}
 
 		// 分配工单
-		err := s.ticketRepo.Assign(ctx, ticket.ID, assignee.id, assigneeName)
+		err := s.ticketRepo.Assign(ctx, uint64(ticket.ID), assignee.id, assigneeName, uint(assignee.id))
 		if err != nil {
 			logger.Error(nil, "自动分配工单失败, ticketId: %d, assigneeId: %d, err: %v",
 				ticket.ID, assignee.id, err)
@@ -150,7 +152,7 @@ func (s *ticketJobService) autoAssignTickets() {
 		}
 
 		// 更新状态为待处理
-		s.ticketRepo.UpdateStatus(ctx, ticket.ID, model.TicketStatusPending)
+		s.ticketRepo.UpdateStatus(ctx, uint64(ticket.ID), model.TicketStatusPending, uint(assignee.id))
 
 		// 操作日志通过GORM钩子自动记录
 
@@ -178,7 +180,13 @@ func (s *ticketJobService) getSecondLineSeatsWithAcceptOrderSwitch(ctx context.C
 	// 2. 过滤出接单开关开启的用户
 	var filteredUsers []model.User
 	for _, user := range users {
-		if user.AcceptOrderSwitch == 1 {
+		// 从agent_profiles表查询接单开关
+		agentProfile, err := s.agentProfileRepo.FindByUserID(ctx, user.ID)
+		if err != nil {
+			logger.Error(nil, "查询用户坐席档案失败, userId: %d, err: %v", user.ID, err)
+			continue
+		}
+		if agentProfile.AcceptOrderSwitch == 1 {
 			filteredUsers = append(filteredUsers, user)
 		}
 	}

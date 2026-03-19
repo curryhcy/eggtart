@@ -835,6 +835,242 @@
 
 ---
 
+## 六、坐席档案接口
+
+### 1. 获取坐席档案
+
+**接口地址**: `GET /agent-profile`
+
+**请求参数**:
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| user_id | int | 是 | 用户ID |
+
+**响应示例**:
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "id": 1,
+    "user_id": 100,
+    "username": "zhangsan",
+    "nickname": "张三",
+    "accept_order_switch": 1,
+    "max_unfinished_tickets": 10,
+    "emergency_priority": 1,
+    "daily_max_tickets": 50,
+    "auto_assign_enabled": 1,
+    "created_at": "2026-03-18T10:30:00Z",
+    "updated_at": "2026-03-18T12:00:00Z"
+  }
+}
+```
+
+---
+
+### 2. 获取坐席档案列表
+
+**接口地址**: `GET /agent-profile/list`
+
+**请求参数**:
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| page | int | 否 | 页码，默认1 |
+| page_size | int | 否 | 每页数量，默认10 |
+| user_id | int | 否 | 用户ID |
+| username | string | 否 | 用户名 |
+| nickname | string | 否 | 昵称 |
+| accept_order_switch | int | 否 | 接单开关筛选：0=关闭，1=开启 |
+
+**响应示例**:
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "list": [
+      {
+        "id": 1,
+        "user_id": 100,
+        "username": "zhangsan",
+        "nickname": "张三",
+        "accept_order_switch": 1,
+        "max_unfinished_tickets": 10,
+        "emergency_priority": 1,
+        "daily_max_tickets": 50,
+        "auto_assign_enabled": 1,
+        "created_at": "2026-03-18T10:30:00Z",
+        "updated_at": "2026-03-18T12:00:00Z"
+      }
+    ],
+    "total": 20
+  }
+}
+```
+
+---
+
+### 3. 更新坐席档案
+
+**接口地址**: `PUT /agent-profile`
+
+**请求参数**:
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| user_id | int | 是 | 用户ID |
+| accept_order_switch | int | 否 | 接单开关：0=关闭，1=开启 |
+| max_unfinished_tickets | int | 否 | 单人未完结工单上限 |
+| emergency_priority | int | 否 | 紧急程度优先级：1=普通，2=高，3=紧急 |
+| daily_max_tickets | int | 否 | 每日接单上限 |
+| auto_assign_enabled | int | 否 | 自动分配开关：0=关闭，1=开启 |
+
+**请求示例**:
+
+```json
+{
+  "user_id": 100,
+  "accept_order_switch": 1,
+  "max_unfinished_tickets": 15,
+  "emergency_priority": 2,
+  "daily_max_tickets": 100,
+  "auto_assign_enabled": 1
+}
+```
+
+**响应示例**:
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": null
+}
+```
+
+---
+
+### 4. 批量更新坐席档案
+
+**接口地址**: `PUT /agent-profile/batch`
+
+**请求参数**:
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| user_ids | array | 是 | 用户ID数组，如[1,2,3] |
+| accept_order_switch | int | 否 | 接单开关：0=关闭，1=开启 |
+| max_unfinished_tickets | int | 否 | 单人未完结工单上限 |
+| emergency_priority | int | 否 | 紧急程度优先级：1=普通，2=高，3=紧急 |
+| daily_max_tickets | int | 否 | 每日接单上限 |
+| auto_assign_enabled | int | 否 | 自动分配开关：0=关闭，1=开启 |
+
+**请求示例**:
+
+```json
+{
+  "user_ids": [100, 101, 102],
+  "accept_order_switch": 1,
+  "max_unfinished_tickets": 20
+}
+```
+
+**响应示例**:
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": null
+}
+```
+
+---
+
+### 5. 获取当前用户的坐席档案
+
+**接口地址**: `GET /agent-profile/me`
+
+**说明**: 获取当前登录用户的坐席档案信息
+
+**响应示例**:
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "id": 1,
+    "user_id": 100,
+    "username": "zhangsan",
+    "nickname": "张三",
+    "accept_order_switch": 1,
+    "max_unfinished_tickets": 10,
+    "emergency_priority": 1,
+    "daily_max_tickets": 50,
+    "auto_assign_enabled": 1,
+    "created_at": "2026-03-18T10:30:00Z",
+    "updated_at": "2026-03-18T12:00:00Z"
+  }
+}
+```
+
+---
+
+### 6. 更新当前用户的坐席档案
+
+**接口地址**: `PUT /agent-profile/me`
+
+**说明**: 更新当前登录用户的坐席档案信息
+
+**请求参数**:
+
+| 参数名 | 类型 | 必填 | 说明 |
+|--------|------|------|------|
+| accept_order_switch | int | 否 | 接单开关：0=关闭，1=开启 |
+| max_unfinished_tickets | int | 否 | 单人未完结工单上限 |
+| emergency_priority | int | 否 | 紧急程度优先级：1=普通，2=高，3=紧急 |
+| daily_max_tickets | int | 否 | 每日接单上限 |
+| auto_assign_enabled | int | 否 | 自动分配开关：0=关闭，1=开启 |
+
+**请求示例**:
+
+```json
+{
+  "accept_order_switch": 0,
+  "daily_max_tickets": 30
+}
+```
+
+**响应示例**:
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": null
+}
+```
+
+---
+
+### 字段说明
+
+| 字段名 | 说明 |
+|--------|------|
+| accept_order_switch | 接单开关：0=关闭，1=开启 |
+| max_unfinished_tickets | 单人未完结工单上限，默认10 |
+| emergency_priority | 紧急程度优先级：1=普通，2=高，3=紧急，默认1 |
+| daily_max_tickets | 每日接单上限，默认50 |
+| auto_assign_enabled | 自动分配开关：0=关闭，1=开启，默认1 |
+
+---
+
 ### 2. 查询操作日志详情
 
 **接口地址**: `GET /operationLog/detail`
