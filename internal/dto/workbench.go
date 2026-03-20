@@ -264,6 +264,7 @@ type WorkbenchSMSInsuranceSendResponse struct {
 }
 
 // WorkbenchCallPhoneAssociationSaveRequest 保存通话手机号关联请求
+// mainId 可选：传则优先使用；不传则按 incomingPhone 反查最新通话 mainId
 type WorkbenchCallPhoneAssociationSaveRequest struct {
 	MainID        string `json:"mainId"`
 	IncomingPhone string `json:"incomingPhone"`

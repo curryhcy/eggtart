@@ -504,7 +504,7 @@ func (c *WorkbenchController) GetSMSInsuranceSend(ctx *gin.Context) {
 }
 
 // SaveCallPhoneAssociation POST /api/v1/workbench/callPhoneAssociation
-// 请求体: {"mainId":"...","callId":"...","incomingPhone":"...","providedPhone":"..."}
+// 请求体: {"mainId":"可选","incomingPhone":"...","providedPhone":"..."}
 func (c *WorkbenchController) SaveCallPhoneAssociation(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
@@ -519,13 +519,8 @@ func (c *WorkbenchController) SaveCallPhoneAssociation(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
-	req.MainID = strings.TrimSpace(req.MainID)
 	req.IncomingPhone = strings.TrimSpace(req.IncomingPhone)
 	req.ProvidedPhone = strings.TrimSpace(req.ProvidedPhone)
-	if req.MainID == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "mainId 不能为空"))
-		return
-	}
 	if req.IncomingPhone == "" {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "incomingPhone 不能为空"))
 		return

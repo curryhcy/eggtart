@@ -2,6 +2,7 @@ package dto
 
 // WorkbenchCallSummary 简化的通话记录展示字段
 type WorkbenchCallSummary struct {
+	MainID         string `json:"mainId"`         // 主通话ID
 	CallID         string `json:"callId"`         // 通话唯一标识
 	TrunkNumber    string `json:"trunkNumber"`    // 进线中继号
 	SkillGroup     string `json:"skillGroup"`     // 进线坐席技能组
