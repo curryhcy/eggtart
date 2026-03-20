@@ -89,7 +89,7 @@ func (r *dictRepository) ListByDictKeyAndGroup(ctx context.Context, dictKey, gro
 		Where("enable = ?", 1)
 
 	if group != "" {
-		db = db.Where("group = ?", group)
+		db = db.Where("`group` = ?", group)
 	}
 
 	err := db.Order("sorts ASC").Find(&items).Error
