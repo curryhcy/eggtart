@@ -201,6 +201,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		callTypeName := enum.CallType(c.CallType).String()
 
 		summaries = append(summaries, dto.WorkbenchCallSummary{
+			MainID:         c.MainID,
 			CallID:         c.CallID,
 			TrunkNumber:    trunk,
 			SkillGroup:     skill,
@@ -669,17 +670,25 @@ func (s *workbenchService) SaveCallPhoneAssociation(ctx *gin.Context, req dto.Wo
 		return nil, errors.New("claims is nil")
 	}
 
-	mainID := strings.TrimSpace(req.MainID)
 	incomingPhone := strings.TrimSpace(req.IncomingPhone)
 	providedPhone := strings.TrimSpace(req.ProvidedPhone)
-	if mainID == "" {
-		return nil, errors.New("mainId is required")
-	}
+	mainID := strings.TrimSpace(req.MainID)
 	if incomingPhone == "" {
 		return nil, errors.New("incomingPhone is required")
 	}
 	if providedPhone == "" {
 		return nil, errors.New("providedPhone is required")
+	}
+
+	if mainID == "" {
+		taskCall, exists, err := s.getRepo().FindLatestByCustomerPhone(ctx.Request.Context(), incomingPhone)
+		if err != nil {
+			return nil, err
+		}
+		if !exists || taskCall == nil || strings.TrimSpace(taskCall.MainID) == "" {
+			return nil, errors.New("未找到该进线手机号对应的通话主记录")
+		}
+		mainID = strings.TrimSpace(taskCall.MainID)
 	}
 
 	repo := s.getAssociationRepo()
@@ -791,6 +800,7 @@ func dedupProvidedPhones(rows []model.CallPhoneAssociation) []string {
 
 func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error) {
 	repo := s.getRepo()
+	associationRepo := s.getAssociationRepo()
 	paramNum := strings.TrimSpace(req.ParamNum)
 	if paramNum == "" {
 		return []dto.WorkbenchCallHistoryItem{}, 0, errors.New("paramNum is required")
@@ -807,19 +817,35 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 		requestCtx = ctx.Request.Context()
 	}
 
-	phone := paramNum
-	if !isLikelyPhone(paramNum) {
+	phones := make([]string, 0)
+	if isLikelyPhone(paramNum) {
+		// paramNum 为手机号：按 incoming_phone 查所有关联，并将 incoming/provided 一并去重后查询
+		rows, err := associationRepo.FindActiveByIncomingPhone(requestCtx, paramNum)
+		if err != nil {
+			return nil, 0, err
+		}
+		phones = dedupPhonesFromAssociationRows(paramNum, rows)
+	} else {
+		// paramNum 为 callId：先查 mainId，再按 mainId 查关联并将 incoming/provided 一并去重后查询
 		data, exists, err := repo.FindTaskCallByCallId(requestCtx, paramNum)
 		if err != nil {
 			return nil, 0, err
 		}
-		if !exists || data == nil || strings.TrimSpace(data.CustomerPhone) == "" {
+		if !exists || data == nil || strings.TrimSpace(data.MainID) == "" {
 			return []dto.WorkbenchCallHistoryItem{}, 0, nil
 		}
-		phone = strings.TrimSpace(data.CustomerPhone)
+		rows, err := associationRepo.FindActiveByMainID(requestCtx, strings.TrimSpace(data.MainID))
+		if err != nil {
+			return nil, 0, err
+		}
+		phones = dedupPhonesFromAssociationRows("", rows)
 	}
 
-	calls, total, err := repo.FindCallsByPhone(requestCtx, phone, req.Page, req.PageSize)
+	if len(phones) == 0 {
+		return []dto.WorkbenchCallHistoryItem{}, 0, nil
+	}
+
+	calls, total, err := repo.FindCallsByPhones(requestCtx, phones, req.Page, req.PageSize)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -882,6 +908,30 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 	}
 
 	return items, total, nil
+}
+
+func dedupPhonesFromAssociationRows(seedIncoming string, rows []model.CallPhoneAssociation) []string {
+	seen := make(map[string]struct{}, len(rows)*2+1)
+	out := make([]string, 0, len(rows)*2+1)
+
+	add := func(v string) {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			return
+		}
+		if _, ok := seen[v]; ok {
+			return
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+
+	add(seedIncoming)
+	for _, r := range rows {
+		add(r.IncomingPhone)
+		add(r.ProvidedPhone)
+	}
+	return out
 }
 
 // humanizeCallTime 格式化通话时间：
