@@ -37,6 +37,11 @@ func SetupRouter() *gin.Engine {
 	milkTeaCtrl := controller.NewMilkTeaController()
 	workbenchCtrl := controller.NewWorkbenchController()
 	serviceSummaryTemplateFieldCtrl := controller.NewServiceSummaryController()
+	ticketCtrl := controller.NewTicketController()
+	ticketRecordCtrl := controller.NewTicketRecordController()
+	dictCtrl := controller.NewDictController()
+	operationLogCtrl := controller.NewOperationLogController()
+	agentProfileCtrl := controller.NewAgentProfileController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -86,6 +91,21 @@ func SetupRouter() *gin.Engine {
 
 		// 服务总结模板字段管理
 		serviceSummaryTemplateFieldRoutes(protected, serviceSummaryTemplateFieldCtrl)
+
+		// 工单管理
+		ticketRoutes(protected, ticketCtrl)
+
+		// 工单记录管理
+		ticketRecordRoutes(protected, ticketRecordCtrl)
+
+		// 字典管理
+		dictRoutes(protected, dictCtrl)
+
+		// 操作日志管理
+		operationLogRoutes(protected, operationLogCtrl)
+
+		// 坐席档案管理
+		agentProfileRoutes(protected, agentProfileCtrl)
 	}
 
 	return r
@@ -207,5 +227,79 @@ func serviceSummaryTemplateFieldRoutes(group *gin.RouterGroup, ctrl *controller.
 		// 服务总结记录
 		fields.POST("/summaries", ctrl.SaveTaskCallServiceSummary)
 		fields.GET("/summaries/:callId", ctrl.GetLatestTaskCallServiceSummaryByCallID)
+	}
+}
+
+// ticketRoutes 工单相关路由
+func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
+	ticket := group.Group("/ticket")
+	{
+		// 工单管理
+		ticket.POST("/create", ctrl.Create)
+		ticket.GET("/checkExist", ctrl.CheckExist)
+		ticket.GET("/list", ctrl.List)
+		ticket.GET("/detail", ctrl.Detail)
+		ticket.POST("/update", ctrl.Update)
+		ticket.POST("/close", ctrl.Close)
+		ticket.POST("/suspend", ctrl.Suspend)
+		ticket.POST("/unsuspend", ctrl.Unsuspend)
+		ticket.POST("/resume", ctrl.Resume)
+		ticket.POST("/appendFeedback", ctrl.AppendFeedback)
+
+		// 分配管理
+		ticket.POST("/assign", ctrl.Assign)
+		ticket.POST("/batchAssign", ctrl.BatchAssign)
+		ticket.POST("/transfer", ctrl.Transfer)
+	}
+}
+
+// ticketRecordRoutes 工单记录相关路由
+func ticketRecordRoutes(group *gin.RouterGroup, ctrl *controller.TicketRecordController) {
+	record := group.Group("/ticket/record")
+	{
+		record.POST("/create", ctrl.Create)
+		record.GET("/list", ctrl.List)
+		record.POST("/update", ctrl.Update)
+		record.POST("/delete", ctrl.Delete)
+		record.POST("/uploadRecording", ctrl.UploadRecording)
+	}
+}
+
+// dictRoutes 字典相关路由
+func dictRoutes(group *gin.RouterGroup, ctrl *controller.DictController) {
+	dict := group.Group("/dict")
+	{
+		dict.GET("/typeList", ctrl.TypeList)
+		dict.GET("/data", ctrl.Data)
+		dict.GET("/cascade", ctrl.Cascade)
+	}
+}
+
+// operationLogRoutes 操作日志相关路由
+func operationLogRoutes(group *gin.RouterGroup, ctrl *controller.OperationLogController) {
+	log := group.Group("/operationLog")
+	{
+		log.GET("/list", ctrl.List)
+		log.GET("/detail", ctrl.Detail)
+		log.GET("/ticket", ctrl.ListByTicket)
+	}
+}
+
+// agentProfileRoutes 坐席档案相关路由
+func agentProfileRoutes(group *gin.RouterGroup, ctrl *controller.AgentProfileController) {
+	profile := group.Group("/agent-profile")
+	{
+		// 获取坐席档案（根据user_id查询）
+		profile.GET("", ctrl.GetByUserID)
+		// 获取坐席档案列表
+		profile.GET("/list", ctrl.List)
+		// 更新坐席档案
+		profile.PUT("", ctrl.CreateOrUpdate)
+		// 批量更新坐席档案
+		profile.PUT("/batch", ctrl.BatchUpdate)
+		// 获取当前用户的坐席档案
+		profile.GET("/me", ctrl.GetMyProfile)
+		// 更新当前用户的坐席档案
+		profile.PUT("/me", ctrl.UpdateMyProfile)
 	}
 }

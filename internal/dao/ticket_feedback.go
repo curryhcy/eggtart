@@ -1,0 +1,76 @@
+package dao
+
+import (
+	"context"
+	"eggtart-backend/internal/model"
+
+	"gorm.io/gorm"
+)
+
+// TicketFeedbackFirstLineRepository 一线升级反馈内容数据访问接口
+type TicketFeedbackFirstLineRepository interface {
+	Create(ctx context.Context, feedback *model.TicketFeedbackFirstLine) error
+	ListByTicketID(ctx context.Context, ticketID uint64) ([]*model.TicketFeedbackFirstLine, error)
+}
+
+// TicketFeedbackTextRepository 其他来源反馈内容数据访问接口
+type TicketFeedbackTextRepository interface {
+	Create(ctx context.Context, feedback *model.TicketFeedbackText) error
+	ListByTicketID(ctx context.Context, ticketID uint64) ([]*model.TicketFeedbackText, error)
+}
+
+// ticketFeedbackFirstLineRepository 一线升级反馈内容数据访问实现
+type ticketFeedbackFirstLineRepository struct {
+	db *gorm.DB
+}
+
+// NewTicketFeedbackFirstLineRepository 创建一线升级反馈内容数据访问实例
+func NewTicketFeedbackFirstLineRepository(db *gorm.DB) TicketFeedbackFirstLineRepository {
+	return &ticketFeedbackFirstLineRepository{db: db}
+}
+
+// Create 创建一线升级反馈内容
+func (r *ticketFeedbackFirstLineRepository) Create(ctx context.Context, feedback *model.TicketFeedbackFirstLine) error {
+	return r.db.WithContext(ctx).Create(feedback).Error
+}
+
+// ListByTicketID 根据工单ID查询一线升级反馈内容列表
+func (r *ticketFeedbackFirstLineRepository) ListByTicketID(ctx context.Context, ticketID uint64) ([]*model.TicketFeedbackFirstLine, error) {
+	var feedbacks []*model.TicketFeedbackFirstLine
+	err := r.db.WithContext(ctx).
+		Where("ticket_id = ?", ticketID).
+		Order("created_at ASC").
+		Find(&feedbacks).Error
+	if err != nil {
+		return nil, err
+	}
+	return feedbacks, nil
+}
+
+// ticketFeedbackTextRepository 其他来源反馈内容数据访问实现
+type ticketFeedbackTextRepository struct {
+	db *gorm.DB
+}
+
+// NewTicketFeedbackTextRepository 创建其他来源反馈内容数据访问实例
+func NewTicketFeedbackTextRepository(db *gorm.DB) TicketFeedbackTextRepository {
+	return &ticketFeedbackTextRepository{db: db}
+}
+
+// Create 创建其他来源反馈内容
+func (r *ticketFeedbackTextRepository) Create(ctx context.Context, feedback *model.TicketFeedbackText) error {
+	return r.db.WithContext(ctx).Create(feedback).Error
+}
+
+// ListByTicketID 根据工单ID查询其他来源反馈内容列表
+func (r *ticketFeedbackTextRepository) ListByTicketID(ctx context.Context, ticketID uint64) ([]*model.TicketFeedbackText, error) {
+	var feedbacks []*model.TicketFeedbackText
+	err := r.db.WithContext(ctx).
+		Where("ticket_id = ?", ticketID).
+		Order("created_at ASC").
+		Find(&feedbacks).Error
+	if err != nil {
+		return nil, err
+	}
+	return feedbacks, nil
+}

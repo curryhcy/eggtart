@@ -9,6 +9,7 @@ import (
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -26,7 +27,8 @@ type TaskCallService interface {
 }
 
 type taskCallService struct {
-	repo dao.TaskCallRepository
+	repo             dao.TaskCallRepository
+	ticketRecordRepo dao.TicketRecordRepository
 }
 
 var (
@@ -37,7 +39,8 @@ var (
 func GetTaskCallService() TaskCallService {
 	taskCallOnce.Do(func() {
 		taskCallServiceInstance = &taskCallService{
-			repo: dao.NewTaskCallRepository(database.GetDB()),
+			repo:             dao.NewTaskCallRepository(database.GetDB()),
+			ticketRecordRepo: dao.NewTicketRecordRepository(database.GetDB()),
 		}
 	})
 	return taskCallServiceInstance
@@ -59,6 +62,15 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 }
 
 func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData req.TiCallHangUpReq) interface{} {
+	// 处理工单外呼回调：当call_back_type为1且channel_type为work_order_outcall时
+	// 需要将cdr_callid写入工单记录表的call_id字段
+	if callHangUpData.CallBackType == "1" && callHangUpData.ChannelType == "work_order_outcall" {
+		if err := s.handleWorkOrderOutCall(ctx, callHangUpData); err != nil {
+			logger.Error(nil, "处理工单外呼回调失败: %v", err)
+			// 不返回错误，继续处理任务通话记录
+		}
+	}
+
 	exists, err := s.checkTaskCallExists(ctx, callHangUpData.MainUniqueId)
 	if err != nil {
 		return fmt.Errorf("检查任务通话记录失败: %w", err)
@@ -70,6 +82,39 @@ func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData
 		// TODO 任务通话记录不存在，返回明确错误信息 待观察数据 兜底新建
 		return fmt.Errorf("TiCallBackHandle 处理回调失败: 任务通话记录不存在无法更新, MainUniqueId=%s", callHangUpData.MainUniqueId)
 	}
+}
+
+// handleWorkOrderOutCall 处理工单外呼回调
+// 从extend_params中解析ticket_record_id，并将cdr_callid写入工单记录表
+func (s *taskCallService) handleWorkOrderOutCall(ctx context.Context, data req.TiCallHangUpReq) error {
+	// 解析extend_params
+	if data.ExtendParams == "" {
+		return fmt.Errorf("extend_params为空")
+	}
+
+	var extendParams struct {
+		TicketRecordID uint64 `json:"ticket_record_id"`
+	}
+	if err := json.Unmarshal([]byte(data.ExtendParams), &extendParams); err != nil {
+		return fmt.Errorf("解析extend_params失败: %w, data=%s", err, data.ExtendParams)
+	}
+
+	if extendParams.TicketRecordID == 0 {
+		return fmt.Errorf("extend_params中ticket_record_id为空或无效")
+	}
+
+	if data.CallId == "" {
+		return fmt.Errorf("cdr_callid为空")
+	}
+
+	// 更新工单记录的call_id
+	if err := s.ticketRecordRepo.UpdateCallID(ctx, extendParams.TicketRecordID, data.CallId); err != nil {
+		return fmt.Errorf("更新工单记录call_id失败: ticket_record_id=%d, call_id=%s, err=%w",
+			extendParams.TicketRecordID, data.CallId, err)
+	}
+
+	logger.Info(nil, "工单外呼回调处理成功: ticket_record_id=%d, call_id=%s", extendParams.TicketRecordID, data.CallId)
+	return nil
 }
 
 // AddTaskRecordCall 添加通话记录

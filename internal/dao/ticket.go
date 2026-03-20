@@ -1,0 +1,269 @@
+package dao
+
+import (
+	"context"
+	"eggtart-backend/internal/model"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+// TicketRepository 工单数据访问接口
+type TicketRepository interface {
+	Create(ctx context.Context, ticket *model.Ticket) error
+	Update(ctx context.Context, ticket *model.Ticket) error
+	FindByID(ctx context.Context, id uint64) (*model.Ticket, error)
+	FindByTicketNo(ctx context.Context, ticketNo string) (*model.Ticket, error)
+	FindByComplaintPhone(ctx context.Context, phone string) (*model.Ticket, error)
+	List(ctx context.Context, req TicketListQuery) ([]*model.Ticket, int64, error)
+	UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error
+	Assign(ctx context.Context, id uint64, assigneeID uint64, assigneeName string, updatedBy uint) error
+	Suspend(ctx context.Context, id uint64, suspendType model.SuspendType, reason string, updatedBy uint) error
+	Unsuspend(ctx context.Context, id uint64, updatedBy uint) error
+	Resume(ctx context.Context, id uint64, updatedBy uint) error
+	Close(ctx context.Context, id uint64, reason string, satisfaction int, updatedBy uint) error
+	CountPendingByAssignee(ctx context.Context, assigneeID uint64) (int64, error)
+	ListPendingAssign(ctx context.Context) ([]*model.Ticket, error)
+}
+
+// TicketListQuery 工单列表查询条件
+type TicketListQuery struct {
+	TicketNo          string
+	ComplaintPhone    string
+	Status            int
+	StatusList        []int
+	AssigneeID        uint64
+	CategoryID1       int
+	StartTime         *time.Time
+	EndTime           *time.Time
+	Page              int
+	PageSize          int
+	Keyword           string
+	PolicyholderPhone string
+	PolicyholderName  string
+}
+
+// ticketRepository 工单数据访问实现
+type ticketRepository struct {
+	db *gorm.DB
+}
+
+// NewTicketRepository 创建工单数据访问实例
+func NewTicketRepository(db *gorm.DB) TicketRepository {
+	return &ticketRepository{db: db}
+}
+
+// Create 创建工单
+func (r *ticketRepository) Create(ctx context.Context, ticket *model.Ticket) error {
+	return r.db.WithContext(ctx).Create(ticket).Error
+}
+
+// Update 更新工单
+func (r *ticketRepository) Update(ctx context.Context, ticket *model.Ticket) error {
+	return r.db.WithContext(ctx).Save(ticket).Error
+}
+
+// FindByID 根据ID查询工单
+func (r *ticketRepository) FindByID(ctx context.Context, id uint64) (*model.Ticket, error) {
+	var ticket model.Ticket
+	err := r.db.WithContext(ctx).First(&ticket, id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &ticket, nil
+}
+
+// FindByTicketNo 根据工单编号查询
+func (r *ticketRepository) FindByTicketNo(ctx context.Context, ticketNo string) (*model.Ticket, error) {
+	var ticket model.Ticket
+	err := r.db.WithContext(ctx).Where("ticket_no = ?", ticketNo).First(&ticket).Error
+	if err != nil {
+		return nil, err
+	}
+	return &ticket, nil
+}
+
+// FindByComplaintPhone 根据投诉电话查询未完结工单
+func (r *ticketRepository) FindByComplaintPhone(ctx context.Context, phone string) (*model.Ticket, error) {
+	var ticket model.Ticket
+	err := r.db.WithContext(ctx).
+		Where("complaint_phone = ?", phone).
+		Where("status != ?", model.TicketStatusClosed).
+		Order("created_at DESC").
+		First(&ticket).Error
+	if err != nil {
+		return nil, err
+	}
+	return &ticket, nil
+}
+
+// List 查询工单列表
+func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*model.Ticket, int64, error) {
+	var tickets []*model.Ticket
+	var total int64
+
+	db := r.db.WithContext(ctx).Model(&model.Ticket{})
+
+	if req.TicketNo != "" {
+		db = db.Where("ticket_no = ?", req.TicketNo)
+	}
+	if req.ComplaintPhone != "" {
+		db = db.Where("complaint_phone = ?", req.ComplaintPhone)
+	}
+	// 优先使用状态数组查询
+	if len(req.StatusList) > 0 {
+		db = db.Where("status IN ?", req.StatusList)
+	} else if req.Status > 0 {
+		db = db.Where("status = ?", req.Status)
+	}
+	if req.AssigneeID > 0 {
+		db = db.Where("assignee_id = ?", req.AssigneeID)
+	}
+	if req.CategoryID1 > 0 {
+		db = db.Where("category_id1 = ?", req.CategoryID1)
+	}
+	if req.StartTime != nil {
+		db = db.Where("created_at >= ?", req.StartTime)
+	}
+	if req.EndTime != nil {
+		db = db.Where("created_at <= ?", req.EndTime)
+	}
+	// 投保人手机号查询
+	if req.PolicyholderPhone != "" {
+		db = db.Where("policyholder_phone = ?", req.PolicyholderPhone)
+	}
+	// 投保人姓名查询
+	if req.PolicyholderName != "" {
+		db = db.Where("policyholder_name = ?", req.PolicyholderName)
+	}
+	// 综合查询：投保人手机号/投诉电话/投保人姓名
+	if req.Keyword != "" {
+		db = db.Where("policyholder_phone = ? OR complaint_phone = ? OR policyholder_name = ?",
+			req.Keyword, req.Keyword, req.Keyword)
+	}
+
+	err := db.Count(&total).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	offset := (req.Page - 1) * req.PageSize
+	err = db.Order("created_at DESC").Offset(offset).Limit(req.PageSize).Find(&tickets).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return tickets, total, nil
+}
+
+// UpdateStatus 更新工单状态
+func (r *ticketRepository) UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error {
+	return r.db.WithContext(ctx).
+		Model(&model.Ticket{}).
+		Where("id = ?", id).
+		Updates(map[string]interface{}{
+			"status":     status,
+			"updated_by": updatedBy,
+		}).Error
+}
+
+// Assign 分配工单
+func (r *ticketRepository) Assign(ctx context.Context, id uint64, assigneeID uint64, assigneeName string, updatedBy uint) error {
+	updates := map[string]interface{}{
+		"assignee_id":   assigneeID,
+		"assignee_name": assigneeName,
+		"updated_by":    updatedBy,
+	}
+
+	// 首次分配时更新首次分配时间
+	var ticket model.Ticket
+	if err := r.db.WithContext(ctx).First(&ticket, id).Error; err != nil {
+		return err
+	}
+	if ticket.FirstAssignTime == nil {
+		now := time.Now()
+		updates["first_assign_time"] = &now
+	}
+
+	return r.db.WithContext(ctx).
+		Model(&model.Ticket{}).
+		Where("id = ?", id).
+		Updates(updates).Error
+}
+
+// Suspend 挂起工单
+func (r *ticketRepository) Suspend(ctx context.Context, id uint64, suspendType model.SuspendType, reason string, updatedBy uint) error {
+	now := time.Now()
+	return r.db.WithContext(ctx).
+		Model(&model.Ticket{}).
+		Where("id = ?", id).
+		Updates(map[string]interface{}{
+			"status":         model.TicketStatusSuspended,
+			"suspend_type":   suspendType,
+			"suspend_reason": reason,
+			"suspend_time":   &now,
+			"updated_by":     updatedBy,
+		}).Error
+}
+
+// Unsuspend 解除挂起
+func (r *ticketRepository) Unsuspend(ctx context.Context, id uint64, updatedBy uint) error {
+	return r.db.WithContext(ctx).
+		Model(&model.Ticket{}).
+		Where("id = ?", id).
+		Updates(map[string]interface{}{
+			"status":         model.TicketStatusPending,
+			"suspend_type":   0,
+			"suspend_reason": "",
+			"updated_by":     updatedBy,
+		}).Error
+}
+
+// Resume 恢复工单
+func (r *ticketRepository) Resume(ctx context.Context, id uint64, updatedBy uint) error {
+	now := time.Now()
+	return r.db.WithContext(ctx).
+		Model(&model.Ticket{}).
+		Where("id = ?", id).
+		Updates(map[string]interface{}{
+			"status":      model.TicketStatusProcessing,
+			"resume_time": &now,
+			"updated_by":  updatedBy,
+		}).Error
+}
+
+// Close 关闭工单
+func (r *ticketRepository) Close(ctx context.Context, id uint64, reason string, satisfaction int, updatedBy uint) error {
+	now := time.Now()
+	return r.db.WithContext(ctx).
+		Model(&model.Ticket{}).
+		Where("id = ?", id).
+		Updates(map[string]interface{}{
+			"status":       model.TicketStatusClosed,
+			"close_reason": reason,
+			"close_time":   &now,
+			"satisfaction": satisfaction,
+			"updated_by":   updatedBy,
+		}).Error
+}
+
+// CountPendingByAssignee 统计处理人待处理工单数量
+func (r *ticketRepository) CountPendingByAssignee(ctx context.Context, assigneeID uint64) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Model(&model.Ticket{}).
+		Where("assignee_id = ?", assigneeID).
+		Where("status IN ?", []model.TicketStatus{model.TicketStatusPending, model.TicketStatusProcessing}).
+		Count(&count).Error
+	return count, err
+}
+
+// ListPendingAssign 查询待分配工单列表
+func (r *ticketRepository) ListPendingAssign(ctx context.Context) ([]*model.Ticket, error) {
+	var tickets []*model.Ticket
+	err := r.db.WithContext(ctx).
+		Where("status = ?", model.TicketStatusPendingAssign).
+		Where("assignee_id = 0").
+		Find(&tickets).Error
+	return tickets, err
+}

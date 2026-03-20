@@ -1,0 +1,75 @@
+package dao
+
+import (
+	"context"
+	"eggtart-backend/internal/model"
+
+	"gorm.io/gorm"
+)
+
+// TicketRecordRepository 工单记录数据访问接口
+type TicketRecordRepository interface {
+	Create(ctx context.Context, record *model.TicketRecord) error
+	Update(ctx context.Context, record *model.TicketRecord) error
+	Delete(ctx context.Context, id uint64) error
+	FindByID(ctx context.Context, id uint64) (*model.TicketRecord, error)
+	ListByTicketID(ctx context.Context, ticketID uint64) ([]*model.TicketRecord, error)
+	// UpdateCallID 根据ID更新工单记录的call_id
+	UpdateCallID(ctx context.Context, id uint64, callID string) error
+}
+
+// ticketRecordRepository 工单记录数据访问实现
+type ticketRecordRepository struct {
+	db *gorm.DB
+}
+
+// NewTicketRecordRepository 创建工单记录数据访问实例
+func NewTicketRecordRepository(db *gorm.DB) TicketRecordRepository {
+	return &ticketRecordRepository{db: db}
+}
+
+// Create 创建工单记录
+func (r *ticketRecordRepository) Create(ctx context.Context, record *model.TicketRecord) error {
+	return r.db.WithContext(ctx).Create(record).Error
+}
+
+// Update 更新工单记录
+func (r *ticketRecordRepository) Update(ctx context.Context, record *model.TicketRecord) error {
+	return r.db.WithContext(ctx).Save(record).Error
+}
+
+// Delete 删除工单记录
+func (r *ticketRecordRepository) Delete(ctx context.Context, id uint64) error {
+	return r.db.WithContext(ctx).Delete(&model.TicketRecord{}, id).Error
+}
+
+// FindByID 根据ID查询工单记录
+func (r *ticketRecordRepository) FindByID(ctx context.Context, id uint64) (*model.TicketRecord, error) {
+	var record model.TicketRecord
+	err := r.db.WithContext(ctx).First(&record, id).Error
+	if err != nil {
+		return nil, err
+	}
+	return &record, nil
+}
+
+// ListByTicketID 根据工单ID查询工单记录列表
+func (r *ticketRecordRepository) ListByTicketID(ctx context.Context, ticketID uint64) ([]*model.TicketRecord, error) {
+	var records []*model.TicketRecord
+	err := r.db.WithContext(ctx).
+		Where("ticket_id = ?", ticketID).
+		Order("created_at DESC").
+		Find(&records).Error
+	if err != nil {
+		return nil, err
+	}
+	return records, nil
+}
+
+// UpdateCallID 根据ID更新工单记录的call_id
+func (r *ticketRecordRepository) UpdateCallID(ctx context.Context, id uint64, callID string) error {
+	return r.db.WithContext(ctx).
+		Model(&model.TicketRecord{}).
+		Where("id = ?", id).
+		Update("call_id", callID).Error
+}

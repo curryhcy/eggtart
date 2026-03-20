@@ -1,11 +1,13 @@
 package main
 
 import (
+	"eggtart-backend/internal/job"
 	"eggtart-backend/internal/router"
 	"eggtart-backend/pkg/client/clinkcc"
 	"eggtart-backend/pkg/config"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
 	"fmt"
 	"net/http"
@@ -51,6 +53,17 @@ func main() {
 		cfg.ClinkCC.APISecret,
 		cfg.ClinkCC.APIURL,
 	)
+
+	// 初始化COS客户端
+	if err := cos.InitCOS(); err != nil {
+		logger.Error(nil, "COS客户端初始化失败: %v", err)
+		// 不panic，允许服务继续启动
+	}
+
+	// 启动定时任务
+	jobManager := job.NewJobManager()
+	jobManager.Start()
+	defer jobManager.Stop()
 
 	// 初始化路由
 	r := router.SetupRouter()

@@ -18,3 +18,10 @@ func (b *BaseModel) BeforeUpdate(tx *gorm.DB) (err error) {
 	tx.Statement.Omit("created_at")
 	return
 }
+
+// AuditModel 带审计字段的基础模型
+type AuditModel struct {
+	BaseModel
+	CreatedBy uint `json:"created_by" gorm:"comment:创建人ID"`
+	UpdatedBy uint `json:"updated_by" gorm:"comment:更新人ID"`
+}
