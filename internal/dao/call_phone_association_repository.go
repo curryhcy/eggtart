@@ -35,7 +35,7 @@ func (r *callPhoneAssociationRepository) FindActiveByUniqueKey(ctx context.Conte
 		First(&row).Error
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
-			return nil, nil
+			return nil, nil //nolint:nilnil
 		}
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func (r *callPhoneAssociationRepository) FindActiveByIncomingPhone(ctx context.C
 
 func (r *callPhoneAssociationRepository) FindLatestActiveByIncomingPhone(ctx context.Context, incomingPhone string) (*model.CallPhoneAssociation, error) {
 	if incomingPhone == "" {
-		return nil, nil
+		return nil, nil //nolint:nilnil
 	}
 	var row model.CallPhoneAssociation
 	err := r.db.WithContext(ctx).
@@ -81,7 +81,7 @@ func (r *callPhoneAssociationRepository) FindLatestActiveByIncomingPhone(ctx con
 		First(&row).Error
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
-			return nil, nil
+			return nil, nil //nolint:nilnil
 		}
 		return nil, err
 	}

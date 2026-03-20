@@ -84,17 +84,13 @@ func SendTemplate(ctx context.Context, req SendTemplateReq) (string, error) {
 		return "", fmt.Errorf("marshal send template request failed: %w", err)
 	}
 
-	requestCtx := ctx
-	if requestCtx == nil {
-		requestCtx = context.Background()
-	}
-	if _, hasDeadline := requestCtx.Deadline(); !hasDeadline {
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
 		var cancel context.CancelFunc
-		requestCtx, cancel = context.WithTimeout(requestCtx, 8*time.Second)
+		ctx, cancel = context.WithTimeout(ctx, 8*time.Second)
 		defer cancel()
 	}
 
-	httpReq, err := http.NewRequestWithContext(requestCtx, http.MethodPost, sendTemplateAPI, bytes.NewReader(payload))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, sendTemplateAPI, bytes.NewReader(payload))
 	if err != nil {
 		return "", fmt.Errorf("build request failed: %w", err)
 	}

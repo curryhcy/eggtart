@@ -188,6 +188,7 @@ func buildFieldConfig(fieldType, desc string, selectOptionsRaw json.RawMessage) 
 }
 
 func supportsSelectOptionsFieldType(fieldType string) bool {
+	//nolint:exhaustive
 	switch enum.ServiceSummaryFieldType(fieldType) {
 	case enum.ServiceSummaryFieldTypeSelect,
 		enum.ServiceSummaryFieldTypeRadio,

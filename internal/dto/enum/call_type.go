@@ -11,6 +11,7 @@ const (
 
 // String 返回 CallType 的中文描述
 func (t CallType) String() string {
+	//nolint:exhaustive
 	switch t {
 	case CallTypeInbound:
 		return "呼入"

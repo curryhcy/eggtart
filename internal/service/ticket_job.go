@@ -152,7 +152,7 @@ func (s *ticketJobService) autoAssignTickets() {
 		}
 
 		// 更新状态为待处理
-		s.ticketRepo.UpdateStatus(ctx, uint64(ticket.ID), model.TicketStatusPending, uint(assignee.id))
+		s.ticketRepo.UpdateStatus(ctx, uint64(ticket.ID), model.TicketStatusPending, uint(assignee.id)) //nolint:errcheck
 
 		// 操作日志通过GORM钩子自动记录
 

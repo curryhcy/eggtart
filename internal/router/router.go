@@ -116,7 +116,6 @@ func tiTaskCtrlRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCallC
 	{
 		taskCalls.POST("/addTaskCall", taskCall.AddTaskCall)
 	}
-
 }
 
 // userRoutes 用户相关路由

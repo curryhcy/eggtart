@@ -1,0 +1,116 @@
+# https://github.com/golangci/golangci-lint/blob/master/.golangci.example.yml
+# https://gitee.com/okleaf/istio1/blob/master/.golangci.yml
+version: "2"
+
+run:
+  timeout: 3m
+  # default concurrency is a available CPU number
+  concurrency: 6
+
+linters:
+  enable:
+    - revive            # 代替 golint
+#    - dupl              # 检查重复的代码 TODO:暂时忽略
+    - forcetypeassert   # 检查类型断言
+    - gochecknoinits    # 检查是否存在初始化函数
+    - goconst           # 检查是否有重复的字符串应该替换成常量
+    - mnd               # 检查是否存在魔术数字
+    - goprintffuncname  # 检查 Print 替换成 Printf
+    - importas          # 检查导入包的别名是否和包名一致
+    - lll               # 检查代码一行长度是否超标
+    - nakedret          # 查找复杂函数中的是否存在裸返回
+    - wastedassign      # 检查是否存在不必要的赋值
+    - unconvert         # 检查是否存在不必要的类型转换
+    - promlinter        # 检查普罗米修斯的指标命名是否规范
+    - predeclared       # 检查是否有代码覆盖了预声明标识符
+    - forbidigo         # 支持 nolint 注释方法
+    - nolintlint        # 检查无效的 nolint 注释方法
+    - misspell          # 检查注释中的单词是否拼写正确
+    #- wsl               # 增加可读性，添加空行
+    - whitespace        # 增加可读性，添加空格
+    - wrapcheck         # 从外部返回的错误是否被正确的包装
+    - nilerr            # err 不是 nil，但是返回 nil
+    - bidichk           # 检查危险的 Unicode 字符序列
+    - contextcheck      # 检查函数是否使用了非继承的上下文
+    - nilnil            # 检查同时返回空错误（nil error）和无效值的情况
+    - decorder          # 检查类型（types）、常量（constants）、变量（variables）和函数（functions）的声明顺序和数量
+    - maintidx          # 用于测量每个函数的可维护性指数，目标是不断提高 under 的值
+    - asasalint         # 检查给可变参数函数中的任意切片传递任意类型的参数
+    - usestdlibvars     # 检测是否有可能使用Go标准库中的变量或常量
+    - dupword           # 检查是否有重复的单词
+    - musttag           # 强制执行（反）序列化结构体中的字段标签
+    #- zerologlint       # 检查 zerolog 日志是否规范
+    - mirror            # 字节（bytes）和字符串（strings）使用中的错误模式
+    - exhaustive        # 检查枚举的值是否都有用
+  disable:
+    - rowserrcheck      # SQL not used.
+    - sqlclosecheck     # SQL not used.
+    - gosmopolitan      # COMBAK: 检查 i18n/l10n 的反模式
+    - gosec
+    - govet
+    - err113
+    - nlreturn
+  exclusions:
+    # which dirs to skip: they won't be analyzed;
+    paths:
+      - genfiles$
+      - vendor$
+      - test/test-dat
+      - test
+      - jobs
+      - ".*\\.pb\\.go"
+      - ".*\\.gen\\.go"
+      - ".*_test\\.go"  # 排除所有测试文件
+      - internal/app/free  # 排除 free 模块
+      - internal/app/adx  # 排除 adx 模块
+    # Exclude rules
+    rules:
+      # Exclude cyclop from test files
+      - path: '(.+)_test\.go'
+        linters:
+          - cyclop
+      # Exclude known linters from partially hard-vendored code,
+      # which is impossible to exclude via "nolint" comments.
+      - path: internal/pkg/xutil/hash.go
+        text: "weak cryptographic primitive"
+        linters:
+          - gosec
+      # Exclude typecheck errors for embedded CrudRepo methods - typecheck cannot handle generic embedded types correctly
+      - path: internal/app/adx/dao/app_list.go
+        linters:
+          - typecheck
+  settings:
+    nakedret:
+      max-func-lines: 0
+    lll:
+      line-length: 220
+    nlreturn:
+      block-size: 2
+    funlen:
+      lines: 100
+      statements: 50
+    cyclop:
+      max-complexity: 20
+      package-average: 0.0
+    maintidx:
+      under: 30
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+
+formatters:
+  exclusions:
+    paths:
+      - genfiles$
+      - vendor$
+      - test/test-dat
+      - test
+      - jobs
+      - ".*\\.pb\\.go"
+      - ".*\\.gen\\.go"
+      - ".*_test\\.go"  # 排除所有测试文件
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/golangci/golangci-lint

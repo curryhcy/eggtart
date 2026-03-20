@@ -38,7 +38,6 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
-
 }
 
 // TiCallBack 接收天润回调并处理

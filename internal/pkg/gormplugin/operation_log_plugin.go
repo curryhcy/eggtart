@@ -3,7 +3,6 @@ package gormplugin
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -29,11 +28,11 @@ type LogContext struct {
 
 // OperationLogPlugin GORM 操作日志插件
 type OperationLogPlugin struct {
-	logChan    chan *model.OperationLog
-	batchSize  int
+	logChan       chan *model.OperationLog
+	batchSize     int
 	flushInterval time.Duration
-	wg         sync.WaitGroup
-	stopChan   chan struct{}
+	wg            sync.WaitGroup
+	stopChan      chan struct{}
 }
 
 // NewOperationLogPlugin 创建操作日志插件
@@ -363,7 +362,7 @@ type defaultLogInserter struct{}
 
 func (d *defaultLogInserter) Insert(log *model.OperationLog) {
 	// 默认空实现，需要在初始化时设置实际的插入器
-	fmt.Printf("[OperationLog] %s %s %s\n", log.Module, log.Action.GetActionName(), log.BizNo)
+	//fmt.Printf("[OperationLog] %s %s %s\n", log.Module, log.Action.GetActionName(), log.BizNo)
 }
 
 // ==================== Context 工具函数 ====================

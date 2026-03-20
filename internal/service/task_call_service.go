@@ -214,6 +214,7 @@ func (s *taskCallService) checkTaskCallExists(ctx context.Context, mainUniqueId 
 	return exists, nil
 }
 
+//nolint:maintidx
 func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiCallHangUpReq) error {
 	// 构建更新数据
 	updateData := make(map[string]interface{})
@@ -300,7 +301,6 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 			callStatus = 1
 		case "52": // 已接通
 			callStatus = 2
-
 		}
 		updateData["call_status"] = callStatus
 
@@ -351,9 +351,9 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	}
 
 	return nil
-
 }
 
+//nolint:maintidx
 func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.TiCallBackReq) error {
 	// 构建更新数据
 	updateData := make(map[string]interface{})
@@ -491,7 +491,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 // 新的辅助函数：将 int 时间戳转换为 *time.Time
 func convertTimestampIntToTime(ts int) (*time.Time, error) {
 	if ts == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil
 	}
 	var t time.Time
 	// 判断是秒 (10 位) 还是毫秒 (13 位) 或更长

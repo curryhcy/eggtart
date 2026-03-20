@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/rs/zerolog"
 	cls "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cls/v20201016"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
 	tencentErrors "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/errors"
@@ -13,15 +14,24 @@ import (
 	cvm "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm/v20170312"
 )
 
-// query = "(*) | select SUBSTRING(request,strpos(request,'callback%3D')+11,strpos(request,'&imei')-strpos(request,'callback%3D')-11) where request like '%tkio%'  and request like'%channel=kuaishou%'  and request like'%adid=#{adid}%' LIMIT 1"
+// query = "(*) | select SUBSTRING(request,strpos(request,'callback%3D')+11,
+//
+//	strpos(request,'&imei')-strpos(request,'callback%3D')-11) where request like '%tkio%'
+//	and request like'%channel=kuaishou%' and request like'%adid=#{adid}%' LIMIT 1"
 func QueryLogRequest(ctx context.Context, secretID, secretKey, querySql string) {
 	currentTime := time.Now()
 	fiveMinutesAgo := currentTime.Add(-5 * time.Minute)
 	startTimestampMS := fiveMinutesAgo.UnixNano() / int64(time.Millisecond)
 	endTimestampMS := currentTime.Add(999*time.Millisecond).UnixNano() / int64(time.Millisecond)
 	adID := "1"
-	query := fmt.Sprintf(`(*) | select SUBSTRING(request,strpos(request,'callback%%3D')+11,strpos(request,'&imei')-strpos(request,'callback%%3D')-11) where request like '%%tkio%%' and request like'%%channel=kuaishou%%' and request like'%%adid=%s%%' LIMIT 1`, adID)
-	fmt.Println(startTimestampMS, endTimestampMS, query)
+	query := fmt.Sprintf(
+		`(*) | select SUBSTRING(request,strpos(request,'callback%%3D')+11,`+
+			`strpos(request,'&imei')-strpos(request,'callback%%3D')-11) `+
+			`where request like '%%tkio%%' and request like'%%channel=kuaishou%%' `+
+			`and request like'%%adid=%s%%' LIMIT 1`, adID)
+	//fmt.Println(startTimestampMS, endTimestampMS, query)
+	zerolog.Ctx(ctx).Info().Int64("startTimestampMS", startTimestampMS).Int64("endTimestampMS", endTimestampMS).
+		Str("query", query).Msg("QueryLogRequest log")
 	// 必要步骤：
 	// 实例化一个认证对象，入参需要传入腾讯云账户密钥对 SecretId，SecretKey。
 	// 硬编码密钥到代码中有可能随代码泄露而暴露，有安全隐患，并不推荐。
@@ -87,7 +97,7 @@ func QueryLogRequest(ctx context.Context, secretID, secretKey, querySql string) 
 	response, err := client.DescribeInstances(request)
 	// 处理异常
 	if _, ok := err.(*tencentErrors.TencentCloudSDKError); ok {
-		fmt.Printf("An API error has returned: %s", err)
+		//fmt.Printf("An API error has returned: %s", err)
 		return
 	}
 	// 非SDK异常，直接失败。实际代码中可以加入其他的处理。
@@ -95,7 +105,8 @@ func QueryLogRequest(ctx context.Context, secretID, secretKey, querySql string) 
 		panic(err)
 	}
 	// 打印返回的json字符串
-	fmt.Printf("%s\n", response.ToJsonString())
+	//fmt.Printf("%s\n", response.ToJsonString())
+	zerolog.Ctx(ctx).Info().Str("response", response.ToJsonString()).Msg("DescribeInstancesResponse log")
 }
 
 func SearchLog(ctx context.Context, secretID, secretKey, topicID, sort, region, query string, limit int64, from, to time.Time) (*cls.SearchLogResponse, error) {
@@ -107,7 +118,6 @@ func SearchLog(ctx context.Context, secretID, secretKey, topicID, sort, region, 
 	cpf.Debug = true
 	client, err := cls.NewClient(credential, region, cpf)
 	if err != nil {
-
 		return nil, err
 	}
 

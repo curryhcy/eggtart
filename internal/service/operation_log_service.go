@@ -166,9 +166,9 @@ func (s *OperationLogService) convertToDTO(log *model.OperationLog) dto.Operatio
 // convertToDetailDTO 转换为详情DTO
 func (s *OperationLogService) convertToDetailDTO(log *model.OperationLog) *dto.OperationLogDetailResp {
 	var beforeData, afterData, diffData map[string]interface{}
-	json.Unmarshal([]byte(log.BeforeData), &beforeData)
-	json.Unmarshal([]byte(log.AfterData), &afterData)
-	json.Unmarshal([]byte(log.DiffData), &diffData)
+	json.Unmarshal([]byte(log.BeforeData), &beforeData) //nolint:errcheck
+	json.Unmarshal([]byte(log.AfterData), &afterData)   //nolint:errcheck
+	json.Unmarshal([]byte(log.DiffData), &diffData)     //nolint:errcheck
 
 	return &dto.OperationLogDetailResp{
 		LogID:         log.ID,
@@ -198,6 +198,7 @@ func (s *OperationLogService) convertToDetailDTO(log *model.OperationLog) *dto.O
 // generateOperationDesc 生成操作描述
 func (s *OperationLogService) generateOperationDesc(log *model.OperationLog) string {
 	// 根据模块和操作类型生成描述
+	//nolint:exhaustive
 	switch log.Module {
 	case model.LogModuleTicket:
 		return s.generateTicketOperationDesc(log)
@@ -350,7 +351,7 @@ func (d *DBWithLogContext) CreateWithLog(value interface{}, module model.LogModu
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 
-			d.logService.CreateLog(ctx, module, model.LogActionCreate, bizID, bizNo, value, d.logCtx)
+			d.logService.CreateLog(ctx, module, model.LogActionCreate, bizID, bizNo, value, d.logCtx) //nolint:errcheck
 		}()
 
 		return nil
@@ -374,7 +375,7 @@ func (d *DBWithLogContext) UpdateWithLog(value interface{}, module model.LogModu
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 
-			d.logService.UpdateLog(ctx, module, bizID, bizNo, beforeData, value, d.logCtx)
+			d.logService.UpdateLog(ctx, module, bizID, bizNo, beforeData, value, d.logCtx) //nolint:errcheck
 		}()
 
 		return nil
@@ -394,7 +395,7 @@ func (d *DBWithLogContext) DeleteWithLog(value interface{}, module model.LogModu
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 
-			d.logService.DeleteLog(ctx, module, bizID, bizNo, beforeData, d.logCtx)
+			d.logService.DeleteLog(ctx, module, bizID, bizNo, beforeData, d.logCtx) //nolint:errcheck
 		}()
 
 		return nil

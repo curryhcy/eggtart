@@ -135,7 +135,7 @@ func (c *TicketRecordController) UploadRecording(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请上传文件"))
 		return
 	}
-	defer file.Close()
+	defer file.Close() //nolint:errcheck
 
 	// 获取工单ID
 	ticketIDStr := ctx.PostForm("ticketId")

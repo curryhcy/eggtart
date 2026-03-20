@@ -85,6 +85,7 @@ func parseTimePtr(layout, val string) *time.Time {
 	return nil
 }
 
+//nolint:maintidx
 func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.WorkbenchCallQuery, claims *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error) {
 	repo := s.getRepo()
 	start := parseTimePtr("2006-01-02 15:04:05", q.StartTime)
@@ -176,14 +177,14 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		if c.WaitQueueDuration != 0 {
 			queueWait = strconv.Itoa(c.WaitQueueDuration) + "秒"
 		}
-		customerNames := "未知"
+		customerNames := enum.StringUnknown
 		location := c.CustomerProvince + c.CustomerCity
 		phone := strings.TrimSpace(c.CustomerPhone)
 		if phone != "" {
 			if cachedName, ok := customerNameCache[phone]; ok {
 				customerNames = cachedName
 			} else if token != "" {
-				cachedName := "未知"
+				cachedName := enum.StringUnknown
 				customerBody, customerErr := client.GetCustomerInfo(requestCtx, token, milkteaapi.GetCustomerInfoRequest{TradeNo: phone})
 				if customerErr != nil {
 					logger.Error(ctx, "GetAllCallSummaries query customer info failed: phone=%s err=%v", phone, customerErr)
@@ -221,6 +222,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	return summaries, total, nil
 }
 
+//nolint:maintidx
 func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCustomerInfoQuery, claims *utils.Claims) (*dto.CustomerInfo, error) {
 	if claims == nil {
 		return nil, errors.New("claims is nil")
@@ -268,7 +270,7 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	}
 	logger.Info(ctx, "GetCustomerInfo third-party customerBody: %+v", customerBody)
 	if customerBody == nil || len(customerBody.CustomerInfos) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil
 	}
 
 	first := customerBody.CustomerInfos[0]
@@ -378,7 +380,7 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 		return nil, err
 	}
 	if paymentsBody == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil
 	}
 
 	page := req.Current
@@ -459,7 +461,7 @@ func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.Workbe
 		return nil, err
 	}
 	if insuranceBody == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil
 	}
 
 	page := req.Current
@@ -486,6 +488,7 @@ func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.Workbe
 	return resp, nil
 }
 
+//nolint:maintidx
 func (s *workbenchService) GetCustomerSMSRecords(ctx *gin.Context, req dto.WorkbenchCustomerSMSRecordRequest, claims *utils.Claims) (*dto.WorkbenchCustomerSMSRecordResponse, error) {
 	if claims == nil {
 		return nil, errors.New("claims is nil")
@@ -538,7 +541,7 @@ func (s *workbenchService) GetCustomerSMSRecords(ctx *gin.Context, req dto.Workb
 		return nil, err
 	}
 	if smsBody == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil
 	}
 
 	records := make([]dto.WorkbenchCustomerSMSRecordItem, 0, len(smsBody.Records))
@@ -778,6 +781,7 @@ func dedupIncomingPhonesFromAssociationRows(rows []model.CallPhoneAssociation) [
 	return out
 }
 
+//nolint:maintidx
 func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error) {
 	repo := s.getRepo()
 	associationRepo := s.getAssociationRepo()
@@ -996,6 +1000,7 @@ func answerStatusName(status int) string {
 	}
 }
 
+//nolint:unused
 func formatSecondsToHHMMSS(seconds int) string {
 	if seconds < 0 {
 		seconds = 0
@@ -1006,6 +1011,7 @@ func formatSecondsToHHMMSS(seconds int) string {
 	return fmt.Sprintf("%02d:%02d:%02d", h, m, s)
 }
 
+//nolint:unused
 func toString(v any) string {
 	switch t := v.(type) {
 	case string:

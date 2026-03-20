@@ -98,6 +98,8 @@ func (s *ticketService) generateTicketNo(ctx context.Context) (string, error) {
 }
 
 // Create 创建工单
+//
+//nolint:maintidx
 func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, operator string, operatorID uint64) (*dto.CreateTicketResp, error) {
 	s.initRepos()
 
@@ -702,7 +704,7 @@ func (s *ticketService) Assign(ctx context.Context, req dto.AssignTicketReq, ope
 
 	// 更新状态为待处理
 	if ticket.Status == model.TicketStatusPendingAssign {
-		s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusPending, uint(operatorID))
+		s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusPending, uint(operatorID)) //nolint:errcheck
 	}
 
 	// 操作日志通过GORM钩子自动记录

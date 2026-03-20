@@ -106,7 +106,7 @@ func (c *Client) doPost(path string, bizBody any, respObj any) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return err
@@ -159,7 +159,7 @@ func (c *Client) doGet(path string, reqObj any, respObj any) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck
 
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {

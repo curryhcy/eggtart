@@ -144,7 +144,7 @@ func (s TicketStatus) GetStatusName() string {
 	case TicketStatusClosed:
 		return "已关闭"
 	default:
-		return "未知"
+		return StringUnknown
 	}
 }
 
@@ -158,7 +158,7 @@ func (s TicketSource) GetSourceName() string {
 	case TicketSourceManual:
 		return "手动创建"
 	default:
-		return "未知"
+		return StringUnknown
 	}
 }
 
@@ -170,7 +170,7 @@ func (s SuspendType) GetSuspendTypeName() string {
 	case SuspendTypeAbnormal:
 		return "保司/系统异常挂起"
 	default:
-		return "未知"
+		return StringUnknown
 	}
 }
 
