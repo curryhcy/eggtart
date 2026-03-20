@@ -248,7 +248,6 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 		updateData["caller_display_number"] = data.CustomerNumber //坐席侧外显号码
 		updateData["callee_display_number"] = data.Hotline        //客户侧外显号码
 	case "4": // 外呼
-		updateData["call_type"] = 1 // 呼入 -> 1
 		updateData["caller_phone"] = data.Clid
 		updateData["callee_phone"] = data.CustomerNumber
 		updateData["caller_display_number"] = data.Clid           //坐席侧外显号码
