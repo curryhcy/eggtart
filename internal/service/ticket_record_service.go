@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
@@ -67,6 +68,16 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 	// 生成工单记录编号
 	recordNo := GenerateTicketRecordNo()
 
+	// 解析记录时间
+	var recordTime *time.Time
+	if req.RecordTime != "" {
+		t, err := time.Parse("2006-01-02 15:04:05", req.RecordTime)
+		if err != nil {
+			return nil, errors.New("记录时间格式错误，正确格式：2006-01-02 15:04:05")
+		}
+		recordTime = &t
+	}
+
 	record := &model.TicketRecord{
 		AuditModel: model.AuditModel{
 			CreatedBy: uint(operatorID),
@@ -76,6 +87,7 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 		TicketID:      req.TicketID,
 		CallID:        req.CallID,
 		RecordType:    model.TicketRecordType(req.RecordType),
+		RecordTime:    recordTime,
 		IsAnswered:    req.IsAnswered,
 		Duration:      req.Duration,
 		RecordingURL:  req.RecordingURL,
@@ -124,6 +136,11 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 			Remark:         record.Remark,
 			CreatedAt:      dto.FormatTime(&record.CreatedAt),
 			UpdatedAt:      dto.FormatTime(&record.UpdatedAt),
+		}
+
+		// 格式化记录时间
+		if record.RecordTime != nil {
+			item.RecordTime = dto.FormatTime((*time.Time)(record.RecordTime))
 		}
 
 		// 外呼记录时查询通话详情

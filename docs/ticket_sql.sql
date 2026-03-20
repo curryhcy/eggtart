@@ -140,6 +140,7 @@ CREATE TABLE IF NOT EXISTS `t_ticket_record` (
     `ticket_id` BIGINT UNSIGNED NOT NULL COMMENT '关联工单ID',
     `call_id` VARCHAR(64) DEFAULT NULL COMMENT '关联通话ID',
     `record_type` TINYINT NOT NULL COMMENT '记录类型:1-手动记录,2-上传录音,3-外呼记录',
+    `record_time` DATETIME DEFAULT NULL COMMENT '记录时间（用户传入）',
     `is_answered` TINYINT DEFAULT 1 COMMENT '是否接听:0-否,1-是',
     `duration` INT DEFAULT 0 COMMENT '通话时长(秒)',
     `recording_url` VARCHAR(512) DEFAULT NULL COMMENT '录音URL',

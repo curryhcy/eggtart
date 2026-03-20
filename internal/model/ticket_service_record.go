@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 // TicketRecordType 工单记录类型
@@ -29,6 +30,9 @@ type TicketRecord struct {
 
 	// 记录类型
 	RecordType TicketRecordType `json:"record_type" gorm:"type:tinyint;not null;comment:记录类型:1-手动记录,2-上传录音,3-外呼记录"`
+
+	// 记录时间（用户传入）
+	RecordTime *time.Time `json:"record_time" gorm:"type:datetime;comment:记录时间"`
 
 	// 通话信息
 	IsAnswered int `json:"is_answered" gorm:"type:tinyint;default:1;comment:是否接听:0-否,1-是"`
