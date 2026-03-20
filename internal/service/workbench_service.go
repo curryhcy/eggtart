@@ -697,12 +697,7 @@ func (s *workbenchService) SaveCallPhoneAssociation(ctx *gin.Context, req dto.Wo
 		return nil, err
 	}
 	if existed != nil {
-		return &dto.WorkbenchCallPhoneAssociationSaveResponse{
-			ID:            existed.ID,
-			MainID:        existed.MainID,
-			IncomingPhone: existed.IncomingPhone,
-			ProvidedPhone: existed.ProvidedPhone,
-		}, nil
+		return nil, errors.New("该关联记录已存在，不可重复添加")
 	}
 
 	operator := strconv.FormatUint(uint64(claims.UserID), 10)
@@ -716,16 +711,7 @@ func (s *workbenchService) SaveCallPhoneAssociation(ctx *gin.Context, req dto.Wo
 	}
 	if err := repo.Create(ctx.Request.Context(), row); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") {
-			// 并发下重复写入时，回查并返回已有记录，保持接口幂等
-			existed, qErr := repo.FindActiveByUniqueKey(ctx.Request.Context(), mainID, incomingPhone, providedPhone)
-			if qErr == nil && existed != nil {
-				return &dto.WorkbenchCallPhoneAssociationSaveResponse{
-					ID:            existed.ID,
-					MainID:        existed.MainID,
-					IncomingPhone: existed.IncomingPhone,
-					ProvidedPhone: existed.ProvidedPhone,
-				}, nil
-			}
+			return nil, errors.New("该关联记录已存在，不可重复添加")
 		}
 		return nil, err
 	}
@@ -752,48 +738,42 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 		MatchBy:        "none",
 	}
 
-	if mainID != "" {
-		rows, err := repo.FindActiveByMainID(ctx.Request.Context(), mainID)
+	if isLikelyPhone(incomingPhone) {
+		rows, err := repo.FindActiveByIncomingPhone(ctx.Request.Context(), incomingPhone)
 		if err != nil {
 			return nil, err
 		}
-		if len(rows) > 0 {
-			result.ProvidedPhones = dedupProvidedPhones(rows)
-			result.MatchBy = "mainId"
-			return result, nil
+		result.ProvidedPhones = dedupPhonesFromAssociationRows(incomingPhone, rows)
+		if len(result.ProvidedPhones) > 0 {
+			result.MatchBy = "incomingPhone"
 		}
+		return result, nil
 	}
 
-	if incomingPhone != "" {
-		latest, err := repo.FindLatestActiveByIncomingPhone(ctx.Request.Context(), incomingPhone)
-		if err != nil {
-			return nil, err
-		}
-		if latest != nil {
-			p := strings.TrimSpace(latest.ProvidedPhone)
-			if p != "" {
-				result.ProvidedPhones = []string{p}
-				result.MatchBy = "incomingPhone"
-			}
-		}
+	rows, err := repo.FindActiveByMainID(ctx.Request.Context(), mainID)
+	if err != nil {
+		return nil, err
 	}
-
+	result.ProvidedPhones = dedupIncomingPhonesFromAssociationRows(rows)
+	if len(result.ProvidedPhones) > 0 {
+		result.MatchBy = "mainId"
+	}
 	return result, nil
 }
 
-func dedupProvidedPhones(rows []model.CallPhoneAssociation) []string {
+func dedupIncomingPhonesFromAssociationRows(rows []model.CallPhoneAssociation) []string {
 	seen := make(map[string]struct{}, len(rows))
 	out := make([]string, 0, len(rows))
 	for _, r := range rows {
-		p := strings.TrimSpace(r.ProvidedPhone)
-		if p == "" {
+		v := strings.TrimSpace(r.IncomingPhone)
+		if v == "" {
 			continue
 		}
-		if _, ok := seen[p]; ok {
+		if _, ok := seen[v]; ok {
 			continue
 		}
-		seen[p] = struct{}{}
-		out = append(out, p)
+		seen[v] = struct{}{}
+		out = append(out, v)
 	}
 	return out
 }

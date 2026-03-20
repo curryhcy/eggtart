@@ -13,6 +13,7 @@ type CallPhoneAssociationRepository interface {
 	FindActiveByMainID(ctx context.Context, mainID string) ([]model.CallPhoneAssociation, error)
 	FindActiveByIncomingPhone(ctx context.Context, incomingPhone string) ([]model.CallPhoneAssociation, error)
 	FindLatestActiveByIncomingPhone(ctx context.Context, incomingPhone string) (*model.CallPhoneAssociation, error)
+	FindLatestActiveByMainID(ctx context.Context, mainID string) (*model.CallPhoneAssociation, error)
 }
 
 type callPhoneAssociationRepository struct {
@@ -76,6 +77,24 @@ func (r *callPhoneAssociationRepository) FindLatestActiveByIncomingPhone(ctx con
 	var row model.CallPhoneAssociation
 	err := r.db.WithContext(ctx).
 		Where("incoming_phone = ? AND is_deleted = 0", incomingPhone).
+		Order("id DESC").
+		First(&row).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *callPhoneAssociationRepository) FindLatestActiveByMainID(ctx context.Context, mainID string) (*model.CallPhoneAssociation, error) {
+	if mainID == "" {
+		return nil, nil
+	}
+	var row model.CallPhoneAssociation
+	err := r.db.WithContext(ctx).
+		Where("main_id = ? AND is_deleted = 0", mainID).
 		Order("id DESC").
 		First(&row).Error
 	if err != nil {

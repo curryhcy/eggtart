@@ -533,7 +533,7 @@ func (c *WorkbenchController) SaveCallPhoneAssociation(ctx *gin.Context) {
 	resp, err := c.service.SaveCallPhoneAssociation(ctx, req, claims)
 	if err != nil {
 		logger.Error(ctx, "SaveCallPhoneAssociation service failed: %v", err)
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "保存手机号关联失败"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))

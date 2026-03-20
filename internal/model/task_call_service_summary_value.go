@@ -6,7 +6,7 @@ import "time"
 type TaskCallServiceSummaryValue struct {
 	ID         uint64    `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
 	SummaryID  string    `json:"summaryId" gorm:"column:summary_id;type:varchar(64);not null;index:idx_summary_id;comment:服务总结ID"`
-	CallID     string    `json:"callId" gorm:"column:call_id;type:varchar(64);not null;index:idx_call_id;comment:通话记录ID"`
+	MainID     string    `json:"mainId" gorm:"column:main_id;type:varchar(64);not null;index:idx_main_id;comment:主通话ID"`
 	FieldID    string    `json:"fieldId" gorm:"column:field_id;type:varchar(64);not null;index:idx_field_id;comment:字段ID"`
 	FieldValue string    `json:"fieldValue" gorm:"column:field_value;type:text;comment:字段值"`
 	FieldType  string    `json:"fieldType" gorm:"column:field_type;type:varchar(50);not null;comment:字段类型"`
