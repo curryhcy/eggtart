@@ -30,10 +30,27 @@ type CreateTicketReq struct {
 
 // CreateTicketResp 创建工单响应
 type CreateTicketResp struct {
-	TicketID   uint64 `json:"ticketId"`
-	TicketNo   string `json:"ticketNo"`
-	Status     int    `json:"status"`
-	StatusName string `json:"statusName"`
+	TicketID          uint64               `json:"ticketId"`
+	TicketNo          string               `json:"ticketNo"`
+	BusinessType      string               `json:"businessType"`
+	Source            int                  `json:"source"`
+	SourceName        string               `json:"sourceName"`
+	CreateType        int                  `json:"createType"`
+	CreateTypeName    string               `json:"createTypeName"`
+	Status            int                  `json:"status"`
+	StatusName        string               `json:"statusName"`
+	ComplaintTime     string               `json:"complaintTime"`
+	ComplaintPhone    string               `json:"complaintPhone"`
+	CategoryID1       int                  `json:"categoryId1"`
+	CategoryName1     string               `json:"categoryName1"`
+	CategoryID2       int                  `json:"categoryId2"`
+	CategoryName2     string               `json:"categoryName2"`
+	Remark            string               `json:"remark"`
+	CreatedBy         string               `json:"createdBy"`
+	CreatorID         uint64               `json:"creatorId"`
+	CreatedAt         string               `json:"createdAt"`
+	UpdatedAt         string               `json:"updatedAt"`
+	FeedbackList      []TicketFeedbackItem `json:"feedbackList"`
 }
 
 // CheckTicketExistReq 查询工单是否存在请求

@@ -188,11 +188,60 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		}
 	}
 
+	// 构建反馈列表
+	var feedbackList []dto.TicketFeedbackItem
+	if req.Source == 1 {
+		callTime, _ := time.Parse("2006-01-02 15:04:05", req.CallTime)
+		feedbackList = append(feedbackList, dto.TicketFeedbackItem{
+			CallTime:      callTime.Format("2006-01-02 15:04:05"),
+			CallPhone:     req.CallPhone,
+			UpgradeReason: req.UpgradeReason,
+			CategoryID1:   req.CategoryID1,
+			CategoryName1: categoryName1,
+			CategoryID2:   req.CategoryID2,
+			CategoryName2: categoryName2,
+			RelatedPolicy: req.RelatedPolicy,
+			ServiceRecord: req.ServiceRecord,
+			SeatName:      req.SeatName,
+			CreatedBy:     operator,
+			CreatedAt:     time.Now().Format("2006-01-02 15:04:05"),
+		})
+	} else {
+		feedbackList = append(feedbackList, dto.TicketFeedbackItem{
+			Content:   req.FeedbackContent,
+			CreatedBy: operator,
+			CreatedAt: time.Now().Format("2006-01-02 15:04:05"),
+		})
+	}
+
+	// 格式化投诉时间
+	var complaintTimeStr string
+	if ticket.ComplaintTime != nil {
+		complaintTimeStr = ticket.ComplaintTime.Format("2006-01-02 15:04:05")
+	}
+
 	return &dto.CreateTicketResp{
-		TicketID:   uint64(ticket.ID),
-		TicketNo:   ticket.TicketNo,
-		Status:     int(ticket.Status),
-		StatusName: ticket.Status.GetStatusName(),
+		TicketID:       uint64(ticket.ID),
+		TicketNo:       ticket.TicketNo,
+		BusinessType:   ticket.BusinessType,
+		Source:         int(ticket.Source),
+		SourceName:     ticket.Source.GetSourceName(),
+		CreateType:     int(ticket.CreateType),
+		CreateTypeName: s.getCreateTypeName(ticket.CreateType),
+		Status:         int(ticket.Status),
+		StatusName:     ticket.Status.GetStatusName(),
+		ComplaintTime:  complaintTimeStr,
+		ComplaintPhone: ticket.ComplaintPhone,
+		CategoryID1:    ticket.CategoryID1,
+		CategoryName1:  ticket.CategoryName1,
+		CategoryID2:    ticket.CategoryID2,
+		CategoryName2:  ticket.CategoryName2,
+		Remark:         ticket.Remark,
+		CreatedBy:      operator,
+		CreatorID:      operatorID,
+		CreatedAt:      ticket.CreatedAt.Format("2006-01-02 15:04:05"),
+		UpdatedAt:      ticket.UpdatedAt.Format("2006-01-02 15:04:05"),
+		FeedbackList:   feedbackList,
 	}, nil
 }
 

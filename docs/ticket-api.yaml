@@ -1,7 +1,7 @@
 openapi: 3.0.0
 info:
   title: 售后工单管理系统 API
-  description: 售后工单全生命周期管理接口，包含工单CRUD、工单记录、分配管理、字典查询等功能
+  description: 售后工单管理系统完整接口文档，包含工单管理、记录管理、分配管理、字典、操作日志、坐席档案等模块
   version: 1.0.0
 servers:
   - url: /api/v1
@@ -12,10 +12,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: JWT Token 认证，请求头格式：Authorization: Bearer {token}
   schemas:
-    # 通用响应格式
     BaseResponse:
       type: object
+      description: 统一响应格式
       properties:
         code:
           type: integer
@@ -28,165 +29,688 @@ components:
         data:
           type: object
           description: 响应数据
-    # 工单状态枚举
-    TicketStatus:
-      type: integer
-      enum: [1,2,3,4,5]
-      description: 工单状态
-      x-enum-varnames: [UNASSIGNED, PENDING, PROCESSING, SUSPENDED, CLOSED]
-      x-enum-descriptions:
-        - 待分配
-        - 待处理
-        - 处理中
-        - 挂起中
-        - 已关闭
-    # 工单来源枚举
-    TicketSource:
-      type: integer
-      enum: [1,2,3]
-      description: 工单来源
-      x-enum-descriptions:
-        - 一线升级
-        - 系统自动创建
-        - 手动创建
-    # 创建方式枚举
-    CreateType:
-      type: integer
-      enum: [1,2]
-      description: 创建方式
-      x-enum-descriptions:
-        - 自动创建
-        - 手动创建
-    # 挂起类型枚举
-    SuspendType:
-      type: integer
-      enum: [1,2]
-      description: 挂起类型
-      x-enum-descriptions:
-        - 常规挂起
-        - 保司/系统异常挂起
-    # 工单记录类型枚举
-    RecordType:
-      type: integer
-      enum: [1,2,3]
-      description: 工单记录类型
-      x-enum-descriptions:
-        - 手动记录
-        - 上传录音
-        - 外呼记录
+    CreateTicketRequest:
+      type: object
+      required:
+        - businessType
+        - source
+        - createType
+        - complaintPhone
+        - categoryId1
+        - categoryId2
+      properties:
+        businessType:
+          type: string
+          description: 业务主体，如车险业务、健康险业务等
+          example: 车险业务
+        source:
+          type: integer
+          description: 工单来源：1-一线升级 2-系统自动创建 3-手动创建
+          example: 1
+        createType:
+          type: integer
+          description: 创建方式：1-自动创建 2-手动创建
+          example: 1
+        complaintTime:
+          type: string
+          description: 投诉时间，格式：2026-03-18 10:30:00，默认当前时间
+          example: 2026-03-18 10:30:00
+        complaintPhone:
+          type: string
+          description: 投诉电话，支持手机号/固话
+          example: 13800138000
+        policyholderPhone:
+          type: string
+          description: 投保人手机号
+          example: 13900139000
+        policyholderName:
+          type: string
+          description: 投保人姓名
+          example: 王五
+        categoryId1:
+          type: integer
+          description: 一级分类ID
+          example: 1
+        categoryId2:
+          type: integer
+          description: 二级分类ID
+          example: 2
+        remark:
+          type: string
+          description: 备注
+          example: 客户反馈理赔进度慢
+        callTime:
+          type: string
+          description: 进线时间（source=1时必填）
+          example: 2026-03-18 10:00:00
+        callPhone:
+          type: string
+          description: 进线号码（source=1时必填）
+          example: 13800138000
+        upgradeReason:
+          type: string
+          description: 升级原因（source=1时必填）
+          example: 客户要求投诉
+        relatedPolicy:
+          type: string
+          description: 关联保单
+          example: POL202403180001
+        serviceRecord:
+          type: string
+          description: 服务记录
+          example: 客户反馈理赔进度慢
+        seatName:
+          type: string
+          description: 接线坐席（source=1时必填）
+          example: 张三
+        seatId:
+          type: string
+          description: 坐席ID
+          example: S1001
+        feedbackContent:
+          type: string
+          description: 富文本内容（source!=1时必填）
+          example: <p>客户反馈保单信息错误</p>
+    CreateTicketResponseData:
+      type: object
+      properties:
+        ticketId:
+          type: integer
+          example: 123
+        ticketNo:
+          type: string
+          example: 20260318000001
+        status:
+          type: integer
+          example: 1
+    TicketListRequest:
+      type: object
+      required:
+        - page
+        - pageSize
+      properties:
+        page:
+          type: integer
+          description: 页码，从1开始
+          example: 1
+        pageSize:
+          type: integer
+          description: 每页数量，1-100
+          example: 20
+        ticketNo:
+          type: string
+          description: 工单编号
+          example: 20260318000001
+        complaintPhone:
+          type: string
+          description: 投诉电话
+          example: 13800138000
+        status:
+          type: integer
+          description: 工单状态（单选）
+          example: 2
+        statusList:
+          type: array
+          items:
+            type: integer
+          description: 工单状态数组（多选）
+          example: [1,2,3]
+        assigneeId:
+          type: integer
+          description: 处理人ID
+          example: 100
+        categoryId1:
+          type: integer
+          description: 一级分类ID
+          example: 1
+        startTime:
+          type: string
+          description: 创建开始时间
+          example: 2026-03-01 00:00:00
+        endTime:
+          type: string
+          description: 创建结束时间
+          example: 2026-03-31 23:59:59
+        keyword:
+          type: string
+          description: 综合查询：投保人手机号/投诉电话/投保人姓名
+          example: 王五
+        policyholderPhone:
+          type: string
+          description: 投保人手机号
+          example: 13900139000
+        policyholderName:
+          type: string
+          description: 投保人姓名
+          example: 王五
+    TicketListItem:
+      type: object
+      properties:
+        ticketId:
+          type: integer
+          example: 123
+        ticketNo:
+          type: string
+          example: 20260318000001
+        businessType:
+          type: string
+          example: 车险业务
+        source:
+          type: integer
+          example: 1
+        sourceName:
+          type: string
+          example: 一线升级
+        status:
+          type: integer
+          example: 2
+        statusName:
+          type: string
+          example: 待处理
+        complaintPhone:
+          type: string
+          example: 13800138000
+        policyholderPhone:
+          type: string
+          example: 13900139000
+        policyholderName:
+          type: string
+          example: 王五
+        categoryId1:
+          type: integer
+          example: 1
+        categoryName1:
+          type: string
+          example: 保司反馈
+        categoryId2:
+          type: integer
+          example: 2
+        categoryName2:
+          type: string
+          example: 平安
+        assigneeId:
+          type: integer
+          example: 100
+        assigneeName:
+          type: string
+          example: 张三
+        createdBy:
+          type: string
+          example: 李四
+        createdAt:
+          type: string
+          example: 2026-03-18 10:30:00
+        updatedAt:
+          type: string
+          example: 2026-03-18 10:30:00
+    TicketListResponseData:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketListItem'
+        total:
+          type: integer
+          example: 100
+        page:
+          type: integer
+          example: 1
+        pageSize:
+          type: integer
+          example: 20
+    TicketDetailFeedbackItem:
+      type: object
+      properties:
+        feedbackId:
+          type: integer
+          example: 1
+        callTime:
+          type: string
+          example: 2026-03-18 10:00:00
+        callPhone:
+          type: string
+          example: 13800138000
+        upgradeReason:
+          type: string
+          example: 客户要求投诉
+        categoryId1:
+          type: integer
+          example: 1
+        categoryName1:
+          type: string
+          example: 保司反馈
+        categoryId2:
+          type: integer
+          example: 2
+        categoryName2:
+          type: string
+          example: 平安
+        relatedPolicy:
+          type: string
+          example: POL202403180001
+        serviceRecord:
+          type: string
+          example: 客户反馈理赔进度慢
+        seatName:
+          type: string
+          example: 王五
+        createdBy:
+          type: string
+          example: 李四
+        createdAt:
+          type: string
+          example: 2026-03-18 10:30:00
+    TicketDetailResponseData:
+      type: object
+      properties:
+        ticketId:
+          type: integer
+          example: 123
+        ticketNo:
+          type: string
+          example: 20260318000001
+        businessType:
+          type: string
+          example: 车险业务
+        source:
+          type: integer
+          example: 1
+        createType:
+          type: integer
+          example: 1
+        status:
+          type: integer
+          example: 2
+        complaintTime:
+          type: string
+          example: 2026-03-18 10:00:00
+        complaintPhone:
+          type: string
+          example: 13800138000
+        policyholderPhone:
+          type: string
+          example: 13900139000
+        policyholderName:
+          type: string
+          example: 王五
+        categoryId1:
+          type: integer
+          example: 1
+        categoryName1:
+          type: string
+          example: 保司反馈
+        categoryId2:
+          type: integer
+          example: 2
+        categoryName2:
+          type: string
+          example: 平安
+        assigneeId:
+          type: integer
+          example: 100
+        assigneeName:
+          type: string
+          example: 张三
+        createdBy:
+          type: string
+          example: 李四
+        creatorId:
+          type: integer
+          example: 200
+        createdAt:
+          type: string
+          example: 2026-03-18 10:30:00
+        updatedAt:
+          type: string
+          example: 2026-03-18 10:30:00
+        feedbackList:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketDetailFeedbackItem'
+    UploadRecordingResponseData:
+      type: object
+      properties:
+        fileUrl:
+          type: string
+          example: https://eggtart-recording.oss-cn-shanghai.aliyuncs.com/recordings/2026/03/18/123_1710745825000.mp3
+        fileName:
+          type: string
+          example: 录音文件.mp3
+    TicketRecordItem:
+      type: object
+      properties:
+        recordId:
+          type: integer
+          example: 456
+        recordNo:
+          type: string
+          example: SR202603181430250123
+        recordType:
+          type: integer
+          example: 3
+        recordTypeName:
+          type: string
+          example: 外呼记录
+        isAnswered:
+          type: integer
+          example: 1
+        duration:
+          type: integer
+          example: 120
+        recordingUrl:
+          type: string
+          example: https://xxx.mp3
+        recordingName:
+          type: string
+          example: 录音文件.mp3
+        remark:
+          type: string
+          example: 客户同意处理方案
+        createdBy:
+          type: string
+          example: 张三
+        createdAt:
+          type: string
+          example: 2026-03-18 14:30:25
+        callDetail:
+          type: object
+          properties:
+            callId:
+              type: string
+              example: CALL202403180001
+            callStartTime:
+              type: string
+              example: 2026-03-18 14:30:00
+            callEndTime:
+              type: string
+              example: 2026-03-18 14:32:00
+            seatName:
+              type: string
+              example: 张三
+    BatchAssignResponseData:
+      type: object
+      properties:
+        successCount:
+          type: integer
+          example: 3
+        failCount:
+          type: integer
+          example: 0
+    DictTypeItem:
+      type: object
+      properties:
+        dictKey:
+          type: string
+          example: serviceCategoryL1
+        dictName:
+          type: string
+          example: 服务分类一级
+    DictDataItem:
+      type: object
+      properties:
+        value:
+          type: string
+          example: "1"
+        label:
+          type: string
+          example: 保司反馈
+        sort:
+          type: integer
+          example: 1
+    CascadeDictItem:
+      type: object
+      properties:
+        value:
+          type: string
+          example: "1"
+        label:
+          type: string
+          example: 保司反馈
+        children:
+          type: array
+          items:
+            type: object
+            properties:
+              value:
+                type: string
+                example: "1"
+              label:
+                type: string
+                example: 国任
+    OperationLogItem:
+      type: object
+      properties:
+        logId:
+          type: integer
+          example: 10001
+        module:
+          type: string
+          example: ticket
+        moduleName:
+          type: string
+          example: 工单管理
+        action:
+          type: integer
+          example: 1
+        actionName:
+          type: string
+          example: 新增
+        bizId:
+          type: string
+          example: 123
+        bizNo:
+          type: string
+          example: 20260318000001
+        operatorId:
+          type: integer
+          example: 100
+        operatorName:
+          type: string
+          example: 张三
+        operationDesc:
+          type: string
+          example: 创建工单
+        createdAt:
+          type: string
+          example: 2026-03-18 10:30:00
+    OperationLogListResponseData:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/OperationLogItem'
+        total:
+          type: integer
+          example: 5
+        page:
+          type: integer
+          example: 1
+        pageSize:
+          type: integer
+          example: 10
+    OperationLogDetailResponseData:
+      type: object
+      properties:
+        logId:
+          type: integer
+          example: 10002
+        module:
+          type: string
+          example: ticket
+        moduleName:
+          type: string
+          example: 工单管理
+        action:
+          type: integer
+          example: 2
+        actionName:
+          type: string
+          example: 修改
+        bizId:
+          type: string
+          example: 123
+        bizNo:
+          type: string
+          example: 20260318000001
+        operatorId:
+          type: integer
+          example: 101
+        operatorName:
+          type: string
+          example: 李四
+        operationDesc:
+          type: string
+          example: 分配工单
+        beforeData:
+          type: object
+          properties:
+            status:
+              type: integer
+              example: 1
+            assigneeId:
+              type: integer
+              example: 0
+        afterData:
+          type: object
+          properties:
+            status:
+              type: integer
+              example: 2
+            assigneeId:
+              type: integer
+              example: 100
+        diffData:
+          type: object
+          properties:
+            status:
+              type: object
+              properties:
+                before:
+                  type: integer
+                  example: 1
+                after:
+                  type: integer
+                  example: 2
+            assigneeId:
+              type: object
+              properties:
+                before:
+                  type: integer
+                  example: 0
+                after:
+                  type: integer
+                  example: 100
+        ipAddress:
+          type: string
+          example: 192.168.1.100
+        requestUrl:
+          type: string
+          example: /api/v1/ticket/assign
+        requestMethod:
+          type: string
+          example: POST
+        createdAt:
+          type: string
+          example: 2026-03-18 12:01:10
+    AgentProfileItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        user_id:
+          type: integer
+          example: 100
+        username:
+          type: string
+          example: zhangsan
+        nickname:
+          type: string
+          example: 张三
+        accept_order_switch:
+          type: integer
+          example: 1
+        max_unfinished_tickets:
+          type: integer
+          example: 10
+        emergency_priority:
+          type: integer
+          example: 1
+        daily_max_tickets:
+          type: integer
+          example: 50
+        auto_assign_enabled:
+          type: integer
+          example: 1
+        created_at:
+          type: string
+          example: 2026-03-18T10:30:00Z
+        updated_at:
+          type: string
+          example: 2026-03-18T12:00:00Z
+    AgentProfileListResponseData:
+      type: object
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentProfileItem'
+        total:
+          type: integer
+          example: 20
 security:
   - JWT: []
 paths:
-  # ===================== 一、工单管理接口 =====================
   /ticket/create:
     post:
       summary: 创建工单
-      description: 新建售后工单，根据来源不同有不同的必填字段
+      description: 创建售后工单，支持不同来源的参数校验
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [businessType, source, createType, complaintPhone, categoryId1, categoryId2]
-              properties:
-                businessType:
-                  type: string
-                  description: 业务主体，如车险业务、健康险业务等
-                  example: 车险业务
-                source:
-                  $ref: '#/components/schemas/TicketSource'
-                createType:
-                  $ref: '#/components/schemas/CreateType'
-                complaintTime:
-                  type: string
-                  format: date-time
-                  description: 投诉时间，格式：2026-03-18 10:30:00，默认当前时间
-                  example: 2026-03-18 10:30:00
-                complaintPhone:
-                  type: string
-                  description: 投诉电话，支持手机号/固话
-                  example: "13800138000"
-                policyholderPhone:
-                  type: string
-                  description: 投保人手机号
-                  example: "13900139000"
-                policyholderName:
-                  type: string
-                  description: 投保人姓名
-                  example: "王五"
-                categoryId1:
-                  type: integer
-                  description: 一级分类ID
-                  example: 1
-                categoryId2:
-                  type: integer
-                  description: 二级分类ID
-                  example: 2
-                remark:
-                  type: string
-                  description: 备注
-                  example: 客户反馈理赔进度慢
-                # 一线升级专用字段
-                callTime:
-                  type: string
-                  format: date-time
-                  description: 进线时间（source=1时必填）
-                  example: 2026-03-18 09:30:00
-                callPhone:
-                  type: string
-                  description: 进线号码（source=1时必填）
-                  example: "13800138000"
-                upgradeReason:
-                  type: string
-                  description: 升级原因（source=1时必填）
-                  example: 客户要求投诉
-                relatedPolicy:
-                  type: string
-                  description: 关联保单（source=1时可选）
-                  example: POL202403180001
-                serviceRecord:
-                  type: string
-                  description: 服务记录（source=1时可选）
-                  example: 客户反馈理赔进度慢
-                seatName:
-                  type: string
-                  description: 接线坐席（source=1时必填）
-                  example: 王五
-                seatId:
-                  type: string
-                  description: 坐席ID（source=1时可选）
-                  example: "1001"
-                # 其他来源字段
-                feedbackContent:
-                  type: string
-                  description: 富文本内容（source!=1时必填）
-                  example: <p>客户反馈保费计算错误</p>
+              $ref: '#/components/schemas/CreateTicketRequest'
       responses:
         '200':
-          description: 成功
+          description: 创建成功
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          ticketId:
-                            type: integer
-                            example: 123
-                          ticketNo:
-                            type: string
-                            example: 20260318000001
-                          status:
-                            $ref: '#/components/schemas/TicketStatus'
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/CreateTicketResponseData'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '401':
+          description: 未授权
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
   /ticket/checkExist:
     get:
       summary: 查询工单是否存在
-      description: 判断指定投诉电话是否已有工单，用于判断是否需要追加反馈
+      description: 用于判断是否需要追加反馈
       parameters:
         - name: complaintPhone
           in: query
@@ -194,31 +718,42 @@ paths:
           schema:
             type: string
           description: 投诉电话
-          example: "13800138000"
+          example: 13800138000
       responses:
         '200':
-          description: 成功
+          description: 查询成功
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    type: object
                     properties:
-                      data:
-                        type: object
-                        properties:
-                          exist:
-                            type: boolean
-                            example: true
-                          ticketId:
-                            type: integer
-                            example: 123
-                          ticketNo:
-                            type: string
-                            example: 20260318000001
-                          status:
-                            $ref: '#/components/schemas/TicketStatus'
+                      exist:
+                        type: boolean
+                        example: true
+                      ticketId:
+                        type: integer
+                        example: 123
+                      ticketNo:
+                        type: string
+                        example: 20260318000001
+                      status:
+                        type: integer
+                        example: 2
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
   /ticket/list:
     get:
       summary: 工单列表
@@ -230,7 +765,6 @@ paths:
           schema:
             type: integer
             minimum: 1
-          description: 页码，从1开始
           example: 1
         - name: pageSize
           in: query
@@ -239,28 +773,24 @@ paths:
             type: integer
             minimum: 1
             maximum: 100
-          description: 每页数量
           example: 20
         - name: ticketNo
           in: query
           required: false
           schema:
             type: string
-          description: 工单编号
           example: 20260318000001
         - name: complaintPhone
           in: query
           required: false
           schema:
             type: string
-          description: 投诉电话
-          example: "13800138000"
+          example: 13800138000
         - name: status
           in: query
           required: false
           schema:
-            $ref: '#/components/schemas/TicketStatus'
-          description: 工单状态（单选）
+            type: integer
           example: 2
         - name: statusList
           in: query
@@ -269,143 +799,71 @@ paths:
             type: array
             items:
               type: integer
-          description: 工单状态数组（多选），如[1,2,3]
-          example: [1, 2, 3]
+          example: [1,2,3]
         - name: assigneeId
           in: query
           required: false
           schema:
             type: integer
-          description: 处理人ID
           example: 100
         - name: categoryId1
           in: query
           required: false
           schema:
             type: integer
-          description: 一级分类ID
           example: 1
         - name: startTime
           in: query
           required: false
           schema:
             type: string
-            format: date-time
-          description: 创建开始时间
           example: 2026-03-01 00:00:00
         - name: endTime
           in: query
           required: false
           schema:
             type: string
-            format: date-time
-          description: 创建结束时间
           example: 2026-03-31 23:59:59
         - name: keyword
           in: query
           required: false
           schema:
             type: string
-          description: 综合查询：投保人手机号/投诉电话/投保人姓名
-          example: "13800138000"
+          example: 王五
         - name: policyholderPhone
           in: query
           required: false
           schema:
             type: string
-          description: 投保人手机号
-          example: "13900139000"
+          example: 13900139000
         - name: policyholderName
           in: query
           required: false
           schema:
             type: string
-          description: 投保人姓名
-          example: "王五"
+          example: 王五
       responses:
         '200':
-          description: 成功
+          description: 查询成功
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          list:
-                            type: array
-                            items:
-                              type: object
-                              properties:
-                                ticketId:
-                                  type: integer
-                                  example: 123
-                                ticketNo:
-                                  type: string
-                                  example: 20260318000001
-                                businessType:
-                                  type: string
-                                  example: 车险业务
-                                source:
-                                  $ref: '#/components/schemas/TicketSource'
-                                sourceName:
-                                  type: string
-                                  example: 一线升级
-                                status:
-                                  $ref: '#/components/schemas/TicketStatus'
-                                statusName:
-                                  type: string
-                                  example: 待处理
-                                complaintPhone:
-                                  type: string
-                                  example: "13800138000"
-                                policyholderPhone:
-                                  type: string
-                                  example: "13900139000"
-                                policyholderName:
-                                  type: string
-                                  example: "王五"
-                                categoryId1:
-                                  type: integer
-                                  example: 1
-                                categoryName1:
-                                  type: string
-                                  example: 保司反馈
-                                categoryId2:
-                                  type: integer
-                                  example: 2
-                                categoryName2:
-                                  type: string
-                                  example: 平安
-                                assigneeId:
-                                  type: integer
-                                  example: 100
-                                assigneeName:
-                                  type: string
-                                  example: 张三
-                                createdBy:
-                                  type: string
-                                  example: 李四
-                                createdAt:
-                                  type: string
-                                  format: date-time
-                                  example: 2026-03-18 10:30:00
-                                updatedAt:
-                                  type: string
-                                  format: date-time
-                                  example: 2026-03-18 10:30:00
-                          total:
-                            type: integer
-                            example: 100
-                          page:
-                            type: integer
-                            example: 1
-                          pageSize:
-                            type: integer
-                            example: 20
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/TicketListResponseData'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
   /ticket/detail:
     get:
       summary: 工单详情
@@ -416,162 +874,78 @@ paths:
           required: true
           schema:
             type: integer
-          description: 工单ID
           example: 123
       responses:
         '200':
-          description: 成功
+          description: 查询成功
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          ticketId:
-                            type: integer
-                            example: 123
-                          ticketNo:
-                            type: string
-                            example: 20260318000001
-                          businessType:
-                            type: string
-                            example: 车险业务
-                          source:
-                            $ref: '#/components/schemas/TicketSource'
-                          createType:
-                            $ref: '#/components/schemas/CreateType'
-                          status:
-                            $ref: '#/components/schemas/TicketStatus'
-                          complaintTime:
-                            type: string
-                            format: date-time
-                            example: 2026-03-18 10:00:00
-                          complaintPhone:
-                            type: string
-                            example: "13800138000"
-                          policyholderPhone:
-                            type: string
-                            example: "13900139000"
-                          policyholderName:
-                            type: string
-                            example: "王五"
-                          categoryId1:
-                            type: integer
-                            example: 1
-                          categoryName1:
-                            type: string
-                            example: 保司反馈
-                          categoryId2:
-                            type: integer
-                            example: 2
-                          categoryName2:
-                            type: string
-                            example: 平安
-                          assigneeId:
-                            type: integer
-                            example: 100
-                          assigneeName:
-                            type: string
-                            example: 张三
-                          createdBy:
-                            type: string
-                            example: 李四
-                          creatorId:
-                            type: integer
-                            example: 200
-                          createdAt:
-                            type: string
-                            format: date-time
-                            example: 2026-03-18 10:30:00
-                          updatedAt:
-                            type: string
-                            format: date-time
-                            example: 2026-03-18 10:30:00
-                          feedbackList:
-                            type: array
-                            items:
-                              type: object
-                              properties:
-                                feedbackId:
-                                  type: integer
-                                  example: 1
-                                callTime:
-                                  type: string
-                                  format: date-time
-                                  example: 2026-03-18 10:00:00
-                                callPhone:
-                                  type: string
-                                  example: "13800138000"
-                                upgradeReason:
-                                  type: string
-                                  example: 客户要求投诉
-                                categoryId1:
-                                  type: integer
-                                  example: 1
-                                categoryName1:
-                                  type: string
-                                  example: 保司反馈
-                                categoryId2:
-                                  type: integer
-                                  example: 2
-                                categoryName2:
-                                  type: string
-                                  example: 平安
-                                relatedPolicy:
-                                  type: string
-                                  example: POL202403180001
-                                serviceRecord:
-                                  type: string
-                                  example: 客户反馈理赔进度慢
-                                seatName:
-                                  type: string
-                                  example: 王五
-                                createdBy:
-                                  type: string
-                                  example: 李四
-                                createdAt:
-                                  type: string
-                                  format: date-time
-                                  example: 2026-03-18 10:30:00
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/TicketDetailResponseData'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
   /ticket/update:
     post:
       summary: 修改工单
-      description: 更新工单基础信息
+      description: 修改工单基础信息
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [ticketId]
+              required:
+                - ticketId
               properties:
                 ticketId:
                   type: integer
-                  description: 工单ID
                   example: 123
                 businessType:
                   type: string
-                  description: 业务主体
-                  example: 健康险业务
+                  example: 车险业务
                 categoryId1:
                   type: integer
-                  description: 一级分类ID
-                  example: 2
+                  example: 1
                 categoryId2:
                   type: integer
-                  description: 二级分类ID
-                  example: 3
+                  example: 2
                 remark:
                   type: string
-                  description: 备注
-                  example: 客户新增诉求
+                  example: 客户二次反馈
       responses:
         '200':
-          description: 成功
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单不存在
           content:
             application/json:
               schema:
@@ -579,32 +953,41 @@ paths:
   /ticket/close:
     post:
       summary: 关闭工单
-      description: 完成工单处理并关闭
+      description: 关闭工单并记录关闭原因和满意度
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [ticketId]
+              required:
+                - ticketId
               properties:
                 ticketId:
                   type: integer
-                  description: 工单ID
                   example: 123
                 closeReason:
                   type: string
-                  description: 关闭原因
                   example: 客户问题已解决
                 satisfaction:
                   type: integer
-                  minimum: 1
-                  maximum: 5
                   description: 满意度：1-5星
                   example: 5
       responses:
         '200':
-          description: 成功
+          description: 关闭成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单不存在
           content:
             application/json:
               schema:
@@ -612,28 +995,41 @@ paths:
   /ticket/suspend:
     post:
       summary: 挂起工单
-      description: 暂时挂起工单，停止处理
+      description: 挂起工单并记录挂起类型和原因
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [ticketId]
+              required:
+                - ticketId
               properties:
                 ticketId:
                   type: integer
-                  description: 工单ID
                   example: 123
                 suspendType:
-                  $ref: '#/components/schemas/SuspendType'
+                  type: integer
+                  description: 挂起类型：1-常规挂起 2-保司/系统异常挂起
+                  example: 1
                 suspendReason:
                   type: string
-                  description: 挂起原因
                   example: 等待保司回复
       responses:
         '200':
-          description: 成功
+          description: 挂起成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单不存在
           content:
             application/json:
               schema:
@@ -641,22 +1037,34 @@ paths:
   /ticket/unsuspend:
     post:
       summary: 解除挂起
-      description: 恢复挂起的工单，继续处理
+      description: 解除工单挂起状态
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [ticketId]
+              required:
+                - ticketId
               properties:
                 ticketId:
                   type: integer
-                  description: 工单ID
                   example: 123
       responses:
         '200':
-          description: 成功
+          description: 解除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单不存在
           content:
             application/json:
               schema:
@@ -664,22 +1072,34 @@ paths:
   /ticket/resume:
     post:
       summary: 恢复工单
-      description: 恢复已关闭/挂起的工单
+      description: 恢复已挂起/关闭的工单
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [ticketId]
+              required:
+                - ticketId
               properties:
                 ticketId:
                   type: integer
-                  description: 工单ID
                   example: 123
       responses:
         '200':
-          description: 成功
+          description: 恢复成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单不存在
           content:
             application/json:
               schema:
@@ -687,94 +1107,99 @@ paths:
   /ticket/appendFeedback:
     post:
       summary: 追加反馈
-      description: 为已有工单追加反馈信息
+      description: 给已有工单追加反馈信息
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [ticketId]
+              required:
+                - ticketId
               properties:
                 ticketId:
                   type: integer
-                  description: 工单ID
                   example: 123
-                # 一线升级字段
                 callTime:
                   type: string
-                  format: date-time
-                  description: 进线时间（一线升级时必填）
+                  description: 进线时间（source=1时必填）
                   example: 2026-03-18 11:00:00
                 callPhone:
                   type: string
-                  description: 进线号码（一线升级时必填）
-                  example: "13800138000"
+                  description: 进线号码（source=1时必填）
+                  example: 13800138000
                 upgradeReason:
                   type: string
-                  description: 升级原因（一线升级时必填）
+                  description: 升级原因（source=1时必填）
                   example: 客户再次投诉
                 categoryId1:
                   type: integer
-                  description: 一级分类ID（一线升级时必填）
+                  description: 一级分类ID（source=1时必填）
                   example: 1
                 categoryId2:
                   type: integer
-                  description: 二级分类ID（一线升级时必填）
+                  description: 二级分类ID（source=1时必填）
                   example: 2
                 relatedPolicy:
                   type: string
-                  description: 关联保单（一线升级时可选）
                   example: POL202403180001
                 serviceRecord:
                   type: string
-                  description: 服务记录（一线升级时可选）
-                  example: 客户仍不认可处理方案
+                  example: 客户仍不满意处理结果
                 seatName:
                   type: string
-                  description: 接线坐席（一线升级时必填）
-                  example: 赵六
+                  description: 接线坐席（source=1时必填）
+                  example: 张三
                 seatId:
                   type: string
-                  description: 坐席ID（一线升级时可选）
-                  example: "1002"
-                # 其他来源字段
+                  example: S1001
                 feedbackContent:
                   type: string
-                  description: 富文本内容（非一线升级时必填）
-                  example: <p>客户接受理赔方案</p>
+                  description: 富文本内容（source!=1时必填）
+                  example: <p>客户要求加急处理</p>
       responses:
         '200':
-          description: 成功
+          description: 追加成功
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BaseResponse'
-
-  # ===================== 二、工单记录接口 =====================
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
   /ticket/record/create:
     post:
       summary: 创建工单记录
-      description: 为工单添加工单记录（手动/录音/外呼）
+      description: 创建工单相关记录（手动记录/上传录音/外呼记录）
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [ticketId, recordType]
+              required:
+                - ticketId
+                - recordType
               properties:
                 ticketId:
                   type: integer
-                  description: 工单ID
                   example: 123
                 recordType:
-                  $ref: '#/components/schemas/RecordType'
+                  type: integer
+                  description: 记录类型：1-手动记录 2-上传录音 3-外呼记录
+                  example: 3
                 isAnswered:
                   type: integer
-                  enum: [0,1]
-                  default: 1
-                  description: 是否接听：0-否 1-是
+                  description: 是否接听：0-否 1-是，默认1
                   example: 1
                 duration:
                   type: integer
@@ -790,7 +1215,6 @@ paths:
                   example: 录音文件.mp3
                 remark:
                   type: string
-                  description: 备注
                   example: 客户同意处理方案
                 callId:
                   type: string
@@ -798,137 +1222,120 @@ paths:
                   example: CALL202403180001
       responses:
         '200':
-          description: 成功
+          description: 创建成功
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    type: object
                     properties:
-                      data:
-                        type: object
-                        properties:
-                          recordId:
-                            type: integer
-                            example: 456
-                          recordNo:
-                            type: string
-                            example: SR202603181430250123
+                      recordId:
+                        type: integer
+                        example: 456
+                      recordNo:
+                        type: string
+                        example: SR202603181430250123
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
   /ticket/record/list:
     get:
       summary: 工单记录列表
-      description: 查询指定工单的所有工单记录
+      description: 查询指定工单的所有记录
       parameters:
         - name: ticketId
           in: query
           required: true
           schema:
             type: integer
-          description: 工单ID
           example: 123
       responses:
         '200':
-          description: 成功
+          description: 查询成功
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            recordId:
-                              type: integer
-                              example: 456
-                            recordNo:
-                              type: string
-                              example: SR202603181430250123
-                            recordType:
-                              $ref: '#/components/schemas/RecordType'
-                            recordTypeName:
-                              type: string
-                              example: 外呼记录
-                            isAnswered:
-                              type: integer
-                              enum: [0,1]
-                              example: 1
-                            duration:
-                              type: integer
-                              example: 120
-                            recordingUrl:
-                              type: string
-                              example: https://xxx.mp3
-                            recordingName:
-                              type: string
-                              example: 录音文件.mp3
-                            remark:
-                              type: string
-                              example: 客户同意处理方案
-                            operatorName:
-                              type: string
-                              example: 张三
-                            createdAt:
-                              type: string
-                              format: date-time
-                              example: 2026-03-18 14:30:25
-                            updatedAt:
-                              type: string
-                              format: date-time
-                              example: 2026-03-18 14:30:25
-                            callDetail:
-                              type: object
-                              properties:
-                                callId:
-                                  type: string
-                                  example: CALL202403180001
-                                callStartTime:
-                                  type: string
-                                  format: date-time
-                                  example: 2026-03-18 14:30:00
-                                callEndTime:
-                                  type: string
-                                  format: date-time
-                                  example: 2026-03-18 14:32:00
-                                seatName:
-                                  type: string
-                                  example: 张三
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TicketRecordItem'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
   /ticket/record/update:
     post:
       summary: 更新工单记录
-      description: 修改工单记录信息
+      description: 更新工单记录的基础信息
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [recordId]
+              required:
+                - recordId
               properties:
                 recordId:
                   type: integer
-                  description: 记录ID
                   example: 456
                 isAnswered:
                   type: integer
-                  enum: [0,1]
-                  description: 是否接听
                   example: 0
                 duration:
                   type: integer
-                  description: 通话时长
                   example: 60
                 remark:
                   type: string
-                  description: 备注
-                  example: 客户未接听
+                  example: 客户未接听电话
       responses:
         '200':
-          description: 成功
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 记录不存在
           content:
             application/json:
               schema:
@@ -943,522 +1350,31 @@ paths:
           application/json:
             schema:
               type: object
-              required: [recordId]
+              required:
+                - recordId
               properties:
                 recordId:
                   type: integer
-                  description: 记录ID
                   example: 456
       responses:
         '200':
-          description: 成功
+          description: 删除成功
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BaseResponse'
-
-  # ===================== 三、分配管理接口 =====================
-  /ticket/assign:
-    post:
-      summary: 手动分配
-      description: 为工单分配处理人
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [ticketId, assigneeId]
-              properties:
-                ticketId:
-                  type: integer
-                  description: 工单ID
-                  example: 123
-                assigneeId:
-                  type: integer
-                  description: 处理人ID
-                  example: 100
-                remark:
-                  type: string
-                  description: 分配备注
-                  example: 分配给张三处理
-      responses:
-        '200':
-          description: 成功
+        '400':
+          description: 请求参数错误
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BaseResponse'
-  /ticket/batchAssign:
-    post:
-      summary: 批量分配
-      description: 批量为多个工单分配处理人
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [ticketIds, assigneeId]
-              properties:
-                ticketIds:
-                  type: array
-                  items:
-                    type: integer
-                  description: 工单ID数组
-                  example: [1,2,3]
-                assigneeId:
-                  type: integer
-                  description: 处理人ID
-                  example: 100
-                remark:
-                  type: string
-                  description: 分配备注
-                  example: 批量分配给张三
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          successCount:
-                            type: integer
-                            example: 3
-                          failCount:
-                            type: integer
-                            example: 0
-  /ticket/transfer:
-    post:
-      summary: 转分配
-      description: 将工单从当前处理人转分配给其他处理人
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [ticketId, assigneeId]
-              properties:
-                ticketId:
-                  type: integer
-                  description: 工单ID
-                  example: 123
-                assigneeId:
-                  type: integer
-                  description: 新处理人ID
-                  example: 200
-                remark:
-                  type: string
-                  description: 转分配原因
-                  example: 张三忙，转李四处理
-      responses:
-        '200':
-          description: 成功
+        '404':
+          description: 记录不存在
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BaseResponse'
-
-  # ===================== 四、字典接口 =====================
-  /dict/typeList:
-    get:
-      summary: 获取字典类型列表
-      description: 查询所有可用的字典类型
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            dictKey:
-                              type: string
-                              example: serviceCategoryL1
-                            dictName:
-                              type: string
-                              example: 服务分类一级
-  /dict/data:
-    get:
-      summary: 获取字典数据
-      description: 根据字典类型查询具体的字典项
-      parameters:
-        - name: dictKey
-          in: query
-          required: true
-          schema:
-            type: string
-          description: 字典类型
-          example: serviceCategoryL1
-        - name: group
-          in: query
-          required: false
-          schema:
-            type: string
-          description: 分组值
-          example: insurance
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            value:
-                              type: string
-                              example: "1"
-                            label:
-                              type: string
-                              example: 保司反馈
-                            sort:
-                              type: integer
-                              example: 1
-  /dict/cascade:
-    get:
-      summary: 获取级联字典
-      description: 查询父子级联的字典数据（如一级/二级分类）
-      parameters:
-        - name: parentKey
-          in: query
-          required: true
-          schema:
-            type: string
-          description: 父级字典key
-          example: serviceCategoryL1
-        - name: childKey
-          in: query
-          required: true
-          schema:
-            type: string
-          description: 子级字典key
-          example: serviceCategoryL2
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            value:
-                              type: string
-                              example: "1"
-                            label:
-                              type: string
-                              example: 保司反馈
-                            children:
-                              type: array
-                              items:
-                                type: object
-                                properties:
-                                  value:
-                                    type: string
-                                    example: "1"
-                                  label:
-                                    type: string
-                                    example: 国任
-
-  # ===================== 五、操作日志接口 =====================
-  /operationLog/list:
-    get:
-      summary: 查询操作日志列表
-      description: 根据业务模块和业务ID查询操作日志列表
-      parameters:
-        - name: module
-          in: query
-          required: true
-          schema:
-            type: string
-            enum: [ticket, ticket_feedback, ticket_record]
-          description: 业务模块
-          example: ticket
-        - name: bizId
-          in: query
-          required: true
-          schema:
-            type: string
-          description: 业务ID
-          example: "123"
-        - name: page
-          in: query
-          required: false
-          schema:
-            type: integer
-            default: 1
-          description: 页码
-          example: 1
-        - name: pageSize
-          in: query
-          required: false
-          schema:
-            type: integer
-            default: 10
-          description: 每页数量
-          example: 10
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          list:
-                            type: array
-                            items:
-                              type: object
-                              properties:
-                                logId:
-                                  type: integer
-                                  example: 10001
-                                module:
-                                  type: string
-                                  example: ticket
-                                moduleName:
-                                  type: string
-                                  example: 工单管理
-                                action:
-                                  type: integer
-                                  example: 1
-                                actionName:
-                                  type: string
-                                  example: 新增
-                                bizId:
-                                  type: string
-                                  example: "123"
-                                bizNo:
-                                  type: string
-                                  example: 20260318000001
-                                operatorId:
-                                  type: integer
-                                  example: 100
-                                operatorName:
-                                  type: string
-                                  example: 张三
-                                operationDesc:
-                                  type: string
-                                  example: 创建工单
-                                createdAt:
-                                  type: string
-                                  example: 2026-03-18 10:30:00
-                          total:
-                            type: integer
-                            example: 5
-                          page:
-                            type: integer
-                            example: 1
-                          pageSize:
-                            type: integer
-                            example: 10
-  /operationLog/detail:
-    get:
-      summary: 查询操作日志详情
-      description: 根据日志ID查询操作日志详情
-      parameters:
-        - name: logId
-          in: query
-          required: true
-          schema:
-            type: integer
-          description: 日志ID
-          example: 10001
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          logId:
-                            type: integer
-                            example: 10002
-                          module:
-                            type: string
-                            example: ticket
-                          moduleName:
-                            type: string
-                            example: 工单管理
-                          action:
-                            type: integer
-                            example: 2
-                          actionName:
-                            type: string
-                            example: 修改
-                          bizId:
-                            type: string
-                            example: "123"
-                          bizNo:
-                            type: string
-                            example: 20260318000001
-                          operatorId:
-                            type: integer
-                            example: 101
-                          operatorName:
-                            type: string
-                            example: 李四
-                          operationDesc:
-                            type: string
-                            example: 分配工单
-                          beforeData:
-                            type: object
-                            example:
-                              status: 1
-                              assigneeId: 0
-                          afterData:
-                            type: object
-                            example:
-                              status: 2
-                              assigneeId: 100
-                          diffData:
-                            type: object
-                            example:
-                              status:
-                                before: 1
-                                after: 2
-                              assigneeId:
-                                before: 0
-                                after: 100
-                          ipAddress:
-                            type: string
-                            example: 192.168.1.100
-                          requestUrl:
-                            type: string
-                            example: /api/v1/ticket/assign
-                          requestMethod:
-                            type: string
-                            example: POST
-                          createdAt:
-                            type: string
-                            example: 2026-03-18 12:01:10
-  /operationLog/ticket:
-    get:
-      summary: 查询工单操作日志（快捷接口）
-      description: 根据工单ID查询该工单的所有操作日志
-      parameters:
-        - name: ticketId
-          in: query
-          required: true
-          schema:
-            type: integer
-          description: 工单ID
-          example: 123
-        - name: page
-          in: query
-          required: false
-          schema:
-            type: integer
-            default: 1
-          description: 页码
-          example: 1
-        - name: pageSize
-          in: query
-          required: false
-          schema:
-            type: integer
-            default: 10
-          description: 每页数量
-          example: 10
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          list:
-                            type: array
-                            items:
-                              type: object
-                              properties:
-                                logId:
-                                  type: integer
-                                  example: 10001
-                                module:
-                                  type: string
-                                  example: ticket
-                                moduleName:
-                                  type: string
-                                  example: 工单管理
-                                action:
-                                  type: integer
-                                  example: 1
-                                actionName:
-                                  type: string
-                                  example: 新增
-                                bizId:
-                                  type: string
-                                  example: "123"
-                                bizNo:
-                                  type: string
-                                  example: 20260318000001
-                                operatorId:
-                                  type: integer
-                                  example: 100
-                                operatorName:
-                                  type: string
-                                  example: 一线-xxx-张三
-                                operationDesc:
-                                  type: string
-                                  example: 创建工单
-                                createdAt:
-                                  type: string
-                                  example: 2025-03-11 11:59:40
-                          total:
-                            type: integer
-                            example: 5
-                          page:
-                            type: integer
-                            example: 1
-                          pageSize:
-                            type: integer
-                            example: 10
-                            # 追加到 二、服务记录接口 下方
   /ticket/record/uploadRecording:
     post:
       summary: 上传录音文件
@@ -1469,7 +1385,9 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [file, ticketId]
+              required:
+                - file
+                - ticketId
               properties:
                 file:
                   type: string
@@ -1488,23 +1406,18 @@ paths:
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          fileUrl:
-                            type: string
-                            description: 录音文件OSS地址
-                            example: https://eggtart-recording.oss-cn-shanghai.aliyuncs.com/recordings/2026/03/18/123_1710745825000.mp3
-                          fileName:
-                            type: string
-                            description: 录音文件名
-                            example: 录音文件.mp3
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/UploadRecordingResponseData'
         '400':
-          description: 请求参数错误（如文件格式/大小不符合要求）
+          description: 参数错误（文件格式/大小不符合要求、工单ID无效等）
           content:
             application/json:
               schema:
@@ -1515,43 +1428,476 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BaseResponse'
-  # ===================== 六、坐席档案接口 =====================
+  /ticket/assign:
+    post:
+      summary: 手动分配
+      description: 手动将工单分配给指定处理人
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - ticketId
+                - assigneeId
+              properties:
+                ticketId:
+                  type: integer
+                  example: 123
+                assigneeId:
+                  type: integer
+                  example: 100
+                remark:
+                  type: string
+                  example: 分配给张三处理
+      responses:
+        '200':
+          description: 分配成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单/处理人不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+  /ticket/batchAssign:
+    post:
+      summary: 批量分配
+      description: 批量将多个工单分配给指定处理人
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - ticketIds
+                - assigneeId
+              properties:
+                ticketIds:
+                  type: array
+                  items:
+                    type: integer
+                  example: [1,2,3]
+                assigneeId:
+                  type: integer
+                  example: 100
+                remark:
+                  type: string
+                  example: 批量分配给张三处理
+      responses:
+        '200':
+          description: 分配成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/BatchAssignResponseData'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+  /ticket/transfer:
+    post:
+      summary: 转分配
+      description: 将工单转分配给新的处理人
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - ticketId
+                - assigneeId
+              properties:
+                ticketId:
+                  type: integer
+                  example: 123
+                assigneeId:
+                  type: integer
+                  example: 101
+                remark:
+                  type: string
+                  example: 张三忙，转分配给李四
+      responses:
+        '200':
+          description: 转分配成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单/处理人不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+  /dict/typeList:
+    get:
+      summary: 获取字典类型列表
+      description: 查询所有字典类型
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DictTypeItem'
+  /dict/data:
+    get:
+      summary: 获取字典数据
+      description: 根据字典类型查询字典数据
+      parameters:
+        - name: dictKey
+          in: query
+          required: true
+          schema:
+            type: string
+          example: serviceCategoryL1
+        - name: group
+          in: query
+          required: false
+          schema:
+            type: string
+          example: insurance
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DictDataItem'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+  /dict/cascade:
+    get:
+      summary: 获取级联字典
+      description: 查询父级和子级关联的字典数据
+      parameters:
+        - name: parentKey
+          in: query
+          required: true
+          schema:
+            type: string
+          example: serviceCategoryL1
+        - name: childKey
+          in: query
+          required: true
+          schema:
+            type: string
+          example: serviceCategoryL2
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CascadeDictItem'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+  /operationLog/list:
+    get:
+      summary: 查询操作日志列表
+      description: 根据模块和业务ID查询操作日志
+      parameters:
+        - name: module
+          in: query
+          required: true
+          schema:
+            type: string
+          description: 业务模块：ticket-工单, ticket_feedback-反馈, ticket_record-工单记录
+          example: ticket
+        - name: bizId
+          in: query
+          required: true
+          schema:
+            type: string
+          example: 123
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          example: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 10
+          example: 10
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/OperationLogListResponseData'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+  /operationLog/detail:
+    get:
+      summary: 查询操作日志详情
+      description: 根据日志ID查询操作日志完整信息
+      parameters:
+        - name: logId
+          in: query
+          required: true
+          schema:
+            type: integer
+          example: 10002
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/OperationLogDetailResponseData'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 日志不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+  /operationLog/ticket:
+    get:
+      summary: 查询工单操作日志（快捷接口）
+      description: 根据工单ID查询所有相关操作日志
+      parameters:
+        - name: ticketId
+          in: query
+          required: true
+          schema:
+            type: integer
+          example: 123
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          example: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 10
+          example: 10
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/OperationLogListResponseData'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 工单不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
   /agent-profile:
     get:
       summary: 获取坐席档案
-      description: 根据用户ID获取坐席档案信息
+      description: 根据用户ID查询坐席档案信息
       parameters:
         - name: user_id
           in: query
           required: true
           schema:
             type: integer
-          description: 用户ID
           example: 100
       responses:
         '200':
-          description: 成功
+          description: 查询成功
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/AgentProfile'
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/AgentProfileItem'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 坐席档案不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
     put:
       summary: 更新坐席档案
-      description: 创建或更新指定用户的坐席档案信息
+      description: 更新指定用户的坐席档案信息
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentProfileUpdateReq'
+              type: object
+              required:
+                - user_id
+              properties:
+                user_id:
+                  type: integer
+                  example: 100
+                accept_order_switch:
+                  type: integer
+                  description: 接单开关：0=关闭，1=开启
+                  example: 1
+                max_unfinished_tickets:
+                  type: integer
+                  description: 单人未完结工单上限
+                  example: 15
+                emergency_priority:
+                  type: integer
+                  description: 紧急程度优先级：1=普通，2=高，3=紧急
+                  example: 2
+                daily_max_tickets:
+                  type: integer
+                  description: 每日接单上限
+                  example: 100
+                auto_assign_enabled:
+                  type: integer
+                  description: 自动分配开关：0=关闭，1=开启
+                  example: 1
       responses:
         '200':
-          description: 成功
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '404':
+          description: 坐席档案不存在
           content:
             application/json:
               schema:
@@ -1559,7 +1905,7 @@ paths:
   /agent-profile/list:
     get:
       summary: 获取坐席档案列表
-      description: 获取坐席档案列表，支持分页和筛选
+      description: 分页查询坐席档案列表，支持多条件筛选
       parameters:
         - name: page
           in: query
@@ -1567,7 +1913,6 @@ paths:
           schema:
             type: integer
             default: 1
-          description: 页码
           example: 1
         - name: page_size
           in: query
@@ -1575,69 +1920,101 @@ paths:
           schema:
             type: integer
             default: 10
-          description: 每页数量
           example: 10
         - name: user_id
           in: query
           required: false
           schema:
             type: integer
-          description: 用户ID
           example: 100
         - name: username
           in: query
           required: false
           schema:
             type: string
-          description: 用户名
           example: zhangsan
         - name: nickname
           in: query
           required: false
           schema:
             type: string
-          description: 昵称
           example: 张三
         - name: accept_order_switch
           in: query
           required: false
           schema:
             type: integer
-          description: 接单开关筛选 0=关闭 1=开启
+          description: 接单开关筛选：0=关闭，1=开启
           example: 1
       responses:
         '200':
-          description: 成功
+          description: 查询成功
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        properties:
-                          list:
-                            type: array
-                            items:
-                              $ref: '#/components/schemas/AgentProfile'
-                          total:
-                            type: integer
-                            example: 20
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/AgentProfileListResponseData'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
   /agent-profile/batch:
     put:
       summary: 批量更新坐席档案
-      description: 批量更新多个用户的坐席档案
+      description: 批量更新多个用户的坐席档案信息
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentProfileBatchUpdateReq'
+              type: object
+              required:
+                - user_ids
+              properties:
+                user_ids:
+                  type: array
+                  items:
+                    type: integer
+                  example: [100,101,102]
+                accept_order_switch:
+                  type: integer
+                  description: 接单开关：0=关闭，1=开启
+                  example: 1
+                max_unfinished_tickets:
+                  type: integer
+                  description: 单人未完结工单上限
+                  example: 20
+                emergency_priority:
+                  type: integer
+                  description: 紧急程度优先级：1=普通，2=高，3=紧急
+                  example: 1
+                daily_max_tickets:
+                  type: integer
+                  description: 每日接单上限
+                  example: 50
+                auto_assign_enabled:
+                  type: integer
+                  description: 自动分配开关：0=关闭，1=开启
+                  example: 1
       responses:
         '200':
-          description: 成功
+          description: 更新成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
+        '400':
+          description: 请求参数错误
           content:
             application/json:
               schema:
@@ -1648,16 +2025,26 @@ paths:
       description: 获取当前登录用户的坐席档案信息
       responses:
         '200':
-          description: 成功
+          description: 查询成功
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/BaseResponse'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/AgentProfile'
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 200
+                  message:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/AgentProfileItem'
+        '404':
+          description: 坐席档案不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'
     put:
       summary: 更新当前用户的坐席档案
       description: 更新当前登录用户的坐席档案信息
@@ -1666,213 +2053,38 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentProfileMeUpdateReq'
+              type: object
+              properties:
+                accept_order_switch:
+                  type: integer
+                  description: 接单开关：0=关闭，1=开启
+                  example: 0
+                max_unfinished_tickets:
+                  type: integer
+                  description: 单人未完结工单上限
+                  example: 10
+                emergency_priority:
+                  type: integer
+                  description: 紧急程度优先级：1=普通，2=高，3=紧急
+                  example: 1
+                daily_max_tickets:
+                  type: integer
+                  description: 每日接单上限
+                  example: 30
+                auto_assign_enabled:
+                  type: integer
+                  description: 自动分配开关：0=关闭，1=开启
+                  example: 1
       responses:
         '200':
-          description: 成功
+          description: 更新成功
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/BaseResponse'
-components:
-  securitySchemes:
-    JWT:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-  schemas:
-    # 通用响应格式
-    BaseResponse:
-      type: object
-      properties:
-        code:
-          type: integer
-          description: 响应码
-          example: 200
-        message:
-          type: string
-          description: 响应信息
-          example: success
-        data:
-          type: object
-          description: 响应数据
-    # 坐席档案
-    AgentProfile:
-      type: object
-      properties:
-        id:
-          type: integer
-          description: 档案ID
-          example: 1
-        user_id:
-          type: integer
-          description: 用户ID
-          example: 100
-        username:
-          type: string
-          description: 用户名
-          example: zhangsan
-        nickname:
-          type: string
-          description: 昵称
-          example: 张三
-        accept_order_switch:
-          type: integer
-          description: 接单开关 0=关闭 1=开启
-          example: 1
-        max_unfinished_tickets:
-          type: integer
-          description: 单人未完结工单上限
-          example: 10
-        emergency_priority:
-          type: integer
-          description: 紧急程度优先级 1=普通 2=高 3=紧急
-          example: 1
-        daily_max_tickets:
-          type: integer
-          description: 每日接单上限
-          example: 50
-        auto_assign_enabled:
-          type: integer
-          description: 自动分配开关 0=关闭 1=开启
-          example: 1
-        created_at:
-          type: string
-          description: 创建时间
-          example: '2026-03-18T10:30:00Z'
-        updated_at:
-          type: string
-          description: 更新时间
-          example: '2026-03-18T12:00:00Z'
-    # 坐席档案更新请求
-    AgentProfileUpdateReq:
-      type: object
-      required:
-        - user_id
-      properties:
-        user_id:
-          type: integer
-          description: 用户ID
-          example: 100
-        accept_order_switch:
-          type: integer
-          description: 接单开关 0=关闭 1=开启
-          example: 1
-        max_unfinished_tickets:
-          type: integer
-          description: 单人未完结工单上限
-          example: 15
-        emergency_priority:
-          type: integer
-          description: 紧急程度优先级 1=普通 2=高 3=紧急
-          example: 2
-        daily_max_tickets:
-          type: integer
-          description: 每日接单上限
-          example: 100
-        auto_assign_enabled:
-          type: integer
-          description: 自动分配开关 0=关闭 1=开启
-          example: 1
-    # 坐席档案批量更新请求
-    AgentProfileBatchUpdateReq:
-      type: object
-      required:
-        - user_ids
-      properties:
-        user_ids:
-          type: array
-          description: 用户ID数组
-          items:
-            type: integer
-          example: [100, 101, 102]
-        accept_order_switch:
-          type: integer
-          description: 接单开关 0=关闭 1=开启
-          example: 1
-        max_unfinished_tickets:
-          type: integer
-          description: 单人未完结工单上限
-          example: 20
-        emergency_priority:
-          type: integer
-          description: 紧急程度优先级 1=普通 2=高 3=紧急
-          example: 2
-        daily_max_tickets:
-          type: integer
-          description: 每日接单上限
-          example: 100
-        auto_assign_enabled:
-          type: integer
-          description: 自动分配开关 0=关闭 1=开启
-          example: 1
-    # 当前用户坐席档案更新请求
-    AgentProfileMeUpdateReq:
-      type: object
-      properties:
-        accept_order_switch:
-          type: integer
-          description: 接单开关 0=关闭 1=开启
-          example: 0
-        max_unfinished_tickets:
-          type: integer
-          description: 单人未完结工单上限
-          example: 15
-        emergency_priority:
-          type: integer
-          description: 紧急程度优先级 1=普通 2=高 3=紧急
-          example: 2
-        daily_max_tickets:
-          type: integer
-          description: 每日接单上限
-          example: 30
-        auto_assign_enabled:
-          type: integer
-          description: 自动分配开关 0=关闭 1=开启
-          example: 1
-    # 工单状态枚举
-    TicketStatus:
-      type: integer
-      enum: [1,2,3,4,5]
-      description: 工单状态
-      x-enum-varnames: [UNASSIGNED, PENDING, PROCESSING, SUSPENDED, CLOSED]
-      x-enum-descriptions:
-        - 待分配
-        - 待处理
-        - 处理中
-        - 挂起中
-        - 已关闭
-    # 工单来源枚举
-    TicketSource:
-      type: integer
-      enum: [1,2,3]
-      description: 工单来源
-      x-enum-descriptions:
-        - 一线升级
-        - 系统自动创建
-        - 手动创建
-    # 创建方式枚举
-    CreateType:
-      type: integer
-      enum: [1,2]
-      description: 创建方式
-      x-enum-descriptions:
-        - 自动创建
-        - 手动创建
-    # 挂起类型枚举
-    SuspendType:
-      type: integer
-      enum: [1,2]
-      description: 挂起类型
-      x-enum-descriptions:
-        - 常规挂起
-        - 保司/系统异常挂起
-    # 工单记录类型枚举
-    RecordType:
-      type: integer
-      enum: [1,2,3]
-      description: 工单记录类型
-      x-enum-descriptions:
-        - 手动记录
-        - 上传录音
-        - 外呼记录
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseResponse'

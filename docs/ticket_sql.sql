@@ -255,752 +255,726 @@ CREATE TABLE IF NOT EXISTS `sys_operation_log` (
 */
 -- =====================================================
 -- 字典表初始化数据
+-- 表结构说明：
+-- sys_dict: id, name, dict_key, data_type, status, operator
+-- sys_dict_items: id, dict_key, label, value, `group`, sorts, operator, enable
 -- =====================================================
 -- 1. 工单状态
 INSERT INTO
-    `sys_dict_type` (
-        `dict_type`,
-        `dict_name`,
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
         `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+        `operator`
     )
 VALUES
-    (
-        'ticket_status',
-        '工单状态',
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单状态枚举'
-    );
+    ('工单状态', 'ticket_status', 'string', 1, 0);
 
 INSERT INTO
-    `sys_dict_data` (
-        `dict_type`,
-        `dict_label`,
-        `dict_value`,
-        `sort`,
-        `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+    `sys_dict_items` (
+        `dict_key`,
+        `label`,
+        `value`,
+        `group`,
+        `sorts`,
+        `operator`,
+        `enable`
     )
 VALUES
-    (
-        'ticket_status',
-        '待分配',
-        '1',
-        1,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单待分配状态'
-    ),
-    (
-        'ticket_status',
-        '待处理',
-        '2',
-        2,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单待处理状态'
-    ),
-    (
-        'ticket_status',
-        '处理中',
-        '3',
-        3,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单处理中状态'
-    ),
-    (
-        'ticket_status',
-        '挂起中',
-        '4',
-        4,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单挂起中状态'
-    ),
-    (
-        'ticket_status',
-        '已关闭',
-        '5',
-        5,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单已关闭状态'
-    );
+    ('ticket_status', '待分配', '1', '', 1, 0, 1),
+    ('ticket_status', '待处理', '2', '', 2, 0, 1),
+    ('ticket_status', '处理中', '3', '', 3, 0, 1),
+    ('ticket_status', '挂起中', '4', '', 4, 0, 1),
+    ('ticket_status', '已关闭', '5', '', 5, 0, 1);
 
 -- 2. 工单来源
 INSERT INTO
-    `sys_dict_type` (
-        `dict_type`,
-        `dict_name`,
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
         `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+        `operator`
     )
 VALUES
-    (
-        'ticket_source',
-        '工单来源',
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单来源枚举'
-    );
+    ('工单来源', 'ticket_source', 'string', 1, 0);
 
 INSERT INTO
-    `sys_dict_data` (
-        `dict_type`,
-        `dict_label`,
-        `dict_value`,
-        `sort`,
-        `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+    `sys_dict_items` (
+        `dict_key`,
+        `label`,
+        `value`,
+        `group`,
+        `sorts`,
+        `operator`,
+        `enable`
     )
 VALUES
-    (
-        'ticket_source',
-        '一线升级',
-        '1',
-        1,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '一线客服升级'
-    ),
-    (
-        'ticket_source',
-        '系统自动创建',
-        '2',
-        2,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '系统自动创建'
-    ),
-    (
-        'ticket_source',
-        '手动创建',
-        '3',
-        3,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '手动创建'
-    );
+    ('ticket_source', '一线升级', '1', '', 1, 0, 1),
+    ('ticket_source', '系统自动创建', '2', '', 2, 0, 1),
+    ('ticket_source', '手动创建', '3', '', 3, 0, 1);
 
 -- 3. 工单创建方式
 INSERT INTO
-    `sys_dict_type` (
-        `dict_type`,
-        `dict_name`,
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
         `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+        `operator`
     )
 VALUES
-    (
-        'ticket_create_type',
-        '工单创建方式',
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单创建方式枚举'
-    );
+    ('工单创建方式', 'ticket_create_type', 'string', 1, 0);
 
 INSERT INTO
-    `sys_dict_data` (
-        `dict_type`,
-        `dict_label`,
-        `dict_value`,
-        `sort`,
-        `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+    `sys_dict_items` (
+        `dict_key`,
+        `label`,
+        `value`,
+        `group`,
+        `sorts`,
+        `operator`,
+        `enable`
     )
 VALUES
-    (
-        'ticket_create_type',
-        '自动创建',
-        '1',
-        1,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '系统自动创建'
-    ),
-    (
-        'ticket_create_type',
-        '手动创建',
-        '2',
-        2,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '手动创建'
-    );
+    ('ticket_create_type', '自动创建', '1', '', 1, 0, 1),
+    ('ticket_create_type', '手动创建', '2', '', 2, 0, 1);
 
 -- 4. 挂起类型
 INSERT INTO
-    `sys_dict_type` (
-        `dict_type`,
-        `dict_name`,
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
         `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+        `operator`
     )
 VALUES
-    (
-        'suspend_type',
-        '挂起类型',
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单挂起类型枚举'
-    );
+    ('挂起类型', 'suspend_type', 'string', 1, 0);
 
 INSERT INTO
-    `sys_dict_data` (
-        `dict_type`,
-        `dict_label`,
-        `dict_value`,
-        `sort`,
-        `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+    `sys_dict_items` (
+        `dict_key`,
+        `label`,
+        `value`,
+        `group`,
+        `sorts`,
+        `operator`,
+        `enable`
     )
 VALUES
-    (
-        'suspend_type',
-        '常规挂起',
-        '1',
-        1,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '常规挂起'
-    ),
-    (
-        'suspend_type',
-        '保司/系统异常挂起',
-        '2',
-        2,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '保司或系统异常挂起'
-    );
+    ('suspend_type', '常规挂起', '1', '', 1, 0, 1),
+    ('suspend_type', '保司/系统异常挂起', '2', '', 2, 0, 1);
 
 -- 5. 工单记录类型
 INSERT INTO
-    `sys_dict_type` (
-        `dict_type`,
-        `dict_name`,
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
         `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+        `operator`
     )
 VALUES
-    (
-        'ticket_record_type',
-        '工单记录类型',
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单记录类型枚举'
-    );
+    ('工单记录类型', 'ticket_record_type', 'string', 1, 0);
 
 INSERT INTO
-    `sys_dict_data` (
-        `dict_type`,
-        `dict_label`,
-        `dict_value`,
-        `sort`,
-        `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+    `sys_dict_items` (
+        `dict_key`,
+        `label`,
+        `value`,
+        `group`,
+        `sorts`,
+        `operator`,
+        `enable`
     )
 VALUES
-    (
-        'ticket_record_type',
-        '手动记录',
-        '1',
-        1,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '手动记录'
-    ),
-    (
-        'ticket_record_type',
-        '上传录音',
-        '2',
-        2,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '上传录音文件'
-    ),
-    (
-        'ticket_record_type',
-        '外呼记录',
-        '3',
-        3,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '外呼通话记录'
-    );
+    ('ticket_record_type', '手动记录', '1', '', 1, 0, 1),
+    ('ticket_record_type', '上传录音', '2', '', 2, 0, 1),
+    ('ticket_record_type', '外呼记录', '3', '', 3, 0, 1);
 
 -- 6. 满意度评分
 INSERT INTO
-    `sys_dict_type` (
-        `dict_type`,
-        `dict_name`,
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
         `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+        `operator`
     )
 VALUES
-    (
-        'satisfaction_level',
-        '满意度评分',
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单满意度评分'
-    );
+    ('满意度评分', 'satisfaction_level', 'string', 1, 0);
 
 INSERT INTO
-    `sys_dict_data` (
-        `dict_type`,
-        `dict_label`,
-        `dict_value`,
-        `sort`,
-        `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+    `sys_dict_items` (
+        `dict_key`,
+        `label`,
+        `value`,
+        `group`,
+        `sorts`,
+        `operator`,
+        `enable`
     )
 VALUES
-    (
-        'satisfaction_level',
-        '1星',
-        '1',
-        1,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '非常不满意'
-    ),
-    (
-        'satisfaction_level',
-        '2星',
-        '2',
-        2,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '不满意'
-    ),
-    (
-        'satisfaction_level',
-        '3星',
-        '3',
-        3,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '一般'
-    ),
-    (
-        'satisfaction_level',
-        '4星',
-        '4',
-        4,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '满意'
-    ),
-    (
-        'satisfaction_level',
-        '5星',
-        '5',
-        5,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '非常满意'
-    );
+    ('satisfaction_level', '1星', '1', '', 1, 0, 1),
+    ('satisfaction_level', '2星', '2', '', 2, 0, 1),
+    ('satisfaction_level', '3星', '3', '', 3, 0, 1),
+    ('satisfaction_level', '4星', '4', '', 4, 0, 1),
+    ('satisfaction_level', '5星', '5', '', 5, 0, 1);
 
--- 7. 业务主体类型（示例，可根据实际业务调整）
+-- 7. 业务主体类型
 INSERT INTO
-    `sys_dict_type` (
-        `dict_type`,
-        `dict_name`,
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
         `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+        `operator`
     )
 VALUES
-    (
-        'business_type',
-        '业务主体',
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单业务主体类型'
-    );
+    ('业务主体', 'business_type', 'string', 1, 0);
 
 INSERT INTO
-    `sys_dict_data` (
-        `dict_type`,
-        `dict_label`,
-        `dict_value`,
-        `sort`,
-        `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+    `sys_dict_items` (
+        `dict_key`,
+        `label`,
+        `value`,
+        `group`,
+        `sorts`,
+        `operator`,
+        `enable`
     )
 VALUES
     (
         'business_type',
         '车险业务',
         'auto_insurance',
+        '',
         1,
         0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '汽车保险业务'
+        1
     ),
     (
         'business_type',
         '健康险业务',
         'health_insurance',
+        '',
         2,
         0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '健康保险业务'
+        1
     ),
     (
         'business_type',
         '寿险业务',
         'life_insurance',
+        '',
         3,
         0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '人寿保险业务'
+        1
     ),
     (
         'business_type',
         '意外险业务',
         'accident_insurance',
+        '',
         4,
         0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '意外保险业务'
+        1
     );
 
--- 8. 操作日志模块类型（用于操作日志表）
+-- 8. 操作日志模块类型
 INSERT INTO
-    `sys_dict_type` (
-        `dict_type`,
-        `dict_name`,
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
         `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+        `operator`
     )
 VALUES
-    (
-        'log_module',
-        '操作日志模块',
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '操作日志业务模块类型'
-    );
+    ('操作日志模块', 'log_module', 'string', 1, 0);
 
 INSERT INTO
-    `sys_dict_data` (
-        `dict_type`,
-        `dict_label`,
-        `dict_value`,
-        `sort`,
-        `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+    `sys_dict_items` (
+        `dict_key`,
+        `label`,
+        `value`,
+        `group`,
+        `sorts`,
+        `operator`,
+        `enable`
     )
 VALUES
-    (
-        'log_module',
-        '工单管理',
-        'ticket',
-        1,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单相关操作'
-    ),
+    ('log_module', '工单管理', 'ticket', '', 1, 0, 1),
     (
         'log_module',
         '工单反馈',
         'ticket_feedback',
+        '',
         2,
         0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单反馈相关操作'
+        1
     ),
     (
         'log_module',
         '工单记录',
         'ticket_record',
+        '',
         3,
         0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '工单记录相关操作'
+        1
     ),
-    (
-        'log_module',
-        '用户管理',
-        'user',
-        4,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '用户相关操作'
-    ),
-    (
-        'log_module',
-        '角色管理',
-        'role',
-        5,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '角色相关操作'
-    ),
-    (
-        'log_module',
-        '字典管理',
-        'dict',
-        6,
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '字典相关操作'
-    );
+    ('log_module', '用户管理', 'user', '', 4, 0, 1),
+    ('log_module', '角色管理', 'role', '', 5, 0, 1),
+    ('log_module', '字典管理', 'dict', '', 6, 0, 1);
 
--- 9. 操作类型（用于操作日志表）
+-- 9. 操作类型
 INSERT INTO
-    `sys_dict_type` (
-        `dict_type`,
-        `dict_name`,
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
         `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
+        `operator`
+    )
+VALUES
+    ('操作类型', 'log_action', 'string', 1, 0);
+
+INSERT INTO
+    `sys_dict_items` (
+        `dict_key`,
+        `label`,
+        `value`,
+        `group`,
+        `sorts`,
+        `operator`,
+        `enable`
+    )
+VALUES
+    ('log_action', '新增', '1', '', 1, 0, 1),
+    ('log_action', '修改', '2', '', 2, 0, 1),
+    ('log_action', '删除', '3', '', 3, 0, 1);
+
+-- 10. 服务分类（一级分类）
+INSERT INTO
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
+        `status`,
+        `operator`
+    )
+VALUES
+    ('服务分类一级', 'serviceCategoryL1', 'string', 1, 0);
+
+INSERT INTO
+    `sys_dict_items` (
+        `dict_key`,
+        `label`,
+        `value`,
+        `group`,
+        `sorts`,
+        `operator`,
+        `enable`
     )
 VALUES
     (
-        'log_action',
-        '操作类型',
-        0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '操作日志操作类型'
-    );
-
-INSERT INTO
-    `sys_dict_data` (
-        `dict_type`,
-        `dict_label`,
-        `dict_value`,
-        `sort`,
-        `status`,
-        `create_by`,
-        `create_time`,
-        `update_by`,
-        `update_time`,
-        `remark`
-    )
-VALUES
-    (
-        'log_action',
-        '新增',
-        '1',
+        'serviceCategoryL1',
+        '保司反馈',
+        'insurance_feedback',
+        '',
         1,
         0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '新增数据'
+        1
     ),
     (
-        'log_action',
-        '修改',
-        '2',
+        'serviceCategoryL1',
+        '广告反馈',
+        'advertisement_feedback',
+        '',
         2,
         0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '修改数据'
+        1
     ),
     (
-        'log_action',
-        '删除',
-        '3',
+        'serviceCategoryL1',
+        '支付反馈',
+        'payment_feedback',
+        '',
         3,
         0,
-        'system',
-        NOW (),
-        'system',
-        NOW (),
-        '删除数据'
+        1
+    ),
+    (
+        'serviceCategoryL1',
+        '监管反馈',
+        'regulatory_feedback',
+        '',
+        4,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL1',
+        '工商反馈',
+        'industry_feedback',
+        '',
+        5,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL1',
+        '自动调单',
+        'auto_dispatch',
+        '',
+        6,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL1',
+        '非投诉问题',
+        'non_complaint',
+        '',
+        7,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL1',
+        '投诉问题',
+        'complaint_issue',
+        '',
+        8,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL1',
+        '官方来电',
+        'official_call',
+        '',
+        9,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL1',
+        '媒体来电',
+        'media_call',
+        '',
+        10,
+        0,
+        1
+    ),
+    ('serviceCategoryL1', '理赔', 'claim', '', 11, 0, 1),
+    (
+        'serviceCategoryL1',
+        '合作咨询',
+        'cooperation',
+        '',
+        12,
+        0,
+        1
+    );
+
+-- 11. 服务分类（二级分类）
+INSERT INTO
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
+        `status`,
+        `operator`
+    )
+VALUES
+    ('服务分类二级', 'serviceCategoryL2', 'string', 1, 0);
+
+INSERT INTO
+    `sys_dict_items` (
+        `dict_key`,
+        `label`,
+        `value`,
+        `group`,
+        `sorts`,
+        `operator`,
+        `enable`
+    )
+VALUES
+    -- 保司反馈 (parent: insurance_feedback)
+    (
+        'serviceCategoryL2',
+        '国任',
+        'guoren',
+        'insurance_feedback',
+        101,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '平安',
+        'pingan',
+        'insurance_feedback',
+        102,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '镁信',
+        'meixin',
+        'insurance_feedback',
+        103,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '利宝',
+        'libao',
+        'insurance_feedback',
+        104,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '水滴',
+        'shuidi',
+        'insurance_feedback',
+        105,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '永诚',
+        'yongcheng',
+        'insurance_feedback',
+        106,
+        0,
+        1
+    ),
+    -- 广告反馈 (parent: advertisement_feedback)
+    (
+        'serviceCategoryL2',
+        '默认分类',
+        'default_ad',
+        'advertisement_feedback',
+        201,
+        0,
+        1
+    ),
+    -- 支付反馈 (parent: payment_feedback)
+    (
+        'serviceCategoryL2',
+        '翼支付',
+        'yizhifu',
+        'payment_feedback',
+        301,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '苏宁',
+        'suning',
+        'payment_feedback',
+        302,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '建行',
+        'jianhang',
+        'payment_feedback',
+        303,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '汇付',
+        'huifu',
+        'payment_feedback',
+        304,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '中金',
+        'zhongjin',
+        'payment_feedback',
+        305,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '宝付',
+        'baofu',
+        'payment_feedback',
+        306,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '易宝支付',
+        'yeebao',
+        'payment_feedback',
+        307,
+        0,
+        1
+    ),
+    -- 监管反馈 (parent: regulatory_feedback)
+    (
+        'serviceCategoryL2',
+        '信访件',
+        'petition',
+        'regulatory_feedback',
+        401,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '消保件',
+        'consumer_protection',
+        'regulatory_feedback',
+        402,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '市长信箱',
+        'mayor_mailbox',
+        'regulatory_feedback',
+        403,
+        0,
+        1
+    ),
+    -- 工商反馈 (parent: industry_feedback)
+    (
+        'serviceCategoryL2',
+        '默认分类',
+        'default_industry',
+        'industry_feedback',
+        501,
+        0,
+        1
+    ),
+    -- 自动调单 (parent: auto_dispatch)
+    (
+        'serviceCategoryL2',
+        '默认分类',
+        'default_dispatch',
+        'auto_dispatch',
+        601,
+        0,
+        1
+    ),
+    -- 非投诉问题 (parent: non_complaint)
+    (
+        'serviceCategoryL2',
+        '退保未到账',
+        'refund_not_arrived',
+        'non_complaint',
+        701,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '未查到保单/非我司',
+        'policy_not_found',
+        'non_complaint',
+        702,
+        0,
+        1
+    ),
+    -- 投诉问题 (parent: complaint_issue)
+    (
+        'serviceCategoryL2',
+        '投诉客服',
+        'complaint_service',
+        'complaint_issue',
+        801,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '不认可投诉',
+        'not_recognize',
+        'complaint_issue',
+        802,
+        0,
+        1
+    ),
+    -- 官方来电 (parent: official_call)
+    (
+        'serviceCategoryL2',
+        '默认分类',
+        'default_official',
+        'official_call',
+        901,
+        0,
+        1
+    ),
+    -- 媒体来电 (parent: media_call)
+    (
+        'serviceCategoryL2',
+        '媒体采访',
+        'media_interview',
+        'media_call',
+        1001,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '非采访/非媒体',
+        'non_media',
+        'media_call',
+        1002,
+        0,
+        1
+    ),
+    -- 理赔 (parent: claim)
+    (
+        'serviceCategoryL2',
+        '理赔咨询',
+        'claim_consult',
+        'claim',
+        1101,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL2',
+        '理赔不认可',
+        'claim_disagree',
+        'claim',
+        1102,
+        0,
+        1
+    ),
+    -- 合作咨询 (parent: cooperation)
+    (
+        'serviceCategoryL2',
+        '默认分类',
+        'default_cooperation',
+        'cooperation',
+        1201,
+        0,
+        1
     );
 
 -- =====================================================
