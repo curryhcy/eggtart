@@ -71,7 +71,7 @@ func (s *ticketJobService) Start() {
 		}
 	}()
 
-	logger.Info(nil, "工单定时任务已启动")
+	logger.Infof(nil, "工单定时任务已启动")
 }
 
 // Stop 停止定时任务
@@ -79,7 +79,7 @@ func (s *ticketJobService) Stop() {
 	if s.ticker != nil {
 		s.ticker.Stop()
 		close(s.stopChan)
-		logger.Info(nil, "工单定时任务已停止")
+		logger.Infof(nil, "工单定时任务已停止")
 	}
 }
 
@@ -90,7 +90,7 @@ func (s *ticketJobService) autoAssignTickets() {
 	// 获取待分配工单列表
 	tickets, err := s.ticketRepo.ListPendingAssign(ctx)
 	if err != nil {
-		logger.Error(nil, "获取待分配工单失败: %v", err)
+		logger.Errorf(nil, "获取待分配工单失败: %v", err)
 		return
 	}
 
@@ -101,12 +101,12 @@ func (s *ticketJobService) autoAssignTickets() {
 	// 获取具有接单权限的二线坐席用户列表（角色为secondLineSeat且接单开关开启）
 	users, err := s.getSecondLineSeatsWithAcceptOrderSwitch(ctx)
 	if err != nil {
-		logger.Error(nil, "获取二线坐席列表失败: %v", err)
+		logger.Errorf(nil, "获取二线坐席列表失败: %v", err)
 		return
 	}
 
 	if len(users) == 0 {
-		logger.Info(nil, "没有可用的二线坐席（接单开关关闭或无二线坐席角色）")
+		logger.Infof(nil, "没有可用的二线坐席（接单开关关闭或无二线坐席角色）")
 		return
 	}
 
@@ -146,17 +146,17 @@ func (s *ticketJobService) autoAssignTickets() {
 		// 分配工单
 		err := s.ticketRepo.Assign(ctx, uint64(ticket.ID), assignee.id, assigneeName, uint(assignee.id))
 		if err != nil {
-			logger.Error(nil, "自动分配工单失败, ticketId: %d, assigneeId: %d, err: %v",
+			logger.Errorf(nil, "自动分配工单失败, ticketId: %d, assigneeId: %d, err: %v",
 				ticket.ID, assignee.id, err)
 			continue
 		}
 
 		// 更新状态为待处理
-		s.ticketRepo.UpdateStatus(ctx, uint64(ticket.ID), model.TicketStatusPending, uint(assignee.id))
+		s.ticketRepo.UpdateStatus(ctx, uint64(ticket.ID), model.TicketStatusPending, uint(assignee.id)) //nolint:errcheck
 
 		// 操作日志通过GORM钩子自动记录
 
-		logger.Info(nil, "自动分配工单成功, ticketId: %d, assigneeId: %d",
+		logger.Infof(nil, "自动分配工单成功, ticketId: %d, assigneeId: %d",
 			ticket.ID, assignee.id)
 
 		// 更新负载
@@ -183,7 +183,7 @@ func (s *ticketJobService) getSecondLineSeatsWithAcceptOrderSwitch(ctx context.C
 		// 从agent_profiles表查询接单开关
 		agentProfile, err := s.agentProfileRepo.FindByUserID(ctx, user.ID)
 		if err != nil {
-			logger.Error(nil, "查询用户坐席档案失败, userId: %d, err: %v", user.ID, err)
+			logger.Errorf(nil, "查询用户坐席档案失败, userId: %d, err: %v", user.ID, err)
 			continue
 		}
 		if agentProfile.AcceptOrderSwitch == 1 {

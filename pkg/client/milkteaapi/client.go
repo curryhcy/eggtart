@@ -364,13 +364,9 @@ func (c *Client) doPostJSON(ctx context.Context, pathOrURL, bearerToken string, 
 		return fmt.Errorf("marshal request failed: %w", err)
 	}
 
-	requestCtx := ctx
-	if requestCtx == nil {
-		requestCtx = context.Background()
-	}
-	if _, hasDeadline := requestCtx.Deadline(); !hasDeadline {
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
 		var cancel context.CancelFunc
-		requestCtx, cancel = context.WithTimeout(requestCtx, defaultRequestTimeout)
+		ctx, cancel = context.WithTimeout(ctx, defaultRequestTimeout)
 		defer cancel()
 	}
 
@@ -379,7 +375,7 @@ func (c *Client) doPostJSON(ctx context.Context, pathOrURL, bearerToken string, 
 		targetURL = c.BaseURL + ensureLeadingSlash(pathOrURL)
 	}
 
-	httpReq, err := http.NewRequestWithContext(requestCtx, http.MethodPost, targetURL, bytes.NewReader(payload))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(payload))
 	if err != nil {
 		return fmt.Errorf("build request failed: %w", err)
 	}
@@ -408,13 +404,9 @@ func (c *Client) doPostJSON(ctx context.Context, pathOrURL, bearerToken string, 
 }
 
 func (c *Client) doGetJSON(ctx context.Context, pathOrURL, bearerToken string, respObj any) error {
-	requestCtx := ctx
-	if requestCtx == nil {
-		requestCtx = context.Background()
-	}
-	if _, hasDeadline := requestCtx.Deadline(); !hasDeadline {
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
 		var cancel context.CancelFunc
-		requestCtx, cancel = context.WithTimeout(requestCtx, defaultRequestTimeout)
+		ctx, cancel = context.WithTimeout(ctx, defaultRequestTimeout)
 		defer cancel()
 	}
 
@@ -423,7 +415,7 @@ func (c *Client) doGetJSON(ctx context.Context, pathOrURL, bearerToken string, r
 		targetURL = c.BaseURL + ensureLeadingSlash(pathOrURL)
 	}
 
-	httpReq, err := http.NewRequestWithContext(requestCtx, http.MethodGet, targetURL, nil)
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		return fmt.Errorf("build request failed: %w", err)
 	}

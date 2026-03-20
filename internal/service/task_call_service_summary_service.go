@@ -19,7 +19,7 @@ import (
 
 type TaskCallServiceSummaryService interface {
 	SaveTaskCallServiceSummary(ctx context.Context, req dto.SaveTaskCallServiceSummaryReq, operator string) (*dto.TaskCallServiceSummaryDetailResp, error)
-	GetLatestTaskCallServiceSummaryByCallID(ctx context.Context, callID string) (*dto.TaskCallServiceSummaryDetailResp, error)
+	GetLatestTaskCallServiceSummaryByMainID(ctx context.Context, mainID string) (*dto.TaskCallServiceSummaryDetailResp, error)
 }
 
 type taskCallServiceSummaryService struct {
@@ -50,10 +50,10 @@ func (s *taskCallServiceSummaryService) getRepo() dao.TaskCallServiceSummaryRepo
 
 func (s *taskCallServiceSummaryService) SaveTaskCallServiceSummary(ctx context.Context, req dto.SaveTaskCallServiceSummaryReq, operator string) (*dto.TaskCallServiceSummaryDetailResp, error) {
 	s.getRepo()
-	callID := strings.TrimSpace(req.CallID)
+	mainID := strings.TrimSpace(req.MainID)
 	templateID := strings.TrimSpace(req.TemplateID)
-	if callID == "" {
-		return nil, errors.New("callId 不能为空")
+	if mainID == "" {
+		return nil, errors.New("mainId 不能为空")
 	}
 	if templateID == "" {
 		return nil, errors.New("templateId 不能为空")
@@ -63,7 +63,7 @@ func (s *taskCallServiceSummaryService) SaveTaskCallServiceSummary(ctx context.C
 	summaryID := generateShortSummaryID()
 	row := &model.TaskCallServiceSummary{
 		SummaryID:  summaryID,
-		CallID:     callID,
+		MainID:     mainID,
 		TemplateID: templateID,
 		SubmitTime: &now,
 		SubmitBy:   operator,
@@ -83,7 +83,7 @@ func (s *taskCallServiceSummaryService) SaveTaskCallServiceSummary(ctx context.C
 		}
 		values = append(values, model.TaskCallServiceSummaryValue{
 			SummaryID:  summaryID,
-			CallID:     callID,
+			MainID:     mainID,
 			FieldID:    fieldID,
 			FieldType:  strings.TrimSpace(v.FieldType),
 			FieldValue: toFieldValueString(v.FieldValue),
@@ -93,16 +93,16 @@ func (s *taskCallServiceSummaryService) SaveTaskCallServiceSummary(ctx context.C
 	if err := s.repo.CreateWithValues(ctx, row, values); err != nil {
 		return nil, err
 	}
-	return s.GetLatestTaskCallServiceSummaryByCallID(ctx, callID)
+	return s.GetLatestTaskCallServiceSummaryByMainID(ctx, mainID)
 }
 
-func (s *taskCallServiceSummaryService) GetLatestTaskCallServiceSummaryByCallID(ctx context.Context, callID string) (*dto.TaskCallServiceSummaryDetailResp, error) {
+func (s *taskCallServiceSummaryService) GetLatestTaskCallServiceSummaryByMainID(ctx context.Context, mainID string) (*dto.TaskCallServiceSummaryDetailResp, error) {
 	s.getRepo()
-	callID = strings.TrimSpace(callID)
-	if callID == "" {
-		return nil, errors.New("callId 不能为空")
+	mainID = strings.TrimSpace(mainID)
+	if mainID == "" {
+		return nil, errors.New("mainId 不能为空")
 	}
-	row, err := s.repo.FindLatestByCallID(ctx, callID)
+	row, err := s.repo.FindLatestByMainID(ctx, mainID)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (s *taskCallServiceSummaryService) GetLatestTaskCallServiceSummaryByCallID(
 	fieldNameMap, _ := s.loadFieldNameMap(ctx, values)
 	resp := &dto.TaskCallServiceSummaryDetailResp{
 		SummaryID:  row.SummaryID,
-		CallID:     row.CallID,
+		MainID:     row.MainID,
 		TemplateID: row.TemplateID,
 		SubmitBy:   row.SubmitBy,
 		Remark:     row.Remark,

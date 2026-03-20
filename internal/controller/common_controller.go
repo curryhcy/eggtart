@@ -71,14 +71,14 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 	// 上传到COS
 	client := cos.GetClient()
 	if client == nil {
-		logger.Error(nil, "COS客户端未初始化")
+		logger.Errorf(nil, "COS客户端未初始化")
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "文件上传服务暂不可用"))
 		return
 	}
 
 	fileURL, fileName, err := client.UploadFile(file, header, fileType, bizType, bizID)
 	if err != nil {
-		logger.Error(nil, "上传文件失败: %v", err)
+		logger.Errorf(nil, "上传文件失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "上传文件失败"))
 		return
 	}

@@ -132,7 +132,7 @@ func GetFileBytes(ctx context.Context, URL, cosSecretID, cosSecretKey, filePath 
 	}
 
 	bs, _ := io.ReadAll(resp.Body)
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck
 
 	return bs, err
 }

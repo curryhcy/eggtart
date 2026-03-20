@@ -45,7 +45,7 @@ func Init(accessKeyId, accessKeySecret, baseURL string) {
 // 获取全局 Client
 func GetClient() *Client {
 	if client == nil {
-		logger.Error(nil, "Client not initialized. Call Init() first.")
+		logger.Errorf(nil, "Client not initialized. Call Init() first.")
 	}
 	return client
 }
@@ -96,7 +96,7 @@ func (c *Client) doPost(path string, bizBody any, respObj any) error {
 	// ✅ 新增这一行日志
 	log.Printf("[Clink][POST] url=%s body=%s", fullUrl, string(bodyBytes))
 
-	req, err := http.NewRequest("POST", fullUrl, bytes.NewReader(bodyBytes))
+	req, err := http.NewRequest(http.MethodPost, fullUrl, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return err
 	}
@@ -106,7 +106,7 @@ func (c *Client) doPost(path string, bizBody any, respObj any) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return err
@@ -151,7 +151,7 @@ func (c *Client) doGet(path string, reqObj any, respObj any) error {
 	fullUrl := c.BaseURL + path + "?" + common.Encode()
 
 	// 6️⃣ 发请求
-	req, err := http.NewRequest("GET", fullUrl, nil)
+	req, err := http.NewRequest(http.MethodGet, fullUrl, nil)
 	if err != nil {
 		return err
 	}
@@ -159,7 +159,7 @@ func (c *Client) doGet(path string, reqObj any, respObj any) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck
 
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {

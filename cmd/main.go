@@ -7,7 +7,7 @@ import (
 	"eggtart-backend/pkg/config"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
-	"eggtart-backend/pkg/oss"
+	cos "eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
 	"fmt"
 	"net/http"
@@ -30,18 +30,18 @@ func main() {
 	utils.InitJWT(cfg.JWT.Secret, cfg.JWT.ExpireHours)
 
 	if err := database.InitDB(cfg); err != nil {
-		logger.Error(nil, "%s", fmt.Sprintf("Failed to connect to database: %v", err))
+		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to connect to database: %v", err))
 		// 注意：这里不 panic，让应用继续启动，健康检查会返回失败
 	} else {
-		defer database.CloseDB()
+		defer database.CloseDB() //nolint:errcheck
 	}
 
 	// 初始化 Redis
 	if err := database.InitRedis(cfg); err != nil {
-		logger.Error(nil, "%s", fmt.Sprintf("Failed to connect to redis: %v", err))
+		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to connect to redis: %v", err))
 		// 注意：这里不 panic，让应用继续启动
 	} else {
-		defer database.CloseRedis()
+		defer database.CloseRedis() //nolint:errcheck
 	}
 
 	// 设置 Gin 模式
@@ -56,7 +56,7 @@ func main() {
 
 	// 初始化COS客户端
 	if err := cos.InitCOS(); err != nil {
-		logger.Error(nil, "COS客户端初始化失败: %v", err)
+		logger.Errorf(nil, "COS客户端初始化失败: %v", err)
 		// 不panic，允许服务继续启动
 	}
 
@@ -108,12 +108,12 @@ func main() {
 		cfg.Server.Port,
 	)
 
-	logger.Info(nil, startupMsg)
-	fmt.Println(startupMsg)
+	logger.Infof(nil, startupMsg)
+	//fmt.Println(startupMsg)
 
 	// 启动服务器
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		logger.Error(nil, "%s", fmt.Sprintf("Failed to start server: %v", err))
+		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to start server: %v", err))
 		panic(fmt.Sprintf("Server failed to start: %v", err))
 	}
 }

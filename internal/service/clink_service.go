@@ -23,7 +23,7 @@ type ClinkService interface {
 }
 
 type clinkService struct {
-	once sync.Once
+	once sync.Once //nolint:unused
 }
 
 var (

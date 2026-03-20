@@ -2,7 +2,7 @@ package dto
 
 // SaveTaskCallServiceSummaryReq 保存服务总结请求
 type SaveTaskCallServiceSummaryReq struct {
-	CallID     string                        `json:"callId" binding:"required"`
+	MainID     string                        `json:"mainId" binding:"required"`
 	TemplateID string                        `json:"templateId" binding:"required"`
 	Remark     string                        `json:"remark"`
 	Values     []TaskCallServiceSummaryValue `json:"values"`
@@ -18,7 +18,7 @@ type TaskCallServiceSummaryValue struct {
 
 // GetTaskCallServiceSummaryReq 查询服务总结请求
 type GetTaskCallServiceSummaryReq struct {
-	CallID string `form:"callId" json:"callId" binding:"required"`
+	MainID string `form:"mainId" json:"mainId" binding:"required"`
 }
 
 // TaskCallServiceSummaryValueResp 字段值返回
@@ -33,7 +33,7 @@ type TaskCallServiceSummaryValueResp struct {
 // TaskCallServiceSummaryDetailResp 服务总结详情返回
 type TaskCallServiceSummaryDetailResp struct {
 	SummaryID  string                            `json:"summaryId"`
-	CallID     string                            `json:"callId"`
+	MainID     string                            `json:"mainId"`
 	TemplateID string                            `json:"templateId"`
 	SubmitTime string                            `json:"submitTime"`
 	SubmitBy   string                            `json:"submitBy"`

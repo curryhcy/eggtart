@@ -145,7 +145,7 @@ func ResolveSeatInfoFromContext(ctx context.Context, lookup UserLookupFunc) (sea
 	profile, lookupErr := lookup(ctx, claims.UserID)
 	if lookupErr != nil || profile == nil {
 		// 查询失败时返回 claims 回退值，不中断业务
-		return seatName, seatCode, claims, nil
+		return seatName, seatCode, claims, nil //nolint:nilerr
 	}
 
 	if profile.Nickname != "" {

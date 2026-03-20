@@ -13,6 +13,7 @@ const (
 
 // String 返回 CallStatus 的中文描述
 func (s CallStatus) String() string {
+	//nolint:exhaustive
 	switch s {
 	case CallStatusNotConnected:
 		return "未接通"

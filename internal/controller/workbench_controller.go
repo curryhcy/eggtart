@@ -24,21 +24,21 @@ func NewWorkbenchController() *WorkbenchController {
 func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var body dto.WorkbenchCustomerInfoQuery
 	if err := ctx.ShouldBindJSON(&body); err != nil {
-		logger.Error(ctx, "GetCustomerInfo 参数解析失败: %v", err)
+		logger.Errorf(ctx, "GetCustomerInfo 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
 
 	resp, err := c.service.GetCustomerInfo(ctx, body, claims)
 	if err != nil {
-		logger.Error(ctx, "GetCustomerInfo service failed: %v", err)
+		logger.Errorf(ctx, "GetCustomerInfo service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询客户信息失败"))
 		return
 	}
@@ -57,7 +57,7 @@ func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 	if err := ctx.ShouldBindJSON(&q); err != nil {
 		// 如果 body 为空或解析失败，回退到 query 参数
 		if err2 := ctx.ShouldBindQuery(&q); err2 != nil {
-			logger.Error(ctx, err2.Error())
+			logger.Errorf(ctx, err2.Error())
 			ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 			return
 		}
@@ -73,14 +73,14 @@ func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	summaries, total, err := c.service.GetAllCallSummaries(ctx, q, claims)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询通话记录失败"))
 		return
 	}
@@ -97,21 +97,21 @@ func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 func (c *WorkbenchController) GetPaymentOrders(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var req dto.WorkbenchFindPaymentsRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "GetPaymentOrders 参数解析失败: %v", err)
+		logger.Errorf(ctx, "GetPaymentOrders 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
 
 	resp, err := c.service.GetPaymentOrders(ctx, req, claims)
 	if err != nil {
-		logger.Error(ctx, "GetPaymentOrders service failed: %v", err)
+		logger.Errorf(ctx, "GetPaymentOrders service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询订单信息失败"))
 		return
 	}
@@ -129,21 +129,21 @@ func (c *WorkbenchController) GetPaymentOrders(ctx *gin.Context) {
 func (c *WorkbenchController) GetInsurancePolicies(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var req dto.WorkbenchInsuranceIndexRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "GetInsurancePolicies 参数解析失败: %v", err)
+		logger.Errorf(ctx, "GetInsurancePolicies 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
 
 	resp, err := c.service.GetInsurancePolicies(ctx, req, claims)
 	if err != nil {
-		logger.Error(ctx, "GetInsurancePolicies service failed: %v", err)
+		logger.Errorf(ctx, "GetInsurancePolicies service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询保单信息失败"))
 		return
 	}
@@ -161,7 +161,7 @@ func (c *WorkbenchController) GetInsurancePolicies(ctx *gin.Context) {
 func (c *WorkbenchController) GetCallHistoryByParam(ctx *gin.Context) {
 	var req dto.WorkbenchCallHistoryRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "GetCallHistoryByParam 参数解析失败: %v", err)
+		logger.Errorf(ctx, "GetCallHistoryByParam 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
@@ -180,7 +180,7 @@ func (c *WorkbenchController) GetCallHistoryByParam(ctx *gin.Context) {
 
 	list, total, err := c.service.GetCallHistoryByParam(ctx, req)
 	if err != nil {
-		logger.Error(ctx, "GetCallHistoryByParam service failed: %v", err)
+		logger.Errorf(ctx, "GetCallHistoryByParam service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询通话历史失败"))
 		return
 	}
@@ -199,14 +199,14 @@ func (c *WorkbenchController) GetCallHistoryByParam(ctx *gin.Context) {
 func (c *WorkbenchController) GetCustomerSMSRecords(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var req dto.WorkbenchCustomerSMSRecordRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "GetCustomerSMSRecords 参数解析失败: %v", err)
+		logger.Errorf(ctx, "GetCustomerSMSRecords 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
@@ -224,7 +224,7 @@ func (c *WorkbenchController) GetCustomerSMSRecords(ctx *gin.Context) {
 
 	resp, err := c.service.GetCustomerSMSRecords(ctx, req, claims)
 	if err != nil {
-		logger.Error(ctx, "GetCustomerSMSRecords service failed: %v", err)
+		logger.Errorf(ctx, "GetCustomerSMSRecords service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询短信记录失败"))
 		return
 	}
@@ -253,14 +253,14 @@ func (c *WorkbenchController) GetCustomerSMSRecords(ctx *gin.Context) {
 func (c *WorkbenchController) SaveInsuranceBlockUser(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var req dto.WorkbenchInsuranceBlockUserSaveRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "SaveInsuranceBlockUser 参数解析失败: %v", err)
+		logger.Errorf(ctx, "SaveInsuranceBlockUser 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
@@ -272,7 +272,7 @@ func (c *WorkbenchController) SaveInsuranceBlockUser(ctx *gin.Context) {
 
 	resp, err := c.service.SaveInsuranceBlockUser(ctx, req, claims)
 	if err != nil {
-		logger.Error(ctx, "SaveInsuranceBlockUser service failed: %v", err)
+		logger.Errorf(ctx, "SaveInsuranceBlockUser service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
 	}
@@ -291,14 +291,14 @@ func (c *WorkbenchController) SaveInsuranceBlockUser(ctx *gin.Context) {
 func (c *WorkbenchController) GetSMSQuerySign(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var req dto.WorkbenchSMSQuerySignRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "GetSMSQuerySign 参数解析失败: %v", err)
+		logger.Errorf(ctx, "GetSMSQuerySign 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
@@ -314,7 +314,7 @@ func (c *WorkbenchController) GetSMSQuerySign(ctx *gin.Context) {
 
 	resp, err := c.service.GetSMSQuerySign(ctx, req, claims)
 	if err != nil {
-		logger.Error(ctx, "GetSMSQuerySign service failed: %v", err)
+		logger.Errorf(ctx, "GetSMSQuerySign service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询短信签名失败"))
 		return
 	}
@@ -330,14 +330,14 @@ func (c *WorkbenchController) GetSMSQuerySign(ctx *gin.Context) {
 func (c *WorkbenchController) GetSMSSignOptions(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var req dto.WorkbenchSMSSignOptionsRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "GetSMSSignOptions 参数解析失败: %v", err)
+		logger.Errorf(ctx, "GetSMSSignOptions 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
@@ -353,7 +353,7 @@ func (c *WorkbenchController) GetSMSSignOptions(ctx *gin.Context) {
 
 	resp, err := c.service.GetSMSSignOptions(ctx, req, claims)
 	if err != nil {
-		logger.Error(ctx, "GetSMSSignOptions service failed: %v", err)
+		logger.Errorf(ctx, "GetSMSSignOptions service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询短信签名选项失败"))
 		return
 	}
@@ -372,14 +372,14 @@ func (c *WorkbenchController) GetSMSSignOptions(ctx *gin.Context) {
 func (c *WorkbenchController) GetSMSTemplateSelfIndex(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var req dto.WorkbenchSMSTemplateSelfIndexRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "GetSMSTemplateSelfIndex 参数解析失败: %v", err)
+		logger.Errorf(ctx, "GetSMSTemplateSelfIndex 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
@@ -393,7 +393,7 @@ func (c *WorkbenchController) GetSMSTemplateSelfIndex(ctx *gin.Context) {
 
 	resp, err := c.service.GetSMSTemplateSelfIndex(ctx, req, claims)
 	if err != nil {
-		logger.Error(ctx, "GetSMSTemplateSelfIndex service failed: %v", err)
+		logger.Errorf(ctx, "GetSMSTemplateSelfIndex service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询短信模板失败"))
 		return
 	}
@@ -415,14 +415,14 @@ func (c *WorkbenchController) GetSMSTemplateSelfIndex(ctx *gin.Context) {
 func (c *WorkbenchController) GetSMSInsurancePlaceholderQuery(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var req dto.WorkbenchSMSPlaceholderQueryRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "GetSMSInsurancePlaceholderQuery 参数解析失败: %v", err)
+		logger.Errorf(ctx, "GetSMSInsurancePlaceholderQuery 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
@@ -443,7 +443,7 @@ func (c *WorkbenchController) GetSMSInsurancePlaceholderQuery(ctx *gin.Context) 
 
 	resp, err := c.service.GetSMSInsurancePlaceholderQuery(ctx, req, claims)
 	if err != nil {
-		logger.Error(ctx, "GetSMSInsurancePlaceholderQuery service failed: %v", err)
+		logger.Errorf(ctx, "GetSMSInsurancePlaceholderQuery service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询短信占位符失败"))
 		return
 	}
@@ -462,14 +462,14 @@ func (c *WorkbenchController) GetSMSInsurancePlaceholderQuery(ctx *gin.Context) 
 func (c *WorkbenchController) GetSMSInsuranceSend(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var req dto.WorkbenchSMSInsuranceSendRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "GetSMSInsuranceSend 参数解析失败: %v", err)
+		logger.Errorf(ctx, "GetSMSInsuranceSend 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
@@ -490,7 +490,7 @@ func (c *WorkbenchController) GetSMSInsuranceSend(ctx *gin.Context) {
 
 	resp, err := c.service.GetSMSInsuranceSend(ctx, req, claims)
 	if err != nil {
-		logger.Error(ctx, "GetSMSInsuranceSend service failed: %v", err)
+		logger.Errorf(ctx, "GetSMSInsuranceSend service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "发送短信失败"))
 		return
 	}
@@ -508,14 +508,14 @@ func (c *WorkbenchController) GetSMSInsuranceSend(ctx *gin.Context) {
 func (c *WorkbenchController) SaveCallPhoneAssociation(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var req dto.WorkbenchCallPhoneAssociationSaveRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "SaveCallPhoneAssociation 参数解析失败: %v", err)
+		logger.Errorf(ctx, "SaveCallPhoneAssociation 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
@@ -532,8 +532,8 @@ func (c *WorkbenchController) SaveCallPhoneAssociation(ctx *gin.Context) {
 
 	resp, err := c.service.SaveCallPhoneAssociation(ctx, req, claims)
 	if err != nil {
-		logger.Error(ctx, "SaveCallPhoneAssociation service failed: %v", err)
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "保存手机号关联失败"))
+		logger.Errorf(ctx, "SaveCallPhoneAssociation service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
 		return
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
@@ -544,14 +544,14 @@ func (c *WorkbenchController) SaveCallPhoneAssociation(ctx *gin.Context) {
 func (c *WorkbenchController) QueryCallPhoneAssociation(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
 
 	var req dto.WorkbenchCallPhoneAssociationQueryRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "QueryCallPhoneAssociation 参数解析失败: %v", err)
+		logger.Errorf(ctx, "QueryCallPhoneAssociation 参数解析失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "请求参数错误"))
 		return
 	}
@@ -564,7 +564,7 @@ func (c *WorkbenchController) QueryCallPhoneAssociation(ctx *gin.Context) {
 
 	resp, err := c.service.QueryCallPhoneAssociation(ctx, req, claims)
 	if err != nil {
-		logger.Error(ctx, "QueryCallPhoneAssociation service failed: %v", err)
+		logger.Errorf(ctx, "QueryCallPhoneAssociation service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "查询关联手机号失败"))
 		return
 	}

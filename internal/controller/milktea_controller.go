@@ -20,7 +20,7 @@ func NewMilkTeaController() *MilkTeaController {
 func (c *MilkTeaController) ListMenu(ctx *gin.Context) {
 	menu, err := c.service.ListMenu(ctx.Request.Context())
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取菜单失败"))
 		return
 	}
@@ -35,7 +35,7 @@ func (c *MilkTeaController) PlaceOrder(ctx *gin.Context) {
 	}
 	resp, err := c.service.PlaceOrder(ctx.Request.Context(), req)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "下单失败"))
 		return
 	}

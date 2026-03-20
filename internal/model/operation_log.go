@@ -4,6 +4,9 @@ import (
 	"time"
 )
 
+const StringUnknown = "未知"
+const StringUnknownModule = "未知模块"
+
 // LogAction 操作类型
 type LogAction int
 
@@ -78,7 +81,7 @@ func (a LogAction) GetActionName() string {
 	case LogActionDelete:
 		return "删除"
 	default:
-		return "未知"
+		return StringUnknown
 	}
 }
 
@@ -98,7 +101,7 @@ func (m LogModule) GetModuleName() string {
 	case LogModuleDict:
 		return "字典管理"
 	default:
-		return "未知模块"
+		return StringUnknownModule
 	}
 }
 

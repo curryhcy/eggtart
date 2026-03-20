@@ -39,7 +39,7 @@ func InitCOS() error {
 		secretKey: cosSecretKey,
 	}
 
-	logger.Info(nil, "COS客户端初始化成功")
+	logger.Infof(nil, "COS客户端初始化成功")
 	return nil
 }
 
@@ -112,7 +112,7 @@ func (c *Client) UploadFile(file multipart.File, header *multipart.FileHeader, f
 	// 生成访问URL
 	fileURL := fmt.Sprintf("%s/%s", c.bucketURL, objectKey)
 
-	logger.Info(nil, "文件上传成功: %s", objectKey)
+	logger.Infof(nil, "文件上传成功: %s", objectKey)
 	return fileURL, header.Filename, nil
 }
 
@@ -174,7 +174,7 @@ func (c *Client) UploadRecordingFromBytes(data []byte, originalName string, tick
 	}
 
 	fileURL := fmt.Sprintf("%s/%s", c.bucketURL, objectKey)
-	logger.Info(nil, "录音文件上传成功: %s", objectKey)
+	logger.Infof(nil, "录音文件上传成功: %s", objectKey)
 	return fileURL, originalName, nil
 }
 
@@ -200,6 +200,6 @@ func (c *Client) DeleteFile(fileURL string) error {
 		return fmt.Errorf("删除COS文件失败: %w", err)
 	}
 
-	logger.Info(nil, "COS文件删除成功: %s", objectKey)
+	logger.Infof(nil, "COS文件删除成功: %s", objectKey)
 	return nil
 }

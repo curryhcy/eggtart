@@ -11,7 +11,7 @@ import (
 
 type TaskCallServiceSummaryRepository interface {
 	CreateWithValues(ctx context.Context, row *model.TaskCallServiceSummary, values []model.TaskCallServiceSummaryValue) error
-	FindLatestByCallID(ctx context.Context, callID string) (*model.TaskCallServiceSummary, error)
+	FindLatestByMainID(ctx context.Context, mainID string) (*model.TaskCallServiceSummary, error)
 	ListValuesBySummaryID(ctx context.Context, summaryID string) ([]model.TaskCallServiceSummaryValue, error)
 }
 
@@ -33,11 +33,11 @@ func (r *taskCallServiceSummaryRepository) CreateWithValues(ctx context.Context,
 	return r.db.WithContext(ctx).Create(&values).Error
 }
 
-func (r *taskCallServiceSummaryRepository) FindLatestByCallID(ctx context.Context, callID string) (*model.TaskCallServiceSummary, error) {
+func (r *taskCallServiceSummaryRepository) FindLatestByMainID(ctx context.Context, mainID string) (*model.TaskCallServiceSummary, error) {
 	var row model.TaskCallServiceSummary
 	err := r.db.WithContext(ctx).
 		Model(&model.TaskCallServiceSummary{}).
-		Where("call_id = ? AND is_deleted = 0", callID).
+		Where("main_id = ? AND is_deleted = 0", mainID).
 		Order("submit_time DESC, id DESC").
 		First(&row).Error
 	if err != nil {

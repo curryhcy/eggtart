@@ -28,7 +28,7 @@ func NewAuthController() *AuthController {
 func (ac *AuthController) Login(ctx *gin.Context) {
 	var req dto.LoginRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
@@ -56,21 +56,21 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 	// 获取权限
 	permissions, err := ac.userService.FindPermissionsByUserID(reqCtx, user.ID)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户权限失败"))
 		return
 	}
 	// 获取角色
 	roles, err := ac.userService.FindRolesByUserID(reqCtx, user.ID)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户角色失败"))
 		return
 	}
 	// 获取部门信息
 	department, err := ac.userService.FindDepartmentByID(reqCtx, user.DepartmentID)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取部门信息失败"))
 		return
 	}
@@ -78,7 +78,7 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 	// 生成 token
 	token, err := utils.GenerateToken(user.ID, user.Username)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "生成Token失败"))
 		return
 	}
@@ -86,7 +86,7 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 	rdb := database.GetRedis()
 	err = rdb.Set(ctx, req.Username, token, 24*time.Hour).Err()
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "生成Token失败"))
 		return
 	}
@@ -111,7 +111,7 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 		thirdClient := milkteaapi.NewClient("", nil)
 		loginBody, thirdErr := thirdClient.Login(reqCtx, email)
 		if thirdErr != nil {
-			logger.Error(ctx, "third-party login failed: email=%s err=%v", email, thirdErr)
+			logger.Errorf(ctx, "third-party login failed: email=%s err=%v", email, thirdErr)
 		} else {
 			userInfo.MilkteaInfo = &dto.MilkteaInfo{
 				Token:     loginBody.Token,
@@ -131,7 +131,7 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 func (ac *AuthController) Register(ctx *gin.Context) {
 	var req dto.RegisterRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
@@ -147,7 +147,7 @@ func (ac *AuthController) Register(ctx *gin.Context) {
 	// 加密密码
 	hashedPassword, err := utils.HashPassword(req.Password)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "密码加密失败"))
 		return
 	}
@@ -163,7 +163,7 @@ func (ac *AuthController) Register(ctx *gin.Context) {
 	}
 
 	if err := ac.userService.Create(reqCtx, user); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "注册失败"))
 		return
 	}
@@ -177,14 +177,14 @@ func (ac *AuthController) Register(ctx *gin.Context) {
 // GetUserInfo 获取当前登录用户信息
 func (ac *AuthController) GetUserInfo(ctx *gin.Context) {
 	userID, exists := ctx.Get("user_id")
-	logger.Info(ctx, "获取用户信息")
+	logger.Infof(ctx, "获取用户信息")
 	if !exists {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(401, "未登录"))
 		return
 	}
 	reqCtx := ctx.Request.Context()
 
-	user, err := ac.userService.FindByID(reqCtx, userID.(uint))
+	user, err := ac.userService.FindByID(reqCtx, userID.(uint)) //nolint:forcetypeassert
 	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(404, "用户不存在"))
 		return
@@ -197,14 +197,14 @@ func (ac *AuthController) GetUserInfo(ctx *gin.Context) {
 	// 获取角色
 	roles, err := ac.userService.FindRolesByUserID(reqCtx, user.ID)
 	if err != nil {
-		logger.Error(ctx, "%s", err.Error())
+		logger.Errorf(ctx, "%s", err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户角色失败"))
 		return
 	}
 	// 获取部门信息
 	department, err := ac.userService.FindDepartmentByID(reqCtx, user.DepartmentID)
 	if err != nil {
-		logger.Error(ctx, "%s", err.Error())
+		logger.Errorf(ctx, "%s", err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取部门信息失败"))
 		return
 	}
@@ -229,7 +229,7 @@ func (ac *AuthController) GetUserInfo(ctx *gin.Context) {
 		thirdClient := milkteaapi.NewClient("", nil)
 		loginBody, thirdErr := thirdClient.Login(reqCtx, email)
 		if thirdErr != nil {
-			logger.Error(ctx, "third-party login failed in /me: email=%s err=%v", email, thirdErr)
+			logger.Errorf(ctx, "third-party login failed in /me: email=%s err=%v", email, thirdErr)
 		} else {
 			userInfo.MilkteaInfo = &dto.MilkteaInfo{
 				Token:     loginBody.Token,

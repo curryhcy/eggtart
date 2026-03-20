@@ -66,7 +66,7 @@ func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData
 	// 需要将cdr_callid写入工单记录表的call_id字段
 	if callHangUpData.CallBackType == "1" && callHangUpData.ChannelType == "work_order_outcall" {
 		if err := s.handleWorkOrderOutCall(ctx, callHangUpData); err != nil {
-			logger.Error(nil, "处理工单外呼回调失败: %v", err)
+			logger.Errorf(nil, "处理工单外呼回调失败: %v", err)
 			// 不返回错误，继续处理任务通话记录
 		}
 	}
@@ -113,7 +113,7 @@ func (s *taskCallService) handleWorkOrderOutCall(ctx context.Context, data req.T
 			extendParams.TicketRecordID, data.CallId, err)
 	}
 
-	logger.Info(nil, "工单外呼回调处理成功: ticket_record_id=%d, call_id=%s", extendParams.TicketRecordID, data.CallId)
+	logger.Infof(nil, "工单外呼回调处理成功: ticket_record_id=%d, call_id=%s", extendParams.TicketRecordID, data.CallId)
 	return nil
 }
 
@@ -121,9 +121,9 @@ func (s *taskCallService) handleWorkOrderOutCall(ctx context.Context, data req.T
 func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallRecord) error {
 	// 首先执行基础的数据库操作
 	if err := s.repo.AddTaskRecordCall(ctx.Request.Context(), data); err != nil {
-		logger.Error(ctx, "添加通话记录call_record失败: MainUniqueId=%s, UUID=%s, 错误=%v", data.MainUniqueId, data.UUID, err)
+		logger.Errorf(ctx, "添加通话记录call_record失败: MainUniqueId=%s, UUID=%s, 错误=%v", data.MainUniqueId, data.UUID, err)
 	}
-	logger.Info(ctx, "添加通话记录call_record成功: MainUniqueId=%s, UUID=%s", data.MainUniqueId, data.UUID)
+	logger.Infof(ctx, "添加通话记录call_record成功: MainUniqueId=%s, UUID=%s", data.MainUniqueId, data.UUID)
 	// 当uuid和mainUniqueId都不为空时，处理任务通话创建
 	if data.UUID != "" && data.MainUniqueId != "" {
 		s.handleTaskCallCreation(ctx, data)
@@ -136,18 +136,18 @@ func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallR
 func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.TiCallRecord) {
 	exists, err := s.checkTaskCallExists(ctx.Request.Context(), data.MainUniqueId)
 	if err != nil {
-		logger.Error(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, err)
+		logger.Errorf(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, err)
 		return
 	}
 
 	if exists {
-		logger.Info(ctx, "任务通话记录已存在，跳过创建: MainUniqueId=%s", data.MainUniqueId)
+		logger.Infof(ctx, "任务通话记录已存在，跳过创建: MainUniqueId=%s", data.MainUniqueId)
 		return
 	}
 
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
@@ -155,7 +155,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 	// 获取登录用户信息
 	userID := claims.UserID
 	username := claims.Username
-	logger.Info(ctx, "GetCustomerInfo called by user user_id=%d username=%s email=%s", userID, claims.Username, username)
+	logger.Infof(ctx, "GetCustomerInfo called by user user_id=%d username=%s email=%s", userID, claims.Username, username)
 
 	callStatus := 0 // 默认状态
 	if data.DeviceStatus != 0 {
@@ -198,11 +198,11 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 	}
 
 	if err := s.repo.CreateTaskCall(ctx.Request.Context(), taskCall); err != nil {
-		logger.Error(ctx, "创建任务通话记录task_call失败: MainUniqueId=%s, CustomerPhone=%s, 错误=%v", data.MainUniqueId, data.CustomerNumber, err)
+		logger.Errorf(ctx, "创建任务通话记录task_call失败: MainUniqueId=%s, CustomerPhone=%s, 错误=%v", data.MainUniqueId, data.CustomerNumber, err)
 		return
 	}
 
-	logger.Info(ctx, "创建任务通话记录task_call成功: MainUniqueId=%s, CustomerPhone=%s", data.MainUniqueId, data.CustomerNumber)
+	logger.Infof(ctx, "创建任务通话记录task_call成功: MainUniqueId=%s, CustomerPhone=%s", data.MainUniqueId, data.CustomerNumber)
 }
 
 // checkTaskCallExists 检查任务通话是否存在
@@ -214,6 +214,7 @@ func (s *taskCallService) checkTaskCallExists(ctx context.Context, mainUniqueId 
 	return exists, nil
 }
 
+//nolint:maintidx
 func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiCallHangUpReq) error {
 	// 构建更新数据
 	updateData := make(map[string]interface{})
@@ -232,20 +233,21 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	}
 
 	// 呼叫类型转换（Ti 的 callType 为 int）
-	if data.CallType == "4" {
+	switch data.CallType {
+	case "4":
 		updateData["call_type"] = 2 // 外呼 -> 2
-	} else if data.CallType == "1" {
+	case "1":
 		updateData["call_type"] = 1 // 呼入 -> 1
 	}
 
 	// 根据呼叫类型设置主叫和被叫号码
-	if data.CallType == "1" { // 呼入
+	switch data.CallType {
+	case "1": // 呼入
 		updateData["caller_phone"] = data.CustomerNumber
 		updateData["callee_phone"] = data.NumberTrunk
 		updateData["caller_display_number"] = data.CustomerNumber //坐席侧外显号码
 		updateData["callee_display_number"] = data.Hotline        //客户侧外显号码
-	} else if data.CallType == "4" { // 外呼
-		updateData["call_type"] = 1 // 呼入 -> 1
+	case "4": // 外呼
 		updateData["caller_phone"] = data.Clid
 		updateData["callee_phone"] = data.CustomerNumber
 		updateData["caller_display_number"] = data.Clid           //坐席侧外显号码
@@ -300,14 +302,13 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 			callStatus = 1
 		case "52": // 已接通
 			callStatus = 2
-
 		}
 		updateData["call_status"] = callStatus
 
 		// 计算队列到结果节点的秒数：
 		// - 已接通：bridgeTime - joinQueueTime
 		// - 未接通：endTime - joinQueueTime
-		waitSeconds := 0
+		var waitSeconds int
 		if callStatus == 2 {
 			waitSeconds = diffTimestampSeconds(data.BridgeTime, data.JoinQueueTime)
 		} else {
@@ -321,9 +322,10 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	// 号码类型转换
 	if data.CustomerNumberType != "" {
 		numberType := 1 // 默认手机号
-		if data.CustomerNumberType == "2" {
+		switch data.CustomerNumberType {
+		case "2":
 			numberType = 1 // 手机号
-		} else if data.CustomerNumberType == "3" {
+		case "3":
 			numberType = 2 // 固话
 		}
 		updateData["display_number_type"] = numberType
@@ -351,9 +353,9 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	}
 
 	return nil
-
 }
 
+//nolint:maintidx
 func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.TiCallBackReq) error {
 	// 构建更新数据
 	updateData := make(map[string]interface{})
@@ -375,14 +377,16 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	}
 
 	// 呼叫类型转换（Ti 的 callType 为 int）
-	if data.CallType == 4 {
+	switch data.CallType {
+	case 4:
 		updateData["call_type"] = 2 // 外呼 -> 2
-	} else if data.CallType == 1 {
+	case 1:
 		updateData["call_type"] = 1 // 呼入 -> 1
 	}
 
 	// 根据呼叫类型设置主叫和被叫号码
-	if data.CallType == 1 { // 呼入
+	switch data.CallType {
+	case 1: // 呼入
 		if data.CustomerNumber != "" {
 			updateData["caller_phone"] = data.CustomerNumber
 		}
@@ -393,7 +397,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 		if data.NumberTrunk != "" {
 			updateData["trunk_number"] = data.NumberTrunk
 		}
-	} else if data.CallType == 4 { // 外呼
+	case 4: // 外呼
 		// 外呼时使用 hotline/ClientNumber 作为主叫的回退选择
 		if data.Hotline != "" {
 			updateData["caller_phone"] = data.Hotline
@@ -491,7 +495,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 // 新的辅助函数：将 int 时间戳转换为 *time.Time
 func convertTimestampIntToTime(ts int) (*time.Time, error) {
 	if ts == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil
 	}
 	var t time.Time
 	// 判断是秒 (10 位) 还是毫秒 (13 位) 或更长

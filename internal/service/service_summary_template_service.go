@@ -93,7 +93,7 @@ func (s *serviceSummaryTemplateService) SaveServiceSummaryTemplate(ctx context.C
 		return s.GetServiceSummaryTemplateByID(ctx, row.ID)
 	}
 
-	enabled := int8(0)
+	var enabled int8
 	if req.IsEnabled != nil {
 		if *req.IsEnabled != 0 && *req.IsEnabled != 1 {
 			return nil, errors.New("isEnabled 仅支持 0/1")
@@ -310,7 +310,7 @@ func (s *serviceSummaryTemplateService) fillFieldNames(ctx context.Context, item
 	if err != nil {
 		return nil, err
 	}
-	logger.Info(nil, " rows: %+v", rows)
+	logger.Infof(nil, " rows: %+v", rows)
 	type fieldExtra struct {
 		name          string
 		fieldType     string

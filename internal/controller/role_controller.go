@@ -25,7 +25,7 @@ func (c *RoleController) GetRoles(ctx *gin.Context) {
 	reqCtx := ctx.Request.Context()
 	roles, err := c.roleService.FindAll(reqCtx)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取角色列表失败"))
 		return
 	}
@@ -53,13 +53,13 @@ func (c *RoleController) GetRoleByID(ctx *gin.Context) {
 func (c *RoleController) CreateRole(ctx *gin.Context) {
 	var role dto.CreateRoleRequest
 	if err := ctx.ShouldBindJSON(&role); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
 	reqCtx := ctx.Request.Context()
 	if err := c.roleService.Create(reqCtx, role); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "创建角色失败"))
 		return
 	}
@@ -76,14 +76,14 @@ func (c *RoleController) UpdateRole(ctx *gin.Context) {
 	}
 	var role dto.UpdateRoleRequest
 	if err := ctx.ShouldBindJSON(&role); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
 	role.ID = int(id)
 	reqCtx := ctx.Request.Context()
 	if err := c.roleService.Update(reqCtx, role); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "更新角色失败"))
 		return
 	}
@@ -100,7 +100,7 @@ func (c *RoleController) DeleteRole(ctx *gin.Context) {
 	}
 	reqCtx := ctx.Request.Context()
 	if err := c.roleService.Delete(reqCtx, uint(id)); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "删除角色失败"))
 		return
 	}

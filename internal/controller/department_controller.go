@@ -26,7 +26,7 @@ func (c *DepartmentController) GetDepartments(ctx *gin.Context) {
 	reqCtx := ctx.Request.Context()
 	departments, err := c.departmentService.FindAll(reqCtx)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取部门列表失败"))
 		return
 	}
@@ -54,13 +54,13 @@ func (c *DepartmentController) GetDepartmentByID(ctx *gin.Context) {
 func (c *DepartmentController) CreateDepartment(ctx *gin.Context) {
 	var department model.Department
 	if err := ctx.ShouldBindJSON(&department); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
 	reqCtx := ctx.Request.Context()
 	if err := c.departmentService.Create(reqCtx, &department); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "创建部门失败"))
 		return
 	}
@@ -77,14 +77,14 @@ func (c *DepartmentController) UpdateDepartment(ctx *gin.Context) {
 	}
 	var department model.Department
 	if err := ctx.ShouldBindJSON(&department); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
 	department.ID = uint(id)
 	reqCtx := ctx.Request.Context()
 	if err := c.departmentService.Update(reqCtx, &department); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "更新部门失败"))
 		return
 	}
@@ -101,7 +101,7 @@ func (c *DepartmentController) DeleteDepartment(ctx *gin.Context) {
 	}
 	reqCtx := ctx.Request.Context()
 	if err := c.departmentService.Delete(reqCtx, uint(id)); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "删除部门失败"))
 		return
 	}

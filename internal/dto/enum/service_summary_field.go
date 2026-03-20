@@ -1,5 +1,7 @@
 package enum
 
+const StringUnknown = "未知"
+
 // ServiceSummaryFieldType 模板字段类型枚举
 type ServiceSummaryFieldType string
 
@@ -24,7 +26,7 @@ func (t ServiceSummaryFieldType) String() string {
 	case ServiceSummaryFieldTypeCheckbox:
 		return "复选框"
 	default:
-		return "未知"
+		return StringUnknown
 	}
 }
 

@@ -26,6 +26,7 @@ func (g *GormLogInserter) Insert(log *model.OperationLog) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
+	//nolint:staticcheck
 	if err := g.db.WithContext(ctx).Create(log).Error; err != nil {
 		// 记录失败，可以写入文件或发送告警
 		// TODO: 实现失败日志的兜底方案
@@ -53,14 +54,14 @@ func (g *GormLogInserter) InsertBatch(logs []*model.OperationLog) {
 
 // AsyncLogInserter 异步批量日志插入器
 type AsyncLogInserter struct {
-	db         *gorm.DB
-	buffer     []*model.OperationLog
-	bufferSize int
+	db            *gorm.DB
+	buffer        []*model.OperationLog
+	bufferSize    int
 	flushInterval time.Duration
-	mutex      sync.Mutex
-	ticker     *time.Ticker
-	stopChan   chan struct{}
-	wg         sync.WaitGroup
+	mutex         sync.Mutex
+	ticker        *time.Ticker
+	stopChan      chan struct{}
+	wg            sync.WaitGroup
 }
 
 // NewAsyncLogInserter 创建异步日志插入器
@@ -128,6 +129,7 @@ func (a *AsyncLogInserter) Flush() {
 	if err := a.db.WithContext(ctx).CreateInBatches(logs, 100).Error; err != nil {
 		// 批量失败，逐条尝试
 		for _, log := range logs {
+			//nolint:staticcheck
 			if err := a.db.WithContext(ctx).Create(log).Error; err != nil {
 				// 记录失败，可以写入本地文件兜底
 			}
