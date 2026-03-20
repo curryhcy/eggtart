@@ -532,9 +532,9 @@
 
 ---
 
-### 5. 上传录音文件
+### 5. 通用文件上传
 
-**接口地址**: `POST /ticket/record/uploadRecording`
+**接口地址**: `POST /common/file/upload`
 
 **请求方式**: `multipart/form-data`
 
@@ -542,12 +542,23 @@
 
 | 参数名 | 类型 | 必填 | 说明 |
 |--------|------|------|------|
-| file | file | 是 | 录音文件，支持mp3、wav、ogg、aac等格式 |
-| ticketId | int | 是 | 工单ID |
+| file | file | 是 | 文件 |
+| fileType | string | 否 | 文件类型：image-图片, audio-音频, video-视频, document-文档, other-其他，默认other |
+| bizId | int | 否 | 业务ID，用于生成文件路径 |
+| bizType | string | 否 | 业务类型，如 ticket, record, user 等，默认default |
+
+**文件类型说明**:
+
+| 类型 | 说明 | 支持格式 |
+|------|------|----------|
+| image | 图片 | jpg, jpeg, png, gif, webp, bmp, svg |
+| audio | 音频 | mp3, wav, ogg, aac, m4a |
+| video | 视频 | mp4, mpeg, mov, avi, webm, ogg |
+| document | 文档 | pdf, doc, docx, xls, xlsx, ppt, pptx, txt, csv, zip, rar |
+| other | 其他 | 不限制格式 |
 
 **文件限制**:
-- 最大文件大小: 50MB
-- 支持格式: mp3, wav, ogg, aac, m4a
+- 最大文件大小: 100MB
 
 **响应示例**:
 
@@ -556,8 +567,10 @@
   "code": 200,
   "message": "success",
   "data": {
-    "fileUrl": "https://eggtart-recording.oss-cn-shanghai.aliyuncs.com/recordings/2026/03/18/123_1710745825000.mp3",
-    "fileName": "录音文件.mp3"
+    "fileUrl": "https://assets-xxx.cos.ap-nanjing.myqcloud.com/image/ticket/2026/03/20/123_1710900000000.jpg",
+    "fileName": "xxx.jpg",
+    "fileType": "image",
+    "fileSize": 1024000
   }
 }
 ```
@@ -566,8 +579,8 @@
 
 | 错误码 | 说明 |
 |--------|------|
-| 400 | 参数错误，如未上传文件、工单ID无效、文件类型不支持、文件过大等 |
-| 500 | 服务器内部错误，如OSS上传失败 |
+| 400 | 参数错误，如未上传文件、文件类型不支持、文件过大等 |
+| 500 | 服务器内部错误，如COS上传失败 |
 
 ---
 
