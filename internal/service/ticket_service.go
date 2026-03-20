@@ -85,7 +85,7 @@ func (s *ticketService) generateTicketNo(ctx context.Context) (string, error) {
 
 	seq, err := redisClient.Incr(ctx, key).Result()
 	if err != nil {
-		logger.Error(nil, "生成工单编号失败: %v", err)
+		logger.Errorf(nil, "生成工单编号失败: %v", err)
 		return "", err
 	}
 
@@ -146,7 +146,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 	}
 
 	if err := s.ticketRepo.Create(ctx, ticket); err != nil {
-		logger.Error(nil, "创建工单失败: %v", err)
+		logger.Errorf(nil, "创建工单失败: %v", err)
 		return nil, err
 	}
 
@@ -172,7 +172,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			SeatID:        req.SeatID,
 		}
 		if err := s.feedbackFirstLineRepo.Create(ctx, feedback); err != nil {
-			logger.Error(nil, "创建反馈内容失败: %v", err)
+			logger.Errorf(nil, "创建反馈内容失败: %v", err)
 			return nil, err
 		}
 	} else { // 其他来源
@@ -185,7 +185,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			Content:  req.FeedbackContent,
 		}
 		if err := s.feedbackTextRepo.Create(ctx, feedback); err != nil {
-			logger.Error(nil, "创建反馈内容失败: %v", err)
+			logger.Errorf(nil, "创建反馈内容失败: %v", err)
 			return nil, err
 		}
 	}
@@ -384,7 +384,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 func (s *ticketService) isAdmin(ctx context.Context, userID uint) bool {
 	roles, err := s.roleRepo.FindRolesByUserID(ctx, userID)
 	if err != nil {
-		logger.Error(nil, "获取用户角色失败: %v", err)
+		logger.Errorf(nil, "获取用户角色失败: %v", err)
 		return false
 	}
 
@@ -727,7 +727,7 @@ func (s *ticketService) BatchAssign(ctx context.Context, req dto.BatchAssignTick
 		}
 		if err := s.Assign(ctx, assignReq, operator, operatorID); err != nil {
 			failCount++
-			logger.Error(nil, "批量分配工单失败, ticketId: %d, err: %v", ticketID, err)
+			logger.Errorf(nil, "批量分配工单失败, ticketId: %d, err: %v", ticketID, err)
 		} else {
 			successCount++
 		}

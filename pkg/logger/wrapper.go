@@ -22,7 +22,7 @@ func getLogger(c *gin.Context) *zerolog.Logger {
 }
 
 // 封装 info 日志
-func Info(c *gin.Context, format string, args ...interface{}) {
+func Infof(c *gin.Context, format string, args ...interface{}) {
 	msg := format
 	if len(args) > 0 {
 		// 传入 format 和 args 时，使用 fmt.Sprintf 组合为单一消息字符串
@@ -39,13 +39,13 @@ func InfoJSON(c *gin.Context, msg string, data interface{}) {
 		return
 	}
 
-	// 使用现有的 Info 方法
+	// 使用现有的 Infof 方法
 	jsonData, _ := json.Marshal(data) // Marshal，不缩进
-	Info(c, fmt.Sprintf("%s: %s", msg, string(jsonData)))
+	Infof(c, fmt.Sprintf("%s: %s", msg, string(jsonData)))
 }
 
 // 封装 error 日志
-func Error(c *gin.Context, format string, args ...interface{}) {
+func Errorf(c *gin.Context, format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
 	getLogger(c).Error().Str("msg", msg).Send()
 }

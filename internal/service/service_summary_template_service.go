@@ -310,7 +310,7 @@ func (s *serviceSummaryTemplateService) fillFieldNames(ctx context.Context, item
 	if err != nil {
 		return nil, err
 	}
-	logger.Info(nil, " rows: %+v", rows)
+	logger.Infof(nil, " rows: %+v", rows)
 	type fieldExtra struct {
 		name          string
 		fieldType     string

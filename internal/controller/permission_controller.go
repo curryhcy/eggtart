@@ -26,7 +26,7 @@ func (c *PermissionController) GetPermissions(ctx *gin.Context) {
 	reqCtx := ctx.Request.Context()
 	permissions, err := c.permissionService.FindAll(reqCtx)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取权限列表失败"))
 		return
 	}
@@ -54,13 +54,13 @@ func (c *PermissionController) GetPermissionByID(ctx *gin.Context) {
 func (c *PermissionController) CreatePermission(ctx *gin.Context) {
 	var permission model.Permission
 	if err := ctx.ShouldBindJSON(&permission); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
 	reqCtx := ctx.Request.Context()
 	if err := c.permissionService.Create(reqCtx, &permission); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "创建权限失败"))
 		return
 	}
@@ -77,14 +77,14 @@ func (c *PermissionController) UpdatePermission(ctx *gin.Context) {
 	}
 	var permission model.Permission
 	if err := ctx.ShouldBindJSON(&permission); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
 	permission.ID = uint(id)
 	reqCtx := ctx.Request.Context()
 	if err := c.permissionService.Update(reqCtx, &permission); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "更新权限失败"))
 		return
 	}
@@ -101,7 +101,7 @@ func (c *PermissionController) DeletePermission(ctx *gin.Context) {
 	}
 	reqCtx := ctx.Request.Context()
 	if err := c.permissionService.Delete(reqCtx, uint(id)); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "删除权限失败"))
 		return
 	}

@@ -29,14 +29,14 @@ func NewUserController() *UserController {
 func (c *UserController) GetUsers(ctx *gin.Context) {
 	var pageReq dto.UserRequest
 	if err := ctx.ShouldBindQuery(&pageReq); err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
 		return
 	}
 	reqCtx := ctx.Request.Context()
 	users, total, err := c.userService.GetAll(reqCtx, pageReq)
 	if err != nil {
-		logger.Error(ctx, err.Error())
+		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户列表失败"))
 		return
 	}

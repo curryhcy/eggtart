@@ -66,7 +66,7 @@ func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData
 	// 需要将cdr_callid写入工单记录表的call_id字段
 	if callHangUpData.CallBackType == "1" && callHangUpData.ChannelType == "work_order_outcall" {
 		if err := s.handleWorkOrderOutCall(ctx, callHangUpData); err != nil {
-			logger.Error(nil, "处理工单外呼回调失败: %v", err)
+			logger.Errorf(nil, "处理工单外呼回调失败: %v", err)
 			// 不返回错误，继续处理任务通话记录
 		}
 	}
@@ -113,7 +113,7 @@ func (s *taskCallService) handleWorkOrderOutCall(ctx context.Context, data req.T
 			extendParams.TicketRecordID, data.CallId, err)
 	}
 
-	logger.Info(nil, "工单外呼回调处理成功: ticket_record_id=%d, call_id=%s", extendParams.TicketRecordID, data.CallId)
+	logger.Infof(nil, "工单外呼回调处理成功: ticket_record_id=%d, call_id=%s", extendParams.TicketRecordID, data.CallId)
 	return nil
 }
 
@@ -121,9 +121,9 @@ func (s *taskCallService) handleWorkOrderOutCall(ctx context.Context, data req.T
 func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallRecord) error {
 	// 首先执行基础的数据库操作
 	if err := s.repo.AddTaskRecordCall(ctx.Request.Context(), data); err != nil {
-		logger.Error(ctx, "添加通话记录call_record失败: MainUniqueId=%s, UUID=%s, 错误=%v", data.MainUniqueId, data.UUID, err)
+		logger.Errorf(ctx, "添加通话记录call_record失败: MainUniqueId=%s, UUID=%s, 错误=%v", data.MainUniqueId, data.UUID, err)
 	}
-	logger.Info(ctx, "添加通话记录call_record成功: MainUniqueId=%s, UUID=%s", data.MainUniqueId, data.UUID)
+	logger.Infof(ctx, "添加通话记录call_record成功: MainUniqueId=%s, UUID=%s", data.MainUniqueId, data.UUID)
 	// 当uuid和mainUniqueId都不为空时，处理任务通话创建
 	if data.UUID != "" && data.MainUniqueId != "" {
 		s.handleTaskCallCreation(ctx, data)
@@ -136,18 +136,18 @@ func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallR
 func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.TiCallRecord) {
 	exists, err := s.checkTaskCallExists(ctx.Request.Context(), data.MainUniqueId)
 	if err != nil {
-		logger.Error(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, err)
+		logger.Errorf(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, err)
 		return
 	}
 
 	if exists {
-		logger.Info(ctx, "任务通话记录已存在，跳过创建: MainUniqueId=%s", data.MainUniqueId)
+		logger.Infof(ctx, "任务通话记录已存在，跳过创建: MainUniqueId=%s", data.MainUniqueId)
 		return
 	}
 
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
-		logger.Error(ctx, "Parse token failed: %v", err)
+		logger.Errorf(ctx, "Parse token failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(401, "Token 无效或缺失"))
 		return
 	}
@@ -155,7 +155,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 	// 获取登录用户信息
 	userID := claims.UserID
 	username := claims.Username
-	logger.Info(ctx, "GetCustomerInfo called by user user_id=%d username=%s email=%s", userID, claims.Username, username)
+	logger.Infof(ctx, "GetCustomerInfo called by user user_id=%d username=%s email=%s", userID, claims.Username, username)
 
 	callStatus := 0 // 默认状态
 	if data.DeviceStatus != 0 {
@@ -198,11 +198,11 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 	}
 
 	if err := s.repo.CreateTaskCall(ctx.Request.Context(), taskCall); err != nil {
-		logger.Error(ctx, "创建任务通话记录task_call失败: MainUniqueId=%s, CustomerPhone=%s, 错误=%v", data.MainUniqueId, data.CustomerNumber, err)
+		logger.Errorf(ctx, "创建任务通话记录task_call失败: MainUniqueId=%s, CustomerPhone=%s, 错误=%v", data.MainUniqueId, data.CustomerNumber, err)
 		return
 	}
 
-	logger.Info(ctx, "创建任务通话记录task_call成功: MainUniqueId=%s, CustomerPhone=%s", data.MainUniqueId, data.CustomerNumber)
+	logger.Infof(ctx, "创建任务通话记录task_call成功: MainUniqueId=%s, CustomerPhone=%s", data.MainUniqueId, data.CustomerNumber)
 }
 
 // checkTaskCallExists 检查任务通话是否存在

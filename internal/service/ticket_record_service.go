@@ -96,7 +96,7 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 	}
 
 	if err := s.recordRepo.Create(ctx, record); err != nil {
-		logger.Error(nil, "创建工单记录失败: %v", err)
+		logger.Errorf(nil, "创建工单记录失败: %v", err)
 		return nil, err
 	}
 

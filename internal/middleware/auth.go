@@ -62,7 +62,7 @@ func AuthMiddleware() gin.HandlerFunc {
 // GetUserID 从上下文中获取用户ID
 func GetUserID(c *gin.Context) uint {
 	if userID, exists := c.Get("user_id"); exists {
-		return userID.(uint)
+		return userID.(uint) //nolint:forcetypeassert
 	}
 	return 0
 }
@@ -70,7 +70,7 @@ func GetUserID(c *gin.Context) uint {
 // GetUsername 从上下文中获取用户名
 func GetUsername(c *gin.Context) string {
 	if username, exists := c.Get("username"); exists {
-		return username.(string)
+		return username.(string) //nolint:forcetypeassert
 	}
 	return ""
 }

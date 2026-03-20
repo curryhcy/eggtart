@@ -45,7 +45,7 @@ func Init(accessKeyId, accessKeySecret, baseURL string) {
 // 获取全局 Client
 func GetClient() *Client {
 	if client == nil {
-		logger.Error(nil, "Client not initialized. Call Init() first.")
+		logger.Errorf(nil, "Client not initialized. Call Init() first.")
 	}
 	return client
 }

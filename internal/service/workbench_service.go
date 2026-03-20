@@ -92,7 +92,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	end := parseTimePtr("2006-01-02 15:04:05", q.EndTime)
 
 	if claims == nil {
-		logger.Error(ctx, "GetAllCallSummaries claims is nil")
+		logger.Errorf(ctx, "GetAllCallSummaries claims is nil")
 		return []dto.WorkbenchCallSummary{}, 0, nil
 	}
 
@@ -103,7 +103,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	isAdmin := false
 	roles, roleErr := GetUserRoleService().GetUserRoles(ctx, userID)
 	if roleErr != nil {
-		logger.Error(ctx, "GetAllCallSummaries query user roles failed: user_id=%d err=%v", userID, roleErr)
+		logger.Errorf(ctx, "GetAllCallSummaries query user roles failed: user_id=%d err=%v", userID, roleErr)
 	} else {
 		for _, r := range roles {
 			if strings.EqualFold(r.Code, "admin") {
@@ -118,7 +118,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		filterUserID = 0 // admin 不按 seat_id 过滤，查询全部
 	}
 
-	logger.Info(ctx, "GetAllCallSummaries user_id=%d username=%s is_admin=%t filter_user_id=%d", userID, username, isAdmin, filterUserID)
+	logger.Infof(ctx, "GetAllCallSummaries user_id=%d username=%s is_admin=%t filter_user_id=%d", userID, username, isAdmin, filterUserID)
 
 	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, filterUserID, q.CallStatus, start, end, q.Page, q.PageSize)
 	if err != nil {
@@ -133,7 +133,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	userSvc := GetUserService()
 	user, err := userSvc.GetByID(ctx.Request.Context(), userID)
 	if err != nil {
-		logger.Error(ctx, "GetAllCallSummaries 获取登录用户信息失败: user_id=%d err=%v", userID, err)
+		logger.Errorf(ctx, "GetAllCallSummaries 获取登录用户信息失败: user_id=%d err=%v", userID, err)
 		return nil, 0, err
 	}
 
@@ -148,12 +148,12 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	if user != nil && strings.TrimSpace(user.Email) != "" {
 		loginBody, loginErr := client.Login(requestCtx, user.Email)
 		if loginErr != nil {
-			logger.Error(ctx, "GetAllCallSummaries third-party login failed: email=%s err=%v", user.Email, loginErr)
+			logger.Errorf(ctx, "GetAllCallSummaries third-party login failed: email=%s err=%v", user.Email, loginErr)
 		} else {
 			token = loginBody.Token
 		}
 	} else {
-		logger.Error(ctx, "GetAllCallSummaries user email is empty: user_id=%d", userID)
+		logger.Errorf(ctx, "GetAllCallSummaries user email is empty: user_id=%d", userID)
 	}
 
 	//TODO : 需要异步回填客户信息
@@ -187,7 +187,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 				cachedName := enum.StringUnknown
 				customerBody, customerErr := client.GetCustomerInfo(requestCtx, token, milkteaapi.GetCustomerInfoRequest{TradeNo: phone})
 				if customerErr != nil {
-					logger.Error(ctx, "GetAllCallSummaries query customer info failed: phone=%s err=%v", phone, customerErr)
+					logger.Errorf(ctx, "GetAllCallSummaries query customer info failed: phone=%s err=%v", phone, customerErr)
 				} else if customerBody != nil && len(customerBody.CustomerInfos) > 0 {
 					info := customerBody.CustomerInfos[0]
 					if strings.TrimSpace(info.CustomerName) != "" {
@@ -237,7 +237,7 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 
 	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
 	if err != nil {
-		logger.Error(ctx, "GetCustomerInfo 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		logger.Errorf(ctx, "GetCustomerInfo 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
 
@@ -252,7 +252,7 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	client := milkteaapi.NewClient("", nil)
 	loginBody, err := client.Login(requestCtx, email)
 	if err != nil {
-		logger.Error(ctx, "GetCustomerInfo third-party login failed: email=%s err=%v", email, err)
+		logger.Errorf(ctx, "GetCustomerInfo third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
 
@@ -265,10 +265,10 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	})
 
 	if err != nil {
-		logger.Error(ctx, "GetCustomerInfo get_customer_info query failed: trade_no=%s err=%v", tradeNo, err)
+		logger.Errorf(ctx, "GetCustomerInfo get_customer_info query failed: trade_no=%s err=%v", tradeNo, err)
 		return nil, err
 	}
-	logger.Info(ctx, "GetCustomerInfo third-party customerBody: %+v", customerBody)
+	logger.Infof(ctx, "GetCustomerInfo third-party customerBody: %+v", customerBody)
 	if customerBody == nil || len(customerBody.CustomerInfos) == 0 {
 		return nil, nil //nolint:nilnil
 	}
@@ -283,7 +283,7 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	if customerPhone != "" {
 		riskLevel, riskErr := client.GetCustomerRisk(requestCtx, loginBody.Token, customerPhone)
 		if riskErr != nil {
-			logger.Error(ctx, "GetCustomerInfo get_customer_risk query failed: phone=%s err=%v", customerPhone, riskErr)
+			logger.Errorf(ctx, "GetCustomerInfo get_customer_risk query failed: phone=%s err=%v", customerPhone, riskErr)
 		} else {
 			customerLevel = riskLevel
 		}
@@ -291,7 +291,7 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	// 投诉接口保持原逻辑
 	complaintBody, complaintErr := client.GetComplaintIndex(requestCtx, loginBody.Token, customerPhone)
 	if complaintErr != nil {
-		logger.Error(ctx, "GetCustomerInfo complaint query failed: phone=%s err=%v", customerPhone, complaintErr)
+		logger.Errorf(ctx, "GetCustomerInfo complaint query failed: phone=%s err=%v", customerPhone, complaintErr)
 		return nil, complaintErr
 	}
 
@@ -349,7 +349,7 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 
 	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
 	if err != nil {
-		logger.Error(ctx, "GetPaymentOrders 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		logger.Errorf(ctx, "GetPaymentOrders 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
 
@@ -364,7 +364,7 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 	client := milkteaapi.NewClient("", nil)
 	loginBody, err := client.Login(requestCtx, email)
 	if err != nil {
-		logger.Error(ctx, "GetPaymentOrders third-party login failed: email=%s err=%v", email, err)
+		logger.Errorf(ctx, "GetPaymentOrders third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
 
@@ -376,7 +376,7 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 		Total:              req.Total,
 	})
 	if err != nil {
-		logger.Error(ctx, "GetPaymentOrders find payments failed: trade_no=%s policyholder_id_card=%v err=%v", tradeNo, req.PolicyholderIDCard, err)
+		logger.Errorf(ctx, "GetPaymentOrders find payments failed: trade_no=%s policyholder_id_card=%v err=%v", tradeNo, req.PolicyholderIDCard, err)
 		return nil, err
 	}
 	if paymentsBody == nil {
@@ -428,7 +428,7 @@ func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.Workbe
 
 	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
 	if err != nil {
-		logger.Error(ctx, "GetInsurancePolicies 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		logger.Errorf(ctx, "GetInsurancePolicies 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
 
@@ -443,7 +443,7 @@ func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.Workbe
 	client := milkteaapi.NewClient("", nil)
 	loginBody, err := client.Login(requestCtx, email)
 	if err != nil {
-		logger.Error(ctx, "GetInsurancePolicies third-party login failed: email=%s err=%v", email, err)
+		logger.Errorf(ctx, "GetInsurancePolicies third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
 
@@ -457,7 +457,7 @@ func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.Workbe
 		Total:              req.Total,
 	})
 	if err != nil {
-		logger.Error(ctx, "GetInsurancePolicies insurance index failed: trade_no=%s err=%v", tradeNo, err)
+		logger.Errorf(ctx, "GetInsurancePolicies insurance index failed: trade_no=%s err=%v", tradeNo, err)
 		return nil, err
 	}
 	if insuranceBody == nil {
@@ -512,7 +512,7 @@ func (s *workbenchService) GetCustomerSMSRecords(ctx *gin.Context, req dto.Workb
 
 	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
 	if err != nil {
-		logger.Error(ctx, "GetCustomerSMSRecords 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		logger.Errorf(ctx, "GetCustomerSMSRecords 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
 
@@ -527,7 +527,7 @@ func (s *workbenchService) GetCustomerSMSRecords(ctx *gin.Context, req dto.Workb
 	client := milkteaapi.NewClient("", nil)
 	loginBody, err := client.Login(requestCtx, email)
 	if err != nil {
-		logger.Error(ctx, "GetCustomerSMSRecords third-party login failed: email=%s err=%v", email, err)
+		logger.Errorf(ctx, "GetCustomerSMSRecords third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
 
@@ -537,7 +537,7 @@ func (s *workbenchService) GetCustomerSMSRecords(ctx *gin.Context, req dto.Workb
 		PageSize:    req.PageSize,
 	})
 	if err != nil {
-		logger.Error(ctx, "GetCustomerSMSRecords customer sms record failed: phone=%s err=%v", phone, err)
+		logger.Errorf(ctx, "GetCustomerSMSRecords customer sms record failed: phone=%s err=%v", phone, err)
 		return nil, err
 	}
 	if smsBody == nil {
@@ -625,7 +625,7 @@ func (s *workbenchService) SaveInsuranceBlockUser(ctx *gin.Context, req dto.Work
 
 	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
 	if err != nil {
-		logger.Error(ctx, "SaveInsuranceBlockUser 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		logger.Errorf(ctx, "SaveInsuranceBlockUser 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
 
@@ -642,7 +642,7 @@ func (s *workbenchService) SaveInsuranceBlockUser(ctx *gin.Context, req dto.Work
 	client := milkteaapi.NewClient("", nil)
 	loginBody, err := client.Login(requestCtx, email)
 	if err != nil {
-		logger.Error(ctx, "SaveInsuranceBlockUser third-party login failed: email=%s err=%v", email, err)
+		logger.Errorf(ctx, "SaveInsuranceBlockUser third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
 
@@ -658,7 +658,7 @@ func (s *workbenchService) SaveInsuranceBlockUser(ctx *gin.Context, req dto.Work
 		InputMode:   "manual",
 	})
 	if err != nil {
-		logger.Error(ctx, "SaveInsuranceBlockUser third-party save failed: shieldType=%s err=%v", shieldType, err)
+		logger.Errorf(ctx, "SaveInsuranceBlockUser third-party save failed: shieldType=%s err=%v", shieldType, err)
 		return nil, err
 	}
 
@@ -863,7 +863,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			} else {
 				url, recErr := utils.GetRecordFileURLByMainID(requestCtx, mainID)
 				if recErr != nil {
-					logger.Error(ctx, "GetCallHistoryByParam get record url failed: mainID=%s err=%v", mainID, recErr)
+					logger.Errorf(ctx, "GetCallHistoryByParam get record url failed: mainID=%s err=%v", mainID, recErr)
 					recordURLCache[mainID] = ""
 				} else {
 					map3URL = url
@@ -1052,7 +1052,7 @@ func (s *workbenchService) GetSMSQuerySign(ctx *gin.Context, req dto.WorkbenchSM
 
 	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
 	if err != nil {
-		logger.Error(ctx, "GetSMSQuerySign 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		logger.Errorf(ctx, "GetSMSQuerySign 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
 
@@ -1067,7 +1067,7 @@ func (s *workbenchService) GetSMSQuerySign(ctx *gin.Context, req dto.WorkbenchSM
 	client := milkteaapi.NewClient("", nil)
 	loginBody, err := client.Login(requestCtx, email)
 	if err != nil {
-		logger.Error(ctx, "GetSMSQuerySign third-party login failed: email=%s err=%v", email, err)
+		logger.Errorf(ctx, "GetSMSQuerySign third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
 
@@ -1076,7 +1076,7 @@ func (s *workbenchService) GetSMSQuerySign(ctx *gin.Context, req dto.WorkbenchSM
 		PayScene:  req.PayScene,
 	})
 	if err != nil {
-		logger.Error(ctx, "GetSMSQuerySign third-party query sign failed: product_no=%s pay_scene=%d err=%v", req.ProductNo, req.PayScene, err)
+		logger.Errorf(ctx, "GetSMSQuerySign third-party query sign failed: product_no=%s pay_scene=%d err=%v", req.ProductNo, req.PayScene, err)
 		return nil, err
 	}
 	if body == nil {
@@ -1105,7 +1105,7 @@ func (s *workbenchService) GetSMSSignOptions(ctx *gin.Context, req dto.Workbench
 
 	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
 	if err != nil {
-		logger.Error(ctx, "GetSMSSignOptions 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		logger.Errorf(ctx, "GetSMSSignOptions 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
 
@@ -1120,7 +1120,7 @@ func (s *workbenchService) GetSMSSignOptions(ctx *gin.Context, req dto.Workbench
 	client := milkteaapi.NewClient("", nil)
 	loginBody, err := client.Login(requestCtx, email)
 	if err != nil {
-		logger.Error(ctx, "GetSMSSignOptions third-party login failed: email=%s err=%v", email, err)
+		logger.Errorf(ctx, "GetSMSSignOptions third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
 
@@ -1129,7 +1129,7 @@ func (s *workbenchService) GetSMSSignOptions(ctx *gin.Context, req dto.Workbench
 		ProductTag: req.ProductTag,
 	})
 	if err != nil {
-		logger.Error(ctx, "GetSMSSignOptions third-party options failed: platform=%s product_tag=%d err=%v", req.Platform, req.ProductTag, err)
+		logger.Errorf(ctx, "GetSMSSignOptions third-party options failed: platform=%s product_tag=%d err=%v", req.Platform, req.ProductTag, err)
 		return nil, err
 	}
 
@@ -1163,7 +1163,7 @@ func (s *workbenchService) GetSMSTemplateSelfIndex(ctx *gin.Context, req dto.Wor
 
 	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
 	if err != nil {
-		logger.Error(ctx, "GetSMSTemplateSelfIndex 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		logger.Errorf(ctx, "GetSMSTemplateSelfIndex 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
 
@@ -1178,7 +1178,7 @@ func (s *workbenchService) GetSMSTemplateSelfIndex(ctx *gin.Context, req dto.Wor
 	client := milkteaapi.NewClient("", nil)
 	loginBody, err := client.Login(requestCtx, email)
 	if err != nil {
-		logger.Error(ctx, "GetSMSTemplateSelfIndex third-party login failed: email=%s err=%v", email, err)
+		logger.Errorf(ctx, "GetSMSTemplateSelfIndex third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
 
@@ -1188,7 +1188,7 @@ func (s *workbenchService) GetSMSTemplateSelfIndex(ctx *gin.Context, req dto.Wor
 		PageSize:          req.PageSize,
 	})
 	if err != nil {
-		logger.Error(ctx, "GetSMSTemplateSelfIndex third-party index failed: productTag=%d err=%v", req.ProductTag, err)
+		logger.Errorf(ctx, "GetSMSTemplateSelfIndex third-party index failed: productTag=%d err=%v", req.ProductTag, err)
 		return nil, err
 	}
 
@@ -1248,7 +1248,7 @@ func (s *workbenchService) GetSMSInsurancePlaceholderQuery(ctx *gin.Context, req
 
 	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
 	if err != nil {
-		logger.Error(ctx, "GetSMSInsurancePlaceholderQuery 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		logger.Errorf(ctx, "GetSMSInsurancePlaceholderQuery 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
 
@@ -1263,7 +1263,7 @@ func (s *workbenchService) GetSMSInsurancePlaceholderQuery(ctx *gin.Context, req
 	client := milkteaapi.NewClient("", nil)
 	loginBody, err := client.Login(requestCtx, email)
 	if err != nil {
-		logger.Error(ctx, "GetSMSInsurancePlaceholderQuery third-party login failed: email=%s err=%v", email, err)
+		logger.Errorf(ctx, "GetSMSInsurancePlaceholderQuery third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
 	logger.InfoJSON(ctx, "GetSMSInsurancePlaceholderQuery third-party loginBody: %+v", loginBody)
@@ -1276,7 +1276,7 @@ func (s *workbenchService) GetSMSInsurancePlaceholderQuery(ctx *gin.Context, req
 		TemplateID:  req.TemplateID,
 	})
 	if err != nil {
-		logger.Error(ctx, "GetSMSInsurancePlaceholderQuery third-party query failed: template_id=%d phone=%s err=%v", req.TemplateID, req.PhoneNumber, err)
+		logger.Errorf(ctx, "GetSMSInsurancePlaceholderQuery third-party query failed: template_id=%d phone=%s err=%v", req.TemplateID, req.PhoneNumber, err)
 		return nil, err
 	}
 
@@ -1312,7 +1312,7 @@ func (s *workbenchService) GetSMSInsuranceSend(ctx *gin.Context, req dto.Workben
 
 	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
 	if err != nil {
-		logger.Error(ctx, "GetSMSInsuranceSend 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		logger.Errorf(ctx, "GetSMSInsuranceSend 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
 
@@ -1327,7 +1327,7 @@ func (s *workbenchService) GetSMSInsuranceSend(ctx *gin.Context, req dto.Workben
 	client := milkteaapi.NewClient("", nil)
 	loginBody, err := client.Login(requestCtx, email)
 	if err != nil {
-		logger.Error(ctx, "GetSMSInsuranceSend third-party login failed: email=%s err=%v", email, err)
+		logger.Errorf(ctx, "GetSMSInsuranceSend third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
 
@@ -1346,7 +1346,7 @@ func (s *workbenchService) GetSMSInsuranceSend(ctx *gin.Context, req dto.Workben
 		Source:      strings.TrimSpace(req.Source),
 	})
 	if err != nil {
-		logger.Error(ctx, "GetSMSInsuranceSend third-party send failed: template_id=%d phone=%s err=%v", req.TemplateID, req.PhoneNumber, err)
+		logger.Errorf(ctx, "GetSMSInsuranceSend third-party send failed: template_id=%d phone=%s err=%v", req.TemplateID, req.PhoneNumber, err)
 		return nil, err
 	}
 	if sendResp == nil {

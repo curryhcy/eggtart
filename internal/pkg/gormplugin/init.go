@@ -22,11 +22,11 @@ func InitOperationLogPlugin(db *gorm.DB) error {
 	// 创建并注册 GORM 插件
 	operationLogPlugin = NewOperationLogPlugin()
 	if err := db.Use(operationLogPlugin); err != nil {
-		logger.Error(nil, "注册操作日志插件失败: %v", err)
+		logger.Errorf(nil, "注册操作日志插件失败: %v", err)
 		return err
 	}
 
-	logger.Info(nil, "操作日志插件初始化成功")
+	logger.Infof(nil, "操作日志插件初始化成功")
 	return nil
 }
 

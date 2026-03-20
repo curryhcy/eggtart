@@ -75,7 +75,7 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateFields(ctx *gin.Cont
 	var req dto.ServiceSummaryTemplateFieldPageReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
 		if err2 := ctx.ShouldBindJSON(&req); err2 != nil {
-			logger.Error(ctx, "GetServiceSummaryTemplateFields 参数错误: %v", err2)
+			logger.Errorf(ctx, "GetServiceSummaryTemplateFields 参数错误: %v", err2)
 			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 			return
 		}
@@ -89,7 +89,7 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateFields(ctx *gin.Cont
 
 	list, total, err := c.service.GetServiceSummaryTemplateFields(ctx.Request.Context(), req)
 	if err != nil {
-		logger.Error(ctx, "GetServiceSummaryTemplateFields 查询失败: %v", err)
+		logger.Errorf(ctx, "GetServiceSummaryTemplateFields 查询失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询字段列表失败"))
 		return
 	}
@@ -121,7 +121,7 @@ func (c *ServiceSummaryController) DeleteServiceSummaryTemplateField(ctx *gin.Co
 	}
 
 	if err := c.service.DeleteServiceSummaryTemplateField(ctx.Request.Context(), uint(id), updatedBy); err != nil {
-		logger.Error(ctx, "DeleteServiceSummaryTemplateField 删除失败: %v", err)
+		logger.Errorf(ctx, "DeleteServiceSummaryTemplateField 删除失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "删除字段失败"))
 		return
 	}
@@ -132,7 +132,7 @@ func (c *ServiceSummaryController) DeleteServiceSummaryTemplateField(ctx *gin.Co
 func (c *ServiceSummaryController) UpdateServiceSummaryTemplateFieldStatus(ctx *gin.Context) {
 	var req dto.UpdateServiceSummaryTemplateFieldStatusReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "UpdateServiceSummaryTemplateFieldStatus 参数错误: %v", err)
+		logger.Errorf(ctx, "UpdateServiceSummaryTemplateFieldStatus 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
@@ -157,7 +157,7 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateFieldStatus(ctx *
 	}
 
 	if err := c.service.UpdateStatus(ctx.Request.Context(), req.ID, isEnabled, updatedBy); err != nil {
-		logger.Error(ctx, "UpdateServiceSummaryTemplateFieldStatus 更新失败: %v", err)
+		logger.Errorf(ctx, "UpdateServiceSummaryTemplateFieldStatus 更新失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "更新状态失败"))
 		return
 	}
@@ -186,7 +186,7 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateFieldByID(ctx *gin.C
 			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeNotFound, "字段不存在"))
 			return
 		}
-		logger.Error(ctx, "GetServiceSummaryTemplateFieldByID 查询失败: %v", err)
+		logger.Errorf(ctx, "GetServiceSummaryTemplateFieldByID 查询失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询字段详情失败"))
 		return
 	}
@@ -198,7 +198,7 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateFieldByID(ctx *gin.C
 func (c *ServiceSummaryController) CreateServiceSummaryTemplateField(ctx *gin.Context) {
 	var req dto.SaveServiceSummaryTemplateFieldReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "CreateServiceSummaryTemplateField 参数错误: %v", err)
+		logger.Errorf(ctx, "CreateServiceSummaryTemplateField 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
@@ -214,7 +214,7 @@ func (c *ServiceSummaryController) CreateServiceSummaryTemplateField(ctx *gin.Co
 
 	item, err := c.service.SaveServiceSummaryTemplateField(ctx.Request.Context(), req, updatedBy)
 	if err != nil {
-		logger.Error(ctx, "CreateServiceSummaryTemplateField 保存失败: %v", err)
+		logger.Errorf(ctx, "CreateServiceSummaryTemplateField 保存失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
@@ -225,7 +225,7 @@ func (c *ServiceSummaryController) CreateServiceSummaryTemplateField(ctx *gin.Co
 func (c *ServiceSummaryController) UpdateServiceSummaryTemplateField(ctx *gin.Context) {
 	var req dto.SaveServiceSummaryTemplateFieldReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "UpdateServiceSummaryTemplateField 参数错误: %v", err)
+		logger.Errorf(ctx, "UpdateServiceSummaryTemplateField 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
@@ -255,7 +255,7 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateField(ctx *gin.Co
 
 	item, err := c.service.SaveServiceSummaryTemplateField(ctx.Request.Context(), req, updatedBy)
 	if err != nil {
-		logger.Error(ctx, "UpdateServiceSummaryTemplateField 保存失败: %v", err)
+		logger.Errorf(ctx, "UpdateServiceSummaryTemplateField 保存失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
@@ -266,7 +266,7 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateField(ctx *gin.Co
 func (c *ServiceSummaryController) SaveServiceSummaryTemplate(ctx *gin.Context) {
 	var req dto.SaveServiceSummaryTemplateReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "SaveServiceSummaryTemplate 参数错误: %v", err)
+		logger.Errorf(ctx, "SaveServiceSummaryTemplate 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
@@ -278,7 +278,7 @@ func (c *ServiceSummaryController) SaveServiceSummaryTemplate(ctx *gin.Context) 
 
 	item, err := c.templateService.SaveServiceSummaryTemplate(ctx.Request.Context(), req, updatedBy)
 	if err != nil {
-		logger.Error(ctx, "SaveServiceSummaryTemplate 保存失败: %v", err)
+		logger.Errorf(ctx, "SaveServiceSummaryTemplate 保存失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
@@ -289,7 +289,7 @@ func (c *ServiceSummaryController) SaveServiceSummaryTemplate(ctx *gin.Context) 
 func (c *ServiceSummaryController) CreateServiceSummaryTemplate(ctx *gin.Context) {
 	var req dto.SaveServiceSummaryTemplateReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "CreateServiceSummaryTemplate 参数错误: %v", err)
+		logger.Errorf(ctx, "CreateServiceSummaryTemplate 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
@@ -305,7 +305,7 @@ func (c *ServiceSummaryController) CreateServiceSummaryTemplate(ctx *gin.Context
 
 	item, err := c.templateService.SaveServiceSummaryTemplate(ctx.Request.Context(), req, updatedBy)
 	if err != nil {
-		logger.Error(ctx, "CreateServiceSummaryTemplate 保存失败: %v", err)
+		logger.Errorf(ctx, "CreateServiceSummaryTemplate 保存失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
@@ -316,7 +316,7 @@ func (c *ServiceSummaryController) CreateServiceSummaryTemplate(ctx *gin.Context
 func (c *ServiceSummaryController) UpdateServiceSummaryTemplate(ctx *gin.Context) {
 	var req dto.SaveServiceSummaryTemplateReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "UpdateServiceSummaryTemplate 参数错误: %v", err)
+		logger.Errorf(ctx, "UpdateServiceSummaryTemplate 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
@@ -346,7 +346,7 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplate(ctx *gin.Context
 
 	item, err := c.templateService.SaveServiceSummaryTemplate(ctx.Request.Context(), req, updatedBy)
 	if err != nil {
-		logger.Error(ctx, "UpdateServiceSummaryTemplate 保存失败: %v", err)
+		logger.Errorf(ctx, "UpdateServiceSummaryTemplate 保存失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
@@ -375,7 +375,7 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateByID(ctx *gin.Contex
 			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeNotFound, "模板不存在"))
 			return
 		}
-		logger.Error(ctx, "GetServiceSummaryTemplateByID 查询失败: %v", err)
+		logger.Errorf(ctx, "GetServiceSummaryTemplateByID 查询失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询模板详情失败"))
 		return
 	}
@@ -387,7 +387,7 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateList(ctx *gin.Contex
 	var req dto.ServiceSummaryTemplatePageReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
 		if err2 := ctx.ShouldBindJSON(&req); err2 != nil {
-			logger.Error(ctx, "GetServiceSummaryTemplateList 参数错误: %v", err2)
+			logger.Errorf(ctx, "GetServiceSummaryTemplateList 参数错误: %v", err2)
 			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 			return
 		}
@@ -401,7 +401,7 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateList(ctx *gin.Contex
 
 	list, total, err := c.templateService.GetServiceSummaryTemplatePage(ctx.Request.Context(), req)
 	if err != nil {
-		logger.Error(ctx, "GetServiceSummaryTemplateList 查询失败: %v", err)
+		logger.Errorf(ctx, "GetServiceSummaryTemplateList 查询失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询模板列表失败"))
 		return
 	}
@@ -417,7 +417,7 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateList(ctx *gin.Contex
 func (c *ServiceSummaryController) UpdateServiceSummaryTemplateStatus(ctx *gin.Context) {
 	var req dto.UpdateServiceSummaryTemplateStatusReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "ChangeServiceSummaryTemplateStatus 参数错误: %v", err)
+		logger.Errorf(ctx, "ChangeServiceSummaryTemplateStatus 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
@@ -444,7 +444,7 @@ func (c *ServiceSummaryController) UpdateServiceSummaryTemplateStatus(ctx *gin.C
 	}
 
 	if err := c.templateService.ChangeServiceSummaryTemplateStatus(ctx.Request.Context(), req, updatedBy); err != nil {
-		logger.Error(ctx, "ChangeServiceSummaryTemplateStatus 更新失败: %v", err)
+		logger.Errorf(ctx, "ChangeServiceSummaryTemplateStatus 更新失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
@@ -470,7 +470,7 @@ func (c *ServiceSummaryController) DeleteServiceSummaryTemplate(ctx *gin.Context
 		IsDeleted: &isDeleted,
 	}
 	if err := c.templateService.ChangeServiceSummaryTemplateStatus(ctx.Request.Context(), req, updatedBy); err != nil {
-		logger.Error(ctx, "DeleteServiceSummaryTemplate 删除失败: %v", err)
+		logger.Errorf(ctx, "DeleteServiceSummaryTemplate 删除失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
@@ -481,7 +481,7 @@ func (c *ServiceSummaryController) DeleteServiceSummaryTemplate(ctx *gin.Context
 func (c *ServiceSummaryController) SaveTaskCallServiceSummary(ctx *gin.Context) {
 	var req dto.SaveTaskCallServiceSummaryReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "SaveTaskCallServiceSummary 参数错误: %v", err)
+		logger.Errorf(ctx, "SaveTaskCallServiceSummary 参数错误: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
@@ -493,7 +493,7 @@ func (c *ServiceSummaryController) SaveTaskCallServiceSummary(ctx *gin.Context) 
 
 	resp, err := c.summaryRecordService.SaveTaskCallServiceSummary(ctx.Request.Context(), req, submitBy)
 	if err != nil {
-		logger.Error(ctx, "SaveTaskCallServiceSummary 保存失败: %v", err)
+		logger.Errorf(ctx, "SaveTaskCallServiceSummary 保存失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
@@ -517,7 +517,7 @@ func (c *ServiceSummaryController) GetLatestTaskCallServiceSummaryByMainID(ctx *
 			ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 			return
 		}
-		logger.Error(ctx, "GetLatestTaskCallServiceSummaryByMainID 查询失败: %v", err)
+		logger.Errorf(ctx, "GetLatestTaskCallServiceSummaryByMainID 查询失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询最新服务总结失败"))
 		return
 	}
