@@ -801,7 +801,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 		requestCtx = ctx.Request.Context()
 	}
 
-	phones := make([]string, 0)
+	var phones []string
 	if isLikelyPhone(paramNum) {
 		// paramNum 为手机号：按 incoming_phone 查所有关联，并将 incoming/provided 一并去重后查询
 		rows, err := associationRepo.FindActiveByIncomingPhone(requestCtx, paramNum)

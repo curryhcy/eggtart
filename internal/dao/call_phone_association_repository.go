@@ -90,7 +90,7 @@ func (r *callPhoneAssociationRepository) FindLatestActiveByIncomingPhone(ctx con
 
 func (r *callPhoneAssociationRepository) FindLatestActiveByMainID(ctx context.Context, mainID string) (*model.CallPhoneAssociation, error) {
 	if mainID == "" {
-		return nil, nil
+		return nil, nil //nolint:nilnil
 	}
 	var row model.CallPhoneAssociation
 	err := r.db.WithContext(ctx).
@@ -99,7 +99,7 @@ func (r *callPhoneAssociationRepository) FindLatestActiveByMainID(ctx context.Co
 		First(&row).Error
 	if err != nil {
 		if err == gorm.ErrRecordNotFound {
-			return nil, nil
+			return nil, nil //nolint:nilnil
 		}
 		return nil, err
 	}

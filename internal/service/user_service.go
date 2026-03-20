@@ -358,7 +358,7 @@ func (s *userService) ResetPassword(ctx context.Context, id uint) (*dto.UserRese
 	if smsErr != nil {
 		resp.SendStatus = "failed"
 		resp.SendError = smsErr.Error()
-		return resp, nil
+		return resp, nil //nolint:nilerr
 	}
 
 	resp.SendStatus = "sent"
@@ -392,8 +392,7 @@ func (s *userService) FindPermissionsByUserID(ctx context.Context, userID uint) 
 	// 2.根据角色查找权限, 判断是否有子权限,如果有则递归查找
 	var allPermissions []model.Permission
 	permissionMap := make(map[uint]model.Permission)
-	var fetchPermissions func(roleID uint) error
-	fetchPermissions = func(roleID uint) error {
+	fetchPermissions := func(roleID uint) error {
 		rolePermissions, err := GetRolePermissionService().GetRolePermissions(ctx, roleID)
 		if err != nil {
 			return err

@@ -96,7 +96,7 @@ func (c *Client) doPost(path string, bizBody any, respObj any) error {
 	// ✅ 新增这一行日志
 	log.Printf("[Clink][POST] url=%s body=%s", fullUrl, string(bodyBytes))
 
-	req, err := http.NewRequest("POST", fullUrl, bytes.NewReader(bodyBytes))
+	req, err := http.NewRequest(http.MethodPost, fullUrl, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return err
 	}
@@ -151,7 +151,7 @@ func (c *Client) doGet(path string, reqObj any, respObj any) error {
 	fullUrl := c.BaseURL + path + "?" + common.Encode()
 
 	// 6️⃣ 发请求
-	req, err := http.NewRequest("GET", fullUrl, nil)
+	req, err := http.NewRequest(http.MethodGet, fullUrl, nil)
 	if err != nil {
 		return err
 	}

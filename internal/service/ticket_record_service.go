@@ -140,7 +140,7 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 
 		// 格式化记录时间
 		if record.RecordTime != nil {
-			item.RecordTime = dto.FormatTime((*time.Time)(record.RecordTime))
+			item.RecordTime = dto.FormatTime(record.RecordTime)
 		}
 
 		// 外呼记录时查询通话详情

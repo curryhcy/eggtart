@@ -374,5 +374,5 @@ func WithLogContext(ctx context.Context, logCtx *LogContext) context.Context {
 
 // WithBeforeData 将更新前数据添加到 context
 func WithBeforeData(ctx context.Context, beforeData interface{}) context.Context {
-	return context.WithValue(ctx, "before_data", beforeData)
+	return context.WithValue(ctx, "before_data", beforeData) //nolint:staticcheck
 }

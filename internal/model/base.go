@@ -16,7 +16,7 @@ type BaseModel struct {
 
 func (b *BaseModel) BeforeUpdate(tx *gorm.DB) (err error) {
 	tx.Statement.Omit("created_at")
-	return
+	return err
 }
 
 // AuditModel 带审计字段的基础模型

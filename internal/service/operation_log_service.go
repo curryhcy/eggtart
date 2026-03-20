@@ -336,7 +336,7 @@ func NewDBWithLogContext(db *gorm.DB, logService *OperationLogService, logCtx *L
 
 // CreateWithLog 创建并记录日志
 func (d *DBWithLogContext) CreateWithLog(value interface{}, module model.LogModule, bizIDField, bizNoField string) error {
-	return d.DB.Transaction(func(tx *gorm.DB) error {
+	return d.Transaction(func(tx *gorm.DB) error {
 		// 先创建数据
 		if err := tx.Create(value).Error; err != nil {
 			return err
@@ -360,7 +360,7 @@ func (d *DBWithLogContext) CreateWithLog(value interface{}, module model.LogModu
 
 // UpdateWithLog 更新并记录日志
 func (d *DBWithLogContext) UpdateWithLog(value interface{}, module model.LogModule, bizIDField, bizNoField string, beforeData interface{}) error {
-	return d.DB.Transaction(func(tx *gorm.DB) error {
+	return d.Transaction(func(tx *gorm.DB) error {
 		// 先更新数据
 		if err := tx.Save(value).Error; err != nil {
 			return err
@@ -384,7 +384,7 @@ func (d *DBWithLogContext) UpdateWithLog(value interface{}, module model.LogModu
 
 // DeleteWithLog 删除并记录日志
 func (d *DBWithLogContext) DeleteWithLog(value interface{}, module model.LogModule, bizID, bizNo string, beforeData interface{}) error {
-	return d.DB.Transaction(func(tx *gorm.DB) error {
+	return d.Transaction(func(tx *gorm.DB) error {
 		// 先删除数据
 		if err := tx.Delete(value).Error; err != nil {
 			return err

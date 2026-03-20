@@ -21,7 +21,7 @@ type GormLogger struct {
 
 // NewGormLogger builds a gorm logger that uses zerolog and includes trace_id.
 func NewGormLogger(cfg *config.Config) gormlogger.Interface {
-	level := gormlogger.Info
+	var level gormlogger.LogLevel
 	switch strings.ToLower(cfg.Log.Level) {
 	case "error":
 		level = gormlogger.Error
@@ -79,7 +79,7 @@ func (gl *GormLogger) Trace(ctx context.Context, begin time.Time, fc func() (str
 	sql, rows := fc()
 	traceID := TraceIDFromContext(ctx)
 
-	if err != nil && !(gl.ignoreRecordNotFound && errors.Is(err, gorm.ErrRecordNotFound)) {
+	if err != nil && (!gl.ignoreRecordNotFound || !errors.Is(err, gorm.ErrRecordNotFound)) {
 		log.Error().
 			Str("trace_id", traceID).
 			Err(err).

@@ -233,19 +233,21 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	}
 
 	// 呼叫类型转换（Ti 的 callType 为 int）
-	if data.CallType == "4" {
+	switch data.CallType {
+	case "4":
 		updateData["call_type"] = 2 // 外呼 -> 2
-	} else if data.CallType == "1" {
+	case "1":
 		updateData["call_type"] = 1 // 呼入 -> 1
 	}
 
 	// 根据呼叫类型设置主叫和被叫号码
-	if data.CallType == "1" { // 呼入
+	switch data.CallType {
+	case "1": // 呼入
 		updateData["caller_phone"] = data.CustomerNumber
 		updateData["callee_phone"] = data.NumberTrunk
 		updateData["caller_display_number"] = data.CustomerNumber //坐席侧外显号码
 		updateData["callee_display_number"] = data.Hotline        //客户侧外显号码
-	} else if data.CallType == "4" { // 外呼
+	case "4": // 外呼
 		updateData["call_type"] = 1 // 呼入 -> 1
 		updateData["caller_phone"] = data.Clid
 		updateData["callee_phone"] = data.CustomerNumber
@@ -307,7 +309,7 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 		// 计算队列到结果节点的秒数：
 		// - 已接通：bridgeTime - joinQueueTime
 		// - 未接通：endTime - joinQueueTime
-		waitSeconds := 0
+		var waitSeconds int
 		if callStatus == 2 {
 			waitSeconds = diffTimestampSeconds(data.BridgeTime, data.JoinQueueTime)
 		} else {
@@ -321,9 +323,10 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	// 号码类型转换
 	if data.CustomerNumberType != "" {
 		numberType := 1 // 默认手机号
-		if data.CustomerNumberType == "2" {
+		switch data.CustomerNumberType {
+		case "2":
 			numberType = 1 // 手机号
-		} else if data.CustomerNumberType == "3" {
+		case "3":
 			numberType = 2 // 固话
 		}
 		updateData["display_number_type"] = numberType
@@ -375,14 +378,16 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 	}
 
 	// 呼叫类型转换（Ti 的 callType 为 int）
-	if data.CallType == 4 {
+	switch data.CallType {
+	case 4:
 		updateData["call_type"] = 2 // 外呼 -> 2
-	} else if data.CallType == 1 {
+	case 1:
 		updateData["call_type"] = 1 // 呼入 -> 1
 	}
 
 	// 根据呼叫类型设置主叫和被叫号码
-	if data.CallType == 1 { // 呼入
+	switch data.CallType {
+	case 1: // 呼入
 		if data.CustomerNumber != "" {
 			updateData["caller_phone"] = data.CustomerNumber
 		}
@@ -393,7 +398,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 		if data.NumberTrunk != "" {
 			updateData["trunk_number"] = data.NumberTrunk
 		}
-	} else if data.CallType == 4 { // 外呼
+	case 4: // 外呼
 		// 外呼时使用 hotline/ClientNumber 作为主叫的回退选择
 		if data.Hotline != "" {
 			updateData["caller_phone"] = data.Hotline

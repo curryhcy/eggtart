@@ -93,7 +93,7 @@ func (s *serviceSummaryTemplateService) SaveServiceSummaryTemplate(ctx context.C
 		return s.GetServiceSummaryTemplateByID(ctx, row.ID)
 	}
 
-	enabled := int8(0)
+	var enabled int8
 	if req.IsEnabled != nil {
 		if *req.IsEnabled != 0 && *req.IsEnabled != 1 {
 			return nil, errors.New("isEnabled 仅支持 0/1")
