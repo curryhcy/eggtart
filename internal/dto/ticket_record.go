@@ -74,8 +74,17 @@ type DeleteTicketRecordReq struct {
 	RecordID uint64 `json:"recordId" binding:"required"`
 }
 
-// UploadRecordingResp 上传录音文件响应
+// UploadRecordingResp 上传录音文件响应（已废弃，请使用 UploadFileResp）
+// Deprecated: 请使用 UploadFileResp
 type UploadRecordingResp struct {
 	FileURL  string `json:"fileUrl"`  // 文件访问URL
 	FileName string `json:"fileName"` // 原始文件名
+}
+
+// UploadFileResp 通用文件上传响应
+type UploadFileResp struct {
+	FileURL  string `json:"fileUrl"`  // 文件访问URL
+	FileName string `json:"fileName"` // 原始文件名
+	FileType string `json:"fileType"` // 文件类型：image, audio, video, document, other
+	FileSize int64  `json:"fileSize"` // 文件大小（字节）
 }

@@ -406,12 +406,26 @@
 |--------|------|------|------|
 | ticketId | int | 是 | 工单ID |
 | recordType | int | 是 | 记录类型：1-手动记录 2-上传录音 3-外呼记录 |
+| recordTime | string | 否 | 记录时间，格式：2006-01-02 15:04:05，为空则取当前时间 |
 | isAnswered | int | 否 | 是否接听：0-否 1-是，默认1 |
 | duration | int | 否 | 通话时长（秒） |
 | recordingUrl | string | 否 | 录音URL（上传录音时使用） |
 | recordingName | string | 否 | 录音文件名 |
 | remark | string | 否 | 备注 |
 | callId | string | 否 | 关联通话ID（外呼记录时使用） |
+
+**请求示例**:
+
+```json
+{
+  "ticketId": 123,
+  "recordType": 1,
+  "recordTime": "2024-03-20 14:30:00",
+  "isAnswered": 1,
+  "duration": 120,
+  "remark": "客户同意处理方案"
+}
+```
 
 **响应示例**:
 
@@ -450,6 +464,7 @@
       "recordNo": "SR202603181430250123",
       "recordType": 3,
       "recordTypeName": "外呼记录",
+      "recordTime": "2024-03-20 14:30:00",
       "isAnswered": 1,
       "duration": 120,
       "recordingUrl": "https://xxx.mp3",

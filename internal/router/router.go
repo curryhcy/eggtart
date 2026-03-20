@@ -42,6 +42,7 @@ func SetupRouter() *gin.Engine {
 	dictCtrl := controller.NewDictController()
 	operationLogCtrl := controller.NewOperationLogController()
 	agentProfileCtrl := controller.NewAgentProfileController()
+	commonCtrl := controller.NewCommonController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -97,6 +98,9 @@ func SetupRouter() *gin.Engine {
 
 		// 工单记录管理
 		ticketRecordRoutes(protected, ticketRecordCtrl)
+
+		// 通用接口
+		commonRoutes(protected, commonCtrl)
 
 		// 字典管理
 		dictRoutes(protected, dictCtrl)
@@ -261,7 +265,14 @@ func ticketRecordRoutes(group *gin.RouterGroup, ctrl *controller.TicketRecordCon
 		record.GET("/list", ctrl.List)
 		record.POST("/update", ctrl.Update)
 		record.POST("/delete", ctrl.Delete)
-		record.POST("/uploadRecording", ctrl.UploadRecording)
+	}
+}
+
+// commonRoutes 通用接口路由
+func commonRoutes(group *gin.RouterGroup, ctrl *controller.CommonController) {
+	common := group.Group("/common")
+	{
+		common.POST("/file/upload", ctrl.UploadFile)
 	}
 }
 

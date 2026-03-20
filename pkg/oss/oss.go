@@ -66,16 +66,19 @@ func (c *Client) newCOSClient() (*cos.Client, error) {
 	return client, nil
 }
 
-// UploadRecording 上传录音文件
+// UploadFile 通用文件上传
 // 参数:
 //   - file: 上传的文件
-//   - ticketID: 工单ID，用于生成路径
+//   - header: 文件头信息
+//   - fileType: 文件类型 (image, audio, video, document, other)
+//   - bizType: 业务类型
+//   - bizID: 业务ID，用于生成路径
 //
 // 返回:
 //   - fileURL: 文件访问URL
 //   - fileName: 文件名
 //   - err: 错误信息
-func (c *Client) UploadRecording(file multipart.File, header *multipart.FileHeader, ticketID uint64) (string, string, error) {
+func (c *Client) UploadFile(file multipart.File, header *multipart.FileHeader, fileType, bizType string, bizID uint64) (string, string, error) {
 	if c == nil {
 		return "", "", fmt.Errorf("COS客户端未初始化")
 	}
@@ -85,15 +88,20 @@ func (c *Client) UploadRecording(file multipart.File, header *multipart.FileHead
 		return "", "", err
 	}
 
-	// 生成文件路径: recordings/2026/03/18/TICKETID_时间戳.扩展名
+	// 生成文件路径: {fileType}/{bizType}/2026/03/18/BIZID_时间戳.扩展名
 	now := time.Now()
 	ext := filepath.Ext(header.Filename)
 	if ext == "" {
-		ext = ".mp3" // 默认扩展名
+		ext = getDefaultExt(fileType)
 	}
 
-	fileName := fmt.Sprintf("%d_%d%s", ticketID, now.UnixMilli(), ext)
-	objectKey := fmt.Sprintf("recordings/%d/%02d/%02d/%s", now.Year(), now.Month(), now.Day(), fileName)
+	var fileName string
+	if bizID > 0 {
+		fileName = fmt.Sprintf("%d_%d%s", bizID, now.UnixMilli(), ext)
+	} else {
+		fileName = fmt.Sprintf("%d%s", now.UnixMilli(), ext)
+	}
+	objectKey := fmt.Sprintf("%s/%s/%d/%02d/%02d/%s", fileType, bizType, now.Year(), now.Month(), now.Day(), fileName)
 
 	// 上传文件
 	_, err = client.Object.Put(context.Background(), objectKey, file, nil)
@@ -104,8 +112,38 @@ func (c *Client) UploadRecording(file multipart.File, header *multipart.FileHead
 	// 生成访问URL
 	fileURL := fmt.Sprintf("%s/%s", c.bucketURL, objectKey)
 
-	logger.Info(nil, "录音文件上传成功: %s", objectKey)
+	logger.Info(nil, "文件上传成功: %s", objectKey)
 	return fileURL, header.Filename, nil
+}
+
+// getDefaultExt 根据文件类型获取默认扩展名
+func getDefaultExt(fileType string) string {
+	switch fileType {
+	case "image":
+		return ".jpg"
+	case "audio":
+		return ".mp3"
+	case "video":
+		return ".mp4"
+	case "document":
+		return ".pdf"
+	default:
+		return ""
+	}
+}
+
+// UploadRecording 上传录音文件（已废弃，请使用 UploadFile）
+// 参数:
+//   - file: 上传的文件
+//   - ticketID: 工单ID，用于生成路径
+//
+// 返回:
+//   - fileURL: 文件访问URL
+//   - fileName: 文件名
+//   - err: 错误信息
+// Deprecated: 请使用 UploadFile 方法
+func (c *Client) UploadRecording(file multipart.File, header *multipart.FileHeader, ticketID uint64) (string, string, error) {
+	return c.UploadFile(file, header, "audio", "ticket", ticketID)
 }
 
 // UploadRecordingFromBytes 从字节数组上传录音文件
