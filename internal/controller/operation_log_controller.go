@@ -8,6 +8,7 @@ import (
 	"eggtart-backend/internal/model"
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/errno"
 
 	"github.com/gin-gonic/gin"
 )
@@ -40,7 +41,7 @@ func NewOperationLogController() *OperationLogController {
 func (c *OperationLogController) List(ctx *gin.Context) {
 	var req dto.OperationLogListReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -54,14 +55,14 @@ func (c *OperationLogController) List(ctx *gin.Context) {
 
 	// 参数校验
 	if req.Module == "" || req.BizID == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "业务模块和业务ID不能为空"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "业务模块和业务ID不能为空"))
 		return
 	}
 
 	module := model.LogModule(req.Module)
 	items, total, err := c.logService.ListWithDTO(ctx, module, req.BizID, req.Page, req.PageSize)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -85,13 +86,13 @@ func (c *OperationLogController) List(ctx *gin.Context) {
 func (c *OperationLogController) Detail(ctx *gin.Context) {
 	var req dto.OperationLogDetailReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
 	detail, err := c.logService.GetDetail(ctx, req.LogID)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -112,7 +113,7 @@ func (c *OperationLogController) Detail(ctx *gin.Context) {
 func (c *OperationLogController) ListByTicket(ctx *gin.Context) {
 	ticketID := ctx.Query("ticketId")
 	if ticketID == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "工单ID不能为空"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "工单ID不能为空"))
 		return
 	}
 
@@ -128,7 +129,7 @@ func (c *OperationLogController) ListByTicket(ctx *gin.Context) {
 
 	items, total, err := c.logService.ListWithDTO(ctx, model.LogModuleTicket, ticketID, page, pageSize)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 

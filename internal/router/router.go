@@ -4,6 +4,7 @@ import (
 	"eggtart-backend/internal/controller"
 	"eggtart-backend/internal/middleware"
 	"eggtart-backend/pkg/logger"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 )
@@ -14,10 +15,10 @@ func SetupRouter() *gin.Engine {
 	r.Use(gin.Recovery())
 	// 添加健康检查
 	r.GET("/", func(c *gin.Context) {
-		c.String(200, "ok")
+		c.String(http.StatusOK, "ok")
 	})
 	r.HEAD("/", func(c *gin.Context) {
-		c.Status(200)
+		c.Status(http.StatusOK)
 	})
 
 	// 全局中间件

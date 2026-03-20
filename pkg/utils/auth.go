@@ -7,11 +7,14 @@ import (
 	"strings"
 
 	"eggtart-backend/pkg/client/milkteaapi"
+
 	"github.com/gin-gonic/gin"
 )
 
 // ParseTokenFromHeader 从 gin.Context 的 Authorization header 中解析 token 并返回 Claims
 // Header 格式要求: "Authorization: Bearer <token>"
+//
+//nolint:mnd
 func ParseTokenFromHeader(c *gin.Context) (*Claims, error) {
 	if c == nil {
 		return nil, errors.New("missing context")
@@ -91,6 +94,8 @@ func ParseClaimsFromContext(ctx context.Context) (*Claims, error) {
 }
 
 // parseTokenFromString accepts either "Bearer <token>" or raw token and parses claims
+//
+//nolint:mnd // 包含字符串分割常量
 func parseTokenFromString(s string) (*Claims, error) {
 	if s == "" {
 		return nil, errors.New("empty token string")

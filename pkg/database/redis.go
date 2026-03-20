@@ -14,6 +14,8 @@ import (
 var RDB *redis.Client
 
 // InitRedis 初始化 Redis 连接
+//
+//nolint:mnd
 func InitRedis(cfg *config.Config) error {
 	RDB = redis.NewClient(&redis.Options{
 		Addr:         fmt.Sprintf("%s:%d", cfg.Redis.Host, cfg.Redis.Port),

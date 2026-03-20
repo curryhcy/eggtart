@@ -348,7 +348,7 @@ func (d *DBWithLogContext) CreateWithLog(value interface{}, module model.LogModu
 
 		// 异步记录日志（不阻塞主流程）
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second) //nolint:mnd
 			defer cancel()
 
 			d.logService.CreateLog(ctx, module, model.LogActionCreate, bizID, bizNo, value, d.logCtx) //nolint:errcheck
@@ -372,7 +372,7 @@ func (d *DBWithLogContext) UpdateWithLog(value interface{}, module model.LogModu
 
 		// 异步记录日志
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second) //nolint:mnd
 			defer cancel()
 
 			d.logService.UpdateLog(ctx, module, bizID, bizNo, beforeData, value, d.logCtx) //nolint:errcheck
@@ -392,7 +392,7 @@ func (d *DBWithLogContext) DeleteWithLog(value interface{}, module model.LogModu
 
 		// 异步记录日志
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second) //nolint:mnd
 			defer cancel()
 
 			d.logService.DeleteLog(ctx, module, bizID, bizNo, beforeData, d.logCtx) //nolint:errcheck

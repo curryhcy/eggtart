@@ -6,6 +6,7 @@ import (
 
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/errno"
 
 	"github.com/gin-gonic/gin"
 )
@@ -34,19 +35,19 @@ func NewAgentProfileController() *AgentProfileController {
 func (c *AgentProfileController) GetByUserID(ctx *gin.Context) {
 	userIDStr := ctx.Query("user_id")
 	if userIDStr == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "用户ID不能为空"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "用户ID不能为空"))
 		return
 	}
 
 	userID, err := strconv.ParseUint(userIDStr, 10, 64)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "用户ID格式错误"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "用户ID格式错误"))
 		return
 	}
 
 	resp, err := c.agentProfileService.GetByUserID(ctx, uint(userID))
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -70,7 +71,7 @@ func (c *AgentProfileController) GetByUserID(ctx *gin.Context) {
 func (c *AgentProfileController) List(ctx *gin.Context) {
 	var req dto.AgentProfileQueryReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -84,7 +85,7 @@ func (c *AgentProfileController) List(ctx *gin.Context) {
 
 	resp, err := c.agentProfileService.List(ctx, req)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -103,7 +104,7 @@ func (c *AgentProfileController) List(ctx *gin.Context) {
 func (c *AgentProfileController) CreateOrUpdate(ctx *gin.Context) {
 	var req dto.AgentProfileUpdateReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -111,7 +112,7 @@ func (c *AgentProfileController) CreateOrUpdate(ctx *gin.Context) {
 	operatorID := ctx.GetUint("user_id")
 
 	if err := c.agentProfileService.CreateOrUpdate(ctx, req, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -133,7 +134,7 @@ func (c *AgentProfileController) BatchUpdate(ctx *gin.Context) {
 		dto.AgentProfileUpdateReq
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -141,7 +142,7 @@ func (c *AgentProfileController) BatchUpdate(ctx *gin.Context) {
 	operatorID := ctx.GetUint("user_id")
 
 	if err := c.agentProfileService.BatchUpdate(ctx, req.UserIDs, req.AgentProfileUpdateReq, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -159,13 +160,13 @@ func (c *AgentProfileController) BatchUpdate(ctx *gin.Context) {
 func (c *AgentProfileController) GetMyProfile(ctx *gin.Context) {
 	userID := ctx.GetUint("user_id")
 	if userID == 0 {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(401, "未登录"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "未登录"))
 		return
 	}
 
 	resp, err := c.agentProfileService.GetByUserID(ctx, userID)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -184,20 +185,20 @@ func (c *AgentProfileController) GetMyProfile(ctx *gin.Context) {
 func (c *AgentProfileController) UpdateMyProfile(ctx *gin.Context) {
 	userID := ctx.GetUint("user_id")
 	if userID == 0 {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(401, "未登录"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "未登录"))
 		return
 	}
 
 	var req dto.AgentProfileUpdateReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
 	req.UserID = userID
 
 	if err := c.agentProfileService.CreateOrUpdate(ctx, req, userID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 

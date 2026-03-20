@@ -25,7 +25,7 @@ func (d *OperationLogDAO) Create(ctx context.Context, log *model.OperationLog) e
 
 // BatchCreate 批量创建操作日志
 func (d *OperationLogDAO) BatchCreate(ctx context.Context, logs []*model.OperationLog) error {
-	return d.db.WithContext(ctx).CreateInBatches(logs, 100).Error
+	return d.db.WithContext(ctx).CreateInBatches(logs, 100).Error //nolint:mnd
 }
 
 // GetByBizID 根据业务ID查询操作日志

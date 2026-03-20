@@ -922,6 +922,8 @@ func dedupPhonesFromAssociationRows(seedIncoming string, rows []model.CallPhoneA
 // - 当天：返回 "HH:MM"
 // - 同月：返回 "N天前 HH:MM"
 // - 不同月（或不同年）：返回 "M月 HH:MM"
+//
+//nolint:mnd
 func humanizeCallTime(t *time.Time) string {
 	if t == nil {
 		return ""
@@ -975,6 +977,7 @@ func toInt(v any, def int) int {
 	}
 }
 
+//nolint:mnd // 包含电话号码长度判断常量
 func isLikelyPhone(s string) bool {
 	if len(s) < 6 {
 		return false
@@ -987,6 +990,7 @@ func isLikelyPhone(s string) bool {
 	return true
 }
 
+//nolint:mnd // 包含通话状态常量
 func answerStatusName(status int) string {
 	switch status {
 	case 2:
@@ -1000,7 +1004,7 @@ func answerStatusName(status int) string {
 	}
 }
 
-//nolint:unused
+//nolint:unused,mnd
 func formatSecondsToHHMMSS(seconds int) string {
 	if seconds < 0 {
 		seconds = 0

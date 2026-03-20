@@ -6,6 +6,7 @@ import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/pkg/gormplugin"
 	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/errno"
 
 	"github.com/gin-gonic/gin"
 )
@@ -38,7 +39,7 @@ func (c *TicketController) buildLogContext(ctx *gin.Context) *gormplugin.LogCont
 func (c *TicketController) Create(ctx *gin.Context) {
 	var req dto.CreateTicketReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -52,7 +53,7 @@ func (c *TicketController) Create(ctx *gin.Context) {
 
 	resp, err := c.ticketService.Create(contextWithLog, req, operator, operatorID)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -63,13 +64,13 @@ func (c *TicketController) Create(ctx *gin.Context) {
 func (c *TicketController) CheckExist(ctx *gin.Context) {
 	var req dto.CheckTicketExistReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
 	resp, err := c.ticketService.CheckExist(ctx, req)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -80,7 +81,7 @@ func (c *TicketController) CheckExist(ctx *gin.Context) {
 func (c *TicketController) List(ctx *gin.Context) {
 	var req dto.TicketListReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -90,7 +91,7 @@ func (c *TicketController) List(ctx *gin.Context) {
 
 	resp, err := c.ticketService.List(ctx, req, userID, username)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -101,13 +102,13 @@ func (c *TicketController) List(ctx *gin.Context) {
 func (c *TicketController) Detail(ctx *gin.Context) {
 	var req dto.TicketDetailReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
 	resp, err := c.ticketService.Detail(ctx, req)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -118,7 +119,7 @@ func (c *TicketController) Detail(ctx *gin.Context) {
 func (c *TicketController) Update(ctx *gin.Context) {
 	var req dto.UpdateTicketReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -130,7 +131,7 @@ func (c *TicketController) Update(ctx *gin.Context) {
 	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
 
 	if err := c.ticketService.Update(contextWithLog, req, operator, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -141,7 +142,7 @@ func (c *TicketController) Update(ctx *gin.Context) {
 func (c *TicketController) Close(ctx *gin.Context) {
 	var req dto.CloseTicketReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -153,7 +154,7 @@ func (c *TicketController) Close(ctx *gin.Context) {
 	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
 
 	if err := c.ticketService.Close(contextWithLog, req, operator, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -164,7 +165,7 @@ func (c *TicketController) Close(ctx *gin.Context) {
 func (c *TicketController) Suspend(ctx *gin.Context) {
 	var req dto.SuspendTicketReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -176,7 +177,7 @@ func (c *TicketController) Suspend(ctx *gin.Context) {
 	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
 
 	if err := c.ticketService.Suspend(contextWithLog, req, operator, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -187,7 +188,7 @@ func (c *TicketController) Suspend(ctx *gin.Context) {
 func (c *TicketController) Unsuspend(ctx *gin.Context) {
 	var req dto.UnsuspendTicketReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -199,7 +200,7 @@ func (c *TicketController) Unsuspend(ctx *gin.Context) {
 	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
 
 	if err := c.ticketService.Unsuspend(contextWithLog, req, operator, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -210,7 +211,7 @@ func (c *TicketController) Unsuspend(ctx *gin.Context) {
 func (c *TicketController) Resume(ctx *gin.Context) {
 	var req dto.ResumeTicketReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -222,7 +223,7 @@ func (c *TicketController) Resume(ctx *gin.Context) {
 	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
 
 	if err := c.ticketService.Resume(contextWithLog, req, operator, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -233,7 +234,7 @@ func (c *TicketController) Resume(ctx *gin.Context) {
 func (c *TicketController) AppendFeedback(ctx *gin.Context) {
 	var req dto.AppendFeedbackReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -245,7 +246,7 @@ func (c *TicketController) AppendFeedback(ctx *gin.Context) {
 	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
 
 	if err := c.ticketService.AppendFeedback(contextWithLog, req, operator, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -256,7 +257,7 @@ func (c *TicketController) AppendFeedback(ctx *gin.Context) {
 func (c *TicketController) Assign(ctx *gin.Context) {
 	var req dto.AssignTicketReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -268,7 +269,7 @@ func (c *TicketController) Assign(ctx *gin.Context) {
 	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
 
 	if err := c.ticketService.Assign(contextWithLog, req, operator, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -279,7 +280,7 @@ func (c *TicketController) Assign(ctx *gin.Context) {
 func (c *TicketController) BatchAssign(ctx *gin.Context) {
 	var req dto.BatchAssignTicketReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -292,7 +293,7 @@ func (c *TicketController) BatchAssign(ctx *gin.Context) {
 
 	resp, err := c.ticketService.BatchAssign(contextWithLog, req, operator, operatorID)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -303,7 +304,7 @@ func (c *TicketController) BatchAssign(ctx *gin.Context) {
 func (c *TicketController) Transfer(ctx *gin.Context) {
 	var req dto.TransferTicketReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
@@ -315,7 +316,7 @@ func (c *TicketController) Transfer(ctx *gin.Context) {
 	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
 
 	if err := c.ticketService.Transfer(contextWithLog, req, operator, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 

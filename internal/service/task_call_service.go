@@ -7,6 +7,7 @@ import (
 	"eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
 	"encoding/json"
@@ -133,6 +134,8 @@ func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallR
 }
 
 // handleTaskCallCreation 处理任务通话创建
+//
+//nolint:mnd
 func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.TiCallRecord) {
 	exists, err := s.checkTaskCallExists(ctx.Request.Context(), data.MainUniqueId)
 	if err != nil {
@@ -148,7 +151,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
 		logger.Errorf(ctx, "Parse token failed: %v", err)
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(401, "Token 无效或缺失"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
 		return
 	}
 
@@ -164,6 +167,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 
 	callType := 0
 	if data.CallType != nil {
+		// 呼叫类型常量映射
 		switch *data.CallType {
 		case 4:
 			callType = 2 // 外呼 -> 2
@@ -214,7 +218,7 @@ func (s *taskCallService) checkTaskCallExists(ctx context.Context, mainUniqueId 
 	return exists, nil
 }
 
-//nolint:maintidx
+//nolint:maintidx,mnd
 func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiCallHangUpReq) error {
 	// 构建更新数据
 	updateData := make(map[string]interface{})
@@ -309,6 +313,7 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 		// - 已接通：bridgeTime - joinQueueTime
 		// - 未接通：endTime - joinQueueTime
 		var waitSeconds int
+
 		if callStatus == 2 {
 			waitSeconds = diffTimestampSeconds(data.BridgeTime, data.JoinQueueTime)
 		} else {
@@ -355,7 +360,7 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	return nil
 }
 
-//nolint:maintidx
+//nolint:maintidx,mnd
 func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.TiCallBackReq) error {
 	// 构建更新数据
 	updateData := make(map[string]interface{})
@@ -499,6 +504,7 @@ func convertTimestampIntToTime(ts int) (*time.Time, error) {
 	}
 	var t time.Time
 	// 判断是秒 (10 位) 还是毫秒 (13 位) 或更长
+	//nolint:mnd // 时间戳判断阈值，1e12表示毫秒级时间戳
 	if ts > 1e12 {
 		// 毫秒
 		t = time.Unix(0, int64(ts)*int64(time.Millisecond))
@@ -524,6 +530,7 @@ func diffTimestampSeconds(endTS, startTS string) int {
 	return int(end - start)
 }
 
+//nolint:mnd
 func parseTimestampToSeconds(ts string) (int64, bool) {
 	ts = strings.TrimSpace(ts)
 	if ts == "" {

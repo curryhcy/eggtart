@@ -3,6 +3,7 @@ package controller
 import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
 	"net/http"
 	"strconv"
@@ -30,14 +31,14 @@ func (c *UserController) GetUsers(ctx *gin.Context) {
 	var pageReq dto.UserRequest
 	if err := ctx.ShouldBindQuery(&pageReq); err != nil {
 		logger.Errorf(ctx, err.Error())
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请求参数错误"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
 	reqCtx := ctx.Request.Context()
 	users, total, err := c.userService.GetAll(reqCtx, pageReq)
 	if err != nil {
 		logger.Errorf(ctx, err.Error())
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "获取用户列表失败"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取用户列表失败"))
 		return
 	}
 	var resp = dto.PageResp[dto.UserListItem]{
@@ -60,14 +61,14 @@ func (c *UserController) GetUserByID(ctx *gin.Context) {
 	idStr := ctx.Param("id")
 	id, err := strconv.ParseUint(idStr, 10, 32)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效的用户ID"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "无效的用户ID"))
 		return
 	}
 
 	reqCtx := ctx.Request.Context()
 	user, err := c.userService.GetByID(reqCtx, uint(id))
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(404, "用户不存在"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeNotFound, "用户不存在"))
 		return
 	}
 
@@ -85,13 +86,13 @@ func (c *UserController) GetUserByID(ctx *gin.Context) {
 func (c *UserController) CreateUser(ctx *gin.Context) {
 	var user dto.UserCreateRequest
 	if err := ctx.ShouldBindJSON(&user); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
 	reqCtx := ctx.Request.Context()
 	if err := c.userService.Create(reqCtx, user); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -111,20 +112,20 @@ func (c *UserController) UpdateUser(ctx *gin.Context) {
 	idStr := ctx.Param("id")
 	id, err := strconv.ParseUint(idStr, 10, 32)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效的用户ID"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "无效的用户ID"))
 		return
 	}
 
 	var user dto.UserUpdateRequest
 	if err := ctx.ShouldBindJSON(&user); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
 	user.ID = uint(id)
 	reqCtx := ctx.Request.Context()
 	if err := c.userService.Update(reqCtx, user); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -142,13 +143,13 @@ func (c *UserController) DeleteUser(ctx *gin.Context) {
 	idStr := ctx.Param("id")
 	id, err := strconv.ParseUint(idStr, 10, 32)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效的用户ID"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "无效的用户ID"))
 		return
 	}
 
 	reqCtx := ctx.Request.Context()
 	if err := c.userService.Delete(reqCtx, uint(id)); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -166,14 +167,14 @@ func (c *UserController) ResetPassword(ctx *gin.Context) {
 	idStr := ctx.Param("id")
 	id, err := strconv.ParseUint(idStr, 10, 32)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "无效的用户ID"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "无效的用户ID"))
 		return
 	}
 
 	reqCtx := ctx.Request.Context()
 	resp, err := c.userService.ResetPassword(reqCtx, uint(id))
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 

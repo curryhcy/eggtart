@@ -37,7 +37,7 @@ func Init(accessKeyId, accessKeySecret, baseURL string) {
 			AccessKeyId:     accessKeyId,
 			AccessKeySecret: accessKeySecret,
 			BaseURL:         baseURL,
-			HttpClient:      &http.Client{Timeout: 10 * time.Second},
+			HttpClient:      &http.Client{Timeout: 10 * time.Second}, //nolint:mnd
 		}
 	})
 }
@@ -85,7 +85,7 @@ func (c *Client) sign(params url.Values, method, path string) string {
 
 // POST 调用
 func (c *Client) doPost(path string, bizBody any, respObj any) error {
-	common := c.buildCommonParams(60)
+	common := c.buildCommonParams(60) //nolint:mnd
 	bodyBytes, err := json.Marshal(bizBody)
 	if err != nil {
 		return err
@@ -134,7 +134,7 @@ func (c *Client) doPost(path string, bizBody any, respObj any) error {
 // get调用
 func (c *Client) doGet(path string, reqObj any, respObj any) error {
 	// 1️⃣ 构建公共参数
-	common := c.buildCommonParams(60)
+	common := c.buildCommonParams(60) //nolint:mnd
 
 	// 2️⃣ 结构体 -> url.Values
 	reqValues := structToValues(reqObj)
