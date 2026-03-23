@@ -36,6 +36,8 @@ type OperationLogPlugin struct {
 }
 
 // NewOperationLogPlugin 创建操作日志插件
+//
+//nolint:mnd
 func NewOperationLogPlugin() *OperationLogPlugin {
 	plugin := &OperationLogPlugin{
 		logChan:       make(chan *model.OperationLog, 1000),

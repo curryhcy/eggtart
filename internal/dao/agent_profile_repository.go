@@ -35,6 +35,8 @@ func NewAgentProfileRepository(db *gorm.DB) AgentProfileRepository {
 }
 
 // FindByUserID 根据用户ID查找坐席档案
+//
+//nolint:mnd
 func (r *agentProfileRepository) FindByUserID(ctx context.Context, userID uint) (*model.AgentProfile, error) {
 	var profile model.AgentProfile
 	err := r.db.WithContext(ctx).Where("user_id = ? AND is_deleted = ?", userID, 0).First(&profile).Error

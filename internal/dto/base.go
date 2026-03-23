@@ -7,10 +7,13 @@ type Response struct {
 	Data    interface{} `json:"data,omitempty"`
 }
 
+// SuccessCode 成功状态码
+const SuccessCode = 200
+
 // SuccessResponse 成功响应
 func SuccessResponse(data interface{}) Response {
 	return Response{
-		Code:    200,
+		Code:    SuccessCode,
 		Message: "success",
 		Data:    data,
 	}

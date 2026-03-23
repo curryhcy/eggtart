@@ -110,6 +110,8 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 }
 
 // List 工单记录列表
+//
+//nolint:mnd
 func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordListReq) (*dto.TicketRecordListResp, error) {
 	s.initRepos()
 

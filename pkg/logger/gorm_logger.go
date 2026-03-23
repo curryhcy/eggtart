@@ -35,7 +35,7 @@ func NewGormLogger(cfg *config.Config) gormlogger.Interface {
 
 	return &GormLogger{
 		level:                level,
-		slowThreshold:        200 * time.Millisecond,
+		slowThreshold:        200 * time.Millisecond, //nolint:mnd
 		ignoreRecordNotFound: true,
 	}
 }

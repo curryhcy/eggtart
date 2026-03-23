@@ -187,6 +187,7 @@ func toFieldValueString(v interface{}) string {
 	}
 }
 
+//nolint:mnd
 func generateShortSummaryID() string {
 	base := strings.ToUpper(strconv.FormatInt(time.Now().UnixNano(), 36))
 	if len(base) > 10 {

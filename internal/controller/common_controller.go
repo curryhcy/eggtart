@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"eggtart-backend/pkg/errno"
 	"net/http"
 	"strconv"
 
@@ -30,7 +31,7 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 	// 获取上传的文件
 	file, header, err := ctx.Request.FormFile("file")
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "请上传文件"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请上传文件"))
 		return
 	}
 	defer file.Close()
@@ -57,14 +58,14 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 	// 检查文件类型
 	contentType := header.Header.Get("Content-Type")
 	if !isAllowedFileType(contentType, fileType) {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "不支持的文件类型"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "不支持的文件类型"))
 		return
 	}
 
 	// 检查文件大小 (最大100MB)
 	const maxFileSize = 100 * 1024 * 1024
 	if header.Size > maxFileSize {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, "文件大小不能超过100MB"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "文件大小不能超过100MB"))
 		return
 	}
 
@@ -72,14 +73,14 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 	client := cos.GetClient()
 	if client == nil {
 		logger.Errorf(nil, "COS客户端未初始化")
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "文件上传服务暂不可用"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "文件上传服务暂不可用"))
 		return
 	}
 
 	fileURL, fileName, err := client.UploadFile(file, header, fileType, bizType, bizID)
 	if err != nil {
 		logger.Errorf(nil, "上传文件失败: %v", err)
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "上传文件失败"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "上传文件失败"))
 		return
 	}
 

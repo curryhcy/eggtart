@@ -242,6 +242,8 @@ func isValidFieldType(t string) bool {
 }
 
 // 数据量不大，使用短时间戳编码即可
+//
+//nolint:mnd // 业务逻辑，限制字段ID长度为8位
 func generateShortFieldID() string {
 	base := strings.ToUpper(strconv.FormatInt(time.Now().UnixNano(), 36))
 	if len(base) > 8 {

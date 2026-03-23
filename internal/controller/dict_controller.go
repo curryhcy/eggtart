@@ -5,6 +5,7 @@ import (
 
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/errno"
 
 	"github.com/gin-gonic/gin"
 )
@@ -25,7 +26,7 @@ func NewDictController() *DictController {
 func (c *DictController) TypeList(ctx *gin.Context) {
 	resp, err := c.dictService.ListTypes(ctx)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -36,13 +37,13 @@ func (c *DictController) TypeList(ctx *gin.Context) {
 func (c *DictController) Data(ctx *gin.Context) {
 	var req dto.DictDataReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
 	resp, err := c.dictService.GetDictData(ctx, req.DictKey, req.Group)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
@@ -53,13 +54,13 @@ func (c *DictController) Data(ctx *gin.Context) {
 func (c *DictController) Cascade(ctx *gin.Context) {
 	var req dto.DictCascadeReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(400, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
 
 	resp, err := c.dictService.GetCascadeData(ctx, req.ParentKey, req.ChildKey)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(500, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 

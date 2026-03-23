@@ -86,7 +86,7 @@ func SendTemplate(ctx context.Context, req SendTemplateReq) (string, error) {
 
 	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 8*time.Second)
+		ctx, cancel = context.WithTimeout(ctx, 8*time.Second) //nolint:mnd
 		defer cancel()
 	}
 

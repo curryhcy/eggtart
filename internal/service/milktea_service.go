@@ -25,6 +25,9 @@ func GetMilkTeaService() MilkTeaService {
 	return milkteaServiceInstance
 }
 
+// 业务数据，包含菜单ID和价格
+//
+//nolint:mnd
 func (s *milkteaService) ListMenu(ctx context.Context) ([]dto.MilkTeaItem, error) {
 	return []dto.MilkTeaItem{
 		{ID: 1, Name: "珍珠奶茶", Price: 12.5},

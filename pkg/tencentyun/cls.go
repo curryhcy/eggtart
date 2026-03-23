@@ -18,11 +18,13 @@ import (
 //
 //	strpos(request,'&imei')-strpos(request,'callback%3D')-11) where request like '%tkio%'
 //	and request like'%channel=kuaishou%' and request like'%adid=#{adid}%' LIMIT 1"
+//
+//nolint:mnd
 func QueryLogRequest(ctx context.Context, secretID, secretKey, querySql string) {
 	currentTime := time.Now()
 	fiveMinutesAgo := currentTime.Add(-5 * time.Minute)
 	startTimestampMS := fiveMinutesAgo.UnixNano() / int64(time.Millisecond)
-	endTimestampMS := currentTime.Add(999*time.Millisecond).UnixNano() / int64(time.Millisecond)
+	endTimestampMS := currentTime.Add(999*time.Millisecond).UnixNano() / int64(time.Millisecond) //nolint:mnd
 	adID := "1"
 	query := fmt.Sprintf(
 		`(*) | select SUBSTRING(request,strpos(request,'callback%%3D')+11,`+
@@ -111,7 +113,7 @@ func QueryLogRequest(ctx context.Context, secretID, secretKey, querySql string) 
 
 func SearchLog(ctx context.Context, secretID, secretKey, topicID, sort, region, query string, limit int64, from, to time.Time) (*cls.SearchLogResponse, error) {
 	startTimestampMS := from.UnixNano() / int64(time.Millisecond)
-	endTimestampMS := to.Add(999*time.Millisecond).UnixNano() / int64(time.Millisecond)
+	endTimestampMS := to.Add(999*time.Millisecond).UnixNano() / int64(time.Millisecond) //nolint:mnd
 
 	credential := common.NewCredential(secretID, secretKey)
 	cpf := profile.NewClientProfile()

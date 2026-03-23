@@ -6,6 +6,7 @@ import (
 	"eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
 	"encoding/json"
 	"io"
@@ -49,7 +50,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 	body, err := io.ReadAll(ctx.Request.Body)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to read request body: %v", err)
-		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(500, "读取请求体失败"))
+		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "读取请求体失败"))
 		return
 	}
 
@@ -64,7 +65,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 
 	if err := json.Unmarshal(body, &base); err != nil {
 		logger.Errorf(ctx, "Failed to parse call_back_type: %v, body: %s", err, string(body))
-		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(500, "解析消息类型失败"))
+		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "解析消息类型失败"))
 		return
 	}
 
@@ -76,7 +77,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		var hangUpData req.TiCallHangUpReq
 		if err := json.Unmarshal(body, &hangUpData); err != nil {
 			logger.Errorf(ctx, "Parse TiCallHangUpReq error: %v, body: %s", err, string(body))
-			ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(500, "解析挂机数据失败"))
+			ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "解析挂机数据失败"))
 			return
 		}
 
@@ -85,7 +86,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		reqCtx := ctx.Request.Context()
 		if err := service.GetTaskCallService().TiCallHangUpHandle(reqCtx, hangUpData); err != nil {
 			logger.Errorf(ctx, "TiCallHangUp handle error: mainUniqueId=%s err=%v", hangUpData.MainUniqueId, err)
-			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(500, "处理外呼挂机数据失败"))
+			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理外呼挂机数据失败"))
 			return
 		}
 
@@ -95,7 +96,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		var hangUpData req.TiCallHangUpReq
 		if err := json.Unmarshal(body, &hangUpData); err != nil {
 			logger.Errorf(ctx, "Parse TiCallHangUpReq error: %v, body: %s", err, string(body))
-			ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(500, "解析挂机数据失败"))
+			ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "解析挂机数据失败"))
 			return
 		}
 
@@ -104,7 +105,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		reqCtx := ctx.Request.Context()
 		if err := service.GetTaskCallService().TiCallHangUpHandle(reqCtx, hangUpData); err != nil {
 			logger.Errorf(ctx, "TiCallHangUp handle error: mainUniqueId=%s err=%v", hangUpData.MainUniqueId, err)
-			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(500, "处理挂机数据失败"))
+			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理挂机数据失败"))
 			return
 		}
 
@@ -115,7 +116,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		var billData req.TiCallBackReq
 		if err := json.Unmarshal(body, &billData); err != nil {
 			logger.Errorf(ctx, "Parse TiCallBackReq error: %v, body: %s", err, string(body))
-			ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(500, "解析话单数据失败"))
+			ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "解析话单数据失败"))
 			return
 		}
 
@@ -124,7 +125,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		reqCtx := ctx.Request.Context()
 		if err := service.GetTaskCallService().TiCallBackHandle(reqCtx, billData); err != nil {
 			logger.Errorf(ctx, "TiCallBack handle error: mainUniqueId=%s err=%v", billData.MainUniqueId, err)
-			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(500, "处理话单数据失败"))
+			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理话单数据失败"))
 			return
 		}
 

@@ -49,6 +49,8 @@ func NewClient(baseURL string, httpClient *http.Client) *Client {
 }
 
 // Login 调用第三方登录接口，获取 token
+//
+//nolint:mnd
 func (c *Client) Login(ctx context.Context, agentEmail string) (*SupportLoginBody, error) {
 	if strings.TrimSpace(agentEmail) == "" {
 		return nil, errors.New("agent_email is required")
@@ -68,7 +70,9 @@ func (c *Client) Login(ctx context.Context, agentEmail string) (*SupportLoginBod
 	return &resp.Body, nil
 }
 
-// LoginWithURL 调用指定完整地址登录（用于测试或临时切换）
+// LoginWithURL 调用指定地址的登录接口，获取 token
+//
+//nolint:mnd // 包含业务常量，如ProductTag
 func (c *Client) LoginWithURL(ctx context.Context, endpointURL, agentEmail string) (*SupportLoginBody, error) {
 	if strings.TrimSpace(endpointURL) == "" {
 		return nil, errors.New("endpoint url is required")

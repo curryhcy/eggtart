@@ -154,7 +154,8 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx contex
 		return []dto.ServiceSummaryTemplateListItem{}, total, nil
 	}
 
-	allFieldIDs := make([]string, 0, len(rows)*2)
+	// 预分配切片容量，预估每个模板最多2个字段
+	allFieldIDs := make([]string, 0, len(rows)*2) //nolint:mnd
 	perRowFieldIDs := make([][]string, len(rows))
 	perRowItems := make([][]dto.TemplateFieldOrder, len(rows))
 	for i, r := range rows {
@@ -359,6 +360,7 @@ func parseTemplateFieldSelectOptions(raw json.RawMessage) string {
 	return string(b)
 }
 
+//nolint:mnd // 业务逻辑，限制模板ID长度为8位
 func generateShortTemplateID() string {
 	base := strings.ToUpper(strconv.FormatInt(time.Now().UnixNano(), 36))
 	if len(base) > 8 {

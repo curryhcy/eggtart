@@ -90,7 +90,7 @@ func (s *ticketService) generateTicketNo(ctx context.Context) (string, error) {
 	}
 
 	// 设置过期时间
-	redisClient.Expire(ctx, key, 24*time.Hour)
+	redisClient.Expire(ctx, key, 24*time.Hour) //nolint:mnd
 
 	// 格式：YYYYMMDD + 6位序列
 	ticketNo := fmt.Sprintf("%s%06d", dateStr, seq)
@@ -791,6 +791,8 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 }
 
 // GenerateTicketRecordNo 生成工单记录编号
+//
+//nolint:mnd
 func GenerateTicketRecordNo() string {
 	timestamp := time.Now().Format("20060102150405")
 	random := rand.Intn(10000)

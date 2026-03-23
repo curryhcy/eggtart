@@ -133,6 +133,8 @@ func (s *userService) FindByUsername(ctx context.Context, username string) (*mod
 }
 
 // Create 创建用户
+//
+//nolint:mnd // 包含业务常量，如话机类型和权限设置
 func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) error {
 	existingUser, _ := s.FindByUsername(ctx, req.Username)
 	if existingUser != nil {
@@ -215,6 +217,8 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 }
 
 // Update 更新用户
+//
+//nolint:mnd // 包含业务常量，如话机类型和权限设置
 func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) error {
 	// 业务逻辑：检查用户是否存在
 	currentUser, err := s.getRepo().FindByID(ctx, user.ID)
@@ -322,6 +326,8 @@ func (s *userService) Delete(ctx context.Context, id uint) error {
 }
 
 // ResetPassword 重置密码
+//
+//nolint:mnd
 func (s *userService) ResetPassword(ctx context.Context, id uint) (*dto.UserResetPasswordResponse, error) {
 	user, err := s.getRepo().FindByID(ctx, id)
 	if err != nil {

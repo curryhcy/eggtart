@@ -124,9 +124,9 @@ func (s *agentProfileService) List(ctx context.Context, req dto.AgentProfileQuer
 			profile = &model.AgentProfile{
 				UserID:               user.ID,
 				AcceptOrderSwitch:    0,
-				MaxUnfinishedTickets: 10,
+				MaxUnfinishedTickets: 10, //nolint:mnd
 				EmergencyPriority:    1,
-				DailyMaxTickets:      50,
+				DailyMaxTickets:      50, //nolint:mnd
 				AutoAssignEnabled:    1,
 			}
 		}

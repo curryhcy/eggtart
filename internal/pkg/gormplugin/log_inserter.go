@@ -21,6 +21,8 @@ func NewGormLogInserter(db *gorm.DB) *GormLogInserter {
 }
 
 // Insert 插入单条日志
+//
+//nolint:mnd
 func (g *GormLogInserter) Insert(log *model.OperationLog) {
 	// 使用新的 context，避免被父 context 取消影响
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -34,6 +36,8 @@ func (g *GormLogInserter) Insert(log *model.OperationLog) {
 }
 
 // InsertBatch 批量插入日志
+//
+//nolint:mnd
 func (g *GormLogInserter) InsertBatch(logs []*model.OperationLog) {
 	if len(logs) == 0 {
 		return
@@ -65,6 +69,8 @@ type AsyncLogInserter struct {
 }
 
 // NewAsyncLogInserter 创建异步日志插入器
+//
+//nolint:mnd
 func NewAsyncLogInserter(db *gorm.DB) *AsyncLogInserter {
 	inserter := &AsyncLogInserter{
 		db:            db,
@@ -110,6 +116,8 @@ func (a *AsyncLogInserter) run() {
 }
 
 // Flush 立即刷新缓冲区
+//
+//nolint:mnd
 func (a *AsyncLogInserter) Flush() {
 	a.mutex.Lock()
 	if len(a.buffer) == 0 {
