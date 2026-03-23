@@ -67,8 +67,8 @@ type Ticket struct {
 	ComplaintPhone string     `json:"complaint_phone" gorm:"type:varchar(32);not null;index:idx_complaint_phone;comment:投诉电话"`
 
 	// 投保人信息
-	PolicyholderPhone string `json:"policyholder_phone" gorm:"type:varchar(32);index:idx_policyholder_phone;comment:投保人手机号"`
-	PolicyholderName  string `json:"policyholder_name" gorm:"type:varchar(64);comment:投保人姓名"`
+	PolicyholderPhone string `json:"policyholder_phone" gorm:"column:policyholder_phone;type:varchar(32);index:idx_policyholder_phone;comment:投保人手机号"`
+	PolicyholderName  string `json:"policyholder_name" gorm:"column:policyholder_name;type:varchar(64);comment:投保人姓名"`
 
 	// 服务分类（存储字典value值）
 	Category1 string `json:"category_1" gorm:"column:category_1;type:varchar(64);comment:一级分类（字典value）"`
