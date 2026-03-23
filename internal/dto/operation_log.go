@@ -67,3 +67,23 @@ type OperationLogDetailResp struct {
 	ErrorMsg      string                 `json:"errorMsg"`
 	CreatedAt     string                 `json:"createdAt"`
 }
+
+// TicketLogListReq 工单日志列表请求
+type TicketLogListReq struct {
+	TicketID string `form:"ticketId" binding:"required"` // 工单ID
+	LogType  string `form:"logType"`                     // 日志类型：all-全部, ticket-工单操作, feedback-反馈, record-记录
+}
+
+// TicketLogListResp 工单日志列表响应
+type TicketLogListResp struct {
+	List []TicketLogItem `json:"list"`
+}
+
+// TicketLogItem 工单日志项（用于前端展示）
+type TicketLogItem struct {
+	LogID         uint64 `json:"logId"`         // 日志ID
+	OperatorName  string `json:"operatorName"`  // 操作人
+	OperatorTime  string `json:"operatorTime"`  // 操作时间
+	OperationType string `json:"operationType"` // 操作类型
+	OperationDesc string `json:"operationDesc"` // 操作记录描述
+}

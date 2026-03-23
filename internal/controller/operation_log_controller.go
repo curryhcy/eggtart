@@ -140,3 +140,48 @@ func (c *OperationLogController) ListByTicket(ctx *gin.Context) {
 		PageSize: pageSize,
 	}))
 }
+
+// ListTicketLogs 查询工单完整日志（包含工单、反馈、记录的所有操作）
+// @Summary 查询工单完整日志
+// @Description 根据工单ID查询该工单的所有相关操作日志，包括工单操作、反馈、记录等
+// @Tags 操作日志
+// @Accept json
+// @Produce json
+// @Param ticketId query string true "工单ID"
+// @Param logType query string false "日志类型：all-全部(默认), ticket-工单操作, feedback-反馈, record-记录"
+// @Success 200 {object} dto.Response{data=dto.TicketLogListResp}
+// @Router /api/operationLog/ticketLogs [get]
+func (c *OperationLogController) ListTicketLogs(ctx *gin.Context) {
+	var req dto.TicketLogListReq
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+
+	// 设置默认值
+	if req.LogType == "" {
+		req.LogType = "all"
+	}
+
+	items, err := c.logService.GetTicketLogsByType(ctx, req.TicketID, req.LogType)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	// 转换为前端展示格式
+	logItems := make([]dto.TicketLogItem, 0, len(items))
+	for _, item := range items {
+		logItems = append(logItems, dto.TicketLogItem{
+			LogID:         item.LogID,
+			OperatorName:  item.OperatorName,
+			OperatorTime:  item.CreatedAt,
+			OperationType: item.ActionName,
+			OperationDesc: item.OperationDesc,
+		})
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.TicketLogListResp{
+		List: logItems,
+	}))
+}

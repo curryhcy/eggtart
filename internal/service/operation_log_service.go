@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	"eggtart-backend/internal/dao"
@@ -141,6 +143,51 @@ func (s *OperationLogService) GetDetail(ctx context.Context, logID uint64) (*dto
 	return s.convertToDetailDTO(log), nil
 }
 
+// GetTicketAllLogs 获取工单的所有相关操作日志
+func (s *OperationLogService) GetTicketAllLogs(ctx context.Context, ticketID string) ([]dto.OperationLogItem, error) {
+	logs, err := s.dao.GetTicketAllLogs(ctx, ticketID)
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]dto.OperationLogItem, 0, len(logs))
+	for _, log := range logs {
+		items = append(items, s.convertToDTO(log))
+	}
+
+	return items, nil
+}
+
+// GetTicketLogsByType 根据类型获取工单操作日志
+func (s *OperationLogService) GetTicketLogsByType(ctx context.Context, ticketID string, logType string) ([]dto.OperationLogItem, error) {
+	var modules []model.LogModule
+
+	switch logType {
+	case "ticket":
+		modules = []model.LogModule{model.LogModuleTicket}
+	case "feedback":
+		modules = []model.LogModule{model.LogModuleTicketFeedback}
+	case "record":
+		modules = []model.LogModule{model.LogModuleTicketRecord}
+	case "all":
+		modules = []model.LogModule{model.LogModuleTicket, model.LogModuleTicketFeedback, model.LogModuleTicketRecord}
+	default:
+		modules = []model.LogModule{model.LogModuleTicket, model.LogModuleTicketFeedback, model.LogModuleTicketRecord}
+	}
+
+	logs, err := s.dao.GetTicketLogsByModules(ctx, ticketID, modules)
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]dto.OperationLogItem, 0, len(logs))
+	for _, log := range logs {
+		items = append(items, s.convertToDTO(log))
+	}
+
+	return items, nil
+}
+
 // convertToDTO 转换为列表DTO
 func (s *OperationLogService) convertToDTO(log *model.OperationLog) dto.OperationLogItem {
 	return dto.OperationLogItem{
@@ -215,28 +262,138 @@ func (s *OperationLogService) generateOperationDesc(log *model.OperationLog) str
 func (s *OperationLogService) generateTicketOperationDesc(log *model.OperationLog) string {
 	switch log.Action {
 	case model.LogActionCreate:
-		return "创建工单"
+		return s.generateTicketCreateDesc(log)
 	case model.LogActionUpdate:
-		// 解析diff_data获取具体变更内容
-		var diff map[string]interface{}
-		if err := json.Unmarshal([]byte(log.DiffData), &diff); err == nil {
-			// 根据变更字段生成描述
-			if _, ok := diff["Status"]; ok {
-				return "修改工单状态"
-			}
-			if _, ok := diff["AssigneeID"]; ok {
-				return "分配工单"
-			}
-			if _, ok := diff["SuspendType"]; ok {
-				return "挂起工单"
-			}
-			return "修改工单信息"
-		}
-		return "修改工单"
+		return s.generateTicketUpdateDesc(log)
 	case model.LogActionDelete:
 		return "删除工单"
 	default:
 		return "操作工单"
+	}
+}
+
+// generateTicketCreateDesc 生成创建工单描述
+func (s *OperationLogService) generateTicketCreateDesc(log *model.OperationLog) string {
+	// 解析after_data获取创建详情
+	var afterData map[string]interface{}
+	if err := json.Unmarshal([]byte(log.AfterData), &afterData); err == nil {
+		// 根据来源显示不同描述
+		if source, ok := afterData["Source"]; ok {
+			switch source {
+			case float64(1), "1":
+				return "一线工作台升级"
+			case float64(2), "2":
+				return "系统创建工单"
+			case float64(3), "3":
+				return "手动创建工单"
+			}
+		}
+	}
+	return "创建工单"
+}
+
+// generateTicketUpdateDesc 生成工单更新描述
+func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) string {
+	// 解析diff_data获取具体变更内容
+	var diff map[string]interface{}
+	if err := json.Unmarshal([]byte(log.DiffData), &diff); err == nil {
+		// 根据变更字段生成描述
+		if assigneeDiff, ok := diff["AssigneeID"]; ok {
+			assigneeMap, ok := assigneeDiff.(map[string]interface{})
+			if ok {
+				afterAssignee, _ := assigneeMap["after"]
+				if afterAssignee != nil && afterAssignee != "" {
+					return fmt.Sprintf("工单分配坐席：%v", afterAssignee)
+				}
+			}
+			return "分配工单"
+		}
+		if suspendDiff, ok := diff["SuspendType"]; ok {
+			suspendMap, ok := suspendDiff.(map[string]interface{})
+			if ok {
+				afterSuspend, _ := suspendMap["after"]
+				if afterSuspend != nil && afterSuspend != float64(0) {
+					// 解析挂起原因
+					suspendReason := ""
+					if reasonDiff, ok := diff["SuspendReason"]; ok {
+						reasonMap, _ := reasonDiff.(map[string]interface{})
+						suspendReason, _ = reasonMap["after"].(string)
+					}
+					suspendTypeName := s.getSuspendTypeName(afterSuspend)
+					if suspendReason != "" {
+						return fmt.Sprintf("挂起原因：%s\n备注：%s", suspendTypeName, suspendReason)
+					}
+					return fmt.Sprintf("挂起原因：%s", suspendTypeName)
+				}
+			}
+			// 解挂操作
+			return "解挂工单"
+		}
+		if statusDiff, ok := diff["Status"]; ok {
+			statusMap, ok := statusDiff.(map[string]interface{})
+			if ok {
+				beforeStatus, _ := statusMap["before"]
+				afterStatus, _ := statusMap["after"]
+				// 检查是否是关闭操作
+				if afterStatus == float64(5) || afterStatus == "5" {
+					return s.generateTicketCloseDesc(log)
+				}
+				return fmt.Sprintf("工单状态变更：%v → %v", s.getStatusName(beforeStatus), s.getStatusName(afterStatus))
+			}
+			return "修改工单状态"
+		}
+		return "修改工单信息"
+	}
+	return "修改工单"
+}
+
+// generateTicketCloseDesc 生成完结工单描述
+func (s *OperationLogService) generateTicketCloseDesc(log *model.OperationLog) string {
+	// 解析after_data获取关闭详情
+	var afterData map[string]interface{}
+	if err := json.Unmarshal([]byte(log.AfterData), &afterData); err == nil {
+		closeReason := ""
+		if reason, ok := afterData["CloseReason"]; ok {
+			closeReason = fmt.Sprintf("%v", reason)
+		}
+		if closeReason != "" {
+			return fmt.Sprintf("完结工单\n关闭原因：%s", closeReason)
+		}
+	}
+	return "完结工单"
+}
+
+// getSuspendTypeName 获取挂起类型名称
+func (s *OperationLogService) getSuspendTypeName(suspendType interface{}) string {
+	switch suspendType {
+	case float64(1), "1":
+		return "客户要求延迟处理"
+	case float64(2), "2":
+		return "等待客户资料"
+	case float64(3), "3":
+		return "等待第三方回复"
+	case float64(4), "4":
+		return "其他原因"
+	default:
+		return "其他"
+	}
+}
+
+// getStatusName 获取状态名称
+func (s *OperationLogService) getStatusName(status interface{}) string {
+	switch status {
+	case float64(1), "1":
+		return "待分配"
+	case float64(2), "2":
+		return "待处理"
+	case float64(3), "3":
+		return "处理中"
+	case float64(4), "4":
+		return "已挂起"
+	case float64(5), "5":
+		return "已关闭"
+	default:
+		return "未知"
 	}
 }
 
@@ -258,14 +415,64 @@ func (s *OperationLogService) generateFeedbackOperationDesc(log *model.Operation
 func (s *OperationLogService) generateTicketRecordOperationDesc(log *model.OperationLog) string {
 	switch log.Action {
 	case model.LogActionCreate:
-		return "保存工单记录"
+		return s.generateTicketRecordCreateDesc(log)
 	case model.LogActionUpdate:
-		return "修改工单记录"
+		return s.generateTicketRecordUpdateDesc(log)
 	case model.LogActionDelete:
 		return "删除工单记录"
 	default:
 		return "操作工单记录"
 	}
+}
+
+// generateTicketRecordCreateDesc 生成创建工单记录描述
+func (s *OperationLogService) generateTicketRecordCreateDesc(log *model.OperationLog) string {
+	// 解析after_data获取记录详情
+	var afterData map[string]interface{}
+	if err := json.Unmarshal([]byte(log.AfterData), &afterData); err == nil {
+		recordType := ""
+		if rt, ok := afterData["RecordType"]; ok {
+			switch rt {
+			case float64(1), "1":
+				recordType = "手动记录"
+			case float64(2), "2":
+				recordType = "上传录音"
+			case float64(3), "3":
+				recordType = "外呼"
+			}
+		}
+		if recordType != "" {
+			return fmt.Sprintf("类型：%s", recordType)
+		}
+	}
+	return "外呼/保存记录"
+}
+
+// generateTicketRecordUpdateDesc 生成更新工单记录描述
+func (s *OperationLogService) generateTicketRecordUpdateDesc(log *model.OperationLog) string {
+	// 解析diff_data获取变更详情
+	var diff map[string]interface{}
+	if err := json.Unmarshal([]byte(log.DiffData), &diff); err == nil {
+		desc := "编辑服务记录"
+		changes := []string{}
+		for field := range diff {
+			switch field {
+			case "RecordType":
+				changes = append(changes, "记录类型")
+			case "Remark":
+				changes = append(changes, "备注")
+			case "Duration":
+				changes = append(changes, "通话时长")
+			case "RecordingURL":
+				changes = append(changes, "录音文件")
+			}
+		}
+		if len(changes) > 0 {
+			return fmt.Sprintf("%s\n变更为：%s", desc, strings.Join(changes, "、"))
+		}
+		return desc
+	}
+	return "修改工单记录"
 }
 
 // calculateDiff 计算数据差异

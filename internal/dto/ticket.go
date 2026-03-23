@@ -167,7 +167,7 @@ type TicketFeedbackItem struct {
 	CategoryLabel1 string `json:"categoryLabel1,omitempty"`
 	Category2      string `json:"category2,omitempty"`
 	CategoryLabel2 string `json:"categoryLabel2,omitempty"`
-	RelatedPolicy  string `json:"relatedPolicy,omitempty"`
+	RelatedPolicy  []string `json:"relatedPolicy,omitempty"`
 	ServiceRecord  string `json:"serviceRecord,omitempty"`
 	SeatName       string `json:"seatName,omitempty"`
 	Content        string `json:"content,omitempty"` // 富文本内容
