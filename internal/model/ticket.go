@@ -71,8 +71,8 @@ type Ticket struct {
 	PolicyholderName  string `json:"policyholder_name" gorm:"type:varchar(64);comment:投保人姓名"`
 
 	// 服务分类（存储字典value值）
-	Category1 string `json:"category_1" gorm:"type:varchar(64);comment:一级分类（字典value）"`
-	Category2 string `json:"category_2" gorm:"type:varchar(64);comment:二级分类（字典value）"`
+	Category1 string `json:"category_1" gorm:"column:category_1;type:varchar(64);comment:一级分类（字典value）"`
+	Category2 string `json:"category_2" gorm:"column:category_2;type:varchar(64);comment:二级分类（字典value）"`
 
 	// 工单状态
 	Status TicketStatus `json:"status" gorm:"type:tinyint;not null;default:1;index:idx_status;comment:工单状态:1-待分配,2-待处理,3-处理中,4-挂起中,5-已关闭"`
