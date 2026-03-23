@@ -91,7 +91,7 @@ func (t *TicketRecord) GetModule() LogModule {
 func (t *TicketRecord) ToJSON() (string, error) {
 	bytes, err := json.Marshal(t)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("marshal TicketRecord: %w", err)
 	}
 	return string(bytes), nil
 }
