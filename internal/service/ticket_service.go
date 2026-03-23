@@ -260,11 +260,19 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 
 	var startTime, endTime *time.Time
 	if req.StartTime != "" {
-		t, _ := time.Parse("2006-01-02", req.StartTime)
+		// 尝试解析完整时间格式，失败则尝试日期格式
+		t, err := time.Parse("2006-01-02 15:04:05", req.StartTime)
+		if err != nil {
+			t, _ = time.Parse("2006-01-02", req.StartTime)
+		}
 		startTime = &t
 	}
 	if req.EndTime != "" {
-		t, _ := time.Parse("2006-01-02", req.EndTime)
+		// 尝试解析完整时间格式，失败则尝试日期格式
+		t, err := time.Parse("2006-01-02 15:04:05", req.EndTime)
+		if err != nil {
+			t, _ = time.Parse("2006-01-02", req.EndTime)
+		}
 		endTime = &t
 	}
 
