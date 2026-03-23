@@ -3,7 +3,7 @@ package dao
 import (
 	"context"
 	"fmt"
-	"strings"
+	"sort"
 
 	"eggtart-backend/internal/model"
 
@@ -98,51 +98,152 @@ func (d *OperationLogDAO) GetByID(ctx context.Context, id uint64) (*model.Operat
 	return &log, nil
 }
 
-// GetTicketAllLogs 获取工单相关的所有操作日志（包括工单本身、反馈、记录）
+// GetTicketAllLogs 获取工单相关的所有操作日志（分步查询）
 func (d *OperationLogDAO) GetTicketAllLogs(ctx context.Context, ticketID uint64) ([]*model.OperationLog, error) {
-	var logs []*model.OperationLog
+	allLogs := make([]*model.OperationLog, 0)
+
+	// 1. 查询工单本身的操作日志
 	ticketIDStr := fmt.Sprintf("%d", ticketID)
+	var ticketLogs []*model.OperationLog
 	err := d.db.WithContext(ctx).
-		Where("(module = ? AND biz_id = ?) OR (module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_feedback_firstline WHERE ticket_id = ?)) OR (module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_feedback_text WHERE ticket_id = ?)) OR (module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_record WHERE ticket_id = ?))",
-			model.LogModuleTicket, ticketIDStr,
-			model.LogModuleTicketFeedback, ticketID,
-			model.LogModuleTicketFeedback, ticketID,
-			model.LogModuleTicketRecord, ticketID).
-		Order("created_at DESC").
-		Find(&logs).Error
-	return logs, err
+		Where("module = ? AND biz_id = ?", model.LogModuleTicket, ticketIDStr).
+		Find(&ticketLogs).Error
+	if err != nil {
+		return nil, err
+	}
+	allLogs = append(allLogs, ticketLogs...)
+
+	// 2. 查询工单反馈表的相关记录ID，再查询对应的操作日志
+	// 2.1 查询一线反馈记录
+	var feedbackFirstLineIDs []uint64
+	err = d.db.WithContext(ctx).Table("t_ticket_feedback_firstline").
+		Select("id").
+		Where("ticket_id = ?", ticketID).
+		Pluck("id", &feedbackFirstLineIDs).Error
+	if err == nil && len(feedbackFirstLineIDs) > 0 {
+		feedbackLogs, err := d.getLogsByBizIDs(ctx, model.LogModuleTicketFeedback, feedbackFirstLineIDs)
+		if err == nil {
+			allLogs = append(allLogs, feedbackLogs...)
+		}
+	}
+
+	// 2.2 查询文本反馈记录
+	var feedbackTextIDs []uint64
+	err = d.db.WithContext(ctx).Table("t_ticket_feedback_text").
+		Select("id").
+		Where("ticket_id = ?", ticketID).
+		Pluck("id", &feedbackTextIDs).Error
+	if err == nil && len(feedbackTextIDs) > 0 {
+		feedbackLogs, err := d.getLogsByBizIDs(ctx, model.LogModuleTicketFeedback, feedbackTextIDs)
+		if err == nil {
+			allLogs = append(allLogs, feedbackLogs...)
+		}
+	}
+
+	// 3. 查询工单记录表的相关记录ID，再查询对应的操作日志
+	var recordIDs []uint64
+	err = d.db.WithContext(ctx).Table("t_ticket_record").
+		Select("id").
+		Where("ticket_id = ?", ticketID).
+		Pluck("id", &recordIDs).Error
+	if err == nil && len(recordIDs) > 0 {
+		recordLogs, err := d.getLogsByBizIDs(ctx, model.LogModuleTicketRecord, recordIDs)
+		if err == nil {
+			allLogs = append(allLogs, recordLogs...)
+		}
+	}
+
+	// 按时间倒序排序
+	sort.Slice(allLogs, func(i, j int) bool {
+		return allLogs[i].CreatedAt.After(allLogs[j].CreatedAt)
+	})
+
+	return allLogs, nil
 }
 
-// GetTicketLogsByModules 根据多个模块查询工单相关日志
+// GetTicketLogsByModules 根据多个模块查询工单相关日志（分步查询）
 func (d *OperationLogDAO) GetTicketLogsByModules(ctx context.Context, ticketID uint64, modules []model.LogModule) ([]*model.OperationLog, error) {
-	var logs []*model.OperationLog
-	db := d.db.WithContext(ctx).Model(&model.OperationLog{})
-
-	// 构建查询条件
-	conditions := []string{}
-	params := []interface{}{}
+	allLogs := make([]*model.OperationLog, 0)
 
 	for _, module := range modules {
 		switch module {
 		case model.LogModuleTicket:
-			conditions = append(conditions, "(module = ? AND biz_id = ?)")
-			params = append(params, model.LogModuleTicket, ticketID)
+			// 查询工单本身的操作日志
+			ticketIDStr := fmt.Sprintf("%d", ticketID)
+			var logs []*model.OperationLog
+			err := d.db.WithContext(ctx).
+				Where("module = ? AND biz_id = ?", model.LogModuleTicket, ticketIDStr).
+				Find(&logs).Error
+			if err == nil {
+				allLogs = append(allLogs, logs...)
+			}
+
 		case model.LogModuleTicketFeedback:
-			// 使用 CONVERT 确保字符集一致
-			conditions = append(conditions, "(module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_feedback_firstline WHERE ticket_id = ?))")
-			params = append(params, model.LogModuleTicketFeedback, ticketID)
-			conditions = append(conditions, "(module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_feedback_text WHERE ticket_id = ?))")
-			params = append(params, model.LogModuleTicketFeedback, ticketID)
+			// 查询一线反馈记录的操作日志
+			var feedbackFirstLineIDs []uint64
+			err := d.db.WithContext(ctx).Table("t_ticket_feedback_firstline").
+				Select("id").
+				Where("ticket_id = ?", ticketID).
+				Pluck("id", &feedbackFirstLineIDs).Error
+			if err == nil && len(feedbackFirstLineIDs) > 0 {
+				logs, err := d.getLogsByBizIDs(ctx, model.LogModuleTicketFeedback, feedbackFirstLineIDs)
+				if err == nil {
+					allLogs = append(allLogs, logs...)
+				}
+			}
+
+			// 查询文本反馈记录的操作日志
+			var feedbackTextIDs []uint64
+			err = d.db.WithContext(ctx).Table("t_ticket_feedback_text").
+				Select("id").
+				Where("ticket_id = ?", ticketID).
+				Pluck("id", &feedbackTextIDs).Error
+			if err == nil && len(feedbackTextIDs) > 0 {
+				logs, err := d.getLogsByBizIDs(ctx, model.LogModuleTicketFeedback, feedbackTextIDs)
+				if err == nil {
+					allLogs = append(allLogs, logs...)
+				}
+			}
+
 		case model.LogModuleTicketRecord:
-			conditions = append(conditions, "(module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_record WHERE ticket_id = ?))")
-			params = append(params, model.LogModuleTicketRecord, ticketID)
+			// 查询工单记录的操作日志
+			var recordIDs []uint64
+			err := d.db.WithContext(ctx).Table("t_ticket_record").
+				Select("id").
+				Where("ticket_id = ?", ticketID).
+				Pluck("id", &recordIDs).Error
+			if err == nil && len(recordIDs) > 0 {
+				logs, err := d.getLogsByBizIDs(ctx, model.LogModuleTicketRecord, recordIDs)
+				if err == nil {
+					allLogs = append(allLogs, logs...)
+				}
+			}
 		}
 	}
 
-	if len(conditions) > 0 {
-		db = db.Where(strings.Join(conditions, " OR "), params...)
+	// 按时间倒序排序
+	sort.Slice(allLogs, func(i, j int) bool {
+		return allLogs[i].CreatedAt.After(allLogs[j].CreatedAt)
+	})
+
+	return allLogs, nil
+}
+
+// getLogsByBizIDs 根据业务ID列表查询操作日志
+func (d *OperationLogDAO) getLogsByBizIDs(ctx context.Context, module model.LogModule, ids []uint64) ([]*model.OperationLog, error) {
+	if len(ids) == 0 {
+		return []*model.OperationLog{}, nil
 	}
 
-	err := db.Order("created_at DESC").Find(&logs).Error
+	// 将ID列表转换为字符串列表
+	idStrs := make([]string, len(ids))
+	for i, id := range ids {
+		idStrs[i] = fmt.Sprintf("%d", id)
+	}
+
+	var logs []*model.OperationLog
+	err := d.db.WithContext(ctx).
+		Where("module = ? AND biz_id IN ?", module, idStrs).
+		Find(&logs).Error
 	return logs, err
 }
