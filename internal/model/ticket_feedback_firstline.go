@@ -20,11 +20,9 @@ type TicketFeedbackFirstLine struct {
 	// 升级信息
 	UpgradeReason string `json:"upgrade_reason" gorm:"type:varchar(255);not null;comment:升级原因"`
 
-	// 服务分类
-	CategoryID1   int    `json:"category_id1" gorm:"comment:一级分类ID"`
-	CategoryName1 string `json:"category_name1" gorm:"type:varchar(64);comment:一级分类名称"`
-	CategoryID2   int    `json:"category_id2" gorm:"comment:二级分类ID"`
-	CategoryName2 string `json:"category_name2" gorm:"type:varchar(64);comment:二级分类名称"`
+	// 服务分类（存储字典value值）
+	Category1 string `json:"category_1" gorm:"type:varchar(64);comment:一级分类（字典value）"`
+	Category2 string `json:"category_2" gorm:"type:varchar(64);comment:二级分类（字典value）"`
 
 	// 关联信息
 	RelatedPolicy string `json:"related_policy" gorm:"type:varchar(64);comment:关联保单"`

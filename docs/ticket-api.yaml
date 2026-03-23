@@ -68,13 +68,13 @@ components:
           description: 投保人姓名
           example: 王五
         categoryId1:
-          type: integer
-          description: 一级分类ID
-          example: 1
+          type: string
+          description: 一级分类ID（字典value值，如 insurance_feedback）
+          example: insurance_feedback
         categoryId2:
-          type: integer
-          description: 二级分类ID
-          example: 2
+          type: string
+          description: 二级分类ID（字典value值，如 pingan）
+          example: pingan
         remark:
           type: string
           description: 备注
@@ -160,9 +160,9 @@ components:
           description: 处理人ID
           example: 100
         categoryId1:
-          type: integer
-          description: 一级分类ID
-          example: 1
+          type: string
+          description: 一级分类ID（字典value值）
+          example: insurance_feedback
         startTime:
           type: string
           description: 创建开始时间
@@ -217,14 +217,14 @@ components:
           type: string
           example: 王五
         categoryId1:
-          type: integer
-          example: 1
+          type: string
+          example: insurance_feedback
         categoryName1:
           type: string
           example: 保司反馈
         categoryId2:
-          type: integer
-          example: 2
+          type: string
+          example: pingan
         categoryName2:
           type: string
           example: 平安
@@ -275,14 +275,14 @@ components:
           type: string
           example: 客户要求投诉
         categoryId1:
-          type: integer
-          example: 1
+          type: string
+          example: insurance_feedback
         categoryName1:
           type: string
           example: 保司反馈
         categoryId2:
-          type: integer
-          example: 2
+          type: string
+          example: pingan
         categoryName2:
           type: string
           example: 平安
@@ -335,14 +335,14 @@ components:
           type: string
           example: 王五
         categoryId1:
-          type: integer
-          example: 1
+          type: string
+          example: insurance_feedback
         categoryName1:
           type: string
           example: 保司反馈
         categoryId2:
-          type: integer
-          example: 2
+          type: string
+          example: pingan
         categoryName2:
           type: string
           example: 平安
@@ -368,15 +368,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TicketDetailFeedbackItem'
-    UploadRecordingResponseData:
+    UploadFileResponseData:
       type: object
       properties:
         fileUrl:
           type: string
-          example: https://eggtart-recording.oss-cn-shanghai.aliyuncs.com/recordings/2026/03/18/123_1710745825000.mp3
+          example: https://assets-xxx.cos.ap-nanjing.myqcloud.com/image/ticket/2026/03/20/123_1710900000000.jpg
         fileName:
           type: string
-          example: 录音文件.mp3
+          example: xxx.jpg
+        fileType:
+          type: string
+          example: image
+        fileSize:
+          type: integer
+          example: 1024000
     TicketRecordItem:
       type: object
       properties:
@@ -923,11 +929,11 @@ paths:
                   type: string
                   example: 车险业务
                 categoryId1:
-                  type: integer
-                  example: 1
+                  type: string
+                  example: insurance_feedback
                 categoryId2:
-                  type: integer
-                  example: 2
+                  type: string
+                  example: pingan
                 remark:
                   type: string
                   example: 客户二次反馈
@@ -1133,13 +1139,13 @@ paths:
                   description: 升级原因（source=1时必填）
                   example: 客户再次投诉
                 categoryId1:
-                  type: integer
-                  description: 一级分类ID（source=1时必填）
-                  example: 1
+                  type: string
+                  description: 一级分类ID（字典value值，source=1时必填）
+                  example: insurance_feedback
                 categoryId2:
-                  type: integer
-                  description: 二级分类ID（source=1时必填）
-                  example: 2
+                  type: string
+                  description: 二级分类ID（字典value值，source=1时必填）
+                  example: pingan
                 relatedPolicy:
                   type: string
                   example: POL202403180001
@@ -1375,10 +1381,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BaseResponse'
-  /ticket/record/uploadRecording:
+  /common/file/upload:
     post:
-      summary: 上传录音文件
-      description: 为指定工单上传录音文件，支持多种音频格式，最大50MB
+      summary: 通用文件上传
+      description: 通用文件上传接口，支持图片、音频、视频、文档等多种类型，最大100MB
       requestBody:
         required: true
         content:
@@ -1387,19 +1393,23 @@ paths:
               type: object
               required:
                 - file
-                - ticketId
               properties:
                 file:
                   type: string
                   format: binary
-                  description: 录音文件，支持mp3、wav、ogg、aac、m4a格式，最大50MB
-                ticketId:
+                  description: 文件内容
+                fileType:
+                  type: string
+                  description: 文件类型，image-图片, audio-音频, video-视频, document-文档, other-其他，默认other
+                  example: image
+                bizId:
                   type: integer
-                  description: 工单ID
+                  description: 业务ID，用于生成文件路径
                   example: 123
-            encoding:
-              file:
-                contentType: audio/mpeg, audio/wav, audio/ogg, audio/aac, audio/mp4
+                bizType:
+                  type: string
+                  description: 业务类型，如 ticket, record, user 等，默认default
+                  example: ticket
       responses:
         '200':
           description: 上传成功
@@ -1415,9 +1425,9 @@ paths:
                     type: string
                     example: success
                   data:
-                    $ref: '#/components/schemas/UploadRecordingResponseData'
+                    $ref: '#/components/schemas/UploadFileResponseData'
         '400':
-          description: 参数错误（文件格式/大小不符合要求、工单ID无效等）
+          description: 参数错误（文件格式/大小不符合要求等）
           content:
             application/json:
               schema:

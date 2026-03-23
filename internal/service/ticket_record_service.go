@@ -29,6 +29,7 @@ type ticketRecordService struct {
 	recordRepo   dao.TicketRecordRepository
 	ticketRepo   dao.TicketRepository
 	taskCallRepo TaskCallRepository
+	userRepo     dao.UserRepository
 	once         sync.Once
 }
 
@@ -52,6 +53,7 @@ func (s *ticketRecordService) initRepos() {
 		s.recordRepo = dao.NewTicketRecordRepository(db)
 		s.ticketRepo = dao.NewTicketRepository(db)
 		s.taskCallRepo = NewTaskCallRepository(db)
+		s.userRepo = dao.NewUserRepository(db)
 	})
 }
 
@@ -138,6 +140,14 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 			Remark:         record.Remark,
 			CreatedAt:      dto.FormatTime(&record.CreatedAt),
 			UpdatedAt:      dto.FormatTime(&record.UpdatedAt),
+		}
+
+		// 查询操作人姓名
+		if record.UpdatedBy > 0 {
+			user, err := s.userRepo.FindByID(ctx, record.UpdatedBy)
+			if err == nil && user != nil {
+				item.OperatorName = user.Username
+			}
 		}
 
 		// 格式化记录时间

@@ -1,3 +1,7 @@
+<<<<<<< HEAD
+| category1 | string | 是 | 一级分类（字典value值，如 insurance_feedback） |
+| category2 | string | 是 | 二级分类（字典value值，如 pingan） |
+=======
 # 售后工单管理系统 API 接口文档
 
 ## 基础信息
@@ -1209,3 +1213,4 @@
 ```
 
 ---
+>>>>>>> main

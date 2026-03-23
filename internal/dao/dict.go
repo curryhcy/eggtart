@@ -41,6 +41,7 @@ func (SysDictItem) TableName() string {
 // DictRepository 字典数据访问接口
 type DictRepository interface {
 	ListTypes(ctx context.Context) ([]*SysDict, error)
+	GetDictType(ctx context.Context, dictKey string) (*SysDict, error)
 	ListByDictKey(ctx context.Context, dictKey string) ([]*SysDictItem, error)
 	ListByDictKeyAndGroup(ctx context.Context, dictKey, group string) ([]*SysDictItem, error)
 }
@@ -65,6 +66,19 @@ func (r *dictRepository) ListTypes(ctx context.Context) ([]*SysDict, error) {
 		return nil, err
 	}
 	return dicts, nil
+}
+
+// GetDictType 根据字典key获取字典类型信息
+func (r *dictRepository) GetDictType(ctx context.Context, dictKey string) (*SysDict, error) {
+	var dict SysDict
+	err := r.db.WithContext(ctx).
+		Where("dict_key = ?", dictKey).
+		Where("status = ?", 1).
+		First(&dict).Error
+	if err != nil {
+		return nil, err
+	}
+	return &dict, nil
 }
 
 // ListByDictKey 根据字典类型查询字典项
