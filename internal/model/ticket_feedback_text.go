@@ -16,8 +16,8 @@ type TicketFeedbackText struct {
 	Content string `json:"content" gorm:"type:text;not null;comment:富文本内容"`
 
 	// 服务分类（存储字典value值）
-	Category1 string `json:"category_1" gorm:"type:varchar(64);comment:一级分类（字典value）"`
-	Category2 string `json:"category_2" gorm:"type:varchar(64);comment:二级分类（字典value）"`
+	Category1 string `json:"category1" gorm:"column:category_1;type:varchar(64);comment:一级分类（字典value）"`
+	Category2 string `json:"category2" gorm:"column:category_2;type:varchar(64);comment:二级分类（字典value）"`
 }
 
 // TableName 指定表名
