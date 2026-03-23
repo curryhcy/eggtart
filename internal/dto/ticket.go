@@ -16,13 +16,13 @@ type CreateTicketReq struct {
 	Remark         string `json:"remark"`
 
 	// 一线升级专用字段
-	CallTime      string `json:"callTime"`      // source=1时必填
-	CallPhone     string `json:"callPhone"`     // source=1时必填
-	UpgradeReason string `json:"upgradeReason"` // source=1时必填
-	RelatedPolicy string `json:"relatedPolicy"`
-	ServiceRecord string `json:"serviceRecord"`
-	SeatName      string `json:"seatName"` // source=1时必填
-	SeatID        string `json:"seatId"`
+	CallTime          string `json:"callTime"`      // source=1时必填
+	CallPhone         string `json:"callPhone"`     // source=1时必填
+	UpgradeReason     string `json:"upgradeReason"` // source=1时必填
+	RelatedPolicy     string `json:"relatedPolicy"`
+	ServiceRecord     string `json:"serviceRecord"`
+	SeatName          string `json:"seatName"` // source=1时必填
+	SeatID            string `json:"seatId"`
 	PolicyholderPhone string `json:"policyholderPhone"`
 	PolicyholderName  string `json:"policyholderName"`
 
@@ -153,7 +153,8 @@ type TicketDetailResp struct {
 	CreatorID         uint64               `json:"creatorId"`
 	CreatedAt         string               `json:"createdAt"`
 	UpdatedAt         string               `json:"updatedAt"`
-	FeedbackList      []TicketFeedbackItem `json:"feedbackList"`
+	FeedbackList      []TicketFeedbackItem `json:"feedbackList,omitempty"`
+	FeedbackContent   string               `json:"feedbackContent,omitempty"`
 }
 
 // TicketFeedbackItem 工单反馈项
