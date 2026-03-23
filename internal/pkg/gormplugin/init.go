@@ -1,6 +1,8 @@
 package gormplugin
 
 import (
+	"fmt"
+
 	"eggtart-backend/pkg/logger"
 
 	"gorm.io/gorm"
@@ -23,7 +25,7 @@ func InitOperationLogPlugin(db *gorm.DB) error {
 	operationLogPlugin = NewOperationLogPlugin()
 	if err := db.Use(operationLogPlugin); err != nil {
 		logger.Errorf(nil, "注册操作日志插件失败: %v", err)
-		return err
+		return fmt.Errorf("register operation log plugin failed: %w", err)
 	}
 
 	logger.Infof(nil, "操作日志插件初始化成功")

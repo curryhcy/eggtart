@@ -35,7 +35,7 @@ type TicketRecord struct {
 	RecordTime *time.Time `json:"record_time" gorm:"type:datetime;comment:记录时间"`
 
 	// 通话信息
-	IsAnswered int `json:"is_answered" gorm:"type:tinyint;default:1;comment:是否接听:0-否,1-是"`
+	IsAnswered int `json:"is_answered" gorm:"type:tinyint;default:-1;comment:是否接听:-1-未确定,0-否,1-是"`
 	Duration   int `json:"duration" gorm:"comment:通话时长(秒)"`
 
 	// 录音信息

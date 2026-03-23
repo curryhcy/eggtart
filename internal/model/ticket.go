@@ -193,7 +193,7 @@ func (t *Ticket) GetModule() LogModule {
 func (t *Ticket) ToJSON() (string, error) {
 	bytes, err := json.Marshal(t)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("marshal ticket to json failed: %w", err)
 	}
 	return string(bytes), nil
 }

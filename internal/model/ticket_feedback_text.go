@@ -46,7 +46,7 @@ func (t *TicketFeedbackText) GetModule() LogModule {
 func (t *TicketFeedbackText) ToJSON() (string, error) {
 	bytes, err := json.Marshal(t)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("marshal ticket feedback text to json failed: %w", err)
 	}
 	return string(bytes), nil
 }

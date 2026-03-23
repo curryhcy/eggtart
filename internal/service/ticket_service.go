@@ -26,9 +26,9 @@ type TicketService interface {
 	List(ctx context.Context, req dto.TicketListReq, userID uint, username string) (*dto.TicketListResp, error)
 	Detail(ctx context.Context, req dto.TicketDetailReq) (*dto.TicketDetailResp, error)
 	Update(ctx context.Context, req dto.UpdateTicketReq, operator string, operatorID uint64) error
-	Close(ctx context.Context, req dto.CloseTicketReq, operator string, operatorID uint64) error
-	Suspend(ctx context.Context, req dto.SuspendTicketReq, operator string, operatorID uint64) error
-	Unsuspend(ctx context.Context, req dto.UnsuspendTicketReq, operator string, operatorID uint64) error
+	Close(ctx context.Context, req dto.CloseTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
+	Suspend(ctx context.Context, req dto.SuspendTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
+	Unsuspend(ctx context.Context, req dto.UnsuspendTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
 	Resume(ctx context.Context, req dto.ResumeTicketReq, operator string, operatorID uint64) error
 	AppendFeedback(ctx context.Context, req dto.AppendFeedbackReq, operator string, operatorID uint64) error
 	Assign(ctx context.Context, req dto.AssignTicketReq, operator string, operatorID uint64) error
@@ -567,69 +567,72 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 }
 
 // Close 关闭工单
-func (s *ticketService) Close(ctx context.Context, req dto.CloseTicketReq, operator string, operatorID uint64) error {
+func (s *ticketService) Close(ctx context.Context, req dto.CloseTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error) {
 	s.initRepos()
 
 	ticket, err := s.ticketRepo.FindByID(ctx, req.TicketID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if !ticket.CanClose() {
-		return errors.New("当前状态不能关闭工单")
+		return nil, errors.New("当前状态不能关闭工单")
 	}
 
 	if err := s.ticketRepo.Close(ctx, req.TicketID, req.CloseReason, req.Satisfaction, uint(operatorID)); err != nil {
-		return err
+		return nil, err
 	}
 
 	// 操作日志通过GORM钩子自动记录
 
-	return nil
+	// 返回最新工单详情
+	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
 }
 
 // Suspend 挂起工单
-func (s *ticketService) Suspend(ctx context.Context, req dto.SuspendTicketReq, operator string, operatorID uint64) error {
+func (s *ticketService) Suspend(ctx context.Context, req dto.SuspendTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error) {
 	s.initRepos()
 
 	ticket, err := s.ticketRepo.FindByID(ctx, req.TicketID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if !ticket.CanSuspend() {
-		return errors.New("当前状态不能挂起工单")
+		return nil, errors.New("当前状态不能挂起工单")
 	}
 
 	if err := s.ticketRepo.Suspend(ctx, req.TicketID, model.SuspendType(req.SuspendType), req.SuspendReason, uint(operatorID)); err != nil {
-		return err
+		return nil, err
 	}
 
 	// 操作日志通过GORM钩子自动记录
 
-	return nil
+	// 返回最新工单详情
+	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
 }
 
 // Unsuspend 解除挂起
-func (s *ticketService) Unsuspend(ctx context.Context, req dto.UnsuspendTicketReq, operator string, operatorID uint64) error {
+func (s *ticketService) Unsuspend(ctx context.Context, req dto.UnsuspendTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error) {
 	s.initRepos()
 
 	ticket, err := s.ticketRepo.FindByID(ctx, req.TicketID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if ticket.Status != model.TicketStatusSuspended {
-		return errors.New("当前状态不是挂起状态")
+		return nil, errors.New("当前状态不是挂起状态")
 	}
 
 	if err := s.ticketRepo.Unsuspend(ctx, req.TicketID, uint(operatorID)); err != nil {
-		return err
+		return nil, err
 	}
 
 	// 操作日志通过GORM钩子自动记录
 
-	return nil
+	// 返回最新工单详情
+	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
 }
 
 // Resume 恢复工单
