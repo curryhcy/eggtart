@@ -144,7 +144,7 @@ func (s *OperationLogService) GetDetail(ctx context.Context, logID uint64) (*dto
 }
 
 // GetTicketAllLogs 获取工单的所有相关操作日志
-func (s *OperationLogService) GetTicketAllLogs(ctx context.Context, ticketID string) ([]dto.OperationLogItem, error) {
+func (s *OperationLogService) GetTicketAllLogs(ctx context.Context, ticketID uint64) ([]dto.OperationLogItem, error) {
 	logs, err := s.dao.GetTicketAllLogs(ctx, ticketID)
 	if err != nil {
 		return nil, err
@@ -159,7 +159,7 @@ func (s *OperationLogService) GetTicketAllLogs(ctx context.Context, ticketID str
 }
 
 // GetTicketLogsByType 根据类型获取工单操作日志
-func (s *OperationLogService) GetTicketLogsByType(ctx context.Context, ticketID string, logType string) ([]dto.OperationLogItem, error) {
+func (s *OperationLogService) GetTicketLogsByType(ctx context.Context, ticketID uint64, logType string) ([]dto.OperationLogItem, error) {
 	var modules []model.LogModule
 
 	switch logType {

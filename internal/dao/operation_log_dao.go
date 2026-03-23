@@ -2,6 +2,7 @@ package dao
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"eggtart-backend/internal/model"
@@ -98,11 +99,12 @@ func (d *OperationLogDAO) GetByID(ctx context.Context, id uint64) (*model.Operat
 }
 
 // GetTicketAllLogs 获取工单相关的所有操作日志（包括工单本身、反馈、记录）
-func (d *OperationLogDAO) GetTicketAllLogs(ctx context.Context, ticketID string) ([]*model.OperationLog, error) {
+func (d *OperationLogDAO) GetTicketAllLogs(ctx context.Context, ticketID uint64) ([]*model.OperationLog, error) {
 	var logs []*model.OperationLog
+	ticketIDStr := fmt.Sprintf("%d", ticketID)
 	err := d.db.WithContext(ctx).
-		Where("(module = ? AND biz_id = ?) OR (module = ? AND biz_id IN (SELECT id FROM t_ticket_feedback_firstline WHERE ticket_id = ?)) OR (module = ? AND biz_id IN (SELECT id FROM t_ticket_feedback_text WHERE ticket_id = ?)) OR (module = ? AND biz_id IN (SELECT id FROM t_ticket_record WHERE ticket_id = ?))",
-			model.LogModuleTicket, ticketID,
+		Where("(module = ? AND biz_id = ?) OR (module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_feedback_firstline WHERE ticket_id = ?)) OR (module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_feedback_text WHERE ticket_id = ?)) OR (module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_record WHERE ticket_id = ?))",
+			model.LogModuleTicket, ticketIDStr,
 			model.LogModuleTicketFeedback, ticketID,
 			model.LogModuleTicketFeedback, ticketID,
 			model.LogModuleTicketRecord, ticketID).
@@ -112,7 +114,7 @@ func (d *OperationLogDAO) GetTicketAllLogs(ctx context.Context, ticketID string)
 }
 
 // GetTicketLogsByModules 根据多个模块查询工单相关日志
-func (d *OperationLogDAO) GetTicketLogsByModules(ctx context.Context, ticketID string, modules []model.LogModule) ([]*model.OperationLog, error) {
+func (d *OperationLogDAO) GetTicketLogsByModules(ctx context.Context, ticketID uint64, modules []model.LogModule) ([]*model.OperationLog, error) {
 	var logs []*model.OperationLog
 	db := d.db.WithContext(ctx).Model(&model.OperationLog{})
 
@@ -126,12 +128,13 @@ func (d *OperationLogDAO) GetTicketLogsByModules(ctx context.Context, ticketID s
 			conditions = append(conditions, "(module = ? AND biz_id = ?)")
 			params = append(params, model.LogModuleTicket, ticketID)
 		case model.LogModuleTicketFeedback:
-			conditions = append(conditions, "(module = ? AND biz_id IN (SELECT CAST(id AS CHAR) FROM t_ticket_feedback_firstline WHERE ticket_id = ?))")
+			// 使用 CONVERT 确保字符集一致
+			conditions = append(conditions, "(module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_feedback_firstline WHERE ticket_id = ?))")
 			params = append(params, model.LogModuleTicketFeedback, ticketID)
-			conditions = append(conditions, "(module = ? AND biz_id IN (SELECT CAST(id AS CHAR) FROM t_ticket_feedback_text WHERE ticket_id = ?))")
+			conditions = append(conditions, "(module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_feedback_text WHERE ticket_id = ?))")
 			params = append(params, model.LogModuleTicketFeedback, ticketID)
 		case model.LogModuleTicketRecord:
-			conditions = append(conditions, "(module = ? AND biz_id IN (SELECT CAST(id AS CHAR) FROM t_ticket_record WHERE ticket_id = ?))")
+			conditions = append(conditions, "(module = ? AND biz_id IN (SELECT CONVERT(id, CHAR) FROM t_ticket_record WHERE ticket_id = ?))")
 			params = append(params, model.LogModuleTicketRecord, ticketID)
 		}
 	}
