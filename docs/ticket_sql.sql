@@ -26,10 +26,8 @@ CREATE TABLE IF NOT EXISTS `t_ticket` (
     `complaint_phone` VARCHAR(32) NOT NULL COMMENT '投诉电话',
     `policyholder_phone` VARCHAR(32) DEFAULT NULL COMMENT '投保人手机号',
     `policyholder_name` VARCHAR(64) DEFAULT NULL COMMENT '投保人姓名',
-    `category_id1` INT DEFAULT NULL COMMENT '一级分类ID',
-    `category_name1` VARCHAR(64) DEFAULT NULL COMMENT '一级分类名称',
-    `category_id2` INT DEFAULT NULL COMMENT '二级分类ID',
-    `category_name2` VARCHAR(64) DEFAULT NULL COMMENT '二级分类名称',
+    `category_1` VARCHAR(64) DEFAULT NULL COMMENT '一级分类（字典value）',
+    `category_2` VARCHAR(64) DEFAULT NULL COMMENT '二级分类（字典value）',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '工单状态:1-待分配,2-待处理,3-处理中,4-挂起中,5-已关闭',
     `suspend_type` TINYINT DEFAULT NULL COMMENT '挂起类型:1-常规挂起,2-异常挂起',
     `suspend_reason` VARCHAR(255) DEFAULT NULL COMMENT '挂起原因',
@@ -62,7 +60,7 @@ CREATE TABLE IF NOT EXISTS `t_ticket` (
     -- 复合索引：用于业务类型查询
     KEY `idx_business_created` (`business_type`, `created_at` DESC),
     -- 复合索引：用于分类查询
-    KEY `idx_category` (`category_id1`, `category_id2`),
+    KEY `idx_category` (`category_1`, `category_2`),
     -- 软删除索引
     KEY `idx_is_deleted` (`is_deleted`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '工单主表';
@@ -76,10 +74,8 @@ CREATE TABLE IF NOT EXISTS `t_ticket_feedback_firstline` (
     `call_time` DATETIME NOT NULL COMMENT '进线时间',
     `call_phone` VARCHAR(32) NOT NULL COMMENT '进线号码',
     `upgrade_reason` VARCHAR(255) NOT NULL COMMENT '升级原因',
-    `category_id1` INT DEFAULT NULL COMMENT '一级分类ID',
-    `category_name1` VARCHAR(64) DEFAULT NULL COMMENT '一级分类名称',
-    `category_id2` INT DEFAULT NULL COMMENT '二级分类ID',
-    `category_name2` VARCHAR(64) DEFAULT NULL COMMENT '二级分类名称',
+    `category_1` VARCHAR(64) DEFAULT NULL COMMENT '一级分类（字典value）',
+    `category_2` VARCHAR(64) DEFAULT NULL COMMENT '二级分类（字典value）',
     `related_policy` VARCHAR(64) DEFAULT NULL COMMENT '关联保单',
     `service_record` TEXT COMMENT '服务记录',
     `seat_name` VARCHAR(64) NOT NULL COMMENT '接线坐席',
@@ -112,10 +108,8 @@ CREATE TABLE IF NOT EXISTS `t_ticket_feedback_text` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `ticket_id` BIGINT UNSIGNED NOT NULL COMMENT '关联工单ID',
     `content` TEXT NOT NULL COMMENT '富文本内容',
-    `category_id1` INT DEFAULT NULL COMMENT '一级分类ID',
-    `category_name1` VARCHAR(64) DEFAULT NULL COMMENT '一级分类名称',
-    `category_id2` INT DEFAULT NULL COMMENT '二级分类ID',
-    `category_name2` VARCHAR(64) DEFAULT NULL COMMENT '二级分类名称',
+    `category_1` VARCHAR(64) DEFAULT NULL COMMENT '一级分类（字典value）',
+    `category_2` VARCHAR(64) DEFAULT NULL COMMENT '二级分类（字典value）',
     `created_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人ID',
     `updated_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人ID',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',

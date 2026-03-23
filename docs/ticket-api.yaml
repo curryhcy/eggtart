@@ -68,13 +68,13 @@ components:
           description: 投保人姓名
           example: 王五
         categoryId1:
-          type: integer
-          description: 一级分类ID
-          example: 1
+          type: string
+          description: 一级分类ID（字典value值，如 insurance_feedback）
+          example: insurance_feedback
         categoryId2:
-          type: integer
-          description: 二级分类ID
-          example: 2
+          type: string
+          description: 二级分类ID（字典value值，如 pingan）
+          example: pingan
         remark:
           type: string
           description: 备注
@@ -160,9 +160,9 @@ components:
           description: 处理人ID
           example: 100
         categoryId1:
-          type: integer
-          description: 一级分类ID
-          example: 1
+          type: string
+          description: 一级分类ID（字典value值）
+          example: insurance_feedback
         startTime:
           type: string
           description: 创建开始时间
@@ -217,14 +217,14 @@ components:
           type: string
           example: 王五
         categoryId1:
-          type: integer
-          example: 1
+          type: string
+          example: insurance_feedback
         categoryName1:
           type: string
           example: 保司反馈
         categoryId2:
-          type: integer
-          example: 2
+          type: string
+          example: pingan
         categoryName2:
           type: string
           example: 平安
@@ -275,14 +275,14 @@ components:
           type: string
           example: 客户要求投诉
         categoryId1:
-          type: integer
-          example: 1
+          type: string
+          example: insurance_feedback
         categoryName1:
           type: string
           example: 保司反馈
         categoryId2:
-          type: integer
-          example: 2
+          type: string
+          example: pingan
         categoryName2:
           type: string
           example: 平安
@@ -335,14 +335,14 @@ components:
           type: string
           example: 王五
         categoryId1:
-          type: integer
-          example: 1
+          type: string
+          example: insurance_feedback
         categoryName1:
           type: string
           example: 保司反馈
         categoryId2:
-          type: integer
-          example: 2
+          type: string
+          example: pingan
         categoryName2:
           type: string
           example: 平安
@@ -929,11 +929,11 @@ paths:
                   type: string
                   example: 车险业务
                 categoryId1:
-                  type: integer
-                  example: 1
+                  type: string
+                  example: insurance_feedback
                 categoryId2:
-                  type: integer
-                  example: 2
+                  type: string
+                  example: pingan
                 remark:
                   type: string
                   example: 客户二次反馈
@@ -1139,13 +1139,13 @@ paths:
                   description: 升级原因（source=1时必填）
                   example: 客户再次投诉
                 categoryId1:
-                  type: integer
-                  description: 一级分类ID（source=1时必填）
-                  example: 1
+                  type: string
+                  description: 一级分类ID（字典value值，source=1时必填）
+                  example: insurance_feedback
                 categoryId2:
-                  type: integer
-                  description: 二级分类ID（source=1时必填）
-                  example: 2
+                  type: string
+                  description: 二级分类ID（字典value值，source=1时必填）
+                  example: pingan
                 relatedPolicy:
                   type: string
                   example: POL202403180001

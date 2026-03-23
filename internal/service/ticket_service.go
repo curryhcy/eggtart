@@ -119,12 +119,6 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		complaintTime = &t
 	}
 
-	// 查询分类名称
-	categoryName1, categoryName2, err := s.getCategoryNames(ctx, req.CategoryID1, req.CategoryID2)
-	if err != nil {
-		return nil, err
-	}
-
 	// 创建工单
 	ticket := &model.Ticket{
 		AuditModel: model.AuditModel{
@@ -137,10 +131,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		CreateType:     model.TicketCreateType(req.CreateType),
 		ComplaintTime:  complaintTime,
 		ComplaintPhone: req.ComplaintPhone,
-		CategoryID1:    req.CategoryID1,
-		CategoryName1:  categoryName1,
-		CategoryID2:    req.CategoryID2,
-		CategoryName2:  categoryName2,
+		Category1:      req.Category1,
+		Category2:      req.Category2,
 		Remark:         req.Remark,
 		Status:         model.TicketStatusPendingAssign,
 	}
@@ -162,10 +154,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			CallTime:      &callTime,
 			CallPhone:     req.CallPhone,
 			UpgradeReason: req.UpgradeReason,
-			CategoryID1:   req.CategoryID1,
-			CategoryName1: categoryName1,
-			CategoryID2:   req.CategoryID2,
-			CategoryName2: categoryName2,
+			Category1:     req.Category1,
+			Category2:     req.Category2,
 			RelatedPolicy: req.RelatedPolicy,
 			ServiceRecord: req.ServiceRecord,
 			SeatName:      req.SeatName,
@@ -198,10 +188,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			CallTime:      callTime.Format("2006-01-02 15:04:05"),
 			CallPhone:     req.CallPhone,
 			UpgradeReason: req.UpgradeReason,
-			CategoryID1:   req.CategoryID1,
-			CategoryName1: categoryName1,
-			CategoryID2:   req.CategoryID2,
-			CategoryName2: categoryName2,
+			Category1:     req.Category1,
+			Category2:     req.Category2,
 			RelatedPolicy: req.RelatedPolicy,
 			ServiceRecord: req.ServiceRecord,
 			SeatName:      req.SeatName,
@@ -234,10 +222,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		StatusName:     ticket.Status.GetStatusName(),
 		ComplaintTime:  complaintTimeStr,
 		ComplaintPhone: ticket.ComplaintPhone,
-		CategoryID1:    ticket.CategoryID1,
-		CategoryName1:  ticket.CategoryName1,
-		CategoryID2:    ticket.CategoryID2,
-		CategoryName2:  ticket.CategoryName2,
+		Category1:      ticket.Category1,
+		Category2:      ticket.Category2,
 		Remark:         ticket.Remark,
 		CreatedBy:      operator,
 		CreatorID:      operatorID,
@@ -266,37 +252,6 @@ func (s *ticketService) CheckExist(ctx context.Context, req dto.CheckTicketExist
 		Status:     int(ticket.Status),
 		StatusName: ticket.Status.GetStatusName(),
 	}, nil
-}
-
-// getCategoryNames 获取分类名称
-func (s *ticketService) getCategoryNames(ctx context.Context, categoryID1, categoryID2 int) (string, string, error) {
-	// 查询一级分类名称
-	items1, err := s.dictRepo.ListByDictKey(ctx, "serviceCategoryL1")
-	if err != nil {
-		return "", "", err
-	}
-	var categoryName1 string
-	for _, item := range items1 {
-		if item.Value == strconv.Itoa(categoryID1) {
-			categoryName1 = item.Label
-			break
-		}
-	}
-
-	// 查询二级分类名称
-	items2, err := s.dictRepo.ListByDictKeyAndGroup(ctx, "serviceCategoryL2", strconv.Itoa(categoryID1))
-	if err != nil {
-		return "", "", err
-	}
-	var categoryName2 string
-	for _, item := range items2 {
-		if item.Value == strconv.Itoa(categoryID2) {
-			categoryName2 = item.Label
-			break
-		}
-	}
-
-	return categoryName1, categoryName2, nil
 }
 
 // List 工单列表
@@ -331,7 +286,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		Status:            req.Status,
 		StatusList:        req.StatusList,
 		AssigneeID:        assigneeID,
-		CategoryID1:       req.CategoryID1,
+		Category1:         req.Category1,
 		StartTime:         startTime,
 		EndTime:           endTime,
 		Page:              req.Page,
@@ -348,6 +303,8 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 
 	list := make([]dto.TicketListItem, 0, len(tickets))
 	for _, ticket := range tickets {
+		// 获取分类label
+		label1, label2 := s.getCategoryLabels(ctx, ticket.Category1, ticket.Category2)
 		list = append(list, dto.TicketListItem{
 			TicketID:          uint64(ticket.ID),
 			TicketNo:          ticket.TicketNo,
@@ -359,10 +316,10 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 			ComplaintPhone:    ticket.ComplaintPhone,
 			PolicyholderPhone: ticket.PolicyholderPhone,
 			PolicyholderName:  ticket.PolicyholderName,
-			CategoryID1:       ticket.CategoryID1,
-			CategoryName1:     ticket.CategoryName1,
-			CategoryID2:       ticket.CategoryID2,
-			CategoryName2:     ticket.CategoryName2,
+			Category1:         ticket.Category1,
+			CategoryLabel1:    label1,
+			Category2:         ticket.Category2,
+			CategoryLabel2:    label2,
 			AssigneeID:        ticket.AssigneeID,
 			AssigneeName:      ticket.AssigneeName,
 			CreatedBy:         strconv.Itoa(int(ticket.CreatedBy)),
@@ -377,6 +334,78 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		Page:     req.Page,
 		PageSize: req.PageSize,
 	}, nil
+}
+
+// getCategoryLabels 获取分类的label值
+func (s *ticketService) getCategoryLabels(ctx context.Context, category1, category2 string) (string, string) {
+	var label1, label2 string
+
+	// 查询一级分类label
+	if category1 != "" {
+		label1, _ = s.getDictLabelByValue(ctx, "serviceCategoryL1", category1, "")
+	}
+
+	// 查询二级分类label
+	if category2 != "" {
+		label2, _ = s.getDictLabelByValue(ctx, "serviceCategoryL2", category2, category1)
+	}
+
+	return label1, label2
+}
+
+// getDictLabelByValue 根据字典value获取label（支持根据data_type进行类型转换）
+func (s *ticketService) getDictLabelByValue(ctx context.Context, dictKey, value, group string) (string, error) {
+	// 获取字典类型信息
+	dictType, err := s.dictRepo.GetDictType(ctx, dictKey)
+	if err != nil {
+		return "", err
+	}
+
+	// 根据是否有group选择查询方法
+	var items []*dao.SysDictItem
+	if group != "" {
+		items, err = s.dictRepo.ListByDictKeyAndGroup(ctx, dictKey, group)
+	} else {
+		items, err = s.dictRepo.ListByDictKey(ctx, dictKey)
+	}
+	if err != nil {
+		return "", err
+	}
+
+	// 根据data_type进行value比较
+	for _, item := range items {
+		if s.compareDictValue(item.Value, value, dictType.DataType) {
+			return item.Label, nil
+		}
+	}
+
+	return "", nil
+}
+
+// compareDictValue 根据data_type比较字典value
+func (s *ticketService) compareDictValue(dictValue, compareValue, dataType string) bool {
+	switch dataType {
+	case "int", "integer", "number":
+		// 数字类型：将字符串转换为数字后比较
+		dv, err1 := strconv.Atoi(dictValue)
+		cv, err2 := strconv.Atoi(compareValue)
+		if err1 == nil && err2 == nil {
+			return dv == cv
+		}
+		// 转换失败则按字符串比较
+		return dictValue == compareValue
+	case "bool", "boolean":
+		// 布尔类型
+		dv, err1 := strconv.ParseBool(dictValue)
+		cv, err2 := strconv.ParseBool(compareValue)
+		if err1 == nil && err2 == nil {
+			return dv == cv
+		}
+		return dictValue == compareValue
+	default:
+		// 默认按字符串比较
+		return dictValue == compareValue
+	}
 }
 
 // isAdmin 检查用户是否为管理员
@@ -411,20 +440,22 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 		feedbacks, err := s.feedbackFirstLineRepo.ListByTicketID(ctx, uint64(ticket.ID))
 		if err == nil {
 			for _, f := range feedbacks {
+				// 获取反馈中的分类label
+				fLabel1, fLabel2 := s.getCategoryLabels(ctx, f.Category1, f.Category2)
 				feedbackList = append(feedbackList, dto.TicketFeedbackItem{
-					FeedbackID:    uint64(f.ID),
-					CallTime:      dto.FormatTime(f.CallTime),
-					CallPhone:     f.CallPhone,
-					UpgradeReason: f.UpgradeReason,
-					CategoryID1:   f.CategoryID1,
-					CategoryName1: f.CategoryName1,
-					CategoryID2:   f.CategoryID2,
-					CategoryName2: f.CategoryName2,
-					RelatedPolicy: f.RelatedPolicy,
-					ServiceRecord: f.ServiceRecord,
-					SeatName:      f.SeatName,
-					CreatedBy:     strconv.Itoa(int(f.CreatedBy)),
-					CreatedAt:     dto.FormatTime(&f.CreatedAt),
+					FeedbackID:     uint64(f.ID),
+					CallTime:       dto.FormatTime(f.CallTime),
+					CallPhone:      f.CallPhone,
+					UpgradeReason:  f.UpgradeReason,
+					Category1:      f.Category1,
+					CategoryLabel1: fLabel1,
+					Category2:      f.Category2,
+					CategoryLabel2: fLabel2,
+					RelatedPolicy:  f.RelatedPolicy,
+					ServiceRecord:  f.ServiceRecord,
+					SeatName:       f.SeatName,
+					CreatedBy:      strconv.Itoa(int(f.CreatedBy)),
+					CreatedAt:      dto.FormatTime(&f.CreatedAt),
 				})
 			}
 		}
@@ -442,6 +473,9 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 		}
 	}
 
+	// 获取分类label
+	label1, label2 := s.getCategoryLabels(ctx, ticket.Category1, ticket.Category2)
+
 	return &dto.TicketDetailResp{
 		TicketID:          uint64(ticket.ID),
 		TicketNo:          ticket.TicketNo,
@@ -456,10 +490,10 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 		ComplaintPhone:    ticket.ComplaintPhone,
 		PolicyholderPhone: ticket.PolicyholderPhone,
 		PolicyholderName:  ticket.PolicyholderName,
-		CategoryID1:       ticket.CategoryID1,
-		CategoryName1:     ticket.CategoryName1,
-		CategoryID2:       ticket.CategoryID2,
-		CategoryName2:     ticket.CategoryName2,
+		Category1:         ticket.Category1,
+		CategoryLabel1:    label1,
+		Category2:         ticket.Category2,
+		CategoryLabel2:    label2,
 		AssigneeID:        ticket.AssigneeID,
 		AssigneeName:      ticket.AssigneeName,
 		SuspendType:       int(ticket.SuspendType),
@@ -510,11 +544,11 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	if req.BusinessType != "" {
 		ticket.BusinessType = req.BusinessType
 	}
-	if req.CategoryID1 > 0 {
-		ticket.CategoryID1 = req.CategoryID1
+	if req.Category1 != "" {
+		ticket.Category1 = req.Category1
 	}
-	if req.CategoryID2 > 0 {
-		ticket.CategoryID2 = req.CategoryID2
+	if req.Category2 != "" {
+		ticket.Category2 = req.Category2
 	}
 	if req.Remark != "" {
 		ticket.Remark = req.Remark
@@ -633,12 +667,6 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 		return errors.New("已关闭工单不能追加反馈")
 	}
 
-	// 查询分类名称
-	categoryName1, categoryName2, err := s.getCategoryNames(ctx, req.CategoryID1, req.CategoryID2)
-	if err != nil {
-		return err
-	}
-
 	// 创建反馈内容
 	if ticket.Source == model.TicketSourceFirstLine {
 		callTime, _ := time.Parse("2006-01-02 15:04:05", req.CallTime)
@@ -651,10 +679,8 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 			CallTime:      &callTime,
 			CallPhone:     req.CallPhone,
 			UpgradeReason: req.UpgradeReason,
-			CategoryID1:   req.CategoryID1,
-			CategoryName1: categoryName1,
-			CategoryID2:   req.CategoryID2,
-			CategoryName2: categoryName2,
+			Category1:     req.Category1,
+			Category2:     req.Category2,
 			RelatedPolicy: req.RelatedPolicy,
 			ServiceRecord: req.ServiceRecord,
 			SeatName:      req.SeatName,

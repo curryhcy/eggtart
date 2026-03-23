@@ -24,9 +24,9 @@ type DictDataResp struct {
 
 // DictDataItem 字典数据项
 type DictDataItem struct {
-	Value string `json:"value"`
-	Label string `json:"label"`
-	Sort  int    `json:"sort"`
+	Value interface{} `json:"value"`
+	Label string      `json:"label"`
+	Sort  int         `json:"sort"`
 }
 
 // DictCascadeReq 级联字典请求
@@ -42,7 +42,8 @@ type DictCascadeResp struct {
 
 // DictCascadeItem 级联字典项
 type DictCascadeItem struct {
-	Value    string            `json:"value"`
-	Label    string            `json:"label"`
-	Children []DictDataItem    `json:"children"`
+	Value    interface{}    `json:"value"`
+	Label    string         `json:"label"`
+	Sort     int            `json:"sort"`
+	Children []DictDataItem `json:"children"`
 }
