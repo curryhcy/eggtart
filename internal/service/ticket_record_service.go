@@ -70,10 +70,11 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 	// 生成工单记录编号
 	recordNo := GenerateTicketRecordNo()
 
-	// 解析记录时间
+	// 解析记录时间（使用本地时区）
 	var recordTime *time.Time
 	if req.RecordTime != "" {
-		t, err := time.Parse("2006-01-02 15:04:05", req.RecordTime)
+		loc, _ := time.LoadLocation("Asia/Shanghai")
+		t, err := time.ParseInLocation("2006-01-02 15:04:05", req.RecordTime, loc)
 		if err != nil {
 			return nil, errors.New("记录时间格式错误，正确格式：2006-01-02 15:04:05")
 		}

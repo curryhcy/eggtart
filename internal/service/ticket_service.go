@@ -110,10 +110,11 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		return nil, err
 	}
 
-	// 解析投诉时间
+	// 解析投诉时间（使用本地时区）
 	var complaintTime *time.Time
 	if req.ComplaintTime != "" {
-		t, err := time.Parse("2006-01-02 15:04:05", req.ComplaintTime)
+		loc, _ := time.LoadLocation("Asia/Shanghai")
+		t, err := time.ParseInLocation("2006-01-02 15:04:05", req.ComplaintTime, loc)
 		if err != nil {
 			return nil, errors.New("投诉时间格式错误")
 		}
@@ -147,7 +148,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 
 	// 创建反馈内容
 	if req.Source == 1 { // 一线升级
-		callTime, _ := time.Parse("2006-01-02 15:04:05", req.CallTime)
+		loc, _ := time.LoadLocation("Asia/Shanghai")
+		callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
 		feedback := &model.TicketFeedbackFirstLine{
 			AuditModel: model.AuditModel{
 				CreatedBy: uint(operatorID),
@@ -188,14 +190,19 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 	// 构建反馈列表
 	var feedbackList []dto.TicketFeedbackItem
 	if req.Source == 1 {
-		callTime, _ := time.Parse("2006-01-02 15:04:05", req.CallTime)
+		loc, _ := time.LoadLocation("Asia/Shanghai")
+		callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
+		var relatedPolicys []string
+		if req.RelatedPolicy != "" {
+			relatedPolicys = strings.Split(req.RelatedPolicy, ",")
+		}
 		feedbackList = append(feedbackList, dto.TicketFeedbackItem{
 			CallTime:      callTime.Format("2006-01-02 15:04:05"),
 			CallPhone:     req.CallPhone,
 			UpgradeReason: req.UpgradeReason,
 			Category1:     req.Category1,
 			Category2:     req.Category2,
-			RelatedPolicy: req.RelatedPolicy,
+			RelatedPolicy: relatedPolicys,
 			ServiceRecord: req.ServiceRecord,
 			SeatName:      req.SeatName,
 			CreatedBy:     operator,
@@ -214,6 +221,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 	if ticket.ComplaintTime != nil {
 		complaintTimeStr = ticket.ComplaintTime.Format("2006-01-02 15:04:05")
 	}
+
+	// 操作日志通过GORM钩子自动记录
 
 	return &dto.CreateTicketResp{
 		TicketID:       uint64(ticket.ID),
@@ -264,19 +273,20 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 	s.initRepos()
 
 	var startTime, endTime *time.Time
+	loc, _ := time.LoadLocation("Asia/Shanghai")
 	if req.StartTime != "" {
 		// 尝试解析完整时间格式，失败则尝试日期格式
-		t, err := time.Parse("2006-01-02 15:04:05", req.StartTime)
+		t, err := time.ParseInLocation("2006-01-02 15:04:05", req.StartTime, loc)
 		if err != nil {
-			t, _ = time.Parse("2006-01-02", req.StartTime)
+			t, _ = time.ParseInLocation("2006-01-02", req.StartTime, loc)
 		}
 		startTime = &t
 	}
 	if req.EndTime != "" {
 		// 尝试解析完整时间格式，失败则尝试日期格式
-		t, err := time.Parse("2006-01-02 15:04:05", req.EndTime)
+		t, err := time.ParseInLocation("2006-01-02 15:04:05", req.EndTime, loc)
 		if err != nil {
-			t, _ = time.Parse("2006-01-02", req.EndTime)
+			t, _ = time.ParseInLocation("2006-01-02", req.EndTime, loc)
 		}
 		endTime = &t
 	}
@@ -456,16 +466,16 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 			for _, f := range feedbacks {
 				// 获取反馈中的分类label
 				fLabel1, fLabel2 := s.getCategoryLabels(ctx, f.Category1, f.Category2)
-				relatedPolicy := f.RelatedPolicy
-				if relatedPolicy != "" {
-					relatedPolicy = strings.Split(relatedPolicy, ",")[0]
+				relatedPolicys := []string{}
+				if f.RelatedPolicy != "" {
+					relatedPolicys = strings.Split(f.RelatedPolicy, ",")
 				}
 				feedbackList = append(feedbackList, dto.TicketFeedbackItem{
 					FeedbackID:     uint64(f.ID),
 					CallTime:       dto.FormatTime(f.CallTime),
 					CallPhone:      f.CallPhone,
 					UpgradeReason:  f.UpgradeReason,
-					RelatedPolicy:  relatedPolicy,
+					RelatedPolicy:  relatedPolicys,
 					Category1:      f.Category1,
 					CategoryLabel1: fLabel1,
 					Category2:      f.Category2,
@@ -618,6 +628,7 @@ func (s *ticketService) Suspend(ctx context.Context, req dto.SuspendTicketReq, o
 		return nil, errors.New("当前状态不能挂起工单")
 	}
 
+	// 保存挂起前的数据
 	if err := s.ticketRepo.Suspend(ctx, req.TicketID, model.SuspendType(req.SuspendType), req.SuspendReason, uint(operatorID)); err != nil {
 		return nil, err
 	}
@@ -688,7 +699,8 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 
 	// 创建反馈内容
 	if ticket.Source == model.TicketSourceFirstLine {
-		callTime, _ := time.Parse("2006-01-02 15:04:05", req.CallTime)
+		loc, _ := time.LoadLocation("Asia/Shanghai")
+		callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
 		feedback := &model.TicketFeedbackFirstLine{
 			AuditModel: model.AuditModel{
 				CreatedBy: uint(operatorID),

@@ -293,6 +293,7 @@ func operationLogRoutes(group *gin.RouterGroup, ctrl *controller.OperationLogCon
 		log.GET("/list", ctrl.List)
 		log.GET("/detail", ctrl.Detail)
 		log.GET("/ticket", ctrl.ListByTicket)
+		log.GET("/ticketLogs", ctrl.ListTicketLogs)
 	}
 }
 
