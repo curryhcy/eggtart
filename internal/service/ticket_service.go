@@ -175,6 +175,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			},
 			TicketID: uint64(ticket.ID),
 			Content:  req.FeedbackContent,
+			Category1: req.Category1,
+			Category2: req.Category2,
 		}
 		if err := s.feedbackTextRepo.Create(ctx, feedback); err != nil {
 			logger.Errorf(nil, "创建反馈内容失败: %v", err)
