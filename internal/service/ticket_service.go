@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -125,16 +126,16 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			CreatedBy: uint(operatorID),
 			UpdatedBy: uint(operatorID),
 		},
-		TicketNo:       ticketNo,
-		BusinessType:   req.BusinessType,
-		Source:         model.TicketSource(req.Source),
-		CreateType:     model.TicketCreateType(req.CreateType),
-		ComplaintTime:  complaintTime,
-		ComplaintPhone: req.ComplaintPhone,
-		Category1:      req.Category1,
-		Category2:      req.Category2,
-		Remark:         req.Remark,
-		Status:         model.TicketStatusPendingAssign,
+		TicketNo:          ticketNo,
+		BusinessType:      req.BusinessType,
+		Source:            model.TicketSource(req.Source),
+		CreateType:        model.TicketCreateType(req.CreateType),
+		ComplaintTime:     complaintTime,
+		ComplaintPhone:    req.ComplaintPhone,
+		Category1:         req.Category1,
+		Category2:         req.Category2,
+		Remark:            req.Remark,
+		Status:            model.TicketStatusPendingAssign,
 		PolicyholderPhone: req.PolicyholderPhone,
 		PolicyholderName:  req.PolicyholderName,
 	}
@@ -173,8 +174,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 				CreatedBy: uint(operatorID),
 				UpdatedBy: uint(operatorID),
 			},
-			TicketID: uint64(ticket.ID),
-			Content:  req.FeedbackContent,
+			TicketID:  uint64(ticket.ID),
+			Content:   req.FeedbackContent,
 			Category1: req.Category1,
 			Category2: req.Category2,
 		}
@@ -447,23 +448,28 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 	}
 
 	// 查询反馈内容
-	feedbackList := make([]dto.TicketFeedbackItem, 0)
+	var feedbackList []dto.TicketFeedbackItem
+	var feedbackContent string
 	if ticket.Source == model.TicketSourceFirstLine {
 		feedbacks, err := s.feedbackFirstLineRepo.ListByTicketID(ctx, uint64(ticket.ID))
 		if err == nil {
 			for _, f := range feedbacks {
 				// 获取反馈中的分类label
 				fLabel1, fLabel2 := s.getCategoryLabels(ctx, f.Category1, f.Category2)
+				relatedPolicy := f.RelatedPolicy
+				if relatedPolicy != "" {
+					relatedPolicy = strings.Split(relatedPolicy, ",")[0]
+				}
 				feedbackList = append(feedbackList, dto.TicketFeedbackItem{
 					FeedbackID:     uint64(f.ID),
 					CallTime:       dto.FormatTime(f.CallTime),
 					CallPhone:      f.CallPhone,
 					UpgradeReason:  f.UpgradeReason,
+					RelatedPolicy:  relatedPolicy,
 					Category1:      f.Category1,
 					CategoryLabel1: fLabel1,
 					Category2:      f.Category2,
 					CategoryLabel2: fLabel2,
-					RelatedPolicy:  f.RelatedPolicy,
 					ServiceRecord:  f.ServiceRecord,
 					SeatName:       f.SeatName,
 					CreatedBy:      strconv.Itoa(int(f.CreatedBy)),
@@ -473,15 +479,8 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 		}
 	} else {
 		feedbacks, err := s.feedbackTextRepo.ListByTicketID(ctx, uint64(ticket.ID))
-		if err == nil {
-			for _, f := range feedbacks {
-				feedbackList = append(feedbackList, dto.TicketFeedbackItem{
-					FeedbackID: uint64(f.ID),
-					Content:    f.Content,
-					CreatedBy:  strconv.Itoa(int(f.CreatedBy)),
-					CreatedAt:  dto.FormatTime(&f.CreatedAt),
-				})
-			}
+		if err == nil && len(feedbacks) > 0 {
+			feedbackContent = feedbacks[0].Content
 		}
 	}
 
@@ -521,6 +520,7 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 		CreatedAt:         dto.FormatTime(&ticket.CreatedAt),
 		UpdatedAt:         dto.FormatTime(&ticket.UpdatedAt),
 		FeedbackList:      feedbackList,
+		FeedbackContent:   feedbackContent,
 	}, nil
 }
 
@@ -572,6 +572,10 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	ctx = gormplugin.WithBeforeData(ctx, &beforeData)
 
 	if err := s.ticketRepo.Update(ctx, ticket); err != nil {
+		return err
+	}
+
+	if err := s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusProcessing, uint(operatorID)); err != nil {
 		return err
 	}
 

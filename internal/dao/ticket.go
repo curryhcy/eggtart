@@ -212,7 +212,7 @@ func (r *ticketRepository) Unsuspend(ctx context.Context, id uint64, updatedBy u
 		Model(&model.Ticket{}).
 		Where("id = ?", id).
 		Updates(map[string]interface{}{
-			"status":         model.TicketStatusPending,
+			"status":         model.TicketStatusProcessing,
 			"suspend_type":   0,
 			"suspend_reason": "",
 			"updated_by":     updatedBy,

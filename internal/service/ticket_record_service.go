@@ -102,6 +102,11 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 		return nil, err
 	}
 
+	if err := s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusProcessing, uint(operatorID)); err != nil {
+		logger.Errorf(nil, "更新工单状态失败: %v", err)
+		return nil, err
+	}
+
 	return &dto.CreateTicketRecordResp{
 		RecordID:   uint64(record.ID),
 		RecordNo:   record.RecordNo,
