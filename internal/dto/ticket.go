@@ -194,7 +194,7 @@ type CloseTicketReq struct {
 type SuspendTicketReq struct {
 	TicketID      uint64 `json:"ticketId" binding:"required"`
 	SuspendType   int    `json:"suspendType" binding:"required,oneof=1 2"` // 1-常规挂起 2-异常挂起
-	SuspendReason string `json:"suspendReason" binding:"required"`
+	SuspendReason string `json:"suspendReason" binding:"omitempty"`
 }
 
 // UnsuspendTicketReq 解除挂起请求
