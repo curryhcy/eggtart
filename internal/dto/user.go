@@ -47,7 +47,11 @@ func (b *BoolInt) UnmarshalJSON(data []byte) error {
 
 // MarshalJSON to produce numeric JSON
 func (b BoolInt) MarshalJSON() ([]byte, error) {
-	return json.Marshal(int(b))
+	v, err := json.Marshal(int(b))
+	if err != nil {
+		return nil, fmt.Errorf("marshal BoolInt: %w", err)
+	}
+	return v, nil
 }
 
 type UserRequest struct {

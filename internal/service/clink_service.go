@@ -4,6 +4,7 @@ import (
 	"context"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/pkg/client/clinkcc"
+	"fmt"
 	"sync"
 )
 
@@ -44,7 +45,7 @@ func (s *clinkService) GetAuthToken(ctx context.Context, req *dto.GetClinkAuthTo
 		Username: req.Username,
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get clink auth token: %w", err)
 	}
 	return &dto.GetClinkAuthTokenResponse{
 		RequestId: resp.RequestId,
@@ -66,7 +67,7 @@ func (s *clinkService) GetAgentToken(ctx context.Context, req *dto.GetClinkAgent
 		AuthToken: res.AuthToken,
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("get clink agent token: %w", err)
 	}
 	return &dto.GetClinkAgentTokenResponse{
 		RequestId:  resp.RequestId,
@@ -76,17 +77,29 @@ func (s *clinkService) GetAgentToken(ctx context.Context, req *dto.GetClinkAgent
 
 func (s *clinkService) ListQueues(ctx context.Context) (*clinkcc.ListQueuesResponse, error) {
 	clinkccClient := clinkcc.GetClient()
-	return clinkccClient.ListQueues()
+	resp, err := clinkccClient.ListQueues()
+	if err != nil {
+		return nil, fmt.Errorf("list clink queues: %w", err)
+	}
+	return resp, nil
 }
 
 func (s *clinkService) CreateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error) {
 	clinkccClient := clinkcc.GetClient()
-	return clinkccClient.CreateClient(req)
+	resp, err := clinkccClient.CreateClient(req)
+	if err != nil {
+		return nil, fmt.Errorf("create clink client: %w", err)
+	}
+	return resp, nil
 }
 
 func (s *clinkService) CreateExten(ctx context.Context, req *clinkcc.CreateExtenRequest) (*clinkcc.CreateExtenResponse, error) {
 	clinkccClient := clinkcc.GetClient()
-	return clinkccClient.CreateExten(req)
+	resp, err := clinkccClient.CreateExten(req)
+	if err != nil {
+		return nil, fmt.Errorf("create clink exten: %w", err)
+	}
+	return resp, nil
 }
 
 func (s *clinkService) UpdateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error) {

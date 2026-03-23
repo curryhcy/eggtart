@@ -153,7 +153,7 @@ func (s *agentProfileService) CreateOrUpdate(ctx context.Context, req dto.AgentP
 	// 获取现有档案
 	existing, err := s.profileRepo.FindByUserID(ctx, req.UserID)
 	if err != nil {
-		return err
+		return fmt.Errorf("find agent profile by userID: %w", err)
 	}
 
 	// 更新字段（只更新传入的字段）
@@ -194,7 +194,10 @@ func (s *agentProfileService) CreateOrUpdate(ctx context.Context, req dto.AgentP
 		profile.UpdatedBy = operatorID
 	}
 
-	return s.profileRepo.CreateOrUpdate(ctx, profile)
+	if err := s.profileRepo.CreateOrUpdate(ctx, profile); err != nil {
+		return fmt.Errorf("create or update agent profile: %w", err)
+	}
+	return nil
 }
 
 // BatchUpdate 批量更新坐席档案
