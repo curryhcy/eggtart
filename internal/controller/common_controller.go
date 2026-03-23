@@ -34,7 +34,11 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请上传文件"))
 		return
 	}
-	defer file.Close()
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			logger.Errorf(nil, "关闭上传文件失败: %v", closeErr)
+		}
+	}()
 
 	// 获取文件类型
 	fileType := ctx.PostForm("fileType")

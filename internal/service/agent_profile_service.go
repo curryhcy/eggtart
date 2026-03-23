@@ -58,13 +58,13 @@ func (s *agentProfileService) GetByUserID(ctx context.Context, userID uint) (*dt
 	// 获取坐席档案
 	profile, err := s.profileRepo.FindByUserID(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("find agent profile by user id failed: %w", err)
 	}
 
 	// 获取用户信息
 	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("find user by id failed: %w", err)
 	}
 
 	return s.convertToResp(profile, user), nil
@@ -84,7 +84,7 @@ func (s *agentProfileService) List(ctx context.Context, req dto.AgentProfileQuer
 
 	users, total, err := s.userRepo.FindAllByParams(ctx, userReq)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("find users by params failed: %w", err)
 	}
 
 	// 批量获取用户ID

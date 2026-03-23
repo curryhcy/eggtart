@@ -5,7 +5,7 @@ type CreateTicketRecordReq struct {
 	TicketID      uint64 `json:"ticketId" binding:"required"`
 	RecordType    int    `json:"recordType" binding:"required,oneof=1 2 3"` // 1-手动记录 2-上传录音 3-外呼记录
 	RecordTime    string `json:"recordTime"`                                // 记录时间，格式：2006-01-02 15:04:05，为空则取当前时间
-	IsAnswered    int    `json:"isAnswered"`                                // 0-否 1-是，默认1
+	IsAnswered    int    `json:"isAnswered"`                                // 是否接听：-1-未确定，0-否，1-是，默认-1
 	Duration      int    `json:"duration"`                                  // 通话时长（秒）
 	RecordingURL  string `json:"recordingUrl"`                              // 录音URL
 	RecordingName string `json:"recordingName"`                             // 录音文件名

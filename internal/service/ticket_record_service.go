@@ -90,7 +90,7 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 		CallID:        req.CallID,
 		RecordType:    model.TicketRecordType(req.RecordType),
 		RecordTime:    recordTime,
-		IsAnswered:    req.IsAnswered,
+		IsAnswered:    -1, // 默认未确定，有通话记录时才更新为0或1
 		Duration:      req.Duration,
 		RecordingURL:  req.RecordingURL,
 		RecordingName: req.RecordingName,
@@ -175,8 +175,8 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 					CallerPhone:   callDetail.CallerPhone,
 					CalleePhone:   callDetail.CalleePhone,
 				}
-				// 同步更新工单记录表的字段（如果为空）
-				if record.IsAnswered == 0 && isAnswered == 1 {
+				// 同步更新工单记录表的字段（如果未确定）
+				if record.IsAnswered == -1 && isAnswered >= 0 {
 					record.IsAnswered = isAnswered
 				}
 				if record.Duration == 0 && callDetail.DurationSeconds > 0 {

@@ -59,7 +59,7 @@ func (t *TicketFeedbackFirstLine) GetModule() LogModule {
 func (t *TicketFeedbackFirstLine) ToJSON() (string, error) {
 	bytes, err := json.Marshal(t)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("marshal ticket feedback firstline to json failed: %w", err)
 	}
 	return string(bytes), nil
 }

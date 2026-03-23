@@ -3,6 +3,7 @@ package gormplugin
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -62,13 +63,13 @@ func (p *OperationLogPlugin) Name() string {
 func (p *OperationLogPlugin) Initialize(db *gorm.DB) error {
 	// 注册回调函数
 	if err := db.Callback().Create().After("gorm:create").Register("operation_log:create", p.afterCreate); err != nil {
-		return err
+		return fmt.Errorf("register create callback failed: %w", err)
 	}
 	if err := db.Callback().Update().After("gorm:update").Register("operation_log:update", p.afterUpdate); err != nil {
-		return err
+		return fmt.Errorf("register update callback failed: %w", err)
 	}
 	if err := db.Callback().Delete().After("gorm:delete").Register("operation_log:delete", p.afterDelete); err != nil {
-		return err
+		return fmt.Errorf("register delete callback failed: %w", err)
 	}
 
 	return nil

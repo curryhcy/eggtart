@@ -153,12 +153,13 @@ func (c *TicketController) Close(ctx *gin.Context) {
 	logCtx := c.buildLogContext(ctx)
 	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
 
-	if err := c.ticketService.Close(contextWithLog, req, operator, operatorID); err != nil {
+	resp, err := c.ticketService.Close(contextWithLog, req, operator, operatorID)
+	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
 // Suspend 挂起工单
@@ -176,12 +177,13 @@ func (c *TicketController) Suspend(ctx *gin.Context) {
 	logCtx := c.buildLogContext(ctx)
 	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
 
-	if err := c.ticketService.Suspend(contextWithLog, req, operator, operatorID); err != nil {
+	resp, err := c.ticketService.Suspend(contextWithLog, req, operator, operatorID)
+	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
 // Unsuspend 解除挂起
@@ -199,12 +201,13 @@ func (c *TicketController) Unsuspend(ctx *gin.Context) {
 	logCtx := c.buildLogContext(ctx)
 	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
 
-	if err := c.ticketService.Unsuspend(contextWithLog, req, operator, operatorID); err != nil {
+	resp, err := c.ticketService.Unsuspend(contextWithLog, req, operator, operatorID)
+	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
 // Resume 恢复工单
