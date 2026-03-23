@@ -3,11 +3,11 @@ package dto
 // OperationLogListReq 操作日志列表请求
 type OperationLogListReq struct {
 	PageReq
-	Module     string `form:"module"`      // 业务模块:ticket/ticket_feedback/service_record
-	BizID      string `form:"bizId"`       // 业务ID
-	BizNo      string `form:"bizNo"`       // 业务编号
-	Action     int    `form:"action"`      // 操作类型:1-新增,2-修改,3-删除
-	OperatorID uint64 `form:"operatorId"`  // 操作人ID
+	Module     string `form:"module"`     // 业务模块:ticket/ticket_feedback/service_record
+	BizID      string `form:"bizId"`      // 业务ID
+	BizNo      string `form:"bizNo"`      // 业务编号
+	Action     int    `form:"action"`     // 操作类型:1-新增,2-修改,3-删除
+	OperatorID uint64 `form:"operatorId"` // 操作人ID
 }
 
 // OperationLogListResp 操作日志列表响应
@@ -21,21 +21,21 @@ type OperationLogListResp struct {
 // OperationLogItem 操作日志项
 type OperationLogItem struct {
 	LogID         uint64 `json:"logId"`
-	Module        string `json:"module"`        // 业务模块
-	ModuleName    string `json:"moduleName"`    // 模块名称
-	Action        int    `json:"action"`        // 操作类型
-	ActionName    string `json:"actionName"`    // 操作类型名称
-	BizID         string `json:"bizId"`         // 业务ID
-	BizNo         string `json:"bizNo"`         // 业务编号
-	OperatorID    uint64 `json:"operatorId"`    // 操作人ID
-	OperatorName  string `json:"operatorName"`  // 操作人姓名
-	OperationDesc string `json:"operationDesc"` // 操作记录描述
-	BeforeData    string `json:"beforeData,omitempty"`    // 操作前数据
-	AfterData     string `json:"afterData,omitempty"`     // 操作后数据
-	DiffData      string `json:"diffData,omitempty"`      // 变更差异
-	IPAddress     string `json:"ipAddress,omitempty"`     // IP地址
-	RequestURL    string `json:"requestUrl,omitempty"`    // 请求URL
-	CreatedAt     string `json:"createdAt"`     // 操作时间
+	Module        string `json:"module"`               // 业务模块
+	ModuleName    string `json:"moduleName"`           // 模块名称
+	Action        int    `json:"action"`               // 操作类型
+	ActionName    string `json:"actionName"`           // 操作类型名称
+	BizID         string `json:"bizId"`                // 业务ID
+	BizNo         string `json:"bizNo"`                // 业务编号
+	OperatorID    uint64 `json:"operatorId"`           // 操作人ID
+	OperatorName  string `json:"operatorName"`         // 操作人姓名
+	OperationDesc string `json:"operationDesc"`        // 操作记录描述
+	BeforeData    string `json:"beforeData,omitempty"` // 操作前数据
+	AfterData     string `json:"afterData,omitempty"`  // 操作后数据
+	DiffData      string `json:"diffData,omitempty"`   // 变更差异
+	IPAddress     string `json:"ipAddress,omitempty"`  // IP地址
+	RequestURL    string `json:"requestUrl,omitempty"` // 请求URL
+	CreatedAt     string `json:"createdAt"`            // 操作时间
 }
 
 // OperationLogDetailReq 操作日志详情请求
@@ -70,7 +70,7 @@ type OperationLogDetailResp struct {
 
 // TicketLogListReq 工单日志列表请求
 type TicketLogListReq struct {
-	TicketID string `form:"ticketId" binding:"required"` // 工单ID
+	TicketID uint64 `form:"ticketId" binding:"required"` // 工单ID
 	LogType  string `form:"logType"`                     // 日志类型：all-全部, ticket-工单操作, feedback-反馈, record-记录
 }
 

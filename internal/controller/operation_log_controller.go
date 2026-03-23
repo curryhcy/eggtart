@@ -147,7 +147,7 @@ func (c *OperationLogController) ListByTicket(ctx *gin.Context) {
 // @Tags 操作日志
 // @Accept json
 // @Produce json
-// @Param ticketId query string true "工单ID"
+// @Param ticketId query int true "工单ID"
 // @Param logType query string false "日志类型：all-全部(默认), ticket-工单操作, feedback-反馈, record-记录"
 // @Success 200 {object} dto.Response{data=dto.TicketLogListResp}
 // @Router /api/operationLog/ticketLogs [get]
