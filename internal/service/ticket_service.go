@@ -135,6 +135,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		Category2:      req.Category2,
 		Remark:         req.Remark,
 		Status:         model.TicketStatusPendingAssign,
+		PolicyholderPhone: req.PolicyholderPhone,
+		PolicyholderName:  req.PolicyholderName,
 	}
 
 	if err := s.ticketRepo.Create(ctx, ticket); err != nil {

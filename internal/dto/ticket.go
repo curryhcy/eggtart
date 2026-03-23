@@ -23,6 +23,8 @@ type CreateTicketReq struct {
 	ServiceRecord string `json:"serviceRecord"`
 	SeatName      string `json:"seatName"` // source=1时必填
 	SeatID        string `json:"seatId"`
+	PolicyholderPhone string `json:"policyholderPhone"`
+	PolicyholderName  string `json:"policyholderName"`
 
 	// 其他来源字段
 	FeedbackContent string `json:"feedbackContent"` // source!=1时必填
