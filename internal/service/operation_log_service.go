@@ -195,7 +195,7 @@ func (s *OperationLogService) convertToDTO(log *model.OperationLog) dto.Operatio
 		Module:        string(log.Module),
 		ModuleName:    log.Module.GetModuleName(),
 		Action:        int(log.Action),
-		ActionName:    log.Action.GetActionName(),
+		ActionName:    s.getDisplayActionName(log),
 		BizID:         log.BizID,
 		BizNo:         log.BizNo,
 		OperatorID:    log.OperatorID,
@@ -207,6 +207,27 @@ func (s *OperationLogService) convertToDTO(log *model.OperationLog) dto.Operatio
 		IPAddress:     log.IPAddress,
 		RequestURL:    log.RequestURL,
 		CreatedAt:     log.CreatedAt.Format("2006-01-02 15:04:05"),
+	}
+}
+
+// getDisplayActionName 获取展示用的操作类型名称
+func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) string {
+	// 根据模块和动作返回展示名称
+	switch log.Module {
+	case model.LogModuleTicket:
+		// 工单模块：修改工单展示为"处理工单"
+		if log.Action == model.LogActionUpdate {
+			return "处理工单"
+		}
+		return log.Action.GetActionName()
+	case model.LogModuleTicketFeedback:
+		// 反馈模块：创建/修改/删除都展示为"处理工单"
+		return "处理工单"
+	case model.LogModuleTicketRecord:
+		// 工单记录模块：创建/修改/删除都展示为"处理工单"
+		return "处理工单"
+	default:
+		return log.Action.GetActionName()
 	}
 }
 
@@ -401,7 +422,7 @@ func (s *OperationLogService) getStatusName(status interface{}) string {
 func (s *OperationLogService) generateFeedbackOperationDesc(log *model.OperationLog) string {
 	switch log.Action {
 	case model.LogActionCreate:
-		return "追加反馈"
+		return "追加工单"
 	case model.LogActionUpdate:
 		return "修改反馈"
 	case model.LogActionDelete:
@@ -442,7 +463,11 @@ func (s *OperationLogService) generateTicketRecordCreateDesc(log *model.Operatio
 			}
 		}
 		if recordType != "" {
-			return fmt.Sprintf("类型：%s", recordType)
+			// 外呼单独展示，其他显示"添加服务记录"
+			if recordType == "外呼" {
+				return "外呼"
+			}
+			return fmt.Sprintf("添加工单记录\n类型：%s", recordType)
 		}
 	}
 	return "外呼/保存记录"
@@ -453,14 +478,30 @@ func (s *OperationLogService) generateTicketRecordUpdateDesc(log *model.Operatio
 	// 解析diff_data获取变更详情
 	var diff map[string]interface{}
 	if err := json.Unmarshal([]byte(log.DiffData), &diff); err == nil {
-		desc := "编辑服务记录"
+		// 检查是否有服务分类变更
+		if categoryDiff, ok := diff["ServiceCategoryID"]; ok {
+			categoryMap, _ := categoryDiff.(map[string]interface{})
+			beforeCategory, _ := categoryMap["before"]
+			afterCategory, _ := categoryMap["after"]
+			return fmt.Sprintf("编辑服务分类\n变更为：%v → %v", beforeCategory, afterCategory)
+		}
+
+		// 检查记录类型变更
+		if typeDiff, ok := diff["RecordType"]; ok {
+			typeMap, _ := typeDiff.(map[string]interface{})
+			beforeType, _ := typeMap["before"]
+			afterType, _ := typeMap["after"]
+			beforeTypeName := s.getRecordTypeName(beforeType)
+			afterTypeName := s.getRecordTypeName(afterType)
+			return fmt.Sprintf("编辑工单记录\n变更为：%s → %s", beforeTypeName, afterTypeName)
+		}
+
+		// 其他字段变更
 		changes := []string{}
 		for field := range diff {
 			switch field {
-			case "RecordType":
-				changes = append(changes, "记录类型")
 			case "Remark":
-				changes = append(changes, "备注")
+				changes = append(changes, "人工记录")
 			case "Duration":
 				changes = append(changes, "通话时长")
 			case "RecordingURL":
@@ -468,11 +509,25 @@ func (s *OperationLogService) generateTicketRecordUpdateDesc(log *model.Operatio
 			}
 		}
 		if len(changes) > 0 {
-			return fmt.Sprintf("%s\n变更为：%s", desc, strings.Join(changes, "、"))
+			return fmt.Sprintf("编辑服务记录\n变更为：%s", strings.Join(changes, "、"))
 		}
-		return desc
+		return "编辑服务记录"
 	}
 	return "修改工单记录"
+}
+
+// getRecordTypeName 获取记录类型名称
+func (s *OperationLogService) getRecordTypeName(recordType interface{}) string {
+	switch recordType {
+	case float64(1), "1":
+		return "手动记录"
+	case float64(2), "2":
+		return "上传录音"
+	case float64(3), "3":
+		return "外呼"
+	default:
+		return "未知"
+	}
 }
 
 // calculateDiff 计算数据差异
