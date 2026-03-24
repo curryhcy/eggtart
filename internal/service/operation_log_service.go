@@ -590,12 +590,23 @@ func (s *OperationLogService) generateTicketRecordUpdateDesc(log *model.Operatio
 			return fmt.Sprintf("编辑工单记录\n变更为：%s → %s", beforeTypeName, afterTypeName)
 		}
 
+		// 检查 Remark 变更
+		if remarkDiff, ok := diff["Remark"]; ok {
+			remarkMap, _ := remarkDiff.(map[string]interface{})
+			beforeRemark, _ := remarkMap["before"]
+			afterRemark, _ := remarkMap["after"]
+			beforeStr := fmt.Sprintf("%v", beforeRemark)
+			afterStr := fmt.Sprintf("%v", afterRemark)
+			if beforeStr == "" || beforeStr == "<nil>" {
+				return fmt.Sprintf("编辑工单记录\n人工记录：%s", afterStr)
+			}
+			return fmt.Sprintf("编辑工单记录\n人工记录：%s 改为了 %s", beforeStr, afterStr)
+		}
+
 		// 其他字段变更
 		changes := []string{}
 		for field := range diff {
 			switch field {
-			case "Remark":
-				changes = append(changes, "人工记录")
 			case "Duration":
 				changes = append(changes, "通话时长")
 			case "RecordingURL":
@@ -603,7 +614,7 @@ func (s *OperationLogService) generateTicketRecordUpdateDesc(log *model.Operatio
 			}
 		}
 		if len(changes) > 0 {
-			return fmt.Sprintf("编辑服务记录\n变更为：%s", strings.Join(changes, "、"))
+			return fmt.Sprintf("编辑工单记录\n变更为：%s", strings.Join(changes, "、"))
 		}
 		return "编辑服务记录"
 	}
@@ -649,6 +660,16 @@ func (s *OperationLogService) calculateDiff(before, after interface{}) string {
 	diff := make(map[string]interface{})
 	beforeType := beforeVal.Type()
 
+	// 需要跳过的审计字段
+	skipFields := map[string]bool{
+		"CreatedAt":  true,
+		"UpdatedAt":  true,
+		"CreatedBy":  true,
+		"UpdatedBy":  true,
+		"DeletedAt":  true,
+		"AuditModel": true,
+	}
+
 	for i := 0; i < beforeVal.NumField(); i++ {
 		field := beforeType.Field(i)
 		beforeFieldVal := beforeVal.Field(i)
@@ -656,6 +677,16 @@ func (s *OperationLogService) calculateDiff(before, after interface{}) string {
 
 		// 跳过未导出的字段
 		if !beforeFieldVal.CanInterface() {
+			continue
+		}
+
+		// 跳过审计字段
+		if skipFields[field.Name] {
+			continue
+		}
+
+		// 跳过嵌套的 AuditModel 结构体
+		if field.Type.Kind() == reflect.Struct && field.Name == "AuditModel" {
 			continue
 		}
 
