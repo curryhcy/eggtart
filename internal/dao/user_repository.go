@@ -13,6 +13,7 @@ import (
 type UserRepository interface {
 	FindAll(ctx context.Context) ([]model.User, error)
 	FindByID(ctx context.Context, id uint) (*model.User, error)
+	FindByIDs(ctx context.Context, ids []uint) ([]model.User, error)
 	FindByUsername(ctx context.Context, username string) (*model.User, error)
 	Create(ctx context.Context, user *model.User) error
 	Update(ctx context.Context, user *model.User) error
@@ -46,6 +47,16 @@ func (r *userRepository) FindByID(ctx context.Context, id uint) (*model.User, er
 		return nil, err
 	}
 	return &user, nil
+}
+
+// FindByIDs 根据ID批量查找未删除的用户
+func (r *userRepository) FindByIDs(ctx context.Context, ids []uint) ([]model.User, error) {
+	var users []model.User
+	if len(ids) == 0 {
+		return users, nil
+	}
+	err := r.db.WithContext(ctx).Where("id IN ? AND is_deleted = ?", ids, 0).Find(&users).Error
+	return users, err
 }
 
 // FindByUsername 根据用户名查找用户（未删除）

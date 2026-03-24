@@ -50,6 +50,22 @@ func (c *UserController) GetUsers(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetUserSimpleList 获取所有账号（简洁版：仅返回id和姓名）
+// @Summary 获取账号简洁列表
+// @Tags 用户管理
+// @Produce json
+// @Success 200 {object} dto.Response
+// @Router /api/v1/users/simple [get]
+func (c *UserController) GetUserSimpleList(ctx *gin.Context) {
+	items, err := c.userService.GetSimpleList(ctx.Request.Context())
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取账号列表失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(items))
+}
+
 // GetUserByID 根据ID获取用户
 // @Summary 获取用户详情
 // @Tags 用户管理

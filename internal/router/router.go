@@ -132,6 +132,7 @@ func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
 	users := group.Group("/users")
 	{
 		users.GET("", ctrl.GetUsers)
+		users.GET("/simple", ctrl.GetUserSimpleList)
 		users.GET("/:id", ctrl.GetUserByID)
 		users.POST("", ctrl.CreateUser)
 		users.PUT("/:id", ctrl.UpdateUser)
@@ -327,5 +328,11 @@ func internalMessageRoutes(group *gin.RouterGroup, ctrl *controller.InternalMess
 		im.POST("/poll", ctrl.Poll)
 		im.POST("/ack", ctrl.Ack)
 		im.POST("/mockBroadcast", ctrl.MockBroadcast)
+		im.GET("/broadcastDepartments/tree", ctrl.GetBroadcastDepartmentTree)
+		im.GET("/broadcastConfigs", ctrl.GetBroadcastConfigs)
+		im.GET("/broadcastConfigs/:id", ctrl.GetBroadcastConfigByID)
+		im.POST("/broadcastConfigs", ctrl.CreateBroadcastConfig)
+		im.PUT("/broadcastConfigs/:id", ctrl.UpdateBroadcastConfig)
+		im.DELETE("/broadcastConfigs/:id", ctrl.DeleteBroadcastConfig)
 	}
 }

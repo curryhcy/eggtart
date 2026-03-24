@@ -42,3 +42,57 @@ type InternalMessageMockBroadcastResp struct {
 	TargetUserIDs []uint64 `json:"targetUserIds"`
 	DeliveryIDs   []string `json:"deliveryIds"`
 }
+
+// InternalMessageBroadcastConfigListReq 自定义播报列表查询
+// 时间筛选基于创建时间 createdAt。
+type InternalMessageBroadcastConfigListReq struct {
+	Page         int    `form:"page"`
+	PageSize     int    `form:"pageSize"`
+	StartTime    string `form:"startTime"`
+	EndTime      string `form:"endTime"`
+	OperatorName string `form:"operatorName"`
+	DepartmentID uint   `form:"departmentId"`
+}
+
+// InternalMessageBroadcastConfigUpsertReq 自定义播报新增/编辑
+// broadcastAt 非必填；为空时表示立即生效（start_at 为 NULL）。
+// departmentIds 为页面勾选的部门；实际投递会自动覆盖其子部门下用户。
+type InternalMessageBroadcastConfigUpsertReq struct {
+	Title         string `json:"title"`
+	Content       string `json:"content"`
+	BroadcastAt   string `json:"broadcastAt"`
+	DepartmentIDs []uint `json:"departmentIds"`
+	Priority      int    `json:"priority"`
+}
+
+// InternalMessageBroadcastConfigItem 自定义播报列表项
+type InternalMessageBroadcastConfigItem struct {
+	ID              uint64   `json:"id"`
+	MessageID       string   `json:"messageId"`
+	BroadcastAt     string   `json:"broadcastAt"`
+	Title           string   `json:"title"`
+	Content         string   `json:"content"`
+	DepartmentIDs   []uint   `json:"departmentIds"`
+	DepartmentNames []string `json:"departmentNames"`
+	OperatorName    string   `json:"operatorName"`
+	CreatedBy       string   `json:"createdBy"`
+	UpdatedBy       string   `json:"updatedBy"`
+	CreatedAt       string   `json:"createdAt"`
+	UpdatedAt       string   `json:"updatedAt"`
+}
+
+// InternalMessageBroadcastConfigDetailResp 自定义播报详情
+type InternalMessageBroadcastConfigDetailResp struct {
+	ID              uint64   `json:"id"`
+	MessageID       string   `json:"messageId"`
+	BroadcastAt     string   `json:"broadcastAt"`
+	Title           string   `json:"title"`
+	Content         string   `json:"content"`
+	DepartmentIDs   []uint   `json:"departmentIds"`
+	DepartmentNames []string `json:"departmentNames"`
+	OperatorName    string   `json:"operatorName"`
+	CreatedBy       string   `json:"createdBy"`
+	UpdatedBy       string   `json:"updatedBy"`
+	CreatedAt       string   `json:"createdAt"`
+	UpdatedAt       string   `json:"updatedAt"`
+}

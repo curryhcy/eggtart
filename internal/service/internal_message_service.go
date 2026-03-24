@@ -18,24 +18,39 @@ import (
 )
 
 const (
-	internalMsgOnlineTTL      = 35 * time.Second
-	internalMsgAckTimeout     = 90 * time.Second
-	internalMsgMaxRetry       = 3
-	internalMsgPollCount      = 10
-	internalMsgDefaultType    = "broadcast"
-	internalMsgDefaultTitle   = "测试广播消息"
-	internalMsgDefaultContent = "这是一条用于联调的 mock 广播消息"
+	internalMsgOnlineTTL         = 35 * time.Second
+	internalMsgAckTimeout        = 90 * time.Second
+	internalMsgMaxRetry          = 3
+	internalMsgPollCount         = 10
+	internalMsgDefaultType       = "broadcast"
+	internalMsgDefaultTitle      = "测试广播消息"
+	internalMsgDefaultContent    = "这是一条用于联调的 mock 广播消息"
+	internalMsgConfigType        = "custom_broadcast"
+	internalMsgAsyncWriteTimeout = 3 * time.Second
+	// 同IP心跳最小落库间隔，降低高频 poll 的写放大。
+	internalMsgLoginPersistInterval = 2 * time.Minute
+	internalMsgLoginCacheTTL        = 24 * time.Hour
+	internalMsgDeptCacheTTL         = 30 * time.Minute
 )
 
 type InternalMessageService interface {
 	Poll(ctx context.Context, userID uint64, req dto.InternalMessagePollReq) (*dto.InternalMessagePollResp, error)
 	Ack(ctx context.Context, userID uint64, deliveryID string) error
-	MockBroadcast(ctx context.Context, userID uint64, username string, req dto.InternalMessageMockBroadcastReq) (*dto.InternalMessageMockBroadcastResp, error)
+	MockBroadcast(ctx context.Context, userID uint64, req dto.InternalMessageMockBroadcastReq) (*dto.InternalMessageMockBroadcastResp, error)
+	ListBroadcastConfigs(ctx context.Context, req dto.InternalMessageBroadcastConfigListReq) (*dto.PageResp[dto.InternalMessageBroadcastConfigItem], error)
+	GetBroadcastConfigByID(ctx context.Context, id uint64) (*dto.InternalMessageBroadcastConfigDetailResp, error)
+	CreateBroadcastConfig(ctx context.Context, operatorID uint64, req dto.InternalMessageBroadcastConfigUpsertReq) (*dto.InternalMessageBroadcastConfigDetailResp, error)
+	UpdateBroadcastConfig(ctx context.Context, id uint64, operatorID uint64, req dto.InternalMessageBroadcastConfigUpsertReq) (*dto.InternalMessageBroadcastConfigDetailResp, error)
+	DeleteBroadcastConfig(ctx context.Context, id uint64, operatorID uint64) error
+	RecordPollLoginAsync(userID uint64, username, ip string, pollAt time.Time)
 }
 
 type internalMessageService struct {
-	repo dao.InternalMessageRepository
-	once sync.Once
+	repo           dao.InternalMessageRepository
+	userLoginRepo  dao.UserLoginInfoRepository
+	userRepo       dao.UserRepository
+	departmentRepo dao.DepartmentRepository
+	once           sync.Once
 }
 
 var (
@@ -52,7 +67,11 @@ func GetInternalMessageService() InternalMessageService {
 
 func (s *internalMessageService) initRepo() {
 	s.once.Do(func() {
-		s.repo = dao.NewInternalMessageRepository(database.GetDB())
+		db := database.GetDB()
+		s.repo = dao.NewInternalMessageRepository(db)
+		s.userLoginRepo = dao.NewUserLoginInfoRepository(db)
+		s.userRepo = dao.NewUserRepository(db)
+		s.departmentRepo = dao.NewDepartmentRepository(db)
 	})
 }
 
@@ -62,20 +81,32 @@ func (s *internalMessageService) Poll(ctx context.Context, userID uint64, _ dto.
 		return nil, errors.New("userID is required")
 	}
 
+	totalStart := time.Now()
+	defer func() {
+		logger.Infof(nil, "internal message poll timing: user_id=%d total_ms=%d", userID, time.Since(totalStart).Milliseconds())
+	}()
+
+	markStart := time.Now()
 	if err := markUserOnline(ctx, userID); err != nil {
 		logger.Errorf(nil, "internal message mark online failed: user_id=%d err=%v", userID, err)
 	}
+	markCost := time.Since(markStart)
 
 	now := time.Now()
+	recycleStart := time.Now()
 	if err := s.repo.RecycleTimeoutClaims(ctx, userID, now, internalMsgMaxRetry); err != nil {
 		return nil, err
 	}
+	recycleCost := time.Since(recycleStart)
 
+	claimStart := time.Now()
 	rows, err := s.repo.ClaimPendingForUser(ctx, userID, internalMsgPollCount, now, internalMsgAckTimeout)
 	if err != nil {
 		return nil, err
 	}
+	claimCost := time.Since(claimStart)
 
+	buildStart := time.Now()
 	items := make([]dto.InternalMessageItem, 0, len(rows))
 	for _, r := range rows {
 		items = append(items, dto.InternalMessageItem{
@@ -88,6 +119,18 @@ func (s *internalMessageService) Poll(ctx context.Context, userID uint64, _ dto.
 			AckDeadlineAt: r.DeadlineAt.Format("2006-01-02 15:04:05"),
 		})
 	}
+	buildCost := time.Since(buildStart)
+
+	logger.Infof(nil,
+		"internal message poll step timing: user_id=%d mark_online_ms=%d recycle_ms=%d claim_ms=%d build_ms=%d items=%d",
+		userID,
+		markCost.Milliseconds(),
+		recycleCost.Milliseconds(),
+		claimCost.Milliseconds(),
+		buildCost.Milliseconds(),
+		len(items),
+	)
+
 	return &dto.InternalMessagePollResp{Online: true, Items: items}, nil
 }
 
@@ -110,7 +153,7 @@ func (s *internalMessageService) Ack(ctx context.Context, userID uint64, deliver
 	return nil
 }
 
-func (s *internalMessageService) MockBroadcast(ctx context.Context, userID uint64, username string, req dto.InternalMessageMockBroadcastReq) (*dto.InternalMessageMockBroadcastResp, error) {
+func (s *internalMessageService) MockBroadcast(ctx context.Context, userID uint64, req dto.InternalMessageMockBroadcastReq) (*dto.InternalMessageMockBroadcastResp, error) {
 	s.initRepo()
 	if userID == 0 {
 		return nil, errors.New("userID is required")
@@ -139,14 +182,15 @@ func (s *internalMessageService) MockBroadcast(ctx context.Context, userID uint6
 
 	now := time.Now()
 	messageID := fmt.Sprintf("IM%d", now.UnixNano())
+	operatorIDStr := strconv.FormatUint(userID, 10)
 	message := &model.InternalMessage{
 		MessageID:   messageID,
 		Title:       title,
 		Content:     content,
 		MessageType: msgType,
 		Priority:    req.Priority,
-		CreatedBy:   username,
-		UpdatedBy:   username,
+		CreatedBy:   operatorIDStr,
+		UpdatedBy:   operatorIDStr,
 	}
 
 	deliveryIDs := make([]string, 0, len(targetUserIDs))
@@ -172,6 +216,608 @@ func (s *internalMessageService) MockBroadcast(ctx context.Context, userID uint6
 		TargetUserIDs: targetUserIDs,
 		DeliveryIDs:   deliveryIDs,
 	}, nil
+}
+
+func (s *internalMessageService) ListBroadcastConfigs(ctx context.Context, req dto.InternalMessageBroadcastConfigListReq) (*dto.PageResp[dto.InternalMessageBroadcastConfigItem], error) {
+	s.initRepo()
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 10
+	}
+	if req.PageSize > 100 {
+		req.PageSize = 100
+	}
+
+	startAt, err := parseInternalMessageTime(req.StartTime)
+	if err != nil {
+		return nil, fmt.Errorf("开始时间格式错误")
+	}
+	endAt, err := parseInternalMessageTime(req.EndTime)
+	if err != nil {
+		return nil, fmt.Errorf("结束时间格式错误")
+	}
+
+	filter := dao.InternalMessageAdminFilter{
+		MessageType:  internalMsgConfigType,
+		StartAt:      startAt,
+		EndAt:        endAt,
+		OperatorName: strings.TrimSpace(req.OperatorName),
+		Offset:       (req.Page - 1) * req.PageSize,
+		Limit:        req.PageSize,
+	}
+	if req.DepartmentID > 0 {
+		filter.DepartmentIDs = []uint{req.DepartmentID}
+	}
+
+	rows, total, err := s.repo.ListAdminMessages(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	items, err := s.buildBroadcastConfigItems(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	return &dto.PageResp[dto.InternalMessageBroadcastConfigItem]{
+		List:     items,
+		Total:    total,
+		Page:     req.Page,
+		PageSize: req.PageSize,
+	}, nil
+}
+
+func (s *internalMessageService) GetBroadcastConfigByID(ctx context.Context, id uint64) (*dto.InternalMessageBroadcastConfigDetailResp, error) {
+	s.initRepo()
+	if id == 0 {
+		return nil, errors.New("id is required")
+	}
+	row, err := s.repo.GetAdminMessageByID(ctx, id, internalMsgConfigType)
+	if err != nil {
+		return nil, err
+	}
+	return s.buildBroadcastConfigDetail(ctx, row)
+}
+
+func (s *internalMessageService) CreateBroadcastConfig(ctx context.Context, operatorID uint64, req dto.InternalMessageBroadcastConfigUpsertReq) (*dto.InternalMessageBroadcastConfigDetailResp, error) {
+	s.initRepo()
+	prepared, err := s.prepareBroadcastConfig(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now()
+	messageID := fmt.Sprintf("IMC%d", now.UnixNano())
+	operatorIDStr := strconv.FormatUint(operatorID, 10)
+	message := &model.InternalMessage{
+		MessageID:   messageID,
+		Title:       prepared.Title,
+		Content:     prepared.Content,
+		MessageType: internalMsgConfigType,
+		Priority:    prepared.Priority,
+		StartAt:     prepared.BroadcastAt,
+		CreatedBy:   operatorIDStr,
+		UpdatedBy:   operatorIDStr,
+	}
+	scopes := buildInternalMessageScopes(messageID, prepared.SelectedDepartmentIDs)
+	deliveries := buildInternalMessageDeliveries(messageID, prepared.TargetUserIDs)
+	if err := s.repo.CreateAdminMessage(ctx, message, scopes, deliveries); err != nil {
+		return nil, err
+	}
+	operatorNameMap, err := s.loadInternalMessageOperatorNames(ctx, []model.InternalMessage{*message})
+	if err != nil {
+		return nil, err
+	}
+	return buildBroadcastConfigDetailFromData(message, prepared.SelectedDepartmentIDs, prepared.DepartmentMap, operatorNameMap), nil
+}
+
+func (s *internalMessageService) UpdateBroadcastConfig(ctx context.Context, id uint64, operatorID uint64, req dto.InternalMessageBroadcastConfigUpsertReq) (*dto.InternalMessageBroadcastConfigDetailResp, error) {
+	s.initRepo()
+	if id == 0 {
+		return nil, errors.New("id is required")
+	}
+	current, err := s.repo.GetAdminMessageByID(ctx, id, internalMsgConfigType)
+	if err != nil {
+		return nil, err
+	}
+	prepared, err := s.prepareBroadcastConfig(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	operatorIDStr := strconv.FormatUint(operatorID, 10)
+	updates := map[string]any{
+		"title":      prepared.Title,
+		"content":    prepared.Content,
+		"priority":   prepared.Priority,
+		"start_at":   prepared.BroadcastAt,
+		"updated_by": operatorIDStr,
+		"updated_at": time.Now(),
+	}
+	scopes := buildInternalMessageScopes(current.MessageID, prepared.SelectedDepartmentIDs)
+	deliveries := buildInternalMessageDeliveries(current.MessageID, prepared.TargetUserIDs)
+	if err := s.repo.UpdateAdminMessage(ctx, id, internalMsgConfigType, updates, scopes, deliveries); err != nil {
+		return nil, err
+	}
+	current.Title = prepared.Title
+	current.Content = prepared.Content
+	current.Priority = prepared.Priority
+	current.StartAt = prepared.BroadcastAt
+	current.UpdatedBy = operatorIDStr
+	current.UpdatedAt = time.Now()
+	operatorNameMap, err := s.loadInternalMessageOperatorNames(ctx, []model.InternalMessage{*current})
+	if err != nil {
+		return nil, err
+	}
+	return buildBroadcastConfigDetailFromData(current, prepared.SelectedDepartmentIDs, prepared.DepartmentMap, operatorNameMap), nil
+}
+
+func (s *internalMessageService) DeleteBroadcastConfig(ctx context.Context, id uint64, operatorID uint64) error {
+	s.initRepo()
+	if id == 0 {
+		return errors.New("id is required")
+	}
+	return s.repo.DeleteAdminMessage(ctx, id, internalMsgConfigType, strconv.FormatUint(operatorID, 10))
+}
+
+func (s *internalMessageService) RecordPollLoginAsync(userID uint64, username, ip string, pollAt time.Time) {
+	s.initRepo()
+	if userID == 0 || s.userLoginRepo == nil {
+		return
+	}
+	username = strings.TrimSpace(username)
+	ip = strings.TrimSpace(ip)
+	if pollAt.IsZero() {
+		pollAt = time.Now()
+	}
+	go func(uid uint64, uname, clientIP string, at time.Time) {
+		ctx, cancel := context.WithTimeout(context.Background(), internalMsgAsyncWriteTimeout)
+		defer cancel()
+
+		shouldPersist := true
+		if clientIP != "" {
+			persist, cacheErr := shouldPersistPollLogin(ctx, uid, clientIP, at)
+			if cacheErr != nil {
+				logger.Errorf(nil, "poll login persist decision failed: user_id=%d err=%v", uid, cacheErr)
+			}
+			shouldPersist = persist
+		}
+		if !shouldPersist {
+			return
+		}
+
+		departmentID, departmentName := s.resolveUserDepartment(ctx, uid)
+		err := s.userLoginRepo.RecordPollHeartbeat(ctx, dao.UserLoginInfoRecord{
+			UserID:         uid,
+			Username:       uname,
+			DepartmentID:   departmentID,
+			DepartmentName: departmentName,
+			IP:             clientIP,
+			PollAt:         at,
+		})
+		if err != nil {
+			logger.Errorf(nil, "record poll login async failed: user_id=%d ip=%s err=%v", uid, clientIP, err)
+		}
+	}(userID, username, ip, pollAt)
+}
+
+func (s *internalMessageService) resolveUserDepartment(ctx context.Context, userID uint64) (uint, string) {
+	cacheKey := fmt.Sprintf("im:poll_login:dept:%d", userID)
+	redisClient := database.GetRedis()
+	if redisClient != nil {
+		if vals, err := redisClient.HMGet(ctx, cacheKey, "id", "name").Result(); err == nil && len(vals) == 2 {
+			deptIDStr, _ := vals[0].(string)
+			deptName, _ := vals[1].(string)
+			if deptIDStr != "" {
+				if parsedID, parseErr := strconv.ParseUint(deptIDStr, 10, 64); parseErr == nil {
+					return uint(parsedID), deptName
+				}
+			}
+		}
+	}
+
+	var departmentID uint
+	var departmentName string
+	if s.userRepo != nil {
+		if user, err := s.userRepo.FindByID(ctx, uint(userID)); err == nil && user != nil {
+			departmentID = user.DepartmentID
+			if s.departmentRepo != nil && departmentID > 0 {
+				if department, depErr := s.departmentRepo.FindByID(ctx, departmentID); depErr == nil && department != nil {
+					departmentName = department.Name
+				}
+			}
+		}
+	}
+
+	if redisClient != nil {
+		_ = redisClient.HSet(ctx, cacheKey, map[string]any{
+			"id":   departmentID,
+			"name": departmentName,
+		}).Err()
+		_ = redisClient.Expire(ctx, cacheKey, internalMsgDeptCacheTTL).Err()
+	}
+	return departmentID, departmentName
+}
+
+func shouldPersistPollLogin(ctx context.Context, userID uint64, ip string, at time.Time) (bool, error) {
+	redisClient := database.GetRedis()
+	if redisClient == nil {
+		return true, nil
+	}
+	cacheKey := fmt.Sprintf("im:poll_login:last:%d", userID)
+	vals, err := redisClient.HMGet(ctx, cacheKey, "ip", "ts").Result()
+	if err != nil {
+		return true, err
+	}
+	lastIP := ""
+	lastTs := int64(0)
+	if len(vals) > 0 {
+		if v, ok := vals[0].(string); ok {
+			lastIP = strings.TrimSpace(v)
+		}
+	}
+	if len(vals) > 1 {
+		switch v := vals[1].(type) {
+		case string:
+			if parsed, parseErr := strconv.ParseInt(v, 10, 64); parseErr == nil {
+				lastTs = parsed
+			}
+		case int64:
+			lastTs = v
+		}
+	}
+	if lastIP == ip && lastTs > 0 && at.Unix()-lastTs < int64(internalMsgLoginPersistInterval.Seconds()) {
+		return false, nil
+	}
+	if err := redisClient.HSet(ctx, cacheKey, map[string]any{
+		"ip": ip,
+		"ts": at.Unix(),
+	}).Err(); err != nil {
+		return true, err
+	}
+	_ = redisClient.Expire(ctx, cacheKey, internalMsgLoginCacheTTL).Err()
+	return true, nil
+}
+
+type preparedBroadcastConfig struct {
+	Title                 string
+	Content               string
+	Priority              int
+	BroadcastAt           *time.Time
+	SelectedDepartmentIDs []uint
+	TargetUserIDs         []uint64
+	DepartmentMap         map[uint]model.Department
+}
+
+func (s *internalMessageService) prepareBroadcastConfig(ctx context.Context, req dto.InternalMessageBroadcastConfigUpsertReq) (*preparedBroadcastConfig, error) {
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		return nil, errors.New("标题不能为空")
+	}
+	content := strings.TrimSpace(req.Content)
+	if content == "" {
+		return nil, errors.New("播报内容不能为空")
+	}
+	broadcastAt, err := parseInternalMessageTime(req.BroadcastAt)
+	if err != nil {
+		return nil, errors.New("播报时间格式错误")
+	}
+	selectedDepartmentIDs := dedupeUint(req.DepartmentIDs)
+	if len(selectedDepartmentIDs) == 0 {
+		return nil, errors.New("播报范围部门不能为空")
+	}
+
+	departments, err := s.repo.ListAllDepartments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	departmentMap := make(map[uint]model.Department, len(departments))
+	for _, department := range departments {
+		departmentMap[department.ID] = department
+	}
+	for _, departmentID := range selectedDepartmentIDs {
+		if _, ok := departmentMap[departmentID]; !ok {
+			return nil, fmt.Errorf("部门不存在: %d", departmentID)
+		}
+	}
+
+	targetDepartmentIDs := expandDepartmentIDs(selectedDepartmentIDs, departments)
+	users, err := s.repo.ListUsersByDepartmentIDs(ctx, targetDepartmentIDs)
+	if err != nil {
+		return nil, err
+	}
+	targetUserIDs := make([]uint64, 0, len(users))
+	for _, user := range users {
+		if user.ID == 0 {
+			continue
+		}
+		targetUserIDs = append(targetUserIDs, uint64(user.ID))
+	}
+
+	return &preparedBroadcastConfig{
+		Title:                 title,
+		Content:               content,
+		Priority:              req.Priority,
+		BroadcastAt:           broadcastAt,
+		SelectedDepartmentIDs: selectedDepartmentIDs,
+		TargetUserIDs:         dedupeUint64(targetUserIDs),
+		DepartmentMap:         departmentMap,
+	}, nil
+}
+
+func (s *internalMessageService) buildBroadcastConfigItems(ctx context.Context, rows []model.InternalMessage) ([]dto.InternalMessageBroadcastConfigItem, error) {
+	if len(rows) == 0 {
+		return []dto.InternalMessageBroadcastConfigItem{}, nil
+	}
+	messageIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		messageIDs = append(messageIDs, row.MessageID)
+	}
+	scopes, err := s.repo.ListScopeDepartmentsByMessageIDs(ctx, messageIDs)
+	if err != nil {
+		return nil, err
+	}
+	departments, err := s.repo.ListAllDepartments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	operatorNameMap, err := s.loadInternalMessageOperatorNames(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+
+	scopeMap := make(map[string][]uint, len(messageIDs))
+	for _, scope := range scopes {
+		scopeMap[scope.MessageID] = append(scopeMap[scope.MessageID], scope.DepartmentID)
+	}
+	departmentMap := make(map[uint]model.Department, len(departments))
+	for _, department := range departments {
+		departmentMap[department.ID] = department
+	}
+
+	items := make([]dto.InternalMessageBroadcastConfigItem, 0, len(rows))
+	for _, row := range rows {
+		item := buildBroadcastConfigItemFromData(&row, scopeMap[row.MessageID], departmentMap, operatorNameMap)
+		items = append(items, item)
+	}
+	return items, nil
+}
+
+func (s *internalMessageService) buildBroadcastConfigDetail(ctx context.Context, row *model.InternalMessage) (*dto.InternalMessageBroadcastConfigDetailResp, error) {
+	if row == nil {
+		return nil, errors.New("message not found")
+	}
+	scopes, err := s.repo.ListScopeDepartmentsByMessageIDs(ctx, []string{row.MessageID})
+	if err != nil {
+		return nil, err
+	}
+	departments, err := s.repo.ListAllDepartments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	operatorNameMap, err := s.loadInternalMessageOperatorNames(ctx, []model.InternalMessage{*row})
+	if err != nil {
+		return nil, err
+	}
+	departmentMap := make(map[uint]model.Department, len(departments))
+	for _, department := range departments {
+		departmentMap[department.ID] = department
+	}
+	departmentIDs := make([]uint, 0, len(scopes))
+	for _, scope := range scopes {
+		departmentIDs = append(departmentIDs, scope.DepartmentID)
+	}
+	return buildBroadcastConfigDetailFromData(row, departmentIDs, departmentMap, operatorNameMap), nil
+}
+
+func (s *internalMessageService) loadInternalMessageOperatorNames(ctx context.Context, rows []model.InternalMessage) (map[string]string, error) {
+	result := make(map[string]string)
+	if len(rows) == 0 || s.userRepo == nil {
+		return result, nil
+	}
+	userIDs := make([]uint, 0, len(rows))
+	seen := make(map[uint]struct{})
+	for _, row := range rows {
+		for _, raw := range []string{strings.TrimSpace(row.UpdatedBy), strings.TrimSpace(row.CreatedBy)} {
+			if raw == "" {
+				continue
+			}
+			parsedID, err := strconv.ParseUint(raw, 10, 64)
+			if err != nil || parsedID == 0 {
+				continue
+			}
+			uid := uint(parsedID)
+			if _, ok := seen[uid]; ok {
+				continue
+			}
+			seen[uid] = struct{}{}
+			userIDs = append(userIDs, uid)
+		}
+	}
+	users, err := s.userRepo.FindByIDs(ctx, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, user := range users {
+		name := strings.TrimSpace(user.Nickname)
+		if name == "" {
+			name = strings.TrimSpace(user.Username)
+		}
+		if name == "" {
+			continue
+		}
+		result[strconv.FormatUint(uint64(user.ID), 10)] = name
+	}
+	return result, nil
+}
+
+func buildBroadcastConfigDetailFromData(row *model.InternalMessage, departmentIDs []uint, departmentMap map[uint]model.Department, operatorNameMap map[string]string) *dto.InternalMessageBroadcastConfigDetailResp {
+	departmentIDs = dedupeUint(departmentIDs)
+	departmentNames := make([]string, 0, len(departmentIDs))
+	for _, departmentID := range departmentIDs {
+		if department, ok := departmentMap[departmentID]; ok {
+			departmentNames = append(departmentNames, department.Name)
+		}
+	}
+	return &dto.InternalMessageBroadcastConfigDetailResp{
+		ID:              row.ID,
+		MessageID:       row.MessageID,
+		BroadcastAt:     formatInternalMessageTime(row.StartAt),
+		Title:           row.Title,
+		Content:         row.Content,
+		DepartmentIDs:   departmentIDs,
+		DepartmentNames: departmentNames,
+		OperatorName:    internalMessageOperatorName(row, operatorNameMap),
+		CreatedBy:       row.CreatedBy,
+		UpdatedBy:       row.UpdatedBy,
+		CreatedAt:       row.CreatedAt.Format("2006-01-02 15:04:05"),
+		UpdatedAt:       row.UpdatedAt.Format("2006-01-02 15:04:05"),
+	}
+}
+
+func buildBroadcastConfigItemFromData(row *model.InternalMessage, departmentIDs []uint, departmentMap map[uint]model.Department, operatorNameMap map[string]string) dto.InternalMessageBroadcastConfigItem {
+	detail := buildBroadcastConfigDetailFromData(row, departmentIDs, departmentMap, operatorNameMap)
+	return dto.InternalMessageBroadcastConfigItem{
+		ID:              detail.ID,
+		MessageID:       detail.MessageID,
+		BroadcastAt:     detail.BroadcastAt,
+		Title:           detail.Title,
+		Content:         detail.Content,
+		DepartmentIDs:   detail.DepartmentIDs,
+		DepartmentNames: detail.DepartmentNames,
+		OperatorName:    detail.OperatorName,
+		CreatedBy:       detail.CreatedBy,
+		UpdatedBy:       detail.UpdatedBy,
+		CreatedAt:       detail.CreatedAt,
+		UpdatedAt:       detail.UpdatedAt,
+	}
+}
+
+func buildInternalMessageScopes(messageID string, departmentIDs []uint) []model.InternalMessageScopeDepartment {
+	departmentIDs = dedupeUint(departmentIDs)
+	scopes := make([]model.InternalMessageScopeDepartment, 0, len(departmentIDs))
+	for _, departmentID := range departmentIDs {
+		scopes = append(scopes, model.InternalMessageScopeDepartment{
+			MessageID:    messageID,
+			DepartmentID: departmentID,
+		})
+	}
+	return scopes
+}
+
+func buildInternalMessageDeliveries(messageID string, userIDs []uint64) []model.InternalMessageDelivery {
+	userIDs = dedupeUint64(userIDs)
+	deliveries := make([]model.InternalMessageDelivery, 0, len(userIDs))
+	seed := time.Now().UnixNano()
+	for idx, userID := range userIDs {
+		// Update 会重建投递记录，delivery_id 必须全局唯一，不能复用旧值。
+		deliveryID := fmt.Sprintf("D%s_%d_%d", messageID, userID, seed+int64(idx))
+		deliveries = append(deliveries, model.InternalMessageDelivery{
+			DeliveryID: deliveryID,
+			MessageID:  messageID,
+			UserID:     userID,
+			Status:     model.InternalMessageStatusPending,
+		})
+	}
+	return deliveries
+}
+
+func expandDepartmentIDs(selectedIDs []uint, departments []model.Department) []uint {
+	selectedIDs = dedupeUint(selectedIDs)
+	if len(selectedIDs) == 0 {
+		return nil
+	}
+	childrenMap := make(map[uint][]uint)
+	for _, department := range departments {
+		childrenMap[department.ParentID] = append(childrenMap[department.ParentID], department.ID)
+	}
+	result := make([]uint, 0, len(selectedIDs))
+	visited := make(map[uint]struct{})
+	var dfs func(uint)
+	dfs = func(id uint) {
+		if id == 0 {
+			return
+		}
+		if _, ok := visited[id]; ok {
+			return
+		}
+		visited[id] = struct{}{}
+		result = append(result, id)
+		for _, childID := range childrenMap[id] {
+			dfs(childID)
+		}
+	}
+	for _, id := range selectedIDs {
+		dfs(id)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i] < result[j] })
+	return result
+}
+
+func dedupeUint(ids []uint) []uint {
+	if len(ids) == 0 {
+		return nil
+	}
+	set := make(map[uint]struct{}, len(ids))
+	out := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		if id == 0 {
+			continue
+		}
+		if _, ok := set[id]; ok {
+			continue
+		}
+		set[id] = struct{}{}
+		out = append(out, id)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
+func parseInternalMessageTime(value string) (*time.Time, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	layouts := []string{
+		"2006-01-02 15:04:05",
+		"2006-01-02 15:04",
+		"2006-01-02",
+		time.RFC3339,
+		"2006-01-02T15:04:05",
+	}
+	for _, layout := range layouts {
+		if parsed, err := time.ParseInLocation(layout, value, time.Local); err == nil {
+			return &parsed, nil
+		}
+	}
+	return nil, fmt.Errorf("invalid time format")
+}
+
+func formatInternalMessageTime(value *time.Time) string {
+	if value == nil {
+		return ""
+	}
+	return value.Format("2006-01-02 15:04:05")
+}
+
+func internalMessageOperatorName(row *model.InternalMessage, operatorNameMap map[string]string) string {
+	if row == nil {
+		return ""
+	}
+	if raw := strings.TrimSpace(row.UpdatedBy); raw != "" {
+		if name, ok := operatorNameMap[raw]; ok && strings.TrimSpace(name) != "" {
+			return name
+		}
+		return raw
+	}
+	if raw := strings.TrimSpace(row.CreatedBy); raw != "" {
+		if name, ok := operatorNameMap[raw]; ok && strings.TrimSpace(name) != "" {
+			return name
+		}
+		return raw
+	}
+	return ""
 }
 
 func dedupeUint64(ids []uint64) []uint64 {
