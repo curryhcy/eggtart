@@ -371,8 +371,24 @@ func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) 
 
 // generateFieldChangesDesc 生成字段变更描述
 func (s *OperationLogService) generateFieldChangesDesc(diff map[string]interface{}) string {
+	// 需要跳过的审计字段
+	skipFields := map[string]bool{
+		"CreatedAt":  true,
+		"UpdatedAt":  true,
+		"CreatedBy":  true,
+		"UpdatedBy":  true,
+		"DeletedAt":  true,
+		"AuditModel": true,
+		"ID":         true,
+	}
+
 	changes := []string{}
 	for fieldName, fieldDiff := range diff {
+		// 跳过审计字段
+		if skipFields[fieldName] {
+			continue
+		}
+
 		fieldMap, ok := fieldDiff.(map[string]interface{})
 		if !ok {
 			continue
@@ -409,6 +425,8 @@ func (s *OperationLogService) getFieldChineseName(fieldName string) string {
 		"Description":       "工单描述",
 		"Priority":          "优先级",
 		"CategoryID":        "工单分类",
+		"Category1":         "一级分类",
+		"Category2":         "二级分类",
 		"ServiceCategoryID": "服务分类",
 		"AssigneeID":        "处理人",
 		"CustomerID":        "客户",
