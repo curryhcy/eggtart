@@ -44,6 +44,7 @@ func SetupRouter() *gin.Engine {
 	operationLogCtrl := controller.NewOperationLogController()
 	agentProfileCtrl := controller.NewAgentProfileController()
 	commonCtrl := controller.NewCommonController()
+	internalMessageCtrl := controller.NewInternalMessageController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -111,6 +112,9 @@ func SetupRouter() *gin.Engine {
 
 		// 坐席档案管理
 		agentProfileRoutes(protected, agentProfileCtrl)
+
+		// 站内信轮询
+		internalMessageRoutes(protected, internalMessageCtrl)
 	}
 
 	return r
@@ -313,5 +317,15 @@ func agentProfileRoutes(group *gin.RouterGroup, ctrl *controller.AgentProfileCon
 		profile.GET("/me", ctrl.GetMyProfile)
 		// 更新当前用户的坐席档案
 		profile.PUT("/me", ctrl.UpdateMyProfile)
+	}
+}
+
+// internalMessageRoutes 站内信轮询路由
+func internalMessageRoutes(group *gin.RouterGroup, ctrl *controller.InternalMessageController) {
+	im := group.Group("/internalMessage")
+	{
+		im.POST("/poll", ctrl.Poll)
+		im.POST("/ack", ctrl.Ack)
+		im.POST("/mockBroadcast", ctrl.MockBroadcast)
 	}
 }
