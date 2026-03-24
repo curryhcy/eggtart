@@ -123,12 +123,7 @@ func (s *internalMessageService) Poll(ctx context.Context, userID uint64, _ dto.
 
 	logger.Infof(nil,
 		"internal message poll step timing: user_id=%d mark_online_ms=%d recycle_ms=%d claim_ms=%d build_ms=%d items=%d",
-		userID,
-		markCost.Milliseconds(),
-		recycleCost.Milliseconds(),
-		claimCost.Milliseconds(),
-		buildCost.Milliseconds(),
-		len(items),
+		userID, markCost.Milliseconds(), recycleCost.Milliseconds(), claimCost.Milliseconds(), buildCost.Milliseconds(), len(items),
 	)
 
 	return &dto.InternalMessagePollResp{Online: true, Items: items}, nil
