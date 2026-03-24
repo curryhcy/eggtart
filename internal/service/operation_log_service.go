@@ -363,9 +363,103 @@ func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) 
 			}
 			return "修改工单状态"
 		}
-		return "修改工单信息"
+		// 其他字段变更，展示具体修改内容
+		return s.generateFieldChangesDesc(diff)
 	}
 	return "修改工单"
+}
+
+// generateFieldChangesDesc 生成字段变更描述
+func (s *OperationLogService) generateFieldChangesDesc(diff map[string]interface{}) string {
+	changes := []string{}
+	for fieldName, fieldDiff := range diff {
+		fieldMap, ok := fieldDiff.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		beforeVal, _ := fieldMap["before"]
+		afterVal, _ := fieldMap["after"]
+
+		// 获取字段中文名
+		fieldCN := s.getFieldChineseName(fieldName)
+
+		// 格式化值
+		beforeStr := s.formatFieldValue(fieldName, beforeVal)
+		afterStr := s.formatFieldValue(fieldName, afterVal)
+
+		if beforeStr != "" && afterStr != "" {
+			changes = append(changes, fmt.Sprintf("%s：%s 改为了 %s", fieldCN, beforeStr, afterStr))
+		} else if afterStr != "" {
+			changes = append(changes, fmt.Sprintf("%s：%s", fieldCN, afterStr))
+		} else {
+			changes = append(changes, fmt.Sprintf("修改了%s", fieldCN))
+		}
+	}
+
+	if len(changes) > 0 {
+		return strings.Join(changes, "\n")
+	}
+	return "修改工单信息"
+}
+
+// getFieldChineseName 获取字段中文名
+func (s *OperationLogService) getFieldChineseName(fieldName string) string {
+	fieldNameMap := map[string]string{
+		"Title":             "工单标题",
+		"Description":       "工单描述",
+		"Priority":          "优先级",
+		"CategoryID":        "工单分类",
+		"ServiceCategoryID": "服务分类",
+		"AssigneeID":        "处理人",
+		"CustomerID":        "客户",
+		"ContactPhone":      "联系电话",
+		"ContactEmail":      "联系邮箱",
+		"Source":            "来源",
+		"Remark":            "人工记录",
+		"SuspendType":       "挂起类型",
+		"SuspendReason":     "挂起原因",
+		"CloseReason":       "关闭原因",
+		"Status":            "状态",
+	}
+	if name, ok := fieldNameMap[fieldName]; ok {
+		return name
+	}
+	return fieldName
+}
+
+// formatFieldValue 格式化字段值
+func (s *OperationLogService) formatFieldValue(fieldName string, value interface{}) string {
+	if value == nil {
+		return ""
+	}
+
+	// 优先级
+	if fieldName == "Priority" {
+		switch value {
+		case float64(1), "1":
+			return "低"
+		case float64(2), "2":
+			return "中"
+		case float64(3), "3":
+			return "高"
+		case float64(4), "4":
+			return "紧急"
+		}
+	}
+
+	// 来源
+	if fieldName == "Source" {
+		switch value {
+		case float64(1), "1":
+			return "一线工作台"
+		case float64(2), "2":
+			return "系统"
+		case float64(3), "3":
+			return "手动"
+		}
+	}
+
+	return fmt.Sprintf("%v", value)
 }
 
 // generateTicketCloseDesc 生成完结工单描述
