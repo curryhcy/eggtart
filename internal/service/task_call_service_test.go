@@ -133,7 +133,7 @@ func TestTiCallHangUpHandle_WorkOrderOutCall_Success(t *testing.T) {
 	// 构造请求参数（URL decode后的extend_params: {"ticket_record_id":59}）
 	callHangUpData := req.TiCallHangUpReq{
 		CallBackType:       "1",
-		ChannelType:        "WORK_ORDER_OUTCALL",
+		ChannalType:        "WORK_ORDER_OUTCALL",
 		ExtendParams:       `{"ticket_record_id":59}`,
 		MainUniqueId:       "medias_2-1774406775.27698",
 		CallId:             "97eff9f7-3dbc-470e-92ff-e8abc310d31c",
@@ -182,7 +182,7 @@ func TestTiCallHangUpHandle_NotWorkOrderOutCall(t *testing.T) {
 	// 构造请求参数 - 非工单外呼（call_back_type不为1）
 	callHangUpData := req.TiCallHangUpReq{
 		CallBackType:   "2", // 不是1，不处理工单外呼
-		ChannelType:    "WORK_ORDER_OUTCALL",
+		ChannalType:    "WORK_ORDER_OUTCALL",
 		ExtendParams:   `{"ticket_record_id":59}`,
 		MainUniqueId:   "medias_2-1774406775.27698",
 		CallId:         "97eff9f7-3dbc-470e-92ff-e8abc310d31c",
@@ -221,7 +221,7 @@ func TestTiCallHangUpHandle_WorkOrderOutCall_UpdateCallIDFailed(t *testing.T) {
 	// 构造请求参数
 	callHangUpData := req.TiCallHangUpReq{
 		CallBackType:   "1",
-		ChannelType:    "WORK_ORDER_OUTCALL",
+		ChannalType:    "WORK_ORDER_OUTCALL",
 		ExtendParams:   `{"ticket_record_id":59}`,
 		MainUniqueId:   "medias_2-1774406775.27698",
 		CallId:         "97eff9f7-3dbc-470e-92ff-e8abc310d31c",
@@ -261,7 +261,7 @@ func TestTiCallHangUpHandle_InvalidExtendParams(t *testing.T) {
 	// 构造请求参数 - 无效的JSON
 	callHangUpData := req.TiCallHangUpReq{
 		CallBackType:   "1",
-		ChannelType:    "WORK_ORDER_OUTCALL",
+		ChannalType:    "WORK_ORDER_OUTCALL",
 		ExtendParams:   `invalid json`,
 		MainUniqueId:   "medias_2-1774406775.27698",
 		CallId:         "97eff9f7-3dbc-470e-92ff-e8abc310d31c",
@@ -297,7 +297,7 @@ func TestTiCallHangUpHandle_EmptyTicketRecordID(t *testing.T) {
 	// 构造请求参数 - ticket_record_id为0
 	callHangUpData := req.TiCallHangUpReq{
 		CallBackType:   "1",
-		ChannelType:    "WORK_ORDER_OUTCALL",
+		ChannalType:    "WORK_ORDER_OUTCALL",
 		ExtendParams:   `{"ticket_record_id":0}`,
 		MainUniqueId:   "medias_2-1774406775.27698",
 		CallId:         "97eff9f7-3dbc-470e-92ff-e8abc310d31c",
@@ -333,7 +333,7 @@ func TestTiCallHangUpHandle_URLEncodedExtendParams(t *testing.T) {
 	// 构造请求参数 - URL编码格式的extend_params（非标准JSON：键名无引号）
 	callHangUpData := req.TiCallHangUpReq{
 		CallBackType:       "1",
-		ChannelType:        "WORK_ORDER_OUTCALL",
+		ChannalType:        "WORK_ORDER_OUTCALL",
 		ExtendParams:       "%7Bticket_record_id%3A60%7D", // URL编码的 {ticket_record_id:60}（非标准JSON）
 		MainUniqueId:       "medias_2-1774406775.27698",
 		CallId:             "97eff9f7-3dbc-470e-92ff-e8abc310d31c",
@@ -382,7 +382,7 @@ func TestTiCallHangUpHandle_TaskCallNotExists(t *testing.T) {
 	// 构造请求参数
 	callHangUpData := req.TiCallHangUpReq{
 		CallBackType:   "1",
-		ChannelType:    "WORK_ORDER_OUTCALL",
+		ChannalType:    "WORK_ORDER_OUTCALL",
 		ExtendParams:   `{"ticket_record_id":59}`,
 		MainUniqueId:   "medias_2-1774406775.27698",
 		CallId:         "97eff9f7-3dbc-470e-92ff-e8abc310d31c",
@@ -419,7 +419,7 @@ func TestTiCallHangUpHandle_CheckExistsError(t *testing.T) {
 	// 构造请求参数
 	callHangUpData := req.TiCallHangUpReq{
 		CallBackType:   "1",
-		ChannelType:    "WORK_ORDER_OUTCALL",
+		ChannalType:    "WORK_ORDER_OUTCALL",
 		ExtendParams:   `{"ticket_record_id":59}`,
 		MainUniqueId:   "medias_2-1774406775.27698",
 		CallId:         "97eff9f7-3dbc-470e-92ff-e8abc310d31c",
@@ -456,7 +456,7 @@ func TestTiCallHangUpHandle_UpdateTaskCallError(t *testing.T) {
 	// 构造请求参数
 	callHangUpData := req.TiCallHangUpReq{
 		CallBackType:   "1",
-		ChannelType:    "WORK_ORDER_OUTCALL",
+		ChannalType:    "WORK_ORDER_OUTCALL",
 		ExtendParams:   `{"ticket_record_id":59}`,
 		MainUniqueId:   "medias_2-1774406775.27698",
 		CallId:         "97eff9f7-3dbc-470e-92ff-e8abc310d31c",
@@ -496,7 +496,7 @@ func TestTiCallHangUpHandle_EmptyExtendParams(t *testing.T) {
 	// 构造请求参数 - 空的extend_params
 	callHangUpData := req.TiCallHangUpReq{
 		CallBackType:   "1",
-		ChannelType:    "WORK_ORDER_OUTCALL",
+		ChannalType:    "WORK_ORDER_OUTCALL",
 		ExtendParams:   "",
 		MainUniqueId:   "medias_2-1774406775.27698",
 		CallId:         "97eff9f7-3dbc-470e-92ff-e8abc310d31c",
@@ -532,7 +532,7 @@ func TestTiCallHangUpHandle_EmptyCallId(t *testing.T) {
 	// 构造请求参数 - 空的call_id
 	callHangUpData := req.TiCallHangUpReq{
 		CallBackType:   "1",
-		ChannelType:    "WORK_ORDER_OUTCALL",
+		ChannalType:    "WORK_ORDER_OUTCALL",
 		ExtendParams:   `{"ticket_record_id":59}`,
 		MainUniqueId:   "medias_2-1774406775.27698",
 		CallId:         "", // 空的call_id

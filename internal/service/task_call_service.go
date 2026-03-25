@@ -67,7 +67,7 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData req.TiCallHangUpReq) interface{} {
 	// 处理工单外呼回调：当call_back_type为1且channel_type为work_order_outcall时
 	// 需要将cdr_callid写入工单记录表的call_id字段
-	if callHangUpData.CallBackType == "1" && callHangUpData.ChannelType == "WORK_ORDER_OUTCALL" {
+	if callHangUpData.CallBackType == "1" && callHangUpData.ChannalType == "WORK_ORDER_OUTCALL" {
 		if err := s.handleWorkOrderOutCall(ctx, callHangUpData); err != nil {
 			logger.Errorf(nil, "处理工单外呼回调失败: %v", err)
 			// 不返回错误，继续处理任务通话记录
