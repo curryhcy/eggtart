@@ -375,6 +375,18 @@ func WithLogContext(ctx context.Context, logCtx *LogContext) context.Context {
 	return context.WithValue(ctx, LogContextKey{}, logCtx)
 }
 
+// GetLogContext 从 context 获取日志上下文
+func GetLogContext(ctx context.Context) *LogContext {
+	if ctx == nil {
+		return nil
+	}
+	logCtx, ok := ctx.Value(LogContextKey{}).(*LogContext)
+	if !ok {
+		return nil
+	}
+	return logCtx
+}
+
 // WithBeforeData 将更新前数据添加到 context
 func WithBeforeData(ctx context.Context, beforeData interface{}) context.Context {
 	return context.WithValue(ctx, "before_data", beforeData) //nolint:staticcheck

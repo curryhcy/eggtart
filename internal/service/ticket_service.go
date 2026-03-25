@@ -643,12 +643,14 @@ func (s *ticketService) Suspend(ctx context.Context, req dto.SuspendTicketReq, o
 		return nil, errors.New("当前状态不能挂起工单")
 	}
 
-	// 保存挂起前的数据
+	// 保存挂起前的数据（用于 GORM 钩子记录日志）
+	ctx = gormplugin.WithBeforeData(ctx, ticket)
+
 	if err := s.ticketRepo.Suspend(ctx, req.TicketID, model.SuspendType(req.SuspendType), req.SuspendReason, uint(operatorID)); err != nil {
 		return nil, err
 	}
 
-	// 操作日志通过GORM钩子自动记录
+	// 操作日志通过 GORM 钩子自动记录
 
 	// 返回最新工单详情
 	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
@@ -667,11 +669,14 @@ func (s *ticketService) Unsuspend(ctx context.Context, req dto.UnsuspendTicketRe
 		return nil, errors.New("当前状态不是挂起状态")
 	}
 
+	// 保存解除挂起前的数据（用于 GORM 钩子记录日志）
+	ctx = gormplugin.WithBeforeData(ctx, ticket)
+
 	if err := s.ticketRepo.Unsuspend(ctx, req.TicketID, uint(operatorID)); err != nil {
 		return nil, err
 	}
 
-	// 操作日志通过GORM钩子自动记录
+	// 操作日志通过 GORM 钩子自动记录
 
 	// 返回最新工单详情
 	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})

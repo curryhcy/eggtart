@@ -181,16 +181,10 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 					CallerPhone:   callDetail.CallerPhone,
 					CalleePhone:   callDetail.CalleePhone,
 				}
-				// 同步更新工单记录表的字段（如果未确定）
-				if record.IsAnswered == -1 && isAnswered >= 0 {
-					record.IsAnswered = isAnswered
-				}
-				if record.Duration == 0 && callDetail.DurationSeconds > 0 {
-					record.Duration = callDetail.DurationSeconds
-				}
-				if record.RecordingURL == "" && callDetail.RecordingURL != "" {
-					record.RecordingURL = callDetail.RecordingURL
-				}
+				record.IsAnswered = isAnswered
+				record.Duration = callDetail.DurationSeconds
+				record.RecordingName = callDetail.RecordingName
+				record.RecordingURL = callDetail.RecordingURL
 			}
 		}
 
