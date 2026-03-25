@@ -1378,13 +1378,14 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 	currentTime := time.Now().In(loc)
 	currentTimeStr := currentTime.Format("2006-01-02 15:04:05")
 
+	//todo
 	mappedReq := dto.CreateTicketReq{
-		BusinessType:  "环平经纪",
-		Source:        int(model.TicketSourceFirstLine),
-		CreateType:    createType,
-		ComplaintTime: currentTimeStr,
-		//ComplaintPhone:    strings.TrimSpace(req.ComplaintPhone),
-		//PolicyholderPhone: strings.TrimSpace(req.PolicyholderPhone),
+		BusinessType:      "环平经纪",
+		Source:            int(model.TicketSourceFirstLine),
+		CreateType:        createType,
+		ComplaintTime:     currentTimeStr,
+		ComplaintPhone:    strings.TrimSpace(req.CallPhone),
+		PolicyholderPhone: strings.TrimSpace(req.PolicyholderPhone),
 		//PolicyholderName:  strings.TrimSpace(req.PolicyholderName),
 		//Category1:         strconv.Itoa(req.CategoryID1),
 		//Category2:         strconv.Itoa(req.CategoryID2),
