@@ -8,7 +8,7 @@ type TiCallHangUpReq struct {
 	CallBackType string `json:"call_back_type"` // 1外呼挂机推送
 
 	// 渠道类型 - 用于区分工单外呼
-	ChannelType string `json:"channel_type"` // work_order_outcall 表示工单外呼
+	ChannalType string `json:"channal_type"` // work_order_outcall 表示工单外呼
 
 	// 扩展参数 - JSON字符串，包含ticket_record_id等
 	ExtendParams string `json:"extend_params"` // 扩展参数，如: {"ticket_record_id":123}
