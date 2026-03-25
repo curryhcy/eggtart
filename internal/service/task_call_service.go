@@ -13,6 +13,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -93,14 +95,35 @@ func (s *taskCallService) handleWorkOrderOutCall(ctx context.Context, data req.T
 		return fmt.Errorf("extend_params为空")
 	}
 
+	// 先进行URL解码，因为extend_params可能是URL编码格式
+	extendParamsStr, err := url.QueryUnescape(data.ExtendParams)
+	if err != nil {
+		// URL解码失败，使用原始值继续尝试
+		extendParamsStr = data.ExtendParams
+	}
+
+	// 尝试解析ticket_record_id
+	var ticketRecordID uint64
+
+	// 方法1: 尝试标准JSON解析
 	var extendParams struct {
 		TicketRecordID uint64 `json:"ticket_record_id"`
 	}
-	if err := json.Unmarshal([]byte(data.ExtendParams), &extendParams); err != nil {
-		return fmt.Errorf("解析extend_params失败: %w, data=%s", err, data.ExtendParams)
+	if err := json.Unmarshal([]byte(extendParamsStr), &extendParams); err == nil {
+		ticketRecordID = extendParams.TicketRecordID
+	} else {
+		// 方法2: 兼容非标准格式 {ticket_record_id:60}（键名无引号）
+		// 使用正则提取数字
+		re := regexp.MustCompile(`ticket_record_id[:\s]*(\d+)`)
+		matches := re.FindStringSubmatch(extendParamsStr)
+		if len(matches) >= 2 {
+			if id, err := strconv.ParseUint(matches[1], 10, 64); err == nil {
+				ticketRecordID = id
+			}
+		}
 	}
 
-	if extendParams.TicketRecordID == 0 {
+	if ticketRecordID == 0 {
 		return fmt.Errorf("extend_params中ticket_record_id为空或无效")
 	}
 
@@ -109,12 +132,12 @@ func (s *taskCallService) handleWorkOrderOutCall(ctx context.Context, data req.T
 	}
 
 	// 更新工单记录的call_id
-	if err := s.ticketRecordRepo.UpdateCallID(ctx, extendParams.TicketRecordID, data.CallId); err != nil {
+	if err := s.ticketRecordRepo.UpdateCallID(ctx, ticketRecordID, data.CallId); err != nil {
 		return fmt.Errorf("更新工单记录call_id失败: ticket_record_id=%d, call_id=%s, err=%w",
-			extendParams.TicketRecordID, data.CallId, err)
+			ticketRecordID, data.CallId, err)
 	}
 
-	logger.Infof(nil, "工单外呼回调处理成功: ticket_record_id=%d, call_id=%s", extendParams.TicketRecordID, data.CallId)
+	logger.Infof(nil, "工单外呼回调处理成功: ticket_record_id=%d, call_id=%s", ticketRecordID, data.CallId)
 	return nil
 }
 
