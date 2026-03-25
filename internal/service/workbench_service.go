@@ -6,7 +6,6 @@ import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/dto/enum"
 	"eggtart-backend/internal/model"
-	"eggtart-backend/internal/pkg/gormplugin"
 	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
@@ -1386,32 +1385,19 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 		ComplaintTime:     currentTimeStr,
 		ComplaintPhone:    strings.TrimSpace(req.CallPhone),
 		PolicyholderPhone: strings.TrimSpace(req.PolicyholderPhone),
-		//PolicyholderName:  strings.TrimSpace(req.PolicyholderName),
-		//Category1:         strconv.Itoa(req.CategoryID1),
-		//Category2:         strconv.Itoa(req.CategoryID2),
-		Remark:        strings.TrimSpace(req.Remark),
-		CallTime:      callTime,
-		CallPhone:     strings.TrimSpace(req.CallPhone),
-		UpgradeReason: strings.TrimSpace(req.UpgradeReason),
+		PolicyholderName:  strings.TrimSpace(req.PolicyholderName),
+		Remark:            strings.TrimSpace(req.Remark),
+		CallTime:          callTime,
+		CallPhone:         strings.TrimSpace(req.CallPhone),
+		UpgradeReason:     strings.TrimSpace(req.UpgradeReason),
 		//RelatedPolicy:     strings.TrimSpace(req.RelatedPolicy),
 		//ServiceRecord:     strings.TrimSpace(req.ServiceRecord),
 		SeatName: claims.Username,
 		SeatID:   strconv.Itoa(int(claims.UserID)),
+		MainID:   req.MainId,
 	}
 
 	requestCtx := context.Background()
-	if ctx != nil && ctx.Request != nil {
-		requestCtx = ctx.Request.Context()
-		logCtx := &gormplugin.LogContext{
-			OperatorID:    uint64(claims.UserID),
-			OperatorName:  claims.Username,
-			IPAddress:     ctx.ClientIP(),
-			UserAgent:     ctx.Request.UserAgent(),
-			RequestURL:    ctx.Request.URL.Path,
-			RequestMethod: ctx.Request.Method,
-		}
-		requestCtx = gormplugin.WithLogContext(requestCtx, logCtx)
-	}
 
 	return GetTicketService().Create(requestCtx, mappedReq, claims.Username, uint64(claims.UserID))
 }
