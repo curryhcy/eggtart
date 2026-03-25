@@ -12,6 +12,7 @@ import (
 
 type ServiceSummaryTemplateRepository interface {
 	FindByID(ctx context.Context, id uint) (*model.ServiceSummaryTemplate, error)
+	FindByTemplateID(ctx context.Context, templateID string) (*model.ServiceSummaryTemplate, error)
 	ListByPage(ctx context.Context, req dto.ServiceSummaryTemplatePageReq) ([]model.ServiceSummaryTemplate, int64, error)
 	Create(ctx context.Context, row *model.ServiceSummaryTemplate) error
 	UpdateBasic(ctx context.Context, id uint, updates map[string]any) error
@@ -30,6 +31,15 @@ func NewServiceSummaryTemplateRepository(db *gorm.DB) ServiceSummaryTemplateRepo
 func (r *serviceSummaryTemplateRepository) FindByID(ctx context.Context, id uint) (*model.ServiceSummaryTemplate, error) {
 	var row model.ServiceSummaryTemplate
 	err := r.db.WithContext(ctx).Unscoped().Where("id = ? AND is_deleted = 0", id).First(&row).Error
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+func (r *serviceSummaryTemplateRepository) FindByTemplateID(ctx context.Context, templateID string) (*model.ServiceSummaryTemplate, error) {
+	var row model.ServiceSummaryTemplate
+	err := r.db.WithContext(ctx).Unscoped().Where("template_id = ? AND is_deleted = 0", templateID).First(&row).Error
 	if err != nil {
 		return nil, err
 	}

@@ -45,6 +45,8 @@ type ticketService struct {
 	dictRepo              dao.DictRepository
 	roleRepo              dao.RoleRepository
 	logDAO                *dao.OperationLogDAO
+	summaryRepo           dao.TaskCallServiceSummaryRepository
+	templateRepo          dao.ServiceSummaryTemplateRepository
 	once                  sync.Once
 }
 
@@ -71,6 +73,8 @@ func (s *ticketService) initRepos() {
 		s.dictRepo = dao.NewDictRepository(db)
 		s.roleRepo = dao.NewRoleRepository(db)
 		s.logDAO = dao.NewOperationLogDAO(db)
+		s.summaryRepo = dao.NewTaskCallServiceSummaryRepository(db)
+		s.templateRepo = dao.NewServiceSummaryTemplateRepository(db)
 	})
 }
 
@@ -156,13 +160,11 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 				UpdatedBy: uint(operatorID),
 			},
 			TicketID:      uint64(ticket.ID),
+			MainID:        req.MainID,
 			CallTime:      &callTime,
 			CallPhone:     req.CallPhone,
 			UpgradeReason: req.UpgradeReason,
-			Category1:     req.Category1,
-			Category2:     req.Category2,
 			RelatedPolicy: req.RelatedPolicy,
-			ServiceRecord: req.ServiceRecord,
 			SeatName:      req.SeatName,
 			SeatID:        req.SeatID,
 		}
@@ -176,10 +178,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 				CreatedBy: uint(operatorID),
 				UpdatedBy: uint(operatorID),
 			},
-			TicketID:  uint64(ticket.ID),
-			Content:   req.FeedbackContent,
-			Category1: req.Category1,
-			Category2: req.Category2,
+			TicketID: uint64(ticket.ID),
+			Content:  req.FeedbackContent,
 		}
 		if err := s.feedbackTextRepo.Create(ctx, feedback); err != nil {
 			logger.Errorf(nil, "创建反馈内容失败: %v", err)
@@ -197,13 +197,11 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			relatedPolicys = strings.Split(req.RelatedPolicy, ",")
 		}
 		feedbackList = append(feedbackList, dto.TicketFeedbackItem{
+			MainID:        req.MainID,
 			CallTime:      callTime.Format("2006-01-02 15:04:05"),
 			CallPhone:     req.CallPhone,
 			UpgradeReason: req.UpgradeReason,
-			Category1:     req.Category1,
-			Category2:     req.Category2,
 			RelatedPolicy: relatedPolicys,
-			ServiceRecord: req.ServiceRecord,
 			SeatName:      req.SeatName,
 			CreatedBy:     operator,
 			CreatedAt:     time.Now().Format("2006-01-02 15:04:05"),
@@ -464,26 +462,43 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 		feedbacks, err := s.feedbackFirstLineRepo.ListByTicketID(ctx, uint64(ticket.ID))
 		if err == nil {
 			for _, f := range feedbacks {
-				// 获取反馈中的分类label
-				fLabel1, fLabel2 := s.getCategoryLabels(ctx, f.Category1, f.Category2)
 				relatedPolicys := []string{}
 				if f.RelatedPolicy != "" {
 					relatedPolicys = strings.Split(f.RelatedPolicy, ",")
 				}
+
+				// 根据 MainID 查询服务总结信息
+				remark := ""
+				serviceTemplateName := ""
+				if f.MainID != "" {
+					summary, err := s.summaryRepo.FindLatestByMainID(ctx, f.MainID)
+					if err == nil && summary != nil {
+						// 使用服务总结表中的备注
+						if summary.Remark != "" {
+							remark = summary.Remark
+						}
+						// 查询模板名称
+						if summary.TemplateID != "" {
+							template, err := s.templateRepo.FindByTemplateID(ctx, summary.TemplateID)
+							if err == nil && template != nil {
+								serviceTemplateName = template.TemplateName
+							}
+						}
+					}
+				}
+
 				feedbackList = append(feedbackList, dto.TicketFeedbackItem{
-					FeedbackID:     uint64(f.ID),
-					CallTime:       dto.FormatTime(f.CallTime),
-					CallPhone:      f.CallPhone,
-					UpgradeReason:  f.UpgradeReason,
-					RelatedPolicy:  relatedPolicys,
-					Category1:      f.Category1,
-					CategoryLabel1: fLabel1,
-					Category2:      f.Category2,
-					CategoryLabel2: fLabel2,
-					ServiceRecord:  f.ServiceRecord,
-					SeatName:       f.SeatName,
-					CreatedBy:      strconv.Itoa(int(f.CreatedBy)),
-					CreatedAt:      dto.FormatTime(&f.CreatedAt),
+					FeedbackID:          uint64(f.ID),
+					MainID:              f.MainID,
+					CallTime:            dto.FormatTime(f.CallTime),
+					CallPhone:           f.CallPhone,
+					UpgradeReason:       f.UpgradeReason,
+					RelatedPolicy:       relatedPolicys,
+					Remark:              remark,
+					ServiceTemplateName: serviceTemplateName,
+					SeatName:            f.SeatName,
+					CreatedBy:           strconv.Itoa(int(f.CreatedBy)),
+					CreatedAt:           dto.FormatTime(&f.CreatedAt),
 				})
 			}
 		}
@@ -710,10 +725,7 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 			CallTime:      &callTime,
 			CallPhone:     req.CallPhone,
 			UpgradeReason: req.UpgradeReason,
-			Category1:     req.Category1,
-			Category2:     req.Category2,
 			RelatedPolicy: req.RelatedPolicy,
-			ServiceRecord: req.ServiceRecord,
 			SeatName:      req.SeatName,
 			SeatID:        req.SeatID,
 		}
