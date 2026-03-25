@@ -42,6 +42,7 @@ type InternalMessageRepository interface {
 	ListUsersByDepartmentIDs(ctx context.Context, departmentIDs []uint) ([]model.User, error)
 	CreateAdminMessage(ctx context.Context, message *model.InternalMessage, scopes []model.InternalMessageScopeDepartment, deliveries []model.InternalMessageDelivery) error
 	UpdateAdminMessage(ctx context.Context, id uint64, messageType string, updates map[string]any, scopes []model.InternalMessageScopeDepartment, deliveries []model.InternalMessageDelivery) error
+	UpdateAdminMessageEnabled(ctx context.Context, id uint64, messageType string, isEnabled int8, updatedBy string) error
 	DeleteAdminMessage(ctx context.Context, id uint64, messageType string, updatedBy string) error
 }
 
@@ -72,13 +73,15 @@ func (r *internalMessageRepository) ClaimPendingForUser(ctx context.Context, use
 		return []ClaimedInternalMessage{}, nil
 	}
 	type candidate struct {
-		ID         uint64
-		DeliveryID string
-		MessageID  string
-		Title      string
-		Content    string
-		Type       string
-		Priority   int
+		ID            uint64
+		DeliveryID    string
+		MessageID     string
+		Title         string
+		Content       string
+		Type          string
+		Priority      int
+		Status        int8
+		AckDeadlineAt *time.Time
 	}
 
 	deadline := now.Add(ackTimeout)
@@ -86,9 +89,10 @@ func (r *internalMessageRepository) ClaimPendingForUser(ctx context.Context, use
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		candidates := make([]candidate, 0, maxCount)
 		err := tx.Table("t_internal_message_delivery d").
-			Select("d.id, d.delivery_id, d.message_id, m.title, m.content, m.message_type as type, m.priority").
+			Select("d.id, d.delivery_id, d.message_id, d.status, d.ack_deadline_at, m.title, m.content, m.message_type as type, m.priority").
 			Joins("JOIN t_internal_message m ON m.message_id = d.message_id AND m.is_deleted = 0").
-			Where("d.user_id = ? AND d.is_deleted = 0 AND d.status = ?", userID, model.InternalMessageStatusPending).
+			Where("d.user_id = ? AND d.is_deleted = 0 AND d.status IN (?, ?)", userID, model.InternalMessageStatusPending, model.InternalMessageStatusClaimed).
+			Where("(m.message_type <> ? OR m.is_enabled = 1)", "custom_broadcast").
 			Where("(m.start_at IS NULL OR m.start_at <= ?)", now).
 			Where("(m.end_at IS NULL OR m.end_at >= ?)", now).
 			Order("m.priority DESC, m.created_at ASC, d.id ASC").
@@ -99,19 +103,27 @@ func (r *internalMessageRepository) ClaimPendingForUser(ctx context.Context, use
 		}
 
 		for _, c := range candidates {
-			res := tx.Model(&model.InternalMessageDelivery{}).
-				Where("id = ? AND status = ?", c.ID, model.InternalMessageStatusPending).
-				Updates(map[string]any{
-					"status":          model.InternalMessageStatusClaimed,
-					"claim_at":        now,
-					"ack_deadline_at": deadline,
-				})
-			if res.Error != nil {
-				return res.Error
+			currentDeadline := deadline
+			if c.AckDeadlineAt != nil && !c.AckDeadlineAt.IsZero() {
+				currentDeadline = *c.AckDeadlineAt
 			}
-			if res.RowsAffected == 0 {
-				continue
+
+			if c.Status == model.InternalMessageStatusPending {
+				res := tx.Model(&model.InternalMessageDelivery{}).
+					Where("id = ? AND status = ?", c.ID, model.InternalMessageStatusPending).
+					Updates(map[string]any{
+						"status":          model.InternalMessageStatusClaimed,
+						"claim_at":        now,
+						"ack_deadline_at": deadline,
+					})
+				if res.Error != nil {
+					return res.Error
+				}
+				if res.RowsAffected == 0 {
+					continue
+				}
 			}
+
 			claimed = append(claimed, ClaimedInternalMessage{
 				DeliveryID: c.DeliveryID,
 				MessageID:  c.MessageID,
@@ -119,7 +131,7 @@ func (r *internalMessageRepository) ClaimPendingForUser(ctx context.Context, use
 				Content:    c.Content,
 				Type:       c.Type,
 				Priority:   c.Priority,
-				DeadlineAt: deadline,
+				DeadlineAt: currentDeadline,
 			})
 		}
 		return nil
@@ -304,6 +316,25 @@ func (r *internalMessageRepository) UpdateAdminMessage(ctx context.Context, id u
 		}
 		return nil
 	})
+}
+
+func (r *internalMessageRepository) UpdateAdminMessageEnabled(ctx context.Context, id uint64, messageType string, isEnabled int8, updatedBy string) error {
+	query := r.db.WithContext(ctx).Model(&model.InternalMessage{}).Where("id = ? AND is_deleted = 0", id)
+	if strings.TrimSpace(messageType) != "" {
+		query = query.Where("message_type = ?", messageType)
+	}
+	res := query.Updates(map[string]any{
+		"is_enabled": isEnabled,
+		"updated_by": updatedBy,
+		"updated_at": time.Now(),
+	})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 func (r *internalMessageRepository) DeleteAdminMessage(ctx context.Context, id uint64, messageType string, updatedBy string) error {

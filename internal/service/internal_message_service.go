@@ -41,6 +41,7 @@ type InternalMessageService interface {
 	GetBroadcastConfigByID(ctx context.Context, id uint64) (*dto.InternalMessageBroadcastConfigDetailResp, error)
 	CreateBroadcastConfig(ctx context.Context, operatorID uint64, req dto.InternalMessageBroadcastConfigUpsertReq) (*dto.InternalMessageBroadcastConfigDetailResp, error)
 	UpdateBroadcastConfig(ctx context.Context, id uint64, operatorID uint64, req dto.InternalMessageBroadcastConfigUpsertReq) (*dto.InternalMessageBroadcastConfigDetailResp, error)
+	UpdateBroadcastConfigStatus(ctx context.Context, id uint64, operatorID uint64, isEnabled int8) error
 	DeleteBroadcastConfig(ctx context.Context, id uint64, operatorID uint64) error
 	RecordPollLoginAsync(userID uint64, username, ip string, pollAt time.Time)
 }
@@ -186,6 +187,7 @@ func (s *internalMessageService) MockBroadcast(ctx context.Context, userID uint6
 		Priority:    req.Priority,
 		CreatedBy:   operatorIDStr,
 		UpdatedBy:   operatorIDStr,
+		IsEnabled:   1,
 	}
 
 	deliveryIDs := make([]string, 0, len(targetUserIDs))
@@ -293,6 +295,7 @@ func (s *internalMessageService) CreateBroadcastConfig(ctx context.Context, oper
 		StartAt:     prepared.BroadcastAt,
 		CreatedBy:   operatorIDStr,
 		UpdatedBy:   operatorIDStr,
+		IsEnabled:   0,
 	}
 	scopes := buildInternalMessageScopes(messageID, prepared.SelectedDepartmentIDs)
 	deliveries := buildInternalMessageDeliveries(messageID, prepared.TargetUserIDs)
@@ -345,6 +348,17 @@ func (s *internalMessageService) UpdateBroadcastConfig(ctx context.Context, id u
 		return nil, err
 	}
 	return buildBroadcastConfigDetailFromData(current, prepared.SelectedDepartmentIDs, prepared.DepartmentMap, operatorNameMap), nil
+}
+
+func (s *internalMessageService) UpdateBroadcastConfigStatus(ctx context.Context, id uint64, operatorID uint64, isEnabled int8) error {
+	s.initRepo()
+	if id == 0 {
+		return errors.New("id is required")
+	}
+	if isEnabled != 0 && isEnabled != 1 {
+		return errors.New("isEnabled must be 0 or 1")
+	}
+	return s.repo.UpdateAdminMessageEnabled(ctx, id, internalMsgConfigType, isEnabled, strconv.FormatUint(operatorID, 10))
 }
 
 func (s *internalMessageService) DeleteBroadcastConfig(ctx context.Context, id uint64, operatorID uint64) error {
@@ -529,10 +543,15 @@ func (s *internalMessageService) prepareBroadcastConfig(ctx context.Context, req
 		targetUserIDs = append(targetUserIDs, uint64(user.ID))
 	}
 
+	priority := req.Priority
+	if priority <= 0 {
+		priority = 1
+	}
+
 	return &preparedBroadcastConfig{
 		Title:                 title,
 		Content:               content,
-		Priority:              req.Priority,
+		Priority:              priority,
 		BroadcastAt:           broadcastAt,
 		SelectedDepartmentIDs: selectedDepartmentIDs,
 		TargetUserIDs:         dedupeUint64(targetUserIDs),
@@ -662,6 +681,7 @@ func buildBroadcastConfigDetailFromData(row *model.InternalMessage, departmentID
 		Content:         row.Content,
 		DepartmentIDs:   departmentIDs,
 		DepartmentNames: departmentNames,
+		IsEnabled:       row.IsEnabled,
 		OperatorName:    internalMessageOperatorName(row, operatorNameMap),
 		CreatedBy:       row.CreatedBy,
 		UpdatedBy:       row.UpdatedBy,
@@ -680,6 +700,7 @@ func buildBroadcastConfigItemFromData(row *model.InternalMessage, departmentIDs 
 		Content:         detail.Content,
 		DepartmentIDs:   detail.DepartmentIDs,
 		DepartmentNames: detail.DepartmentNames,
+		IsEnabled:       detail.IsEnabled,
 		OperatorName:    detail.OperatorName,
 		CreatedBy:       detail.CreatedBy,
 		UpdatedBy:       detail.UpdatedBy,

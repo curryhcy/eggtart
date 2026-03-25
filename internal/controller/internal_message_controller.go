@@ -235,6 +235,37 @@ func (c *InternalMessageController) UpdateBroadcastConfig(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// UpdateBroadcastConfigStatus 更新自定义播报启用状态
+func (c *InternalMessageController) UpdateBroadcastConfigStatus(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+	id, parseErr := strconv.ParseUint(strings.TrimSpace(ctx.Param("id")), 10, 64)
+	if parseErr != nil || id == 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "无效的ID"))
+		return
+	}
+	var req dto.InternalMessageBroadcastConfigStatusReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "InternalMessage UpdateBroadcastConfigStatus 参数错误: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	if svcErr := c.svc.UpdateBroadcastConfigStatus(ctx.Request.Context(), id, uint64(claims.UserID), req.IsEnabled); svcErr != nil {
+		logger.Errorf(ctx, "InternalMessage UpdateBroadcastConfigStatus 失败: %v", svcErr)
+		if errors.Is(svcErr, gorm.ErrRecordNotFound) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeNotFound, "播报配置不存在"))
+			return
+		}
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, svcErr.Error()))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
 // DeleteBroadcastConfig 删除自定义播报
 func (c *InternalMessageController) DeleteBroadcastConfig(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)

@@ -74,6 +74,7 @@ type InternalMessageBroadcastConfigItem struct {
 	Content         string   `json:"content"`
 	DepartmentIDs   []uint   `json:"departmentIds"`
 	DepartmentNames []string `json:"departmentNames"`
+	IsEnabled       int8     `json:"isEnabled"`
 	OperatorName    string   `json:"operatorName"`
 	CreatedBy       string   `json:"createdBy"`
 	UpdatedBy       string   `json:"updatedBy"`
@@ -90,9 +91,15 @@ type InternalMessageBroadcastConfigDetailResp struct {
 	Content         string   `json:"content"`
 	DepartmentIDs   []uint   `json:"departmentIds"`
 	DepartmentNames []string `json:"departmentNames"`
+	IsEnabled       int8     `json:"isEnabled"`
 	OperatorName    string   `json:"operatorName"`
 	CreatedBy       string   `json:"createdBy"`
 	UpdatedBy       string   `json:"updatedBy"`
 	CreatedAt       string   `json:"createdAt"`
 	UpdatedAt       string   `json:"updatedAt"`
+}
+
+// InternalMessageBroadcastConfigStatusReq 自定义播报启用状态变更
+type InternalMessageBroadcastConfigStatusReq struct {
+	IsEnabled int8 `json:"isEnabled" binding:"required,oneof=0 1"`
 }

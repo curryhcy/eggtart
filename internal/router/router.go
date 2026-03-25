@@ -333,6 +333,7 @@ func internalMessageRoutes(group *gin.RouterGroup, ctrl *controller.InternalMess
 		im.GET("/broadcastConfigs/:id", ctrl.GetBroadcastConfigByID)
 		im.POST("/broadcastConfigs", ctrl.CreateBroadcastConfig)
 		im.PUT("/broadcastConfigs/:id", ctrl.UpdateBroadcastConfig)
+		im.PUT("/broadcastConfigs/:id/status", ctrl.UpdateBroadcastConfigStatus)
 		im.DELETE("/broadcastConfigs/:id", ctrl.DeleteBroadcastConfig)
 	}
 }
