@@ -383,8 +383,21 @@ func (s *OperationLogService) generateFieldChangesDesc(diff map[string]interface
 	}
 
 	changes := []string{}
+
+	// 检查是否修改了一级分类或二级分类
+	_, hasCategory1 := diff["Category1"]
+	_, hasCategory2 := diff["Category2"]
+
+	if hasCategory1 || hasCategory2 {
+		// 修改了服务分类，直接展示"修改了服务分类"
+		changes = append(changes, "修改了服务分类")
+		// 标记为已处理
+		skipFields["Category1"] = true
+		skipFields["Category2"] = true
+	}
+
 	for fieldName, fieldDiff := range diff {
-		// 跳过审计字段
+		// 跳过审计字段和已处理的分类字段
 		if skipFields[fieldName] {
 			continue
 		}
