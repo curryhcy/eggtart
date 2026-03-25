@@ -13,6 +13,9 @@ type TicketFeedbackFirstLine struct {
 	// 关联工单
 	TicketID uint64 `json:"ticket_id" gorm:"not null;index:idx_ticket_id;comment:关联工单ID"`
 
+	// 主通话ID
+	MainID string `json:"main_id" gorm:"column:main_id;type:varchar(64);index:idx_main_id;comment:主通话ID"`
+
 	// 进线信息
 	CallTime  *time.Time `json:"call_time" gorm:"type:datetime;not null;comment:进线时间"`
 	CallPhone string     `json:"call_phone" gorm:"type:varchar(32);not null;comment:进线号码"`
@@ -20,13 +23,8 @@ type TicketFeedbackFirstLine struct {
 	// 升级信息
 	UpgradeReason string `json:"upgrade_reason" gorm:"type:varchar(255);not null;comment:升级原因"`
 
-	// 服务分类（存储字典value值）
-	Category1 string `json:"category_1" gorm:"column:category_1;type:varchar(64);comment:一级分类（字典value）"`
-	Category2 string `json:"category_2" gorm:"column:category_2;type:varchar(64);comment:二级分类（字典value）"`
-
 	// 关联信息
 	RelatedPolicy string `json:"related_policy" gorm:"type:varchar(64);comment:关联保单"`
-	ServiceRecord string `json:"service_record" gorm:"type:text;comment:服务记录"`
 
 	// 坐席信息
 	SeatName string `json:"seat_name" gorm:"type:varchar(64);not null;comment:接线坐席"`

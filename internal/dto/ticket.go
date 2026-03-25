@@ -16,11 +16,11 @@ type CreateTicketReq struct {
 	Remark         string `json:"remark"`
 
 	// 一线升级专用字段
+	MainID            string `json:"mainId"`        // 主通话ID
 	CallTime          string `json:"callTime"`      // source=1时必填
 	CallPhone         string `json:"callPhone"`     // source=1时必填
 	UpgradeReason     string `json:"upgradeReason"` // source=1时必填
 	RelatedPolicy     string `json:"relatedPolicy"`
-	ServiceRecord     string `json:"serviceRecord"`
 	SeatName          string `json:"seatName"` // source=1时必填
 	SeatID            string `json:"seatId"`
 	PolicyholderPhone string `json:"policyholderPhone"`
@@ -159,20 +159,18 @@ type TicketDetailResp struct {
 
 // TicketFeedbackItem 工单反馈项
 type TicketFeedbackItem struct {
-	FeedbackID     uint64 `json:"feedbackId"`
-	CallTime       string `json:"callTime,omitempty"`
-	CallPhone      string `json:"callPhone,omitempty"`
-	UpgradeReason  string `json:"upgradeReason,omitempty"`
-	Category1      string `json:"category1,omitempty"`
-	CategoryLabel1 string `json:"categoryLabel1,omitempty"`
-	Category2      string `json:"category2,omitempty"`
-	CategoryLabel2 string `json:"categoryLabel2,omitempty"`
-	RelatedPolicy  []string `json:"relatedPolicy,omitempty"`
-	ServiceRecord  string `json:"serviceRecord,omitempty"`
-	SeatName       string `json:"seatName,omitempty"`
-	Content        string `json:"content,omitempty"` // 富文本内容
-	CreatedBy      string `json:"createdBy"`
-	CreatedAt      string `json:"createdAt"`
+	FeedbackID          uint64   `json:"feedbackId"`
+	MainID              string   `json:"mainId,omitempty"` // 主通话ID
+	CallTime            string   `json:"callTime,omitempty"`
+	CallPhone           string   `json:"callPhone,omitempty"`
+	UpgradeReason       string   `json:"upgradeReason,omitempty"`
+	RelatedPolicy       []string `json:"relatedPolicy,omitempty"`
+	Remark              string   `json:"remark,omitempty"`         // 服务记录(remark)
+	ServiceTemplateName string   `json:"serviceTemplateName,omitempty"` // 服务总结名称
+	SeatName            string   `json:"seatName,omitempty"`
+	Content             string   `json:"content,omitempty"` // 富文本内容
+	CreatedBy           string   `json:"createdBy"`
+	CreatedAt           string   `json:"createdAt"`
 }
 
 // UpdateTicketReq 修改工单请求
@@ -219,7 +217,6 @@ type AppendFeedbackReq struct {
 	Category1     string `json:"category1"`
 	Category2     string `json:"category2"`
 	RelatedPolicy string `json:"relatedPolicy"`
-	ServiceRecord string `json:"serviceRecord"`
 	SeatName      string `json:"seatName"`
 	SeatID        string `json:"seatId"`
 
