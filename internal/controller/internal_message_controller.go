@@ -118,6 +118,29 @@ func (c *InternalMessageController) Ack(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
+// ListMessages 当前用户播报消息分页列表（支持未读tab）
+func (c *InternalMessageController) ListMessages(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+	var req dto.InternalMessageListReq
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		logger.Errorf(ctx, "InternalMessage ListMessages 参数错误: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	resp, svcErr := c.svc.ListUserMessages(ctx.Request.Context(), uint64(claims.UserID), req)
+	if svcErr != nil {
+		logger.Errorf(ctx, "InternalMessage ListMessages 失败: %v", svcErr)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询站内信列表失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // MockBroadcast 创建一条 mock 广播消息用于联调测试
 func (c *InternalMessageController) MockBroadcast(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)

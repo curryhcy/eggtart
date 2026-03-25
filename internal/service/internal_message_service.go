@@ -36,6 +36,7 @@ const (
 type InternalMessageService interface {
 	Poll(ctx context.Context, userID uint64, req dto.InternalMessagePollReq) (*dto.InternalMessagePollResp, error)
 	Ack(ctx context.Context, userID uint64, deliveryID string) error
+	ListUserMessages(ctx context.Context, userID uint64, req dto.InternalMessageListReq) (*dto.PageResp[dto.InternalMessageListItem], error)
 	MockBroadcast(ctx context.Context, userID uint64, req dto.InternalMessageMockBroadcastReq) (*dto.InternalMessageMockBroadcastResp, error)
 	ListBroadcastConfigs(ctx context.Context, req dto.InternalMessageBroadcastConfigListReq) (*dto.PageResp[dto.InternalMessageBroadcastConfigItem], error)
 	GetBroadcastConfigByID(ctx context.Context, id uint64) (*dto.InternalMessageBroadcastConfigDetailResp, error)
@@ -147,6 +148,56 @@ func (s *internalMessageService) Ack(ctx context.Context, userID uint64, deliver
 		return errors.New("消息不存在或不可确认")
 	}
 	return nil
+}
+
+func (s *internalMessageService) ListUserMessages(ctx context.Context, userID uint64, req dto.InternalMessageListReq) (*dto.PageResp[dto.InternalMessageListItem], error) {
+	s.initRepo()
+	if userID == 0 {
+		return nil, errors.New("userID is required")
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 10
+	}
+	if req.PageSize > 100 {
+		req.PageSize = 100
+	}
+	unreadOnly := strings.EqualFold(strings.TrimSpace(req.Tab), "unread")
+
+	rows, total, err := s.repo.ListUserMessages(ctx, dao.InternalMessageUserListFilter{
+		UserID:     userID,
+		UnreadOnly: unreadOnly,
+		Offset:     (req.Page - 1) * req.PageSize,
+		Limit:      req.PageSize,
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]dto.InternalMessageListItem, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, dto.InternalMessageListItem{
+			DeliveryID:    row.DeliveryID,
+			MessageID:     row.MessageID,
+			Title:         row.Title,
+			Content:       row.Content,
+			MessageType:   row.Type,
+			Priority:      row.Priority,
+			Status:        row.Status,
+			StatusName:    internalMessageStatusName(row.Status),
+			ClaimAt:       formatInternalMessageTime(row.ClaimAt),
+			AckAt:         formatInternalMessageTime(row.AckAt),
+			AckDeadlineAt: formatInternalMessageTime(row.AckDeadlineAt),
+			CreatedAt:     row.CreatedAt.Format("2006-01-02 15:04:05"),
+		})
+	}
+	return &dto.PageResp[dto.InternalMessageListItem]{
+		List:     items,
+		Total:    total,
+		Page:     req.Page,
+		PageSize: req.PageSize,
+	}, nil
 }
 
 func (s *internalMessageService) MockBroadcast(ctx context.Context, userID uint64, req dto.InternalMessageMockBroadcastReq) (*dto.InternalMessageMockBroadcastResp, error) {
@@ -834,6 +885,21 @@ func internalMessageOperatorName(row *model.InternalMessage, operatorNameMap map
 		return raw
 	}
 	return ""
+}
+
+func internalMessageStatusName(status int8) string {
+	switch status {
+	case model.InternalMessageStatusPending:
+		return "未读"
+	case model.InternalMessageStatusClaimed:
+		return "待确认"
+	case model.InternalMessageStatusDone:
+		return "已读"
+	case model.InternalMessageStatusFailed:
+		return "失败"
+	default:
+		return "未知"
+	}
 }
 
 func dedupeUint64(ids []uint64) []uint64 {
