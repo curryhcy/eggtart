@@ -204,6 +204,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		wb.POST("/paymentOrders", ctrl.GetPaymentOrders)
 		wb.POST("/insurancePolicies", ctrl.GetInsurancePolicies)
 		wb.POST("/callHistory", ctrl.GetCallHistoryByParam)
+		wb.POST("/upgradeTicket", ctrl.CreateUpgradeTicket)
 		wb.POST("/customerSmsRecords", ctrl.GetCustomerSMSRecords)
 		wb.POST("/insuranceBlockUserSave", ctrl.SaveInsuranceBlockUser)
 		wb.POST("/smsQuerySign", ctrl.GetSMSQuerySign)

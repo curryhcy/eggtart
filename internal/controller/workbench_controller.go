@@ -195,6 +195,32 @@ func (c *WorkbenchController) GetCallHistoryByParam(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// CreateUpgradeTicket POST /api/v1/workbench/upgradeTicket
+func (c *WorkbenchController) CreateUpgradeTicket(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchUpgradeTicketRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "CreateUpgradeTicket 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+
+	resp, err := c.service.CreateUpgradeTicket(ctx, req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "CreateUpgradeTicket service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetCustomerSMSRecords POST /api/v1/workbench/customerSmsRecords
 // 请求体: {"phone_number":"137...","page":1,"page_size":20}
 func (c *WorkbenchController) GetCustomerSMSRecords(ctx *gin.Context) {
