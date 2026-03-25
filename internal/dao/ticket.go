@@ -193,30 +193,36 @@ func (r *ticketRepository) Assign(ctx context.Context, id uint64, assigneeID uin
 
 // Suspend 挂起工单
 func (r *ticketRepository) Suspend(ctx context.Context, id uint64, suspendType model.SuspendType, reason string, updatedBy uint) error {
+	// 先查询出完整工单结构体，使用 Save 触发 GORM 钩子
+	ticket, err := r.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+
 	now := time.Now()
-	return r.db.WithContext(ctx).
-		Model(&model.Ticket{}).
-		Where("id = ?", id).
-		Updates(map[string]interface{}{
-			"status":         model.TicketStatusSuspended,
-			"suspend_type":   suspendType,
-			"suspend_reason": reason,
-			"suspend_time":   &now,
-			"updated_by":     updatedBy,
-		}).Error
+	ticket.Status = model.TicketStatusSuspended
+	ticket.SuspendType = suspendType
+	ticket.SuspendReason = reason
+	ticket.SuspendTime = &now
+	ticket.UpdatedBy = updatedBy
+
+	return r.db.WithContext(ctx).Save(ticket).Error
 }
 
 // Unsuspend 解除挂起
 func (r *ticketRepository) Unsuspend(ctx context.Context, id uint64, updatedBy uint) error {
-	return r.db.WithContext(ctx).
-		Model(&model.Ticket{}).
-		Where("id = ?", id).
-		Updates(map[string]interface{}{
-			"status":         model.TicketStatusProcessing,
-			"suspend_type":   0,
-			"suspend_reason": "",
-			"updated_by":     updatedBy,
-		}).Error
+	// 先查询出完整工单结构体，使用 Save 触发 GORM 钩子
+	ticket, err := r.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	ticket.Status = model.TicketStatusProcessing
+	ticket.SuspendType = 0
+	ticket.SuspendReason = ""
+	ticket.UpdatedBy = updatedBy
+
+	return r.db.WithContext(ctx).Save(ticket).Error
 }
 
 // Resume 恢复工单
