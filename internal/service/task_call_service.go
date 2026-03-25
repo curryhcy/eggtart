@@ -51,13 +51,13 @@ func GetTaskCallService() TaskCallService {
 
 // TiCallBackHandle 处理回调
 func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req.TiCallBackReq) error {
-	exists, err := s.checkTaskCallExists(ctx, callBackData.MainUniqueId)
+	taskCall, exists, err := s.getTaskCallByMainUniqueId(ctx, callBackData.MainUniqueId)
 	if err != nil {
 		return fmt.Errorf("检查任务通话记录失败: %w", err)
 	}
 
 	if exists {
-		return s.updateExistingTaskCall(ctx, callBackData)
+		return s.updateExistingTaskCall(ctx, taskCall, callBackData)
 	} else {
 		// TODO 任务通话记录不存在，返回明确错误信息 待观察数据 兜底新建
 		return fmt.Errorf("TiCallBackHandle 处理回调失败: 任务通话记录不存在无法更新, MainUniqueId=%s", callBackData.MainUniqueId)
@@ -239,11 +239,15 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 
 // checkTaskCallExists 检查任务通话是否存在
 func (s *taskCallService) checkTaskCallExists(ctx context.Context, mainUniqueId string) (bool, error) {
-	_, exists, err := s.repo.FindTaskCallByMainUniqueId(ctx, mainUniqueId)
+	_, exists, err := s.getTaskCallByMainUniqueId(ctx, mainUniqueId)
 	if err != nil {
 		return false, err
 	}
 	return exists, nil
+}
+
+func (s *taskCallService) getTaskCallByMainUniqueId(ctx context.Context, mainUniqueId string) (*model.TaskCall, bool, error) {
+	return s.repo.FindTaskCallByMainUniqueId(ctx, mainUniqueId)
 }
 
 //nolint:maintidx,mnd
@@ -389,7 +393,7 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 }
 
 //nolint:maintidx,mnd
-func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.TiCallBackReq) error {
+func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *model.TaskCall, data req.TiCallBackReq) error {
 	// 构建更新数据
 	updateData := make(map[string]interface{})
 
@@ -469,20 +473,23 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, data req.T
 		}
 	}
 
-	// 通话时长计算 (秒)
-	if data.StartTime != 0 && data.EndTime != 0 {
-		start := int64(data.StartTime)
-		end := int64(data.EndTime)
-		if end > start {
-			updateData["duration_seconds"] = int(end - start)
+	// 仅在已接通时计算通话时长
+	if taskCall != nil && taskCall.CallStatus == 2 {
+		// 通话时长计算 (秒)
+		if data.StartTime != 0 && data.EndTime != 0 {
+			start := int64(data.StartTime)
+			end := int64(data.EndTime)
+			if end > start {
+				updateData["duration_seconds"] = int(end - start)
+			}
 		}
-	}
 
-	if data.AnswerTime != 0 && data.EndTime != 0 {
-		answer := int64(data.AnswerTime)
-		end := int64(data.EndTime)
-		if end > answer {
-			updateData["connect_duration"] = int(end - answer)
+		if data.AnswerTime != 0 && data.EndTime != 0 {
+			answer := int64(data.AnswerTime)
+			end := int64(data.EndTime)
+			if end > answer {
+				updateData["connect_duration"] = int(end - answer)
+			}
 		}
 	}
 
