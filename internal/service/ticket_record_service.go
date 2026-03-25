@@ -12,6 +12,7 @@ import (
 	"eggtart-backend/internal/pkg/gormplugin"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/utils"
 
 	"gorm.io/gorm"
 )
@@ -181,10 +182,13 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 					CallerPhone:   callDetail.CallerPhone,
 					CalleePhone:   callDetail.CalleePhone,
 				}
-				record.IsAnswered = isAnswered
-				record.Duration = callDetail.DurationSeconds
-				record.RecordingName = callDetail.RecordingName
-				record.RecordingURL = callDetail.RecordingURL
+				item.IsAnswered = isAnswered
+				item.Duration = callDetail.DurationSeconds
+				item.RecordingName = callDetail.RecordingName
+				item.RecordingURL = callDetail.RecordingURL
+				if callDetail.RecordingURL != "" {
+					item.RecordingURL, _ = utils.GetRecordFileURLByMainID(ctx, callDetail.RecordingURL)
+				}
 			}
 		}
 
