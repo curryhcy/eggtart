@@ -13,12 +13,14 @@ import (
 	"fmt"
 	"log"
 	"math/big"
+	"strings"
 	"sync"
 )
 
 // UserService 用户服务接口
 type UserService interface {
 	GetAll(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, int64, error)
+	GetSimpleList(ctx context.Context) ([]dto.UserSimpleItem, error)
 	GetByID(ctx context.Context, id uint) (*model.User, error)
 	FindByID(ctx context.Context, id uint) (*model.User, error)
 	FindByUsername(ctx context.Context, username string) (*model.User, error)
@@ -115,6 +117,26 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 		})
 	}
 	return userList, total, nil
+}
+
+// GetSimpleList 获取所有用户（简洁版）
+func (s *userService) GetSimpleList(ctx context.Context) ([]dto.UserSimpleItem, error) {
+	users, err := s.getRepo().FindAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]dto.UserSimpleItem, 0, len(users))
+	for _, user := range users {
+		name := strings.TrimSpace(user.Nickname)
+		if name == "" {
+			name = strings.TrimSpace(user.Username)
+		}
+		items = append(items, dto.UserSimpleItem{
+			ID:   user.ID,
+			Name: name,
+		})
+	}
+	return items, nil
 }
 
 // GetByID 根据ID获取用户
