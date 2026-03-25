@@ -295,8 +295,6 @@ type WorkbenchCallPhoneAssociationQueryResponse struct {
 // source 固定为 1（一线升级），createType 不传时默认 2（手动创建）。
 type WorkbenchUpgradeTicketRequest struct {
 	MainId            string `json:"MainId"`
-	ComplaintTime     string `json:"complaintTime"`
-	ComplaintPhone    string `json:"complaintPhone" binding:"required"`
 	PolicyholderPhone string `json:"policyholderPhone"`
 	PolicyholderName  string `json:"policyholderName"`
 
