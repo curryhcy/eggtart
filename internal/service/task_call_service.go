@@ -101,6 +101,7 @@ func (s *taskCallService) handleWorkOrderOutCall(ctx context.Context, data req.T
 		// URL解码失败，使用原始值继续尝试
 		extendParamsStr = data.ExtendParams
 	}
+	logger.Infof(nil, "处理工单外呼回调: 原始extend_params=%s, URL解码后=%s", data.ExtendParams, extendParamsStr)
 
 	// 尝试解析ticket_record_id
 	var ticketRecordID uint64
@@ -111,14 +112,18 @@ func (s *taskCallService) handleWorkOrderOutCall(ctx context.Context, data req.T
 	}
 	if err := json.Unmarshal([]byte(extendParamsStr), &extendParams); err == nil {
 		ticketRecordID = extendParams.TicketRecordID
+		logger.Infof(nil, "标准JSON解析成功: ticket_record_id=%d", ticketRecordID)
 	} else {
 		// 方法2: 兼容非标准格式 {ticket_record_id:60}（键名无引号）
 		// 使用正则提取数字
+		logger.Infof(nil, "标准JSON解析失败: %v, 尝试正则提取", err)
 		re := regexp.MustCompile(`ticket_record_id[:\s]*(\d+)`)
 		matches := re.FindStringSubmatch(extendParamsStr)
+		logger.Infof(nil, "正则匹配结果: matches=%v", matches)
 		if len(matches) >= 2 {
 			if id, err := strconv.ParseUint(matches[1], 10, 64); err == nil {
 				ticketRecordID = id
+				logger.Infof(nil, "正则提取成功: ticket_record_id=%d", ticketRecordID)
 			}
 		}
 	}

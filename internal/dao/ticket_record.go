@@ -3,6 +3,7 @@ package dao
 import (
 	"context"
 	"eggtart-backend/internal/model"
+	"fmt"
 
 	"gorm.io/gorm"
 )
@@ -68,8 +69,15 @@ func (r *ticketRecordRepository) ListByTicketID(ctx context.Context, ticketID ui
 
 // UpdateCallID 根据ID更新工单记录的call_id
 func (r *ticketRecordRepository) UpdateCallID(ctx context.Context, id uint64, callID string) error {
-	return r.db.WithContext(ctx).
+	result := r.db.WithContext(ctx).
 		Model(&model.TicketRecord{}).
 		Where("id = ?", id).
-		Update("call_id", callID).Error
+		Update("call_id", callID)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("未找到id=%d的工单记录", id)
+	}
+	return nil
 }
