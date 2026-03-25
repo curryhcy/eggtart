@@ -186,8 +186,11 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 				item.Duration = callDetail.DurationSeconds
 				item.RecordingName = callDetail.RecordingName
 				item.RecordingURL = callDetail.RecordingURL
-				if callDetail.RecordingURL != "" {
-					item.RecordingURL, _ = utils.GetRecordFileURLByMainID(ctx, callDetail.RecordingURL)
+				if callDetail.RecordingURL != "" && callDetail.MainID != "" {
+					item.RecordingURL, err = utils.GetRecordFileURLByMainID(ctx, callDetail.MainID)
+					if err != nil {
+						item.RecordingURL = callDetail.RecordingURL
+					}
 				}
 			}
 		}
