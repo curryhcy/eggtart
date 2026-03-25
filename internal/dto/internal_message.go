@@ -103,3 +103,27 @@ type InternalMessageBroadcastConfigDetailResp struct {
 type InternalMessageBroadcastConfigStatusReq struct {
 	IsEnabled int8 `json:"isEnabled" binding:"required,oneof=0 1"`
 }
+
+// InternalMessageListReq 当前用户站内信分页列表
+// tab: all|unread，默认 all。
+type InternalMessageListReq struct {
+	Page     int    `form:"page"`
+	PageSize int    `form:"pageSize"`
+	Tab      string `form:"tab"`
+}
+
+// InternalMessageListItem 当前用户站内信列表项
+type InternalMessageListItem struct {
+	DeliveryID    string `json:"deliveryId"`
+	MessageID     string `json:"messageId"`
+	Title         string `json:"title"`
+	Content       string `json:"content"`
+	MessageType   string `json:"messageType"`
+	Priority      int    `json:"priority"`
+	Status        int8   `json:"status"`
+	StatusName    string `json:"statusName"`
+	ClaimAt       string `json:"claimAt"`
+	AckAt         string `json:"ackAt"`
+	AckDeadlineAt string `json:"ackDeadlineAt"`
+	CreatedAt     string `json:"createdAt"`
+}

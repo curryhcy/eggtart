@@ -30,10 +30,32 @@ type InternalMessageAdminFilter struct {
 	Limit         int
 }
 
+type InternalMessageUserListFilter struct {
+	UserID     uint64
+	UnreadOnly bool
+	Offset     int
+	Limit      int
+}
+
+type InternalMessageUserListRow struct {
+	DeliveryID    string
+	MessageID     string
+	Title         string
+	Content       string
+	Type          string
+	Priority      int
+	Status        int8
+	ClaimAt       *time.Time
+	AckAt         *time.Time
+	AckDeadlineAt *time.Time
+	CreatedAt     time.Time
+}
+
 type InternalMessageRepository interface {
 	RecycleTimeoutClaims(ctx context.Context, userID uint64, now time.Time, maxRetry int) error
 	ClaimPendingForUser(ctx context.Context, userID uint64, maxCount int, now time.Time, ackTimeout time.Duration) ([]ClaimedInternalMessage, error)
 	AckDelivery(ctx context.Context, userID uint64, deliveryID string, now time.Time) (bool, error)
+	ListUserMessages(ctx context.Context, filter InternalMessageUserListFilter) ([]InternalMessageUserListRow, int64, error)
 	CreateMessageWithDeliveries(ctx context.Context, message *model.InternalMessage, deliveries []model.InternalMessageDelivery) error
 	ListAdminMessages(ctx context.Context, filter InternalMessageAdminFilter) ([]model.InternalMessage, int64, error)
 	GetAdminMessageByID(ctx context.Context, id uint64, messageType string) (*model.InternalMessage, error)
@@ -157,6 +179,39 @@ func (r *internalMessageRepository) AckDelivery(ctx context.Context, userID uint
 	return result.RowsAffected > 0, nil
 }
 
+func (r *internalMessageRepository) ListUserMessages(ctx context.Context, filter InternalMessageUserListFilter) ([]InternalMessageUserListRow, int64, error) {
+	rows := make([]InternalMessageUserListRow, 0)
+	if filter.UserID == 0 {
+		return rows, 0, nil
+	}
+	now := time.Now()
+	query := r.db.WithContext(ctx).Table("t_internal_message_delivery d").
+		Joins("JOIN t_internal_message m ON m.message_id = d.message_id AND m.is_deleted = 0").
+		Where("d.user_id = ? AND d.is_deleted = 0", filter.UserID).
+		Where("(m.message_type <> ? OR m.is_enabled = 1)", "custom_broadcast").
+		Where("(m.start_at IS NULL OR m.start_at <= ?)", now).
+		Where("(m.end_at IS NULL OR m.end_at >= ?)", now)
+	if filter.UnreadOnly {
+		query = query.Where("d.status IN (?, ?)", model.InternalMessageStatusPending, model.InternalMessageStatusClaimed)
+	}
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if filter.Limit > 0 {
+		query = query.Offset(filter.Offset).Limit(filter.Limit)
+	}
+	err := query.
+		Select("d.delivery_id, d.message_id, m.title, m.content, m.message_type as type, m.priority, d.status, d.claim_at, d.ack_at, d.ack_deadline_at, d.created_at").
+		Order("d.created_at DESC, d.id DESC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	return rows, total, nil
+}
+
 func (r *internalMessageRepository) CreateMessageWithDeliveries(ctx context.Context, message *model.InternalMessage, deliveries []model.InternalMessageDelivery) error {
 	if message == nil || len(deliveries) == 0 {
 		return nil
@@ -184,9 +239,8 @@ func (r *internalMessageRepository) ListAdminMessages(ctx context.Context, filte
 	if filter.EndAt != nil {
 		query = query.Where("created_at <= ?", *filter.EndAt)
 	}
-	if name := strings.TrimSpace(filter.OperatorName); name != "" {
-		like := "%" + name + "%"
-		query = query.Where("(created_by LIKE ? OR updated_by LIKE ?)", like, like)
+	if operatorID := strings.TrimSpace(filter.OperatorName); operatorID != "" {
+		query = query.Where("(created_by = ? OR updated_by = ?)", operatorID, operatorID)
 	}
 	if len(filter.DepartmentIDs) > 0 {
 		subQuery := r.db.Table("t_internal_message_scope_department sd").
