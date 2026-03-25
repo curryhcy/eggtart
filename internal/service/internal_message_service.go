@@ -19,7 +19,7 @@ import (
 
 const (
 	internalMsgOnlineTTL         = 35 * time.Second
-	internalMsgAckTimeout        = 90 * time.Second
+	internalMsgAckTimeout        = 168 * time.Hour
 	internalMsgMaxRetry          = 3
 	internalMsgPollCount         = 10
 	internalMsgDefaultType       = "broadcast"

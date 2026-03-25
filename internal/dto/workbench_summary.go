@@ -15,6 +15,8 @@ type WorkbenchCallSummary struct {
 	CustomerName   string `json:"customerName"`   // 客户姓名（可能多个）
 	CustomerPhone  string `json:"customerPhone"`  // 客户手机号
 	CallTime       string `json:"callTime"`       // 通话时间展示，例如 "2天前 11:45" 或 "2026-03-02 11:45"
-	CustomerArea   string `json:"customerArea"`   // 地区
+	RealCallTime   string `json:"realCallTime"`   // 通话时间
+
+	CustomerArea string `json:"customerArea"` // 地区
 	//IvrValue      string `json:"ivrValue"`      // IVR
 }

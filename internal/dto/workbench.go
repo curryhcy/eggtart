@@ -290,3 +290,15 @@ type WorkbenchCallPhoneAssociationQueryResponse struct {
 	ProvidedPhones []string `json:"providedPhones"`
 	MatchBy        string   `json:"matchBy"` // mainId / incomingPhone / none
 }
+
+// WorkbenchUpgradeTicketRequest 工作台一线升级工单请求
+// source 固定为 1（一线升级），createType 不传时默认 2（手动创建）。
+type WorkbenchUpgradeTicketRequest struct {
+	ComplaintTime     string `json:"complaintTime"`
+	ComplaintPhone    string `json:"complaintPhone" binding:"required"`
+	PolicyholderPhone string `json:"policyholderPhone"`
+	Remark            string `json:"remark"`
+	CallTime          string `json:"callTime" binding:"required"`
+	CallPhone         string `json:"callPhone" binding:"required"`
+	UpgradeReason     string `json:"upgradeReason" binding:"required"`
+}

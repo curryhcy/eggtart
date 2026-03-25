@@ -6,6 +6,7 @@ import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/dto/enum"
 	"eggtart-backend/internal/model"
+	"eggtart-backend/internal/pkg/gormplugin"
 	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
@@ -36,6 +37,7 @@ type WorkbenchService interface {
 	SaveCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationSaveRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationSaveResponse, error)
 	QueryCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationQueryRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryResponse, error)
 	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
+	CreateUpgradeTicket(*gin.Context, dto.WorkbenchUpgradeTicketRequest, *utils.Claims) (*dto.CreateTicketResp, error)
 }
 
 type workbenchService struct {
@@ -215,6 +217,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 			CustomerName:   customerNames,
 			CustomerPhone:  c.CustomerPhone,
 			CallTime:       humanizeCallTime(c.CallStartTime),
+			RealCallTime:   dto.FormatTime(c.CallStartTime),
 			CustomerArea:   location,
 		})
 	}
@@ -1357,4 +1360,58 @@ func (s *workbenchService) GetSMSInsuranceSend(ctx *gin.Context, req dto.Workben
 		return &dto.WorkbenchSMSInsuranceSendResponse{Code: 0, Message: "操作成功"}, nil
 	}
 	return &dto.WorkbenchSMSInsuranceSendResponse{Code: sendResp.Code, Message: sendResp.Message}, nil
+}
+
+func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.WorkbenchUpgradeTicketRequest, claims *utils.Claims) (*dto.CreateTicketResp, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	createType := int(model.TicketCreateTypeManual)
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	callTime := strings.TrimSpace(req.CallTime)
+	if _, err := time.ParseInLocation("2006-01-02 15:04:05", callTime, loc); err != nil {
+		return nil, errors.New("callTime 时间格式错误")
+	}
+
+	currentTime := time.Now().In(loc)
+	currentTimeStr := currentTime.Format("2006-01-02 15:04:05")
+
+	//todo
+	mappedReq := dto.CreateTicketReq{
+		BusinessType:      "环平经纪",
+		Source:            int(model.TicketSourceFirstLine),
+		CreateType:        createType,
+		ComplaintTime:     currentTimeStr,
+		ComplaintPhone:    strings.TrimSpace(req.CallPhone),
+		PolicyholderPhone: strings.TrimSpace(req.PolicyholderPhone),
+		//PolicyholderName:  strings.TrimSpace(req.PolicyholderName),
+		//Category1:         strconv.Itoa(req.CategoryID1),
+		//Category2:         strconv.Itoa(req.CategoryID2),
+		Remark:        strings.TrimSpace(req.Remark),
+		CallTime:      callTime,
+		CallPhone:     strings.TrimSpace(req.CallPhone),
+		UpgradeReason: strings.TrimSpace(req.UpgradeReason),
+		//RelatedPolicy:     strings.TrimSpace(req.RelatedPolicy),
+		//ServiceRecord:     strings.TrimSpace(req.ServiceRecord),
+		SeatName: claims.Username,
+		SeatID:   strconv.Itoa(int(claims.UserID)),
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+		logCtx := &gormplugin.LogContext{
+			OperatorID:    uint64(claims.UserID),
+			OperatorName:  claims.Username,
+			IPAddress:     ctx.ClientIP(),
+			UserAgent:     ctx.Request.UserAgent(),
+			RequestURL:    ctx.Request.URL.Path,
+			RequestMethod: ctx.Request.Method,
+		}
+		requestCtx = gormplugin.WithLogContext(requestCtx, logCtx)
+	}
+
+	return GetTicketService().Create(requestCtx, mappedReq, claims.Username, uint64(claims.UserID))
 }
