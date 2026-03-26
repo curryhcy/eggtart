@@ -140,9 +140,18 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		Category1:         req.Category1,
 		Category2:         req.Category2,
 		Remark:            req.Remark,
-		Status:            model.TicketStatusPendingAssign,
 		PolicyholderPhone: req.PolicyholderPhone,
 		PolicyholderName:  req.PolicyholderName,
+	}
+
+	// 如果指定了处理人，设置处理人信息并设置状态为待处理
+	if req.AssigneeID != 0 {
+		ticket.AssigneeID = req.AssigneeID
+		ticket.AssigneeName = operator
+		ticket.Status = model.TicketStatusPending
+	} else {
+		// 未指定处理人，设置状态为待分配
+		ticket.Status = model.TicketStatusPendingAssign
 	}
 
 	if err := s.ticketRepo.Create(ctx, ticket); err != nil {

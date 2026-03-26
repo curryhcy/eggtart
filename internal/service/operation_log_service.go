@@ -266,7 +266,6 @@ func (s *OperationLogService) convertToDetailDTO(log *model.OperationLog) *dto.O
 // generateOperationDesc 生成操作描述
 func (s *OperationLogService) generateOperationDesc(log *model.OperationLog) string {
 	// 根据模块和操作类型生成描述
-	//nolint:exhaustive
 	switch log.Module {
 	case model.LogModuleTicket:
 		return s.generateTicketOperationDesc(log)
@@ -274,6 +273,12 @@ func (s *OperationLogService) generateOperationDesc(log *model.OperationLog) str
 		return s.generateFeedbackOperationDesc(log)
 	case model.LogModuleTicketRecord:
 		return s.generateTicketRecordOperationDesc(log)
+	case model.LogModuleUser:
+		return log.Action.GetActionName() + "数据"
+	case model.LogModuleRole:
+		return log.Action.GetActionName() + "数据"
+	case model.LogModuleDict:
+		return log.Action.GetActionName() + "数据"
 	default:
 		return log.Action.GetActionName() + "数据"
 	}
