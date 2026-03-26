@@ -206,12 +206,6 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			CreatedBy:     operator,
 			CreatedAt:     time.Now().Format("2006-01-02 15:04:05"),
 		})
-	} else {
-		feedbackList = append(feedbackList, dto.TicketFeedbackItem{
-			Content:   req.FeedbackContent,
-			CreatedBy: operator,
-			CreatedAt: time.Now().Format("2006-01-02 15:04:05"),
-		})
 	}
 
 	// 格式化投诉时间
@@ -242,6 +236,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		CreatedAt:      ticket.CreatedAt.Format("2006-01-02 15:04:05"),
 		UpdatedAt:      ticket.UpdatedAt.Format("2006-01-02 15:04:05"),
 		FeedbackList:   feedbackList,
+		FeedbackContent: req.FeedbackContent,
 	}, nil
 }
 
@@ -505,7 +500,9 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 	} else {
 		feedbacks, err := s.feedbackTextRepo.ListByTicketID(ctx, uint64(ticket.ID))
 		if err == nil && len(feedbacks) > 0 {
-			feedbackContent = feedbacks[0].Content
+			for _, f := range feedbacks {
+				feedbackContent += f.Content + "\n"
+			}
 		}
 	}
 

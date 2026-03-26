@@ -51,6 +51,7 @@ type CreateTicketResp struct {
 	CreatedAt      string               `json:"createdAt"`
 	UpdatedAt      string               `json:"updatedAt"`
 	FeedbackList   []TicketFeedbackItem `json:"feedbackList"`
+	FeedbackContent string               `json:"feedbackContent,omitempty"`
 }
 
 // CheckTicketExistReq 查询工单是否存在请求
@@ -153,8 +154,8 @@ type TicketDetailResp struct {
 	CreatorID         uint64               `json:"creatorId"`
 	CreatedAt         string               `json:"createdAt"`
 	UpdatedAt         string               `json:"updatedAt"`
-	FeedbackList      []TicketFeedbackItem `json:"feedbackList,omitempty"`
-	FeedbackContent   string               `json:"feedbackContent,omitempty"`
+	FeedbackList      []TicketFeedbackItem `json:"feedbackList"`
+	FeedbackContent   string               `json:"feedbackContent"`
 }
 
 // TicketFeedbackItem 工单反馈项
