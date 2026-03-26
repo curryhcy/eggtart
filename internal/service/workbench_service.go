@@ -890,6 +890,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			SummaryClassifyNames: "-",
 			SummaryTemplateName:  "-",
 			Remark:               "-",
+			TrunkNumber:          c.TrunkNumber,
 		})
 	}
 

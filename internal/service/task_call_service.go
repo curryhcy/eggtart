@@ -300,9 +300,7 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	if data.CallId != "" {
 		updateData["call_id"] = data.CallId
 	}
-	if data.NumberTrunk != "" {
-		updateData["trunk_number"] = data.NumberTrunk
-	}
+
 	if data.CustomerProvince != "" {
 		updateData["customer_province"] = data.CustomerProvince
 	}
@@ -471,10 +469,6 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 		}
 		if data.Hotline != "" {
 			updateData["callee_phone"] = data.Hotline
-		}
-		// 中继信息
-		if data.NumberTrunk != "" {
-			updateData["trunk_number"] = data.NumberTrunk
 		}
 	case 4: // 外呼
 		// 外呼时使用 hotline/ClientNumber 作为主叫的回退选择
