@@ -75,12 +75,12 @@ func (s *taskCallService) TiChildCallBackHandle(ctx context.Context, data req.Ti
 	row := model.TiChildCallBackRaw{
 		MainUniqueID:   mainUniqueID,
 		UniqueID:       req.TiChildValueToString(data.UniqueID),
-		EnterpriseID:   req.TiChildValueToString(data.EnterpriseID),
-		CallType:       req.TiChildValueToString(data.CallType),
-		DetailCallType: req.TiChildValueToString(data.DetailCallType),
-		StartTime:      req.TiChildValueToString(data.StartTime),
-		AnswerTime:     req.TiChildValueToString(data.AnswerTime),
-		EndTime:        req.TiChildValueToString(data.EndTime),
+		EnterpriseID:   req.TiChildValueToInt(data.EnterpriseID),
+		CallType:       req.TiChildValueToInt(data.CallType),
+		DetailCallType: req.TiChildValueToInt(data.DetailCallType),
+		StartTime:      req.TiChildValueToInt64(data.StartTime),
+		AnswerTime:     req.TiChildValueToInt64(data.AnswerTime),
+		EndTime:        req.TiChildValueToInt64(data.EndTime),
 		CustomerNumber: req.TiChildValueToString(data.CustomerNumber),
 		Cno:            req.TiChildValueToString(data.Cno),
 		RecordFile:     req.TiChildValueToString(data.RecordFile),
@@ -95,8 +95,8 @@ func (s *taskCallService) TiChildCallBackHandle(ctx context.Context, data req.Ti
 }
 
 func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error {
-	mainID := strings.TrimSpace(data.GetMainID())
-	numberTrunk := strings.TrimSpace(data.GetNumberTrunk())
+	mainID := data.GetMainID()
+	numberTrunk := data.GetNumberTrunk()
 	if mainID == "" {
 		return fmt.Errorf("mainUniqueId 不能为空")
 	}
@@ -105,21 +105,24 @@ func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.T
 	}
 
 	raw := model.IncomingCallCallbackRaw{
-		EnterpriseID:           strings.TrimSpace(data.EnterpriseID),
+		CallID:                 req.IncomingValueToString(data.CallID),
+		Event:                  req.IncomingValueToString(data.Event),
+		UniqueID:               req.IncomingValueToString(data.UniqueID),
+		EnterpriseID:           req.IncomingValueToString(data.EnterpriseID),
 		MainUniqueID:           mainID,
-		Hotline:                strings.TrimSpace(data.Hotline),
-		Cno:                    strings.TrimSpace(data.Cno),
-		BindTel:                strings.TrimSpace(data.BindTel),
-		CustomerNumber:         strings.TrimSpace(data.CustomerNumber),
-		CustomerNumberEncrypt:  strings.TrimSpace(data.CustomerNumberEncrypt),
-		CustomerNumberType:     strings.TrimSpace(data.CustomerNumberType),
-		CustomerNumberAreaCode: strings.TrimSpace(data.CustomerNumberAreaCode),
-		CallType:               strings.TrimSpace(data.CallType),
+		Hotline:                req.IncomingValueToString(data.Hotline),
+		Cno:                    req.IncomingValueToString(data.Cno),
+		BindTel:                req.IncomingValueToString(data.BindTel),
+		CustomerNumber:         req.IncomingValueToString(data.CustomerNumber),
+		CustomerNumberEncrypt:  req.IncomingValueToString(data.CustomerNumberEncrypt),
+		CustomerNumberType:     req.IncomingValueToInt(data.CustomerNumberType),
+		CustomerNumberAreaCode: data.GetCustomerAreaCode(),
+		CallType:               req.IncomingValueToInt(data.CallType),
 		NumberTrunk:            numberTrunk,
-		RingTime:               strings.TrimSpace(data.RingTime),
-		Qno:                    strings.TrimSpace(data.Qno),
-		ConsulterCno:           strings.TrimSpace(data.ConsulterCno),
-		TransferCno:            strings.TrimSpace(data.TransferCno),
+		RingTime:               req.IncomingValueToInt64(data.RingTime),
+		Qno:                    req.IncomingValueToString(data.Qno),
+		ConsulterCno:           req.IncomingValueToString(data.ConsulterCno),
+		TransferCno:            req.IncomingValueToString(data.TransferCno),
 	}
 	if err := s.repo.CreateIncomingCallBackRaw(ctx, raw); err != nil {
 		return fmt.Errorf("保存来电回调数据失败: %w", err)

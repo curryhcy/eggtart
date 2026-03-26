@@ -2,6 +2,7 @@ package req
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -27,4 +28,30 @@ func TiChildValueToString(v any) string {
 		return ""
 	}
 	return strings.TrimSpace(fmt.Sprintf("%v", v))
+}
+
+func TiChildValueToInt(v any) *int {
+	s := TiChildValueToString(v)
+	if s == "" {
+		return nil
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return nil
+	}
+	i := int(f)
+	return &i
+}
+
+func TiChildValueToInt64(v any) *int64 {
+	s := TiChildValueToString(v)
+	if s == "" {
+		return nil
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return nil
+	}
+	i := int64(f)
+	return &i
 }
