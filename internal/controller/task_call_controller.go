@@ -41,6 +41,33 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
+// TiChildCallBack 接收子话单回调并落库
+func (c TaskCallController) TiChildCallBack(ctx *gin.Context) {
+	body, err := io.ReadAll(ctx.Request.Body)
+	if err != nil {
+		logger.Errorf(ctx, "Failed to read request body: %v", err)
+		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "读取请求体失败"))
+		return
+	}
+	ctx.Request.Body = io.NopCloser(bytes.NewBuffer(body))
+	logger.Infof(ctx, "Received TiChildCallBack payload: %s", string(body))
+
+	var childData req.TiChildCallBackReq
+	if err := json.Unmarshal(body, &childData); err != nil {
+		logger.Errorf(ctx, "Parse TiChildCallBackReq error: %v, body: %s", err, string(body))
+		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "解析子话单数据失败"))
+		return
+	}
+
+	if err := service.GetTaskCallService().TiChildCallBackHandle(ctx.Request.Context(), childData); err != nil {
+		logger.Errorf(ctx, "TiChildCallBack handle error: mainUniqueId=%s err=%v", req.TiChildValueToString(childData.MainUniqueID), err)
+		ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理子话单数据失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
 // InComingCallBack 接收来电推送回调
 func (c TaskCallController) InComingCallBack(ctx *gin.Context) {
 	body, err := io.ReadAll(ctx.Request.Body)

@@ -53,6 +53,11 @@ func (m *MockTaskCallRepository) CreateIncomingCallBackRaw(ctx context.Context, 
 	return args.Error(0)
 }
 
+func (m *MockTaskCallRepository) CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error {
+	args := m.Called(ctx, data)
+	return args.Error(0)
+}
+
 func (m *MockTaskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error) {
 	args := m.Called(ctx, mainID, numberTrunk)
 	return args.Get(0).(int64), args.Error(1)

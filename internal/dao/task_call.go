@@ -15,6 +15,7 @@ type TaskCallRepository interface {
 	FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error)
 	CreateIncomingCallBackRaw(ctx context.Context, data model.IncomingCallCallbackRaw) error
+	CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhone(ctx context.Context, phone string, page, pageSize int) ([]model.TaskCall, int64, error)
@@ -85,6 +86,10 @@ func (t *taskCallRepository) FindTaskCallByMainUniqueId(ctx context.Context, mai
 }
 
 func (t *taskCallRepository) CreateIncomingCallBackRaw(ctx context.Context, data model.IncomingCallCallbackRaw) error {
+	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+func (t *taskCallRepository) CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error {
 	return t.db.WithContext(ctx).Create(&data).Error
 }
 

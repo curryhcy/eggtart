@@ -28,6 +28,7 @@ type TaskCallService interface {
 	TiCallBackHandle(ctx context.Context, data req.TiCallBackReq) error
 	TiCallHangUpHandle(ctx context.Context, data req.TiCallHangUpReq) interface{}
 	InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error
+	TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error
 }
 
 type taskCallService struct {
@@ -63,6 +64,34 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 		// TODO 任务通话记录不存在，返回明确错误信息 待观察数据 兜底新建
 		return fmt.Errorf("TiCallBackHandle 处理回调失败: 任务通话记录不存在无法更新, MainUniqueId=%s", callBackData.MainUniqueId)
 	}
+}
+
+func (s *taskCallService) TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error {
+	mainUniqueID := req.TiChildValueToString(data.MainUniqueID)
+	if mainUniqueID == "" {
+		return fmt.Errorf("mainUniqueId 不能为空")
+	}
+
+	row := model.TiChildCallBackRaw{
+		MainUniqueID:   mainUniqueID,
+		UniqueID:       req.TiChildValueToString(data.UniqueID),
+		EnterpriseID:   req.TiChildValueToString(data.EnterpriseID),
+		CallType:       req.TiChildValueToString(data.CallType),
+		DetailCallType: req.TiChildValueToString(data.DetailCallType),
+		StartTime:      req.TiChildValueToString(data.StartTime),
+		AnswerTime:     req.TiChildValueToString(data.AnswerTime),
+		EndTime:        req.TiChildValueToString(data.EndTime),
+		CustomerNumber: req.TiChildValueToString(data.CustomerNumber),
+		Cno:            req.TiChildValueToString(data.Cno),
+		RecordFile:     req.TiChildValueToString(data.RecordFile),
+		ObSipCause:     req.TiChildValueToString(data.ObSipCause),
+		ObSipCauseRaw:  req.TiChildValueToString(data.ObSipCauseRaw),
+	}
+
+	if err := s.repo.CreateTiChildCallBackRaw(ctx, row); err != nil {
+		return fmt.Errorf("保存子话单回调数据失败: %w", err)
+	}
+	return nil
 }
 
 func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error {
