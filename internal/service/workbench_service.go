@@ -1396,6 +1396,9 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 		SeatID:   strconv.Itoa(int(claims.UserID)),
 		MainID:   req.MainId,
 	}
+	if req.IsOwner {
+		mappedReq.AssigneeID = uint64(claims.UserID)
+	}
 
 	requestCtx := context.Background()
 

@@ -297,6 +297,7 @@ type WorkbenchUpgradeTicketRequest struct {
 	MainId            string `json:"MainId"`
 	PolicyholderPhone string `json:"policyholderPhone"`
 	PolicyholderName  string `json:"policyholderName"`
+	IsOwner           bool   `json:"isOwner"`
 
 	Remark        string `json:"remark"`
 	CallTime      string `json:"callTime" binding:"required"`
