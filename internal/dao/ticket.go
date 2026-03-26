@@ -269,7 +269,7 @@ func (r *ticketRepository) ListPendingAssign(ctx context.Context) ([]*model.Tick
 	var tickets []*model.Ticket
 	err := r.db.WithContext(ctx).
 		Where("status = ?", model.TicketStatusPendingAssign).
-		Where("assignee_id = 0").
+		Where("assignee_id = ?", 0).
 		Find(&tickets).Error
 	return tickets, err
 }
