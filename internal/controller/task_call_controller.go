@@ -41,6 +41,34 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
+// InComingCallBack 接收来电推送回调
+func (c TaskCallController) InComingCallBack(ctx *gin.Context) {
+	body, err := io.ReadAll(ctx.Request.Body)
+	if err != nil {
+		logger.Errorf(ctx, "Failed to read request body: %v", err)
+		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "读取请求体失败"))
+		return
+	}
+	ctx.Request.Body = io.NopCloser(bytes.NewBuffer(body))
+	logger.Infof(ctx, "Received InComingCallBack payload: %s", string(body))
+
+	var inData req.TiIncomingCallBackReq
+	if err := json.Unmarshal(body, &inData); err != nil {
+		logger.Errorf(ctx, "Parse TiIncomingCallBackReq error: %v, body: %s", err, string(body))
+		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "解析来电回调数据失败"))
+		return
+	}
+
+	reqCtx := ctx.Request.Context()
+	if err := service.GetTaskCallService().InComingCallBackHandle(reqCtx, inData); err != nil {
+		logger.Errorf(ctx, "InComingCallBack handle error: mainId=%s err=%v", inData.GetMainID(), err)
+		ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
 // TiCallBack 接收天润回调并处理
 func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 	start := time.Now()

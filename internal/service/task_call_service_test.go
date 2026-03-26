@@ -48,6 +48,16 @@ func (m *MockTaskCallRepository) UpdateTaskCall(ctx context.Context, mainId stri
 	return args.Get(0).(int64), args.Error(1)
 }
 
+func (m *MockTaskCallRepository) CreateIncomingCallBackRaw(ctx context.Context, data model.IncomingCallCallbackRaw) error {
+	args := m.Called(ctx, data)
+	return args.Error(0)
+}
+
+func (m *MockTaskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error) {
+	args := m.Called(ctx, mainID, numberTrunk)
+	return args.Get(0).(int64), args.Error(1)
+}
+
 func (m *MockTaskCallRepository) FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
 	args := m.Called(ctx, customerPhone, userId, callStatus, startTime, endTime, page, pageSize)
 	return args.Get(0).([]model.TaskCall), args.Get(1).(int64), args.Error(2)
@@ -481,7 +491,7 @@ func TestTiCallHangUpHandle_UpdateTaskCallError(t *testing.T) {
 	// 执行测试
 	result := service.TiCallHangUpHandle(ctx, callHangUpData)
 
-	// 验证结果 - 应该返回错误
+	// 验证结果 - ��该返回错误
 	assert.NotNil(t, result)
 	assert.Contains(t, result.(error).Error(), "更新任务通话记录失败")
 	mockTicketRecordRepo.AssertExpectations(t)
