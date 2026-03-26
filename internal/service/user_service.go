@@ -204,8 +204,8 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 			return err
 		}
 	}
-	// 判断是否需要同步到天润系统
-	if req.SyncToTi {
+	// 判断是否需要同步到天润系统（有队列才同步）
+	if len(req.Qnos) > 0 {
 		// 创建话机
 		_, err := GetClinkService().CreateExten(ctx, &clinkcc.CreateExtenRequest{
 			ExtenNumber: fmt.Sprintf("%04d", user.ID),
@@ -215,19 +215,23 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 			Allow:       6,
 		})
 		if err != nil {
+			log.Printf("创建话机失败: userID=%d, err=%v", user.ID, err)
 			return err
 		}
+		log.Printf("成功创建话机: userID=%d, exten=%s", user.ID, fmt.Sprintf("%04d", user.ID))
 		// 创建天润坐席
 		_, err = GetClinkService().CreateClient(ctx, &clinkcc.CreateClientRequest{
-			Cno:      fmt.Sprintf("C%04d", user.ID),
+			Cno:      fmt.Sprintf("%04d", user.ID),
 			Name:     req.Username,
 			AreaCode: "021",
 			Password: "82a287575927febff7e71a1f330d8c75", // 固定密码, 需和天润对接
 			Qnos:     req.Qnos,
 		})
 		if err != nil {
+			log.Printf("创建天润坐席: userID=%d, err=%v", user.ID, err)
 			return err
 		}
+		log.Printf("成功创建用户并同步到天润系统: userID=%d, username=%s", user.ID, req.Username)
 	}
 
 	if user.Phone != "" {
