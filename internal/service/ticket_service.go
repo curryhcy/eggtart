@@ -95,7 +95,7 @@ func (s *ticketService) generateTicketNo(ctx context.Context) (string, error) {
 	}
 
 	// 设置过期时间
-	redisClient.Expire(ctx, key, 24*time.Hour) //nolint:mnd
+	redisClient.Expire(ctx, key, 24*time.Hour)
 
 	// 格式：YYYYMMDD + 6位序列
 	ticketNo := fmt.Sprintf("%s%06d", dateStr, seq)
@@ -775,7 +775,9 @@ func (s *ticketService) Assign(ctx context.Context, req dto.AssignTicketReq, ope
 
 	// 更新状态为待处理
 	if ticket.Status == model.TicketStatusPendingAssign {
-		s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusPending, uint(operatorID)) //nolint:errcheck
+		if err := s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusPending, uint(operatorID)); err != nil {
+			logger.Errorf(nil, "更新工单状态失败: %v", err)
+		}
 	}
 
 	// 操作日志通过GORM钩子自动记录

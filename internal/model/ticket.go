@@ -10,36 +10,48 @@ import (
 type TicketStatus int
 
 const (
-	TicketStatusPendingAssign TicketStatus = 1 // 待分配
-	TicketStatusPending       TicketStatus = 2 // 待处理
-	TicketStatusProcessing    TicketStatus = 3 // 处理中
-	TicketStatusSuspended     TicketStatus = 4 // 挂起中
-	TicketStatusClosed        TicketStatus = 5 // 已关闭
+	// TicketStatusPendingAssign 待分配
+	TicketStatusPendingAssign TicketStatus = 1
+	// TicketStatusPending 待处理
+	TicketStatusPending TicketStatus = 2
+	// TicketStatusProcessing 处理中
+	TicketStatusProcessing TicketStatus = 3
+	// TicketStatusSuspended 挂起中
+	TicketStatusSuspended TicketStatus = 4
+	// TicketStatusClosed 已关闭
+	TicketStatusClosed TicketStatus = 5
 )
 
 // TicketSource 工单来源
 type TicketSource int
 
 const (
-	TicketSourceFirstLine TicketSource = 1 // 一线升级
-	TicketSourceSystem    TicketSource = 2 // 系统自动创建
-	TicketSourceManual    TicketSource = 3 // 手动创建
+	// TicketSourceFirstLine 一线升级
+	TicketSourceFirstLine TicketSource = 1
+	// TicketSourceSystem 系统自动创建
+	TicketSourceSystem TicketSource = 2
+	// TicketSourceManual 手动创建
+	TicketSourceManual TicketSource = 3
 )
 
 // TicketCreateType 工单创建方式
 type TicketCreateType int
 
 const (
-	TicketCreateTypeAuto   TicketCreateType = 1 // 自动创建
-	TicketCreateTypeManual TicketCreateType = 2 // 手动创建
+	// TicketCreateTypeAuto 自动创建
+	TicketCreateTypeAuto TicketCreateType = 1
+	// TicketCreateTypeManual 手动创建
+	TicketCreateTypeManual TicketCreateType = 2
 )
 
 // SuspendType 挂起类型
 type SuspendType int
 
 const (
-	SuspendTypeNormal   SuspendType = 1 // 常规挂起
-	SuspendTypeAbnormal SuspendType = 2 // 保司/系统异常挂起
+	// SuspendTypeNormal 常规挂起
+	SuspendTypeNormal SuspendType = 1
+	// SuspendTypeAbnormal 保司/系统异常挂起
+	SuspendTypeAbnormal SuspendType = 2
 )
 
 // Ticket 工单主表

@@ -341,10 +341,10 @@ func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) 
 						suspendReason, _ = reasonMap["after"].(string)
 					}
 					suspendTypeName := s.getSuspendTypeName(afterSuspend)
-					if suspendReason != "" {
-						return fmt.Sprintf("挂起原因：%s\n备注：%s", suspendTypeName, suspendReason)
-					}
-					return fmt.Sprintf("挂起原因：%s", suspendTypeName)
+				if suspendReason != "" {
+					return fmt.Sprintf("挂起类型：%s\n挂起原因：%s", suspendTypeName, suspendReason)
+				}
+				return fmt.Sprintf("挂起类型：%s", suspendTypeName)
 				}
 			}
 			// 解挂操作
@@ -513,13 +513,9 @@ func (s *OperationLogService) generateTicketCloseDesc(log *model.OperationLog) s
 func (s *OperationLogService) getSuspendTypeName(suspendType interface{}) string {
 	switch suspendType {
 	case float64(1), "1":
-		return "客户要求延迟处理"
+		return "常规挂起"
 	case float64(2), "2":
-		return "等待客户资料"
-	case float64(3), "3":
-		return "等待第三方回复"
-	case float64(4), "4":
-		return "其他原因"
+		return "保司/系统异常挂起"
 	default:
 		return "其他"
 	}
