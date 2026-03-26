@@ -94,7 +94,15 @@ func (s *ticketJobService) autoAssignTickets() {
 		return
 	}
 
-	if len(tickets) == 0 {
+	// 过滤掉已有处理人的工单（只处理真正需要分配的工单）
+	var ticketsToAssign []*model.Ticket
+	for _, ticket := range tickets {
+		if ticket.AssigneeID == 0 {
+			ticketsToAssign = append(ticketsToAssign, ticket)
+		}
+	}
+
+	if len(ticketsToAssign) == 0 {
 		return
 	}
 
@@ -132,7 +140,7 @@ func (s *ticketJobService) autoAssignTickets() {
 	})
 
 	// 依次分配工单
-	for i, ticket := range tickets {
+	for i, ticket := range ticketsToAssign {
 		if i >= len(loads) {
 			break
 		}

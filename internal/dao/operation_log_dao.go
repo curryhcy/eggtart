@@ -218,6 +218,10 @@ func (d *OperationLogDAO) GetTicketLogsByModules(ctx context.Context, ticketID u
 					allLogs = append(allLogs, logs...)
 				}
 			}
+
+		case model.LogModuleUser, model.LogModuleRole, model.LogModuleDict:
+			// 这些模块与工单无关，跳过
+			continue
 		}
 	}
 

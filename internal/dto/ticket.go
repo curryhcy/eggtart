@@ -28,6 +28,9 @@ type CreateTicketReq struct {
 
 	// 其他来源字段
 	FeedbackContent string `json:"feedbackContent"` // source!=1时必填
+
+	// 处理人信息（可选）
+	AssigneeID uint64 `json:"assigneeId"` // 指定处理人ID
 }
 
 // CreateTicketResp 创建工单响应
