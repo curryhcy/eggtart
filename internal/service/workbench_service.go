@@ -874,6 +874,11 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			}
 		}
 
+		trunkNumber := "-"
+		if strings.TrimSpace(c.TrunkNumber) != "" {
+			trunkNumber = c.TrunkNumber
+		}
+
 		items = append(items, dto.WorkbenchCallHistoryItem{
 			CallTypeName:         enum.CallType(c.CallType).String(),
 			CallType:             c.CallType,
@@ -890,7 +895,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			SummaryClassifyNames: "-",
 			SummaryTemplateName:  "-",
 			Remark:               "-",
-			TrunkNumber:          c.TrunkNumber,
+			TrunkNumber:          trunkNumber,
 		})
 	}
 
