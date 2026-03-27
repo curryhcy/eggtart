@@ -196,3 +196,33 @@ func (c *UserController) ResetPassword(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// Search 搜索二线客服用户（用于工单分配下拉）
+// @Summary 搜索二线客服用户
+// @Description 搜索角色为二线客服(secondLineSeat)的用户列表，用于工单分配时的处理人选择
+// @Tags 用户管理
+// @Produce json
+// @Param keyword query string false "搜索关键词（用户名/姓名）"
+// @Param page query int false "页码，默认1"
+// @Param pageSize query int false "每页数量，默认20"
+// @Success 200 {object} dto.Response{data=dto.PageResp[dto.UserSearchItem]} "成功响应"
+// @Success 200 {object} dto.Response "成功响应示例: {\"code\":200,\"message\":\"success\",\"data\":{\"list\":[{\"id\":1,\"username\":\"zhangsan\",\"nickname\":\"张三\",\"phone\":\"13800138001\"}],\"total\":1,\"page\":1,\"pageSize\":20}}"
+// @Router /api/v1/users/search [get]
+func (c *UserController) Search(ctx *gin.Context) {
+	var req dto.UserSearchReq
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	reqCtx := ctx.Request.Context()
+	resp, err := c.userService.Search(reqCtx, req)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "搜索用户失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

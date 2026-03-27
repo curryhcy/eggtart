@@ -226,25 +226,25 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 	// 操作日志通过GORM钩子自动记录
 
 	return &dto.CreateTicketResp{
-		TicketID:       uint64(ticket.ID),
-		TicketNo:       ticket.TicketNo,
-		BusinessType:   ticket.BusinessType,
-		Source:         int(ticket.Source),
-		SourceName:     ticket.Source.GetSourceName(),
-		CreateType:     int(ticket.CreateType),
-		CreateTypeName: s.getCreateTypeName(ticket.CreateType),
-		Status:         int(ticket.Status),
-		StatusName:     ticket.Status.GetStatusName(),
-		ComplaintTime:  complaintTimeStr,
-		ComplaintPhone: ticket.ComplaintPhone,
-		Category1:      ticket.Category1,
-		Category2:      ticket.Category2,
-		Remark:         ticket.Remark,
-		CreatedBy:      operator,
-		CreatorID:      operatorID,
-		CreatedAt:      ticket.CreatedAt.Format("2006-01-02 15:04:05"),
-		UpdatedAt:      ticket.UpdatedAt.Format("2006-01-02 15:04:05"),
-		FeedbackList:   feedbackList,
+		TicketID:        uint64(ticket.ID),
+		TicketNo:        ticket.TicketNo,
+		BusinessType:    ticket.BusinessType,
+		Source:          int(ticket.Source),
+		SourceName:      ticket.Source.GetSourceName(),
+		CreateType:      int(ticket.CreateType),
+		CreateTypeName:  s.getCreateTypeName(ticket.CreateType),
+		Status:          int(ticket.Status),
+		StatusName:      ticket.Status.GetStatusName(),
+		ComplaintTime:   complaintTimeStr,
+		ComplaintPhone:  ticket.ComplaintPhone,
+		Category1:       ticket.Category1,
+		Category2:       ticket.Category2,
+		Remark:          ticket.Remark,
+		CreatedBy:       operator,
+		CreatorID:       operatorID,
+		CreatedAt:       ticket.CreatedAt.Format("2006-01-02 15:04:05"),
+		UpdatedAt:       ticket.UpdatedAt.Format("2006-01-02 15:04:05"),
+		FeedbackList:    feedbackList,
 		FeedbackContent: req.FeedbackContent,
 	}, nil
 }
@@ -293,15 +293,15 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		endTime = &t
 	}
 
-	// 检查用户是否为管理员
-	isAdmin := s.isAdmin(ctx, userID)
+	// 检查用户是否有查看全量工单的权限（管理员或二线客服）
+	canViewAll := s.canViewAllTickets(ctx, userID)
 
-	// 如果不是管理员，只能查看处理人是自己的工单
+	// 如果没有全量查看权限，只能查看处理人是自己的工单
 	var assigneeID uint64
-	if !isAdmin {
+	if !canViewAll {
 		assigneeID = uint64(userID)
 	} else {
-		// 管理员可以查看所有，但如果请求中指定了处理人，则使用请求中的值
+		// 有全量查看权限，但如果请求中指定了处理人，则使用请求中的值
 		assigneeID = req.AssigneeID
 	}
 
@@ -311,6 +311,8 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		Status:            req.Status,
 		StatusList:        req.StatusList,
 		AssigneeID:        assigneeID,
+		BusinessType:      req.BusinessType,
+		Source:            req.Source,
 		Category1:         req.Category1,
 		StartTime:         startTime,
 		EndTime:           endTime,
@@ -444,6 +446,23 @@ func (s *ticketService) isAdmin(ctx context.Context, userID uint) bool {
 
 	for _, role := range roles {
 		if role.Code == "admin" {
+			return true
+		}
+	}
+	return false
+}
+
+// canViewAllTickets 检查用户是否有查看全量工单的权限（管理员或二线客服）
+func (s *ticketService) canViewAllTickets(ctx context.Context, userID uint) bool {
+	roles, err := s.roleRepo.FindRolesByUserID(ctx, userID)
+	if err != nil {
+		logger.Errorf(nil, "获取用户角色失败: %v", err)
+		return false
+	}
+
+	for _, role := range roles {
+		// 管理员或二线客服都可以查看全量工单
+		if role.Code == "admin" || role.Code == "secondLineSeat" {
 			return true
 		}
 	}

@@ -41,6 +41,8 @@ type TicketListQuery struct {
 	Keyword           string
 	PolicyholderPhone string
 	PolicyholderName  string
+	BusinessType      string // 新增：业务主体
+	Source            int    // 新增：工单来源
 }
 
 // ticketRepository 工单数据访问实现
@@ -140,6 +142,14 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	if req.Keyword != "" {
 		db = db.Where("policyholder_phone = ? OR complaint_phone = ? OR policyholder_name = ?",
 			req.Keyword, req.Keyword, req.Keyword)
+	}
+	// 业务主体查询
+	if req.BusinessType != "" {
+		db = db.Where("business_type = ?", req.BusinessType)
+	}
+	// 工单来源查询
+	if req.Source > 0 {
+		db = db.Where("source = ?", req.Source)
 	}
 
 	err := db.Count(&total).Error

@@ -135,6 +135,7 @@ func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
 	{
 		users.GET("", ctrl.GetUsers)
 		users.GET("/simple", ctrl.GetUserSimpleList)
+		users.GET("/search", ctrl.Search)
 		users.GET("/:id", ctrl.GetUserByID)
 		users.POST("", ctrl.CreateUser)
 		users.PUT("/:id", ctrl.UpdateUser)

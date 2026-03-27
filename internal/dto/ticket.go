@@ -85,6 +85,8 @@ type TicketListReq struct {
 	Keyword           string `form:"keyword"`   // 综合查询：投保人手机号/投诉电话/投保人姓名
 	PolicyholderPhone string `form:"policyholderPhone"`
 	PolicyholderName  string `form:"policyholderName"`
+	BusinessType      string `form:"businessType"` // 新增：业务主体
+	Source            int    `form:"source"`        // 新增：工单来源
 }
 
 // TicketListResp 工单列表响应
