@@ -413,6 +413,17 @@ func (c *ServiceSummaryController) GetServiceSummaryTemplateList(ctx *gin.Contex
 	}))
 }
 
+// GetServiceSummaryTemplateOptions 查询全部模板ID和名称
+func (c *ServiceSummaryController) GetServiceSummaryTemplateOptions(ctx *gin.Context) {
+	list, err := c.templateService.GetServiceSummaryTemplateOptions(ctx.Request.Context())
+	if err != nil {
+		logger.Errorf(ctx, "GetServiceSummaryTemplateOptions 查询失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询模板下拉失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(list))
+}
+
 // ChangeServiceSummaryTemplateStatus
 func (c *ServiceSummaryController) UpdateServiceSummaryTemplateStatus(ctx *gin.Context) {
 	var req dto.UpdateServiceSummaryTemplateStatusReq

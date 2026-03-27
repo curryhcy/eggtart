@@ -61,6 +61,12 @@ type ServiceSummaryTemplateListItem struct {
 	UpdatedAt          string               `json:"updatedAt"`
 }
 
+// ServiceSummaryTemplateOption 模板下拉选项
+type ServiceSummaryTemplateOption struct {
+	TemplateID   string `json:"templateId"`
+	TemplateName string `json:"templateName"`
+}
+
 // UpdateServiceSummaryTemplateStatusReq 模板删除/状态更新请求
 // isDeleted 与 isEnabled 二选一
 type UpdateServiceSummaryTemplateStatusReq struct {
