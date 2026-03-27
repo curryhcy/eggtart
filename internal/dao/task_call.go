@@ -14,6 +14,9 @@ type TaskCallRepository interface {
 	CreateTaskCall(ctx context.Context, data model.TaskCall) error
 	FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error)
+	CreateIncomingCallBackRaw(ctx context.Context, data model.IncomingCallCallbackRaw) error
+	CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error
+	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhone(ctx context.Context, phone string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhones(ctx context.Context, phones []string, page, pageSize int) ([]model.TaskCall, int64, error)
@@ -80,6 +83,28 @@ func (t *taskCallRepository) FindTaskCallByMainUniqueId(ctx context.Context, mai
 		return nil, false, err
 	}
 	return &data, true, nil
+}
+
+func (t *taskCallRepository) CreateIncomingCallBackRaw(ctx context.Context, data model.IncomingCallCallbackRaw) error {
+	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+func (t *taskCallRepository) CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error {
+	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+func (t *taskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error) {
+	if mainID == "" || numberTrunk == "" {
+		return 0, nil
+	}
+	result := t.db.WithContext(ctx).
+		Model(&model.TaskCall{}).
+		Where("main_id = ?", mainID).
+		Updates(map[string]any{"trunk_number": numberTrunk})
+	if result.Error != nil {
+		return 0, result.Error
+	}
+	return result.RowsAffected, nil
 }
 
 func (t *taskCallRepository) CreateTaskCall(ctx context.Context, data model.TaskCall) error {

@@ -874,6 +874,11 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			}
 		}
 
+		trunkNumber := "-"
+		if strings.TrimSpace(c.TrunkNumber) != "" {
+			trunkNumber = c.TrunkNumber
+		}
+
 		items = append(items, dto.WorkbenchCallHistoryItem{
 			CallTypeName:         enum.CallType(c.CallType).String(),
 			CallType:             c.CallType,
@@ -890,6 +895,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			SummaryClassifyNames: "-",
 			SummaryTemplateName:  "-",
 			Remark:               "-",
+			TrunkNumber:          trunkNumber,
 		})
 	}
 
@@ -1395,6 +1401,9 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 		SeatName: claims.Username,
 		SeatID:   strconv.Itoa(int(claims.UserID)),
 		MainID:   req.MainId,
+	}
+	if req.IsOwner != nil && *req.IsOwner {
+		mappedReq.AssigneeID = uint64(claims.UserID)
 	}
 
 	requestCtx := context.Background()

@@ -27,6 +27,8 @@ type TaskCallService interface {
 	AddTaskRecordCall(ctx *gin.Context, data model.TiCallRecord) error
 	TiCallBackHandle(ctx context.Context, data req.TiCallBackReq) error
 	TiCallHangUpHandle(ctx context.Context, data req.TiCallHangUpReq) interface{}
+	InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error
+	TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error
 }
 
 type taskCallService struct {
@@ -62,6 +64,78 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 		// TODO 任务通话记录不存在，返回明确错误信息 待观察数据 兜底新建
 		return fmt.Errorf("TiCallBackHandle 处理回调失败: 任务通话记录不存在无法更新, MainUniqueId=%s", callBackData.MainUniqueId)
 	}
+}
+
+func (s *taskCallService) TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error {
+	mainUniqueID := req.TiChildValueToString(data.MainUniqueID)
+	if mainUniqueID == "" {
+		return fmt.Errorf("mainUniqueId 不能为空")
+	}
+
+	row := model.TiChildCallBackRaw{
+		MainUniqueID:   mainUniqueID,
+		UniqueID:       req.TiChildValueToString(data.UniqueID),
+		EnterpriseID:   req.TiChildValueToInt(data.EnterpriseID),
+		CallType:       req.TiChildValueToInt(data.CallType),
+		DetailCallType: req.TiChildValueToInt(data.DetailCallType),
+		StartTime:      req.TiChildValueToInt64(data.StartTime),
+		AnswerTime:     req.TiChildValueToInt64(data.AnswerTime),
+		EndTime:        req.TiChildValueToInt64(data.EndTime),
+		CustomerNumber: req.TiChildValueToString(data.CustomerNumber),
+		Cno:            req.TiChildValueToString(data.Cno),
+		RecordFile:     req.TiChildValueToString(data.RecordFile),
+		ObSipCause:     req.TiChildValueToString(data.ObSipCause),
+		ObSipCauseRaw:  req.TiChildValueToString(data.ObSipCauseRaw),
+	}
+
+	if err := s.repo.CreateTiChildCallBackRaw(ctx, row); err != nil {
+		return fmt.Errorf("保存子话单回调数据失败: %w", err)
+	}
+	return nil
+}
+
+func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error {
+	mainID := data.GetMainID()
+	numberTrunk := data.GetNumberTrunk()
+	if mainID == "" {
+		return fmt.Errorf("mainUniqueId 不能为空")
+	}
+	if numberTrunk == "" {
+		return fmt.Errorf("numberTrunk 不能为空")
+	}
+
+	raw := model.IncomingCallCallbackRaw{
+		CallID:                 req.IncomingValueToString(data.CallID),
+		Event:                  req.IncomingValueToString(data.Event),
+		UniqueID:               req.IncomingValueToString(data.UniqueID),
+		EnterpriseID:           req.IncomingValueToString(data.EnterpriseID),
+		MainUniqueID:           mainID,
+		Hotline:                req.IncomingValueToString(data.Hotline),
+		Cno:                    req.IncomingValueToString(data.Cno),
+		BindTel:                req.IncomingValueToString(data.BindTel),
+		CustomerNumber:         req.IncomingValueToString(data.CustomerNumber),
+		CustomerNumberEncrypt:  req.IncomingValueToString(data.CustomerNumberEncrypt),
+		CustomerNumberType:     req.IncomingValueToInt(data.CustomerNumberType),
+		CustomerNumberAreaCode: data.GetCustomerAreaCode(),
+		CallType:               req.IncomingValueToInt(data.CallType),
+		NumberTrunk:            numberTrunk,
+		RingTime:               req.IncomingValueToInt64(data.RingTime),
+		Qno:                    req.IncomingValueToString(data.Qno),
+		ConsulterCno:           req.IncomingValueToString(data.ConsulterCno),
+		TransferCno:            req.IncomingValueToString(data.TransferCno),
+	}
+	if err := s.repo.CreateIncomingCallBackRaw(ctx, raw); err != nil {
+		return fmt.Errorf("保存来电回调数据失败: %w", err)
+	}
+
+	rowsAffected, err := s.repo.UpdateTaskCallTrunkNumberByMainID(ctx, mainID, numberTrunk)
+	if err != nil {
+		return fmt.Errorf("更新任务通话中继号失败: %w", err)
+	}
+	if rowsAffected == 0 {
+		return fmt.Errorf("未找到需要更新的任务通话记录: %s", mainID)
+	}
+	return nil
 }
 
 func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData req.TiCallHangUpReq) interface{} {
@@ -258,9 +332,7 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	if data.CallId != "" {
 		updateData["call_id"] = data.CallId
 	}
-	if data.NumberTrunk != "" {
-		updateData["trunk_number"] = data.NumberTrunk
-	}
+
 	if data.CustomerProvince != "" {
 		updateData["customer_province"] = data.CustomerProvince
 	}
@@ -429,10 +501,6 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 		}
 		if data.Hotline != "" {
 			updateData["callee_phone"] = data.Hotline
-		}
-		// 中继信息
-		if data.NumberTrunk != "" {
-			updateData["trunk_number"] = data.NumberTrunk
 		}
 	case 4: // 外呼
 		// 外呼时使用 hotline/ClientNumber 作为主叫的回退选择
