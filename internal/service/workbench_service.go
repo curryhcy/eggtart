@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/sync/errgroup"
 )
 
 // WorkbenchService 提供座席与通话查询功能
@@ -162,35 +163,29 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		logger.Errorf(ctx, "GetAllCallSummaries user email is empty: user_id=%d", userID)
 	}
 
-	//TODO : 需要异步回填客户信息
-	summaries := make([]dto.WorkbenchCallSummary, 0, len(calls))
-	// 相同手机号只查询一次第三方，后续直接复用首次结果
-	customerNameCache := make(map[string]string)
+	// 优化：并发获取客户信息，提升接口性能
+	summaries := make([]dto.WorkbenchCallSummary, len(calls))
+	var customerNameCache sync.Map // map[string]string 线程安全缓存
+	//
+	var wg errgroup.Group
 	for _, c := range calls {
-		trunk := c.TrunkNumber + "（中继号码）"
-		queueNo := strings.TrimSpace(c.QueueNumber)
-		skill := "-技能组"
-		if queueNo != "" {
-			skill = queueNo + "技能组"
-		}
-
-		agent := strings.TrimSpace(c.SeatName)
-		if agent == "" {
-			agent = "-"
-		}
-
-		queueWait := "-秒"
-		if c.WaitQueueDuration != 0 {
-			queueWait = strconv.Itoa(c.WaitQueueDuration) + "秒"
-		}
-		customerNames := enum.StringUnknown
-		location := c.CustomerProvince + c.CustomerCity
+		c := c // 避免闭包引用问题
 		phone := strings.TrimSpace(c.CustomerPhone)
-		if phone != "" {
-			if cachedName, ok := customerNameCache[phone]; ok {
-				customerNames = cachedName
-			} else if token != "" {
-				cachedName := enum.StringUnknown
+		if phone == "" {
+			continue
+		}
+		// 只对未缓存的手机号并发查
+		if _, ok := customerNameCache.Load(phone); ok {
+			continue
+		}
+		// 优先用数据库已有的customer_name
+		if c.CustomerName != "" && c.CustomerName != enum.StringUnknown {
+			customerNameCache.Store(phone, c.CustomerName)
+			continue
+		}
+		wg.Go(func() error {
+			cachedName := enum.StringUnknown
+			if token != "" {
 				customerBody, customerErr := client.GetCustomerInfo(requestCtx, token, milkteaapi.GetCustomerInfoRequest{TradeNo: phone})
 				if customerErr != nil {
 					logger.Errorf(ctx, "GetAllCallSummaries query customer info failed: phone=%s err=%v", phone, customerErr)
@@ -200,14 +195,61 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 						cachedName = info.CustomerName
 					}
 				}
-				customerNameCache[phone] = cachedName
-				customerNames = cachedName
+			}
+			customerNameCache.Store(phone, cachedName)
+			return nil
+		})
+	}
+	_ = wg.Wait()
+
+	// 异步写入customer_name到t_task_call
+	repo = s.getRepo()
+	for _, c := range calls {
+		phone := strings.TrimSpace(c.CustomerPhone)
+		if phone == "" {
+			continue
+		}
+		cachedNameAny, ok := customerNameCache.Load(phone)
+		if !ok {
+			continue
+		}
+		cachedName := cachedNameAny.(string)
+		// 只有当数据库字段为空且查到的名字非空且不是默认值时才写入
+		if c.CustomerName == "" && cachedName != enum.StringUnknown && cachedName != "" {
+			mainID := c.MainID
+			go func(mainID, name string) {
+				// 用context.Background防止阻塞主流程
+				_, _ = repo.UpdateTaskCall(context.Background(), mainID, map[string]interface{}{"customer_name": name})
+			}(mainID, cachedName)
+		}
+	}
+
+	for i, c := range calls {
+		trunk := c.TrunkNumber + "（中继号码）"
+		queueNo := strings.TrimSpace(c.QueueNumber)
+		skill := "-技能组"
+		if queueNo != "" {
+			skill = queueNo + "技能组"
+		}
+		agent := strings.TrimSpace(c.SeatName)
+		if agent == "" {
+			agent = "-"
+		}
+		queueWait := "-秒"
+		if c.WaitQueueDuration != 0 {
+			queueWait = strconv.Itoa(c.WaitQueueDuration) + "秒"
+		}
+		customerNames := enum.StringUnknown
+		phone := strings.TrimSpace(c.CustomerPhone)
+		if phone != "" {
+			if cachedName, ok := customerNameCache.Load(phone); ok {
+				customerNames = cachedName.(string)
 			}
 		}
+		location := c.CustomerProvince + c.CustomerCity
 		statusName := enum.CallStatus(c.CallStatus).String()
 		callTypeName := enum.CallType(c.CallType).String()
-
-		summaries = append(summaries, dto.WorkbenchCallSummary{
+		summaries[i] = dto.WorkbenchCallSummary{
 			MainID:         c.MainID,
 			CallID:         c.CallID,
 			TrunkNumber:    trunk,
@@ -223,7 +265,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 			CallTime:       humanizeCallTime(c.CallStartTime),
 			RealCallTime:   dto.FormatTime(c.CallStartTime),
 			CustomerArea:   location,
-		})
+		}
 	}
 
 	return summaries, total, nil

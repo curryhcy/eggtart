@@ -139,14 +139,12 @@ func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPho
 	if err := db.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
+
 	if page <= 0 {
 		page = 1
 	}
 	if pageSize <= 0 {
-		if err := db.Order("tc.call_start_time desc").Find(&list).Error; err != nil {
-			return nil, 0, err
-		}
-		return list, total, nil
+		pageSize = 20
 	}
 	offset := (page - 1) * pageSize
 
