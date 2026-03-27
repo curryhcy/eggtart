@@ -116,3 +116,18 @@ type UserResetPasswordResponse struct {
 	SendStatus    string `json:"sendStatus"`
 	SendError     string `json:"sendError,omitempty"`
 }
+
+// UserSearchReq 用户搜索请求（用于工单分配下拉）
+type UserSearchReq struct {
+	PageReq
+	Keyword string `form:"keyword" json:"keyword"` // 搜索关键词（用户名/姓名）
+	Role    string `form:"role" json:"role"`       // 角色筛选
+}
+
+// UserSearchItem 用户搜索响应项
+type UserSearchItem struct {
+	ID       uint   `json:"id"`
+	Username string `json:"username"`
+	Nickname string `json:"nickname"`
+	Phone    string `json:"phone"`
+}

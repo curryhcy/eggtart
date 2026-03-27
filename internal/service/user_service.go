@@ -33,11 +33,14 @@ type UserService interface {
 	FindRolesByUserID(ctx context.Context, userID uint) ([]model.Role, error)
 	// 根据部门id查找部门
 	FindDepartmentByID(ctx context.Context, departmentID uint) (*model.Department, error)
+	// 搜索用户（用于工单分配下拉）
+	Search(ctx context.Context, req dto.UserSearchReq) (*dto.PageResp[dto.UserSearchItem], error)
 }
 
 type userService struct {
 	repo             dao.UserRepository
 	agentProfileRepo dao.AgentProfileRepository
+	roleRepo         dao.RoleRepository
 	once             sync.Once
 }
 
@@ -60,6 +63,7 @@ func (s *userService) getRepo() dao.UserRepository {
 	s.once.Do(func() {
 		s.repo = dao.NewUserRepository(database.GetDB())
 		s.agentProfileRepo = dao.NewAgentProfileRepository(database.GetDB())
+		s.roleRepo = dao.NewRoleRepository(database.GetDB())
 	})
 	return s.repo
 }
@@ -466,4 +470,55 @@ func (s *userService) FindRolesByUserID(ctx context.Context, userID uint) ([]mod
 // 根据部门id查找部门
 func (s *userService) FindDepartmentByID(ctx context.Context, departmentID uint) (*model.Department, error) {
 	return GetDepartmentService().FindByID(ctx, departmentID)
+}
+
+// Search 搜索用户（用于工单分配下拉）
+// 只返回角色为二线客服(secondLineSeat)的用户
+func (s *userService) Search(ctx context.Context, req dto.UserSearchReq) (*dto.PageResp[dto.UserSearchItem], error) {
+	// 获取所有二线客服角色的用户
+	users, err := s.roleRepo.FindUsersByRoleCode(ctx, "secondLineSeat")
+	if err != nil {
+		return nil, err
+	}
+
+	// 过滤用户（按关键词搜索）
+	var filteredUsers []model.User
+	for _, user := range users {
+		// 关键词过滤
+		if req.Keyword != "" {
+			if !strings.Contains(user.Username, req.Keyword) && !strings.Contains(user.Nickname, req.Keyword) {
+				continue
+			}
+		}
+		filteredUsers = append(filteredUsers, user)
+	}
+
+	// 分页
+	total := int64(len(filteredUsers))
+	start := (req.Page - 1) * req.PageSize
+	end := start + req.PageSize
+	if start > int(total) {
+		start = int(total)
+	}
+	if end > int(total) {
+		end = int(total)
+	}
+	pageUsers := filteredUsers[start:end]
+
+	items := make([]dto.UserSearchItem, 0, len(pageUsers))
+	for _, user := range pageUsers {
+		items = append(items, dto.UserSearchItem{
+			ID:       user.ID,
+			Username: user.Username,
+			Nickname: user.Nickname,
+			Phone:    user.Phone,
+		})
+	}
+
+	return &dto.PageResp[dto.UserSearchItem]{
+		List:     items,
+		Total:    total,
+		Page:     req.Page,
+		PageSize: req.PageSize,
+	}, nil
 }
