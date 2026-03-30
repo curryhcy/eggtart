@@ -294,23 +294,24 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 	}
 
 	// 检查用户是否有查看全量工单的权限（管理员或二线客服）
-	canViewAll := s.canViewAllTickets(ctx, userID)
+	// canViewAll := s.canViewAllTickets(ctx, userID)
 
-	// 如果没有全量查看权限，只能查看处理人是自己的工单
-	var assigneeID uint64
-	if !canViewAll {
-		assigneeID = uint64(userID)
-	} else {
-		// 有全量查看权限，但如果请求中指定了处理人，则使用请求中的值
-		assigneeID = req.AssigneeID
-	}
+	// // 如果没有全量查看权限，只能查看处理人是自己的工单
+	// var assigneeID uint64
+	// if !canViewAll {
+	// 	assigneeID = uint64(userID)
+	// } else {
+	// 	// 有全量查看权限，但如果请求中指定了处理人，则使用请求中的值
+	// 	assigneeID = req.AssigneeID
+	// }
 
 	query := dao.TicketListQuery{
 		TicketNo:          req.TicketNo,
 		ComplaintPhone:    req.ComplaintPhone,
+		ComplaintTime:     req.ComplaintTime,
 		Status:            req.Status,
 		StatusList:        req.StatusList,
-		AssigneeID:        assigneeID,
+		AssigneeID:        req.AssigneeID,
 		BusinessType:      req.BusinessType,
 		Source:            req.Source,
 		Category1:         req.Category1,
