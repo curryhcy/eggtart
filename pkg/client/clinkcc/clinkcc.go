@@ -104,9 +104,9 @@ func (c *Client) doPost(path string, bizBody any, respObj any) error {
 
 	resp, err := c.HttpClient.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("http request failed: %w", err)
 	}
-	defer resp.Body.Close() //nolint:errcheck
+	defer func() { _ = resp.Body.Close() }()
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return err
@@ -157,9 +157,9 @@ func (c *Client) doGet(path string, reqObj any, respObj any) error {
 	}
 	resp, err := c.HttpClient.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("http request failed: %w", err)
 	}
-	defer resp.Body.Close() //nolint:errcheck
+	defer func() { _ = resp.Body.Close() }()
 
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {

@@ -161,7 +161,8 @@ func (s *internalMessageService) ListUserMessages(ctx context.Context, userID ui
 	if req.PageSize <= 0 {
 		req.PageSize = 10
 	}
-	if req.PageSize > 100 {
+	const maxPageSize = 100
+	if req.PageSize > maxPageSize {
 		req.PageSize = 100
 	}
 	unreadOnly := strings.EqualFold(strings.TrimSpace(req.Tab), "unread")
@@ -274,7 +275,8 @@ func (s *internalMessageService) ListBroadcastConfigs(ctx context.Context, req d
 	if req.PageSize <= 0 {
 		req.PageSize = 10
 	}
-	if req.PageSize > 100 {
+	const maxPageSize = 100
+	if req.PageSize > maxPageSize {
 		req.PageSize = 100
 	}
 
@@ -844,7 +846,7 @@ func dedupeUint(ids []uint) []uint {
 func parseInternalMessageTime(value string) (*time.Time, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return nil, nil
+		return nil, nil //nolint:nilnil
 	}
 	layouts := []string{
 		"2006-01-02 15:04:05",
@@ -898,7 +900,7 @@ func internalMessageStatusName(status int8) string {
 	case model.InternalMessageStatusFailed:
 		return "失败"
 	default:
-		return "未知"
+		return model.StringUnknown
 	}
 }
 
@@ -927,8 +929,10 @@ func listOnlineUserIDs(ctx context.Context) []uint64 {
 	if redisClient == nil {
 		return nil
 	}
-	iter := redisClient.Scan(ctx, 0, "im:online:*", 200).Iterator()
-	ids := make([]uint64, 0, 16)
+	const scanCount = 200
+	iter := redisClient.Scan(ctx, 0, "im:online:*", scanCount).Iterator()
+	const initialCapacity = 16
+	ids := make([]uint64, 0, initialCapacity)
 	for iter.Next(ctx) {
 		key := iter.Val()
 		uidStr := strings.TrimPrefix(key, "im:online:")

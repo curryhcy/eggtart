@@ -18,6 +18,7 @@ type TaskCallRepository interface {
 	CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
+	//nolint:lll
 	FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhone(ctx context.Context, phone string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhones(ctx context.Context, phones []string, page, pageSize int) ([]model.TaskCall, int64, error)
@@ -157,6 +158,7 @@ func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPho
 
 // FindCallsForCallDataPage 为通话数据页提供独立分页查询。
 // 支持：手机号、关联手机号、服务总结模板、部门(depart_code)、坐席(seat_id)过滤。
+//nolint:lll
 func (t *taskCallRepository) FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
 	var list []model.TaskCall
 	db := t.db.WithContext(ctx).

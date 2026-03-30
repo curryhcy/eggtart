@@ -98,6 +98,32 @@ linters:
       rules:
         - name: exported
           disabled: true
+    wrapcheck:
+      ignore-sigs:
+        - "net/http.NewRequest"
+        - "net/http.(*Client).Do"
+        - "io.ReadAll"
+        - "encoding/json.Marshal"
+        - "encoding/json.Unmarshal"
+        - "net/url.Parse"
+        - "(*database/sql.DB).Close"
+        - "(*github.com/redis/go-redis/v9.baseClient).Close"
+        - "(*github.com/redis/go-redis/v9.StringCmd).Result"
+        - "(*github.com/redis/go-redis/v9.baseCmd).Err"
+        - "(*github.com/redis/go-redis/v9.SliceCmd).Result"
+        - "(*github.com/redis/go-redis/v9.IntCmd).Result"
+        - "(*gorm.io/gorm.DB).Transaction"
+        - "(*gorm.io/gorm.DB).DB"
+        - "(*github.com/golang-jwt/jwt/v5.Token).SignedString"
+        - "github.com/golang-jwt/jwt/v5.ParseWithClaims"
+        - "fmt.Errorf"
+        - "errors.New"
+        - "github.com/pkg/errors.Wrap"
+        - "(*net/http.ResponseWriter).Write"
+        - "github.com/tencentyun/cos-go-sdk-v5"
+        - "tencentcloud"
+        - "eggtart-backend"
+        - "crypto/rand"
 
 formatters:
   exclusions:

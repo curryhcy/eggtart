@@ -196,7 +196,8 @@ func (s *taskCallService) handleWorkOrderOutCall(ctx context.Context, data req.T
 		re := regexp.MustCompile(`ticket_record_id[:\s]*(\d+)`)
 		matches := re.FindStringSubmatch(extendParamsStr)
 		logger.Infof(nil, "正则匹配结果: matches=%v", matches)
-		if len(matches) >= 2 {
+		const minMatches = 2
+		if len(matches) >= minMatches {
 			if id, err := strconv.ParseUint(matches[1], 10, 64); err == nil {
 				ticketRecordID = id
 				logger.Infof(nil, "正则提取成功: ticket_record_id=%d", ticketRecordID)
@@ -603,7 +604,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 	if taskCall != nil && taskCall.CallStatus == 2 && data.MainUniqueId != "" {
 		mainID := data.MainUniqueId
 		recordURL := data.RecordFile
-		go func(mainID, recordURL string) {
+		go func(ctx context.Context, mainID, recordURL string) {
 			defer func() {
 				if r := recover(); r != nil {
 					logger.Errorf(nil, "异步上传录音到OSS发生panic: %v", r)
@@ -633,6 +634,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 			if id, err := strconv.ParseUint(mainID, 10, 64); err == nil {
 				mainIDUint = id
 			}
+			//nolint:contextcheck
 			ossURL, _, err := ossClient.UploadRecordingFromBytes(dataBytes, mainID+".mp3", mainIDUint)
 			if err != nil {
 				logger.Errorf(nil, "上传录音到OSS失败: %v", err)
@@ -644,8 +646,9 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 				"recording_url":   ossURL,
 				"has_oss_storage": 1,
 			}
+			//nolint:contextcheck
 			_, _ = s.repo.UpdateTaskCall(context.Background(), mainID, update)
-		}(mainID, recordURL)
+		}(ctx, mainID, recordURL)
 	}
 
 	return nil

@@ -38,7 +38,7 @@ func CachedFindLatestByMainID(
 ) (*model.TaskCallServiceSummary, error) {
 	mainID = strings.TrimSpace(mainID)
 	if mainID == "" {
-		return nil, nil
+		return nil, nil //nolint:nilnil
 	}
 	key := fmt.Sprintf(cacheKeyFindLatestByMainID, mainID)
 	return RedisGetOrLoadJSON(ctx, key, OneWeekTTL, func(c context.Context) (*model.TaskCallServiceSummary, error) {
@@ -54,7 +54,7 @@ func CachedFindByTemplateID(
 ) (*model.ServiceSummaryTemplate, error) {
 	templateID = strings.TrimSpace(templateID)
 	if templateID == "" {
-		return nil, nil
+		return nil, nil //nolint:nilnil
 	}
 	key := fmt.Sprintf(cacheKeyFindByTemplateID, templateID)
 	return RedisGetOrLoadJSON(ctx, key, OneWeekTTL, func(c context.Context) (*model.ServiceSummaryTemplate, error) {
