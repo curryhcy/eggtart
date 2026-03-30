@@ -314,6 +314,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		BusinessType:      req.BusinessType,
 		Source:            req.Source,
 		Category1:         req.Category1,
+		Category2:         req.Category2,
 		StartTime:         startTime,
 		EndTime:           endTime,
 		Page:              req.Page,

@@ -34,6 +34,7 @@ type TicketListQuery struct {
 	StatusList        []int
 	AssigneeID        uint64
 	Category1         string
+	Category2         string
 	StartTime         *time.Time
 	EndTime           *time.Time
 	Page              int
@@ -123,6 +124,9 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	}
 	if req.Category1 != "" {
 		db = db.Where("category_1 = ?", req.Category1)
+	}
+	if req.Category2 != "" {
+		db = db.Where("category_2 = ?", req.Category2)
 	}
 	if req.StartTime != nil {
 		db = db.Where("created_at >= ?", req.StartTime)
