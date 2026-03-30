@@ -342,6 +342,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 			SourceName:        ticket.Source.GetSourceName(),
 			Status:            int(ticket.Status),
 			StatusName:        ticket.Status.GetStatusName(),
+			ComplaintTime:     dto.FormatTime(ticket.ComplaintTime),
 			ComplaintPhone:    ticket.ComplaintPhone,
 			PolicyholderPhone: ticket.PolicyholderPhone,
 			PolicyholderName:  ticket.PolicyholderName,
