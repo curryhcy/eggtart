@@ -22,6 +22,7 @@ import (
 type ServiceSummaryTemplateService interface {
 	SaveServiceSummaryTemplate(ctx context.Context, req dto.SaveServiceSummaryTemplateReq, updatedBy string) (*dto.ServiceSummaryTemplateDetailResp, error)
 	GetServiceSummaryTemplateByID(ctx context.Context, id uint) (*dto.ServiceSummaryTemplateDetailResp, error)
+	GetServiceSummaryTemplateOptions(ctx context.Context) ([]dto.ServiceSummaryTemplateOption, error)
 	GetServiceSummaryTemplatePage(ctx context.Context, req dto.ServiceSummaryTemplatePageReq) ([]dto.ServiceSummaryTemplateListItem, int64, error)
 	ChangeServiceSummaryTemplateStatus(ctx context.Context, req dto.UpdateServiceSummaryTemplateStatusReq, updatedBy string) error
 }
@@ -143,6 +144,17 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplateByID(ctx contex
 		FieldIDs:     fieldIDs,
 		FieldConfig:  row.FieldConfig,
 	}, nil
+}
+
+func (s *serviceSummaryTemplateService) GetServiceSummaryTemplateOptions(ctx context.Context) ([]dto.ServiceSummaryTemplateOption, error) {
+	rows, err := s.getRepo().ListTemplateOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return []dto.ServiceSummaryTemplateOption{}, nil
+	}
+	return rows, nil
 }
 
 func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx context.Context, req dto.ServiceSummaryTemplatePageReq) ([]dto.ServiceSummaryTemplateListItem, int64, error) {

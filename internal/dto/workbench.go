@@ -1,6 +1,45 @@
 package dto
 
-import "eggtart-backend/internal/model"
+import (
+	"bytes"
+	"eggtart-backend/internal/model"
+	"encoding/json"
+	"strings"
+)
+
+// FlexibleString 兼容前端传字符串或数字的请求字段。
+type FlexibleString string
+
+func (s *FlexibleString) UnmarshalJSON(data []byte) error {
+	data = bytes.TrimSpace(data)
+	if bytes.Equal(data, []byte("null")) || len(data) == 0 {
+		*s = ""
+		return nil
+	}
+
+	var str string
+	if err := json.Unmarshal(data, &str); err == nil {
+		*s = FlexibleString(strings.TrimSpace(str))
+		return nil
+	}
+
+	var num json.Number
+	if err := json.Unmarshal(data, &num); err == nil {
+		*s = FlexibleString(num.String())
+		return nil
+	}
+
+	return json.Unmarshal(data, &str)
+}
+
+func (s *FlexibleString) UnmarshalText(text []byte) error {
+	*s = FlexibleString(strings.TrimSpace(string(text)))
+	return nil
+}
+
+func (s FlexibleString) String() string {
+	return string(s)
+}
 
 // WorkbenchCallQuery 查询通话记录参数
 type WorkbenchCallQuery struct {
@@ -292,6 +331,17 @@ type WorkbenchCallPhoneAssociationQueryResponse struct {
 	MatchBy        string   `json:"matchBy"` // mainId / incomingPhone / none
 }
 
+// WorkbenchRecordURLRequest 根据主通话ID查询录音URL请求
+type WorkbenchRecordURLRequest struct {
+	MainID string `json:"mainId"`
+}
+
+// WorkbenchRecordURLResponse 根据主通话ID查询录音URL响应
+type WorkbenchRecordURLResponse struct {
+	MainID    string `json:"mainId"`
+	RecordURL string `json:"recordUrl"`
+}
+
 // WorkbenchUpgradeTicketRequest 工作台一线升级工单请求
 // source 固定为 1（一线升级），createType 不传时默认 2（手动创建）。
 type WorkbenchUpgradeTicketRequest struct {
@@ -304,4 +354,45 @@ type WorkbenchUpgradeTicketRequest struct {
 	CallTime      string `json:"callTime" binding:"required"`
 	CallPhone     string `json:"callPhone" binding:"required"`
 	UpgradeReason string `json:"upgradeReason" binding:"required"`
+}
+
+// WorkbenchCallDataPageRequest 通话数据查询请求
+// 时间使用 startTime/endTime；两者都不传时后端默认最近1个月。
+type WorkbenchCallDataPageRequest struct {
+	PageReq
+	DepartmentIDs  []uint `json:"departmentIds"`
+	StartTime      string `json:"startTime"`
+	EndTime        string `json:"endTime"`
+	QuickRangeDays int    `json:"quickRangeDays"`
+
+	CustomerPhone   string         `json:"customerPhone"`
+	CallType        int            `json:"callType"` // 1-呼入 2-外呼
+	TrunkNumber     string         `json:"trunkNumber"`
+	MainID          string         `json:"mainId"`
+	CallID          string         `json:"callId"` // 兼容旧字段
+	AnswerSeat      FlexibleString `json:"answerSeat" form:"answerSeat"`
+	CallStatus      int            `json:"callStatus"` // 1-未接通 2-已接通
+	CallResult      string         `json:"callResult"`
+	ServiceCategory string         `json:"serviceCategory"`
+	RelatedPhone    string         `json:"relatedPhone"`
+	TemplateID      string         `json:"templateId" form:"templateId"`
+	TemplateIDRaw   string         `json:"template_id" form:"template_id"` // 兼容旧字段
+}
+
+// WorkbenchCallDataItem 通话数据列表项
+type WorkbenchCallDataItem struct {
+	CallTime            string `json:"callTime"`
+	CallID              string `json:"callId"`
+	CallType            int    `json:"callType"`
+	CallTypeName        string `json:"callTypeName"`
+	CustomerPhone       string `json:"customerPhone"`
+	TrunkNumber         string `json:"trunkNumber"`
+	AnswerSeat          string `json:"answerSeat"`
+	CallResult          string `json:"callResult"`
+	ServiceCategory     string `json:"serviceCategory"`
+	RelatedPhones       string `json:"relatedPhones"`
+	SummaryExtendFields string `json:"summaryExtendFields"`
+	CallDuration        int    `json:"callDuration"`
+	RecordingPlayURL    string `json:"recordingPlayUrl"`
+	MainID              string `json:"mainId"`
 }

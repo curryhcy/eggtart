@@ -18,6 +18,7 @@ type TaskCallRepository interface {
 	CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
+	FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhone(ctx context.Context, phone string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhones(ctx context.Context, phones []string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindLatestByCustomerPhone(ctx context.Context, customerPhone string) (*model.TaskCall, bool, error)
@@ -144,6 +145,88 @@ func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPho
 	}
 	if pageSize <= 0 {
 		pageSize = 20
+	}
+	offset := (page - 1) * pageSize
+
+	if err := db.Order("tc.call_start_time desc").Limit(pageSize).Offset(offset).Find(&list).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return list, total, nil
+}
+
+// FindCallsForCallDataPage 为通话数据页提供独立分页查询。
+// 支持：手机号、关联手机号、服务总结模板、部门(depart_code)、坐席(seat_id)过滤。
+func (t *taskCallRepository) FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
+	var list []model.TaskCall
+	db := t.db.WithContext(ctx).
+		Table("t_task_call tc").
+		Select("tc.main_id, tc.call_id, tc.call_type, tc.call_status, tc.customer_phone, tc.call_start_time, tc.seat_id, tc.seat_name, tc.trunk_number, tc.recording_url, tc.duration_seconds")
+
+	if customerPhone != "" {
+		db = db.Where("tc.customer_phone = ?", customerPhone)
+	}
+	if relatedPhone != "" {
+		db = db.Where(`
+			EXISTS (
+				SELECT 1
+				FROM t_call_phone_association a
+				WHERE a.is_deleted = 0
+				  AND a.main_id = tc.main_id
+				  AND a.provided_phone = ?
+			)
+		`, relatedPhone)
+	}
+	if templateID != "" {
+		db = db.Where(`
+			EXISTS (
+				SELECT 1
+				FROM t_task_call_service_summary ss
+				WHERE ss.is_deleted = 0
+				  AND ss.main_id = tc.main_id
+				  AND ss.template_id = ?
+			)
+		`, templateID)
+	}
+	if len(departCodes) > 0 {
+		db = db.Where("tc.depart_code IN ?", departCodes)
+	}
+	if seatID != "" {
+		db = db.Where("tc.seat_id = ?", seatID)
+	}
+	if callType == 1 || callType == 2 {
+		db = db.Where("tc.call_type = ?", callType)
+	}
+	if callStatus == 1 || callStatus == 2 {
+		db = db.Where("tc.call_status = ?", callStatus)
+	}
+	if trunkNumber != "" {
+		db = db.Where("tc.trunk_number = ?", trunkNumber)
+	}
+	if mainID != "" {
+		db = db.Where("tc.main_id = ?", mainID)
+	}
+	if startTime != nil {
+		db = db.Where("tc.call_start_time >= ?", *startTime)
+	}
+	if endTime != nil {
+		db = db.Where("tc.call_start_time <= ?", *endTime)
+	}
+
+	var total int64
+	countDB := db.Session(&gorm.Session{}).Select("tc.id")
+	if err := countDB.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		if err := db.Order("tc.call_start_time desc").Find(&list).Error; err != nil {
+			return nil, 0, err
+		}
+		return list, total, nil
 	}
 	offset := (page - 1) * pageSize
 

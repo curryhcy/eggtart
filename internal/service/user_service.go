@@ -17,6 +17,12 @@ import (
 	"sync"
 )
 
+const userByIDCachePrefix = "cache:user:id:"
+
+func userByIDCacheKey(id uint) string {
+	return fmt.Sprintf("%s%d", userByIDCachePrefix, id)
+}
+
 // UserService 用户服务接口
 type UserService interface {
 	GetAll(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, int64, error)

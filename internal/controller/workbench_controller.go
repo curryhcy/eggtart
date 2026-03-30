@@ -6,7 +6,9 @@ import (
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
+	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -90,6 +92,99 @@ func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 		Total:    total,
 		Page:     q.Page,
 		PageSize: q.PageSize,
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetCallDataPage POST /api/v1/workbench/callDataPage
+func (c *WorkbenchController) GetCallDataPage(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var q dto.WorkbenchCallDataPageRequest
+	if err := ctx.ShouldBindJSON(&q); err != nil {
+		if err2 := ctx.ShouldBindQuery(&q); err2 != nil {
+			logger.Errorf(ctx, "GetCallDataPage 参数解析失败: %v", err2)
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "请求参数错误"))
+			return
+		}
+	}
+	if q.Page <= 0 {
+		q.Page = 1
+	}
+	if q.PageSize <= 0 {
+		q.PageSize = 20
+	}
+
+	list, total, err := c.service.GetCallDataPage(ctx, q, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallDataPage service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询通话数据失败"))
+		return
+	}
+
+	resp := dto.PageResp[dto.WorkbenchCallDataItem]{
+		List:     list,
+		Total:    total,
+		Page:     q.Page,
+		PageSize: q.PageSize,
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// ExportCallDataPage POST /api/v1/workbench/callDataPage/export
+func (c *WorkbenchController) ExportCallDataPage(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var q dto.WorkbenchCallDataPageRequest
+	if err := ctx.ShouldBindJSON(&q); err != nil {
+		if err2 := ctx.ShouldBindQuery(&q); err2 != nil {
+			logger.Errorf(ctx, "ExportCallDataPage 参数解析失败: %v", err2)
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "请求参数错误"))
+			return
+		}
+	}
+
+	fileName, content, err := c.service.ExportCallDataPage(ctx, q, claims)
+	if err != nil {
+		logger.Errorf(ctx, "ExportCallDataPage service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "导出通话数据失败"))
+		return
+	}
+
+	escapedFileName := strings.ReplaceAll(url.QueryEscape(fileName), "+", "%20")
+	ctx.Header("Content-Type", "application/vnd.ms-excel; charset=utf-8")
+	ctx.Header("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", escapedFileName))
+	ctx.Data(http.StatusOK, "application/vnd.ms-excel; charset=utf-8", content)
+}
+
+// GetRecordURLByMainID POST /api/v1/workbench/recordFileUrl
+func (c *WorkbenchController) GetRecordURLByMainID(ctx *gin.Context) {
+	var req dto.WorkbenchRecordURLRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "GetRecordURLByMainID 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	if strings.TrimSpace(req.MainID) == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "mainId 不能为空"))
+		return
+	}
+
+	resp, err := c.service.GetRecordURLByMainID(ctx, req)
+	if err != nil {
+		logger.Errorf(ctx, "GetRecordURLByMainID service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询录音地址失败"))
+		return
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }

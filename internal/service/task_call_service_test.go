@@ -68,6 +68,11 @@ func (m *MockTaskCallRepository) FindCallsByFilters(ctx context.Context, custome
 	return args.Get(0).([]model.TaskCall), args.Get(1).(int64), args.Error(2)
 }
 
+func (m *MockTaskCallRepository) FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
+	args := m.Called(ctx, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID, callType, callStatus, departCodes, startTime, endTime, page, pageSize)
+	return args.Get(0).([]model.TaskCall), args.Get(1).(int64), args.Error(2)
+}
+
 func (m *MockTaskCallRepository) FindCallsByPhone(ctx context.Context, phone string, page, pageSize int) ([]model.TaskCall, int64, error) {
 	args := m.Called(ctx, phone, page, pageSize)
 	return args.Get(0).([]model.TaskCall), args.Get(1).(int64), args.Error(2)

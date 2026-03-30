@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
@@ -12,18 +13,22 @@ import (
 	"eggtart-backend/pkg/utils"
 	"errors"
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/sync/errgroup"
 )
 
 // WorkbenchService 提供座席与通话查询功能
 type WorkbenchService interface {
 	GetCustomerInfo(*gin.Context, dto.WorkbenchCustomerInfoQuery, *utils.Claims) (*dto.CustomerInfo, error)
 	GetAllCallSummaries(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
+	GetCallDataPage(*gin.Context, dto.WorkbenchCallDataPageRequest, *utils.Claims) ([]dto.WorkbenchCallDataItem, int64, error)
+	ExportCallDataPage(*gin.Context, dto.WorkbenchCallDataPageRequest, *utils.Claims) (string, []byte, error)
 	GetPaymentOrders(*gin.Context, dto.WorkbenchFindPaymentsRequest, *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error)
 	GetInsurancePolicies(*gin.Context, dto.WorkbenchInsuranceIndexRequest, *utils.Claims) (*dto.WorkbenchInsuranceIndexResponse, error)
 	GetCustomerSMSRecords(*gin.Context, dto.WorkbenchCustomerSMSRecordRequest, *utils.Claims) (*dto.WorkbenchCustomerSMSRecordResponse, error)
@@ -36,6 +41,7 @@ type WorkbenchService interface {
 	SaveCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationSaveRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationSaveResponse, error)
 	QueryCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationQueryRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryResponse, error)
 	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
+	GetRecordURLByMainID(*gin.Context, dto.WorkbenchRecordURLRequest) (*dto.WorkbenchRecordURLResponse, error)
 	CreateUpgradeTicket(*gin.Context, dto.WorkbenchUpgradeTicketRequest, *utils.Claims) (*dto.CreateTicketResp, error)
 }
 
@@ -157,35 +163,29 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		logger.Errorf(ctx, "GetAllCallSummaries user email is empty: user_id=%d", userID)
 	}
 
-	//TODO : 需要异步回填客户信息
-	summaries := make([]dto.WorkbenchCallSummary, 0, len(calls))
-	// 相同手机号只查询一次第三方，后续直接复用首次结果
-	customerNameCache := make(map[string]string)
+	// 优化：并发获取客户信息，提升接口性能
+	summaries := make([]dto.WorkbenchCallSummary, len(calls))
+	var customerNameCache sync.Map // map[string]string 线程安全缓存
+	//
+	var wg errgroup.Group
 	for _, c := range calls {
-		trunk := c.TrunkNumber + "（中继号码）"
-		queueNo := strings.TrimSpace(c.QueueNumber)
-		skill := "-技能组"
-		if queueNo != "" {
-			skill = queueNo + "技能组"
-		}
-
-		agent := strings.TrimSpace(c.SeatName)
-		if agent == "" {
-			agent = "-"
-		}
-
-		queueWait := "-秒"
-		if c.WaitQueueDuration != 0 {
-			queueWait = strconv.Itoa(c.WaitQueueDuration) + "秒"
-		}
-		customerNames := enum.StringUnknown
-		location := c.CustomerProvince + c.CustomerCity
+		c := c // 避免闭包引用问题
 		phone := strings.TrimSpace(c.CustomerPhone)
-		if phone != "" {
-			if cachedName, ok := customerNameCache[phone]; ok {
-				customerNames = cachedName
-			} else if token != "" {
-				cachedName := enum.StringUnknown
+		if phone == "" {
+			continue
+		}
+		// 只对未缓存的手机号并发查
+		if _, ok := customerNameCache.Load(phone); ok {
+			continue
+		}
+		// 优先用数据库已有的customer_name
+		if c.CustomerName != "" && c.CustomerName != enum.StringUnknown {
+			customerNameCache.Store(phone, c.CustomerName)
+			continue
+		}
+		wg.Go(func() error {
+			cachedName := enum.StringUnknown
+			if token != "" {
 				customerBody, customerErr := client.GetCustomerInfo(requestCtx, token, milkteaapi.GetCustomerInfoRequest{TradeNo: phone})
 				if customerErr != nil {
 					logger.Errorf(ctx, "GetAllCallSummaries query customer info failed: phone=%s err=%v", phone, customerErr)
@@ -195,14 +195,61 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 						cachedName = info.CustomerName
 					}
 				}
-				customerNameCache[phone] = cachedName
-				customerNames = cachedName
+			}
+			customerNameCache.Store(phone, cachedName)
+			return nil
+		})
+	}
+	_ = wg.Wait()
+
+	// 异步写入customer_name到t_task_call
+	repo = s.getRepo()
+	for _, c := range calls {
+		phone := strings.TrimSpace(c.CustomerPhone)
+		if phone == "" {
+			continue
+		}
+		cachedNameAny, ok := customerNameCache.Load(phone)
+		if !ok {
+			continue
+		}
+		cachedName := cachedNameAny.(string)
+		// 只有当数据库字段为空且查到的名字非空且不是默认值时才写入
+		if c.CustomerName == "" && cachedName != enum.StringUnknown && cachedName != "" {
+			mainID := c.MainID
+			go func(mainID, name string) {
+				// 用context.Background防止阻塞主流程
+				_, _ = repo.UpdateTaskCall(context.Background(), mainID, map[string]interface{}{"customer_name": name})
+			}(mainID, cachedName)
+		}
+	}
+
+	for i, c := range calls {
+		trunk := c.TrunkNumber + "（中继号码）"
+		queueNo := strings.TrimSpace(c.QueueNumber)
+		skill := "-技能组"
+		if queueNo != "" {
+			skill = queueNo + "技能组"
+		}
+		agent := strings.TrimSpace(c.SeatName)
+		if agent == "" {
+			agent = "-"
+		}
+		queueWait := "-秒"
+		if c.WaitQueueDuration != 0 {
+			queueWait = strconv.Itoa(c.WaitQueueDuration) + "秒"
+		}
+		customerNames := enum.StringUnknown
+		phone := strings.TrimSpace(c.CustomerPhone)
+		if phone != "" {
+			if cachedName, ok := customerNameCache.Load(phone); ok {
+				customerNames = cachedName.(string)
 			}
 		}
+		location := c.CustomerProvince + c.CustomerCity
 		statusName := enum.CallStatus(c.CallStatus).String()
 		callTypeName := enum.CallType(c.CallType).String()
-
-		summaries = append(summaries, dto.WorkbenchCallSummary{
+		summaries[i] = dto.WorkbenchCallSummary{
 			MainID:         c.MainID,
 			CallID:         c.CallID,
 			TrunkNumber:    trunk,
@@ -218,7 +265,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 			CallTime:       humanizeCallTime(c.CallStartTime),
 			RealCallTime:   dto.FormatTime(c.CallStartTime),
 			CustomerArea:   location,
-		})
+		}
 	}
 
 	return summaries, total, nil
@@ -1409,4 +1456,315 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 	requestCtx := context.Background()
 
 	return GetTicketService().Create(requestCtx, mappedReq, claims.Username, uint64(claims.UserID))
+}
+
+func (s *workbenchService) GetRecordURLByMainID(ctx *gin.Context, req dto.WorkbenchRecordURLRequest) (*dto.WorkbenchRecordURLResponse, error) {
+	mainID := strings.TrimSpace(req.MainID)
+	if mainID == "" {
+		return nil, errors.New("mainId 不能为空")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	url, err := utils.GetRecordFileURLByMainID(requestCtx, mainID)
+	if err != nil {
+		return nil, err
+	}
+
+	return &dto.WorkbenchRecordURLResponse{
+		MainID:    mainID,
+		RecordURL: strings.TrimSpace(url),
+	}, nil
+}
+
+func (s *workbenchService) ExportCallDataPage(ctx *gin.Context, q dto.WorkbenchCallDataPageRequest, claims *utils.Claims) (string, []byte, error) {
+	q.Page = 1
+	q.PageSize = 0
+	items, _, err := s.queryCallDataPage(ctx, q, claims, 0)
+	if err != nil {
+		return "", nil, err
+	}
+	content, err := buildCallDataPageExcel(items)
+	if err != nil {
+		return "", nil, err
+	}
+	fileName := "通话列表文件.xls"
+	return fileName, content, nil
+}
+
+func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCallDataPageRequest, claims *utils.Claims, pageSizeOverride int) ([]dto.WorkbenchCallDataItem, int64, error) {
+	if claims == nil {
+		return nil, 0, errors.New("claims is nil")
+	}
+	if q.Page <= 0 {
+		q.Page = 1
+	}
+	if q.PageSize <= 0 {
+		q.PageSize = 20
+	}
+	queryPageSize := q.PageSize
+	if pageSizeOverride >= 0 {
+		queryPageSize = pageSizeOverride
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	var startTime *time.Time
+	var endTime *time.Time
+	if strings.TrimSpace(q.StartTime) != "" {
+		if t, err := time.ParseInLocation("2006-01-02 15:04:05", strings.TrimSpace(q.StartTime), loc); err == nil {
+			startTime = &t
+		}
+	}
+	if strings.TrimSpace(q.EndTime) != "" {
+		if t, err := time.ParseInLocation("2006-01-02 15:04:05", strings.TrimSpace(q.EndTime), loc); err == nil {
+			endTime = &t
+		}
+	}
+	if startTime == nil && endTime == nil {
+		now := time.Now().In(loc)
+		st := now.AddDate(0, -1, 0)
+		startTime = &st
+		endTime = &now
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	repo := s.getRepo()
+	departCodes := make([]string, 0, len(q.DepartmentIDs))
+	for _, id := range q.DepartmentIDs {
+		if id > 0 {
+			departCodes = append(departCodes, strconv.FormatUint(uint64(id), 10))
+		}
+	}
+	relatedPhone := strings.TrimSpace(q.RelatedPhone)
+	templateID := strings.TrimSpace(q.TemplateID)
+	if templateID == "" {
+		templateID = strings.TrimSpace(q.TemplateIDRaw)
+	}
+	seatID := strings.TrimSpace(q.AnswerSeat.String())
+	mainIDFilter := strings.TrimSpace(q.MainID)
+	if mainIDFilter == "" {
+		mainIDFilter = strings.TrimSpace(q.CallID)
+	}
+	trunkNumber := strings.TrimSpace(q.TrunkNumber)
+
+	calls, total, err := repo.FindCallsForCallDataPage(
+		requestCtx,
+		strings.TrimSpace(q.CustomerPhone),
+		relatedPhone,
+		templateID,
+		seatID,
+		trunkNumber,
+		mainIDFilter,
+		q.CallType,
+		q.CallStatus,
+		departCodes,
+		startTime,
+		endTime,
+		q.Page,
+		queryPageSize,
+	)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	filtered := make([]dto.WorkbenchCallDataItem, 0, len(calls))
+	userRepo := dao.NewUserRepository(database.GetDB())
+	templateRepo := dao.NewServiceSummaryTemplateRepository(database.GetDB())
+	type assocProvidedRow struct {
+		MainID        string `gorm:"column:main_id"`
+		ProvidedPhone string `gorm:"column:provided_phone"`
+	}
+	mainIDs := make([]string, 0, len(calls))
+	mainIDSeen := make(map[string]struct{}, len(calls))
+	for _, c := range calls {
+		mid := strings.TrimSpace(c.MainID)
+		if mid == "" {
+			continue
+		}
+		if _, ok := mainIDSeen[mid]; ok {
+			continue
+		}
+		mainIDSeen[mid] = struct{}{}
+		mainIDs = append(mainIDs, mid)
+	}
+	relatedPhonesMap := make(map[string]string, len(mainIDs))
+	if len(mainIDs) > 0 {
+		var assocRows []assocProvidedRow
+		if err := database.GetDB().WithContext(requestCtx).
+			Table("t_call_phone_association").
+			Select("main_id, provided_phone").
+			Where("is_deleted = 0 AND main_id IN ?", mainIDs).
+			Find(&assocRows).Error; err == nil {
+			phonesSetByMainID := make(map[string]map[string]struct{}, len(mainIDs))
+			for _, r := range assocRows {
+				mid := strings.TrimSpace(r.MainID)
+				phone := strings.TrimSpace(r.ProvidedPhone)
+				if mid == "" || phone == "" {
+					continue
+				}
+				if _, ok := phonesSetByMainID[mid]; !ok {
+					phonesSetByMainID[mid] = make(map[string]struct{})
+				}
+				phonesSetByMainID[mid][phone] = struct{}{}
+			}
+			for mid, set := range phonesSetByMainID {
+				phones := make([]string, 0, len(set))
+				for p := range set {
+					phones = append(phones, p)
+				}
+				relatedPhonesMap[mid] = strings.Join(phones, ",")
+			}
+		}
+	}
+	seatNameMap := map[string]string{}
+	if users, uErr := userRepo.FindAll(requestCtx); uErr == nil {
+		for _, u := range users {
+			name := strings.TrimSpace(u.Nickname)
+			if name == "" {
+				name = strings.TrimSpace(u.Username)
+			}
+			if name != "" {
+				seatNameMap[strconv.FormatUint(uint64(u.ID), 10)] = name
+			}
+		}
+	}
+	templateNameMap := map[string]string{}
+	if options, tErr := templateRepo.ListTemplateOptions(requestCtx); tErr == nil {
+		for _, it := range options {
+			tid := strings.TrimSpace(it.TemplateID)
+			if tid == "" {
+				continue
+			}
+			tname := strings.TrimSpace(it.TemplateName)
+			if tname == "" {
+				tname = "-"
+			}
+			templateNameMap[tid] = tname
+		}
+	}
+
+	for _, c := range calls {
+		serviceCategory := "-"
+		if templateID != "" {
+			if name, ok := templateNameMap[templateID]; ok && strings.TrimSpace(name) != "" {
+				serviceCategory = name
+			}
+		}
+
+		relatedPhones := "-"
+		if v := strings.TrimSpace(relatedPhonesMap[strings.TrimSpace(c.MainID)]); v != "" {
+			relatedPhones = v
+		}
+
+		callResult := answerStatusName(c.CallStatus)
+		if v := strings.TrimSpace(q.CallResult); v != "" && !strings.Contains(callResult, v) {
+			continue
+		}
+
+		if v := strings.TrimSpace(q.ServiceCategory); v != "" {
+			if v == "-" {
+				if serviceCategory != "-" {
+					continue
+				}
+			} else if !strings.Contains(serviceCategory, v) {
+				continue
+			}
+		}
+
+		callTime := "-"
+		if c.CallStartTime != nil {
+			callTime = c.CallStartTime.In(time.Local).Format("2006-01-02 15:04:05")
+		}
+
+		trunk := strings.TrimSpace(c.TrunkNumber)
+		if trunk == "" {
+			trunk = "-"
+		}
+		seat := "-"
+		seatID := strings.TrimSpace(c.SeatId)
+		if seatID != "" {
+			if name, ok := seatNameMap[seatID]; ok && strings.TrimSpace(name) != "" {
+				seat = name
+			} else if strings.TrimSpace(c.SeatName) != "" {
+				seat = strings.TrimSpace(c.SeatName)
+			}
+		} else if strings.TrimSpace(c.SeatName) != "" {
+			seat = strings.TrimSpace(c.SeatName)
+		}
+
+		recPlay := strings.TrimSpace(c.RecordingURL)
+
+		filtered = append(filtered, dto.WorkbenchCallDataItem{
+			CallTime:            callTime,
+			CallID:              c.CallID,
+			CallType:            c.CallType,
+			CallTypeName:        enum.CallType(c.CallType).String(),
+			CustomerPhone:       c.CustomerPhone,
+			TrunkNumber:         trunk,
+			AnswerSeat:          seat,
+			CallResult:          callResult,
+			ServiceCategory:     serviceCategory,
+			RelatedPhones:       relatedPhones,
+			SummaryExtendFields: "-",
+			CallDuration:        c.DurationSeconds,
+			RecordingPlayURL:    recPlay,
+			MainID:              c.MainID,
+		})
+	}
+
+	if len(filtered) == 0 {
+		return []dto.WorkbenchCallDataItem{}, total, nil
+	}
+	return filtered, total, nil
+}
+
+func buildCallDataPageExcel(items []dto.WorkbenchCallDataItem) ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteString("\xEF\xBB\xBF")
+	buf.WriteString("<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\"></head><body>")
+	buf.WriteString("<table border=\"1\"><tr>")
+	headers := []string{"通话时间", "通话ID", "主通话ID", "呼叫类型", "客户手机号", "中继号码", "接听坐席", "通话结果", "服务分类", "关联手机号", "通话时长(秒)", "录音URL"}
+	for _, h := range headers {
+		buf.WriteString("<th>")
+		buf.WriteString(html.EscapeString(h))
+		buf.WriteString("</th>")
+	}
+	buf.WriteString("</tr>")
+	for _, item := range items {
+		buf.WriteString("<tr>")
+		cells := []string{
+			item.CallTime,
+			item.CallID,
+			item.MainID,
+			item.CallTypeName,
+			item.CustomerPhone,
+			item.TrunkNumber,
+			item.AnswerSeat,
+			item.CallResult,
+			item.ServiceCategory,
+			item.RelatedPhones,
+			strconv.Itoa(item.CallDuration),
+			item.RecordingPlayURL,
+		}
+		for _, cell := range cells {
+			buf.WriteString("<td>")
+			buf.WriteString(html.EscapeString(strings.TrimSpace(cell)))
+			buf.WriteString("</td>")
+		}
+		buf.WriteString("</tr>")
+	}
+	buf.WriteString("</table></body></html>")
+	return buf.Bytes(), nil
+}
+
+// GetCallDataPage 通话数据页面查询
+func (s *workbenchService) GetCallDataPage(ctx *gin.Context, q dto.WorkbenchCallDataPageRequest, claims *utils.Claims) ([]dto.WorkbenchCallDataItem, int64, error) {
+	return s.queryCallDataPage(ctx, q, claims, -1)
 }

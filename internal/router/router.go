@@ -204,9 +204,12 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 	{
 		wb.POST("/customerInfo", ctrl.GetCustomerInfo)
 		wb.POST("/allCalls", ctrl.GetAllCalls)
+		wb.POST("/callDataPage", ctrl.GetCallDataPage)
+		wb.POST("/callDataPage/export", ctrl.ExportCallDataPage)
 		wb.POST("/paymentOrders", ctrl.GetPaymentOrders)
 		wb.POST("/insurancePolicies", ctrl.GetInsurancePolicies)
 		wb.POST("/callHistory", ctrl.GetCallHistoryByParam)
+		wb.POST("/recordFileUrl", ctrl.GetRecordURLByMainID)
 		wb.POST("/upgradeTicket", ctrl.CreateUpgradeTicket)
 		wb.POST("/customerSmsRecords", ctrl.GetCustomerSMSRecords)
 		wb.POST("/insuranceBlockUserSave", ctrl.SaveInsuranceBlockUser)
@@ -230,6 +233,7 @@ func serviceSummaryTemplateFieldRoutes(group *gin.RouterGroup, ctrl *controller.
 		fields.POST("/templateFields", ctrl.CreateServiceSummaryTemplateField)
 		fields.PUT("/templateFields/:id", ctrl.UpdateServiceSummaryTemplateField)
 
+		fields.GET("/templates/options", ctrl.GetServiceSummaryTemplateOptions)
 		fields.GET("/templates/:id", ctrl.GetServiceSummaryTemplateByID)
 		fields.GET("/templates", ctrl.GetServiceSummaryTemplateList)
 		fields.PUT("/templates/status", ctrl.UpdateServiceSummaryTemplateStatus)

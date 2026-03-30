@@ -13,6 +13,7 @@ import (
 type ServiceSummaryTemplateRepository interface {
 	FindByID(ctx context.Context, id uint) (*model.ServiceSummaryTemplate, error)
 	FindByTemplateID(ctx context.Context, templateID string) (*model.ServiceSummaryTemplate, error)
+	ListTemplateOptions(ctx context.Context) ([]dto.ServiceSummaryTemplateOption, error)
 	ListByPage(ctx context.Context, req dto.ServiceSummaryTemplatePageReq) ([]model.ServiceSummaryTemplate, int64, error)
 	Create(ctx context.Context, row *model.ServiceSummaryTemplate) error
 	UpdateBasic(ctx context.Context, id uint, updates map[string]any) error
@@ -44,6 +45,20 @@ func (r *serviceSummaryTemplateRepository) FindByTemplateID(ctx context.Context,
 		return nil, err
 	}
 	return &row, nil
+}
+
+func (r *serviceSummaryTemplateRepository) ListTemplateOptions(ctx context.Context) ([]dto.ServiceSummaryTemplateOption, error) {
+	var rows []dto.ServiceSummaryTemplateOption
+	err := r.db.WithContext(ctx).
+		Model(&model.ServiceSummaryTemplate{}).
+		Select("template_id, template_name").
+		Where("is_deleted = 0").
+		Order("id DESC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
 func (r *serviceSummaryTemplateRepository) Create(ctx context.Context, row *model.ServiceSummaryTemplate) error {
