@@ -153,7 +153,7 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	}
 	// 业务主体查询
 	if req.BusinessType != "" {
-		db = db.Where("business_type = ? ", req.BusinessType)
+		db = db.Where("business_type = ?", req.BusinessType)
 	}
 	// 工单来源查询
 	if req.Source > 0 {
