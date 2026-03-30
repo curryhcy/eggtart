@@ -1474,6 +1474,50 @@ func (s *workbenchService) GetRecordURLByMainID(ctx *gin.Context, req dto.Workbe
 		return nil, err
 	}
 
+	//// 异步上传录音到OSS（使用字节流方式）
+	//go func(recordURL, mainID string) {
+	//	defer func() {
+	//		if r := recover(); r != nil {
+	//			logger.Errorf(nil, "异步上传录音到OSS发生panic: %v", r)
+	//		}
+	//	}()
+	//	resp, err := http.Get(recordURL)
+	//	if err != nil {
+	//		logger.Errorf(nil, "下载录音文件失败: %v", err)
+	//		return
+	//	}
+	//	defer func() {
+	//		_ = resp.Body.Close()
+	//	}()
+	//	if resp.StatusCode != http.StatusOK {
+	//		logger.Errorf(nil, "下载录音文件失败，状态码: %d", resp.StatusCode)
+	//		return
+	//	}
+	//	data, err := io.ReadAll(resp.Body)
+	//	if err != nil {
+	//		logger.Errorf(nil, "读取录音文件内容失败: %v", err)
+	//		return
+	//	}
+	//	ossClient := oss.GetClient()
+	//	if ossClient == nil {
+	//		logger.Errorf(nil, "OSS客户端未初始化")
+	//		return
+	//	}
+	//	var mainIDUint uint64
+	//	if id, err := strconv.ParseUint(mainID, 10, 64); err == nil {
+	//		mainIDUint = id
+	//	}
+	//	ossURL, _, err := ossClient.UploadRecordingFromBytes(data, mainID+".mp3", mainIDUint)
+	//	if err != nil {
+	//		logger.Errorf(nil, "上传录音到OSS失败: %v", err)
+	//		return
+	//	}
+	//	logger.Infof(nil, "录音异步上传OSS成功: %s", ossURL)
+	//	// 可选：写回数据库
+	//	// repo := s.getRepo()
+	//	// _, _ = repo.UpdateTaskCall(context.Background(), mainID, map[string]interface{}{ "recording_url": ossURL })
+	//}(url, mainID)
+
 	return &dto.WorkbenchRecordURLResponse{
 		MainID:    mainID,
 		RecordURL: strings.TrimSpace(url),
