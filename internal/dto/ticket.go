@@ -76,6 +76,7 @@ type TicketListReq struct {
 	PageReq
 	TicketNo          string `form:"ticketNo"`
 	ComplaintPhone    string `form:"complaintPhone"`
+	ComplaintTime     string `form:"complaintTime"` // 格式：2006-01-02 15:04:05
 	Status            int    `form:"status"`
 	StatusList        []int  `form:"statusList[]"` // 状态数组，支持多选
 	AssigneeID        uint64 `form:"assigneeId"`

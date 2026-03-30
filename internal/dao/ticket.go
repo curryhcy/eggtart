@@ -32,6 +32,7 @@ type TicketListQuery struct {
 	ComplaintPhone    string
 	Status            int
 	StatusList        []int
+	ComplaintTime     string // 格式：2006-01-02 15:04:05
 	AssigneeID        uint64
 	Category1         string
 	Category2         string
@@ -112,6 +113,9 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	}
 	if req.ComplaintPhone != "" {
 		db = db.Where("complaint_phone = ?", req.ComplaintPhone)
+	}
+	if req.ComplaintTime != "" {
+		db = db.Where("complaint_time = ?", req.ComplaintTime)
 	}
 	// 优先使用状态数组查询
 	if len(req.StatusList) > 0 {
