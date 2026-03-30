@@ -125,7 +125,7 @@ type WorkbenchCallHistoryItem struct {
 	SummaryClassifyNames string `json:"summaryClassifyNames"` // 服务分类
 	SummaryTemplateName  string `json:"summaryTemplateName"`  // 服务模板
 	Remark               string `json:"remark"`               // 备注
-	TrunkNumber          string `json:"trunk_number" `
+	TrunkNumber          string `json:"trunkNumber" `
 }
 
 // WorkbenchCustomerInfoQuery 客户信息查询参数（转发第三方保单接口）

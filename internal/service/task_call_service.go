@@ -9,9 +9,11 @@ import (
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
+	oss "eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -595,6 +597,55 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 
 	if rowsAffected == 0 {
 		return fmt.Errorf("未找到需要更新的任务通话记录: %s", data.MainUniqueId)
+	}
+
+	// 仅在已接通状态下异步上传录音到OSS
+	if taskCall != nil && taskCall.CallStatus == 2 && data.MainUniqueId != "" {
+		mainID := data.MainUniqueId
+		recordURL := data.RecordFile
+		go func(mainID, recordURL string) {
+			defer func() {
+				if r := recover(); r != nil {
+					logger.Errorf(nil, "异步上传录音到OSS发生panic: %v", r)
+				}
+			}()
+			resp, err := http.Get(recordURL)
+			if err != nil {
+				logger.Errorf(nil, "下载录音文件失败: %v", err)
+				return
+			}
+			defer func() { _ = resp.Body.Close() }()
+			if resp.StatusCode != http.StatusOK {
+				logger.Errorf(nil, "下载录音文件失败，状态码: %d", resp.StatusCode)
+				return
+			}
+			dataBytes, err := io.ReadAll(resp.Body)
+			if err != nil {
+				logger.Errorf(nil, "读取录音文件内容失败: %v", err)
+				return
+			}
+			ossClient := oss.GetClient()
+			if ossClient == nil {
+				logger.Errorf(nil, "OSS客户端未初始化")
+				return
+			}
+			var mainIDUint uint64
+			if id, err := strconv.ParseUint(mainID, 10, 64); err == nil {
+				mainIDUint = id
+			}
+			ossURL, _, err := ossClient.UploadRecordingFromBytes(dataBytes, mainID+".mp3", mainIDUint)
+			if err != nil {
+				logger.Errorf(nil, "上传录音到OSS失败: %v", err)
+				return
+			}
+			logger.Infof(nil, "录音异步上传OSS成功: %s", ossURL)
+			// 回填数据库
+			update := map[string]interface{}{
+				"recording_url":   ossURL,
+				"has_oss_storage": 1,
+			}
+			_, _ = s.repo.UpdateTaskCall(context.Background(), mainID, update)
+		}(mainID, recordURL)
 	}
 
 	return nil
