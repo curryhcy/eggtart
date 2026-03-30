@@ -80,6 +80,7 @@ type TicketListReq struct {
 	StatusList        []int  `form:"statusList[]"` // 状态数组，支持多选
 	AssigneeID        uint64 `form:"assigneeId"`
 	Category1         string `form:"category1"`
+	Category2         string `form:"category2"`
 	StartTime         string `form:"startTime"` // 格式：2006-01-02
 	EndTime           string `form:"endTime"`   // 格式：2006-01-02
 	Keyword           string `form:"keyword"`   // 综合查询：投保人手机号/投诉电话/投保人姓名
