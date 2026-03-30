@@ -7,6 +7,7 @@ import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/dto/enum"
 	"eggtart-backend/internal/model"
+	"eggtart-backend/internal/pkg/gormplugin"
 	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
@@ -1458,7 +1459,15 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 		mappedReq.AssigneeID = uint64(claims.UserID)
 	}
 
-	requestCtx := context.Background()
+	// 注入日志上下文
+	requestCtx := gormplugin.WithLogContext(ctx.Request.Context(), &gormplugin.LogContext{
+		OperatorID:    uint64(claims.UserID),
+		OperatorName:  claims.Username,
+		IPAddress:     ctx.ClientIP(),
+		UserAgent:     ctx.Request.UserAgent(),
+		RequestURL:    ctx.Request.URL.Path,
+		RequestMethod: ctx.Request.Method,
+	})
 
 	return GetTicketService().Create(requestCtx, mappedReq, claims.Username, uint64(claims.UserID))
 }
