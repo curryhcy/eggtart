@@ -108,6 +108,7 @@ type TicketListItem struct {
 	SourceName        string `json:"sourceName"`
 	Status            int    `json:"status"`
 	StatusName        string `json:"statusName"`
+	ComplaintTime     string `json:"complaintTime"` // 投诉时间
 	ComplaintPhone    string `json:"complaintPhone"`
 	PolicyholderPhone string `json:"policyholderPhone"`
 	PolicyholderName  string `json:"policyholderName"`
