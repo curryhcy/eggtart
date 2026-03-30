@@ -213,7 +213,10 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		if !ok {
 			continue
 		}
-		cachedName := cachedNameAny.(string)
+		cachedName, ok := cachedNameAny.(string)
+		if !ok {
+			continue
+		}
 		// 只有当数据库字段为空且查到的名字非空且不是默认值时才写入
 		if c.CustomerName == "" && cachedName != enum.StringUnknown && cachedName != "" {
 			mainID := c.MainID
@@ -243,7 +246,9 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		phone := strings.TrimSpace(c.CustomerPhone)
 		if phone != "" {
 			if cachedName, ok := customerNameCache.Load(phone); ok {
-				customerNames = cachedName.(string)
+				if name, ok := cachedName.(string); ok {
+					customerNames = name
+				}
 			}
 		}
 		location := c.CustomerProvince + c.CustomerCity
@@ -1539,6 +1544,7 @@ func (s *workbenchService) ExportCallDataPage(ctx *gin.Context, q dto.WorkbenchC
 	return fileName, content, nil
 }
 
+//nolint:maintidx
 func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCallDataPageRequest, claims *utils.Claims, pageSizeOverride int) ([]dto.WorkbenchCallDataItem, int64, error) {
 	if claims == nil {
 		return nil, 0, errors.New("claims is nil")

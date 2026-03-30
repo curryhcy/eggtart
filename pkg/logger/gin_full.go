@@ -20,8 +20,8 @@ type bodyLogWriter struct {
 }
 
 func (w bodyLogWriter) Write(b []byte) (int, error) {
-	w.body.Write(b) // 记录响应 body
-	return w.ResponseWriter.Write(b)
+	_, _ = w.body.Write(b) // 记录响应 body
+	return w.ResponseWriter.Write(b) //nolint:wrapcheck // 接口方法实现
 }
 
 // FullLogger Gin 全链路日志中间件

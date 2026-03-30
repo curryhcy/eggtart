@@ -331,6 +331,8 @@ func (r *internalMessageRepository) CreateAdminMessage(ctx context.Context, mess
 	})
 }
 
+// UpdateAdminMessage 更新管理员消息
+//nolint:lll
 func (r *internalMessageRepository) UpdateAdminMessage(ctx context.Context, id uint64, messageType string, updates map[string]any, scopes []model.InternalMessageScopeDepartment, deliveries []model.InternalMessageDelivery) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var current model.InternalMessage

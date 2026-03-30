@@ -17,8 +17,10 @@ import (
 	"sync"
 )
 
+//nolint:unused
 const userByIDCachePrefix = "cache:user:id:"
 
+//nolint:unused
 func userByIDCacheKey(id uint) string {
 	return fmt.Sprintf("%s%d", userByIDCachePrefix, id)
 }

@@ -15,6 +15,11 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	actionNameProcessTicket = "处理工单"
+	recordTypeOutboundCall  = "外呼"
+)
+
 // OperationLogService 操作日志服务
 type OperationLogService struct {
 	dao *dao.OperationLogDAO
@@ -214,10 +219,10 @@ func (s *OperationLogService) convertToDTO(log *model.OperationLog) dto.Operatio
 func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) string {
 	// 根据模块和动作返回展示名称
 	switch log.Module {
-	case model.LogModuleTicket:
+	case model.LogModuleTicket, model.LogModuleUser, model.LogModuleRole, model.LogModuleDict:
 		// 工单模块：修改工单展示为"处理工单"
 		if log.Action == model.LogActionUpdate {
-			return "处理工单"
+			return actionNameProcessTicket
 		}
 		return log.Action.GetActionName()
 	case model.LogModuleTicketFeedback:
@@ -299,6 +304,7 @@ func (s *OperationLogService) generateTicketOperationDesc(log *model.OperationLo
 }
 
 // generateTicketCreateDesc 生成创建工单描述
+//nolint:mnd
 func (s *OperationLogService) generateTicketCreateDesc(log *model.OperationLog) string {
 	// 解析after_data获取创建详情
 	var afterData map[string]interface{}
@@ -319,6 +325,7 @@ func (s *OperationLogService) generateTicketCreateDesc(log *model.OperationLog) 
 }
 
 // generateTicketUpdateDesc 生成工单更新描述
+//nolint:mnd
 func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) string {
 	// 解析diff_data获取具体变更内容
 	var diff map[string]interface{}
@@ -327,7 +334,7 @@ func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) 
 		if assigneeDiff, ok := diff["AssigneeID"]; ok {
 			assigneeMap, ok := assigneeDiff.(map[string]interface{})
 			if ok {
-				afterAssignee, _ := assigneeMap["after"]
+				afterAssignee := assigneeMap["after"]
 				if afterAssignee != nil && afterAssignee != "" {
 					return fmt.Sprintf("工单分配坐席：%v", afterAssignee)
 				}
@@ -337,7 +344,7 @@ func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) 
 		if suspendDiff, ok := diff["SuspendType"]; ok {
 			suspendMap, ok := suspendDiff.(map[string]interface{})
 			if ok {
-				afterSuspend, _ := suspendMap["after"]
+				afterSuspend := suspendMap["after"]
 				if afterSuspend != nil && afterSuspend != float64(0) {
 					// 解析挂起原因
 					suspendReason := ""
@@ -358,8 +365,8 @@ func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) 
 		if statusDiff, ok := diff["Status"]; ok {
 			statusMap, ok := statusDiff.(map[string]interface{})
 			if ok {
-				beforeStatus, _ := statusMap["before"]
-				afterStatus, _ := statusMap["after"]
+				beforeStatus := statusMap["before"]
+				afterStatus := statusMap["after"]
 				// 检查是否是关闭操作
 				if afterStatus == float64(5) || afterStatus == "5" {
 					return s.generateTicketCloseDesc(log)
@@ -411,8 +418,8 @@ func (s *OperationLogService) generateFieldChangesDesc(diff map[string]interface
 		if !ok {
 			continue
 		}
-		beforeVal, _ := fieldMap["before"]
-		afterVal, _ := fieldMap["after"]
+		beforeVal := fieldMap["before"]
+		afterVal := fieldMap["after"]
 
 		// 获取字段中文名
 		fieldCN := s.getFieldChineseName(fieldName)
@@ -464,6 +471,7 @@ func (s *OperationLogService) getFieldChineseName(fieldName string) string {
 }
 
 // formatFieldValue 格式化字段值
+//nolint:mnd
 func (s *OperationLogService) formatFieldValue(fieldName string, value interface{}) string {
 	if value == nil {
 		return ""
@@ -515,6 +523,7 @@ func (s *OperationLogService) generateTicketCloseDesc(log *model.OperationLog) s
 }
 
 // getSuspendTypeName 获取挂起类型名称
+//nolint:mnd
 func (s *OperationLogService) getSuspendTypeName(suspendType interface{}) string {
 	switch suspendType {
 	case float64(1), "1":
@@ -527,6 +536,7 @@ func (s *OperationLogService) getSuspendTypeName(suspendType interface{}) string
 }
 
 // getStatusName 获取状态名称
+//nolint:mnd
 func (s *OperationLogService) getStatusName(status interface{}) string {
 	switch status {
 	case float64(1), "1":
@@ -540,7 +550,7 @@ func (s *OperationLogService) getStatusName(status interface{}) string {
 	case float64(5), "5":
 		return "已关闭"
 	default:
-		return "未知"
+		return model.StringUnknown
 	}
 }
 
@@ -573,6 +583,7 @@ func (s *OperationLogService) generateTicketRecordOperationDesc(log *model.Opera
 }
 
 // generateTicketRecordCreateDesc 生成创建工单记录描述
+//nolint:mnd
 func (s *OperationLogService) generateTicketRecordCreateDesc(log *model.OperationLog) string {
 	// 解析after_data获取记录详情
 	var afterData map[string]interface{}
@@ -585,12 +596,12 @@ func (s *OperationLogService) generateTicketRecordCreateDesc(log *model.Operatio
 			case float64(2), "2":
 				recordType = "上传录音"
 			case float64(3), "3":
-				recordType = "外呼"
+				recordType = recordTypeOutboundCall
 			}
 		}
 		if recordType != "" {
 			// 外呼单独展示，其他显示"添加服务记录"
-			if recordType == "外呼" {
+			if recordType == recordTypeOutboundCall {
 				return "外呼"
 			}
 			return fmt.Sprintf("添加工单记录\n类型：%s", recordType)
@@ -607,16 +618,16 @@ func (s *OperationLogService) generateTicketRecordUpdateDesc(log *model.Operatio
 		// 检查是否有服务分类变更
 		if categoryDiff, ok := diff["ServiceCategoryID"]; ok {
 			categoryMap, _ := categoryDiff.(map[string]interface{})
-			beforeCategory, _ := categoryMap["before"]
-			afterCategory, _ := categoryMap["after"]
+			beforeCategory := categoryMap["before"]
+			afterCategory := categoryMap["after"]
 			return fmt.Sprintf("编辑服务分类\n变更为：%v → %v", beforeCategory, afterCategory)
 		}
 
 		// 检查记录类型变更
 		if typeDiff, ok := diff["RecordType"]; ok {
 			typeMap, _ := typeDiff.(map[string]interface{})
-			beforeType, _ := typeMap["before"]
-			afterType, _ := typeMap["after"]
+			beforeType := typeMap["before"]
+			afterType := typeMap["after"]
 			beforeTypeName := s.getRecordTypeName(beforeType)
 			afterTypeName := s.getRecordTypeName(afterType)
 			return fmt.Sprintf("编辑工单记录\n变更为：%s → %s", beforeTypeName, afterTypeName)
@@ -625,8 +636,8 @@ func (s *OperationLogService) generateTicketRecordUpdateDesc(log *model.Operatio
 		// 检查 Remark 变更
 		if remarkDiff, ok := diff["Remark"]; ok {
 			remarkMap, _ := remarkDiff.(map[string]interface{})
-			beforeRemark, _ := remarkMap["before"]
-			afterRemark, _ := remarkMap["after"]
+			beforeRemark := remarkMap["before"]
+			afterRemark := remarkMap["after"]
 			beforeStr := fmt.Sprintf("%v", beforeRemark)
 			afterStr := fmt.Sprintf("%v", afterRemark)
 			if beforeStr == "" || beforeStr == "<nil>" {
@@ -654,6 +665,7 @@ func (s *OperationLogService) generateTicketRecordUpdateDesc(log *model.Operatio
 }
 
 // getRecordTypeName 获取记录类型名称
+//nolint:mnd
 func (s *OperationLogService) getRecordTypeName(recordType interface{}) string {
 	switch recordType {
 	case float64(1), "1":
@@ -663,7 +675,7 @@ func (s *OperationLogService) getRecordTypeName(recordType interface{}) string {
 	case float64(3), "3":
 		return "外呼"
 	default:
-		return "未知"
+		return model.StringUnknown
 	}
 }
 

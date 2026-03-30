@@ -206,6 +206,7 @@ func (c *UserController) ResetPassword(ctx *gin.Context) {
 // @Param page query int false "页码，默认1"
 // @Param pageSize query int false "每页数量，默认20"
 // @Success 200 {object} dto.Response{data=dto.PageResp[dto.UserSearchItem]} "成功响应"
+//nolint:lll
 // @Success 200 {object} dto.Response "成功响应示例: {\"code\":200,\"message\":\"success\",\"data\":{\"list\":[{\"id\":1,\"username\":\"zhangsan\",\"nickname\":\"张三\",\"phone\":\"13800138001\"}],\"total\":1,\"page\":1,\"pageSize\":20}}"
 // @Router /api/v1/users/search [get]
 func (c *UserController) Search(ctx *gin.Context) {

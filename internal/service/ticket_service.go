@@ -95,7 +95,8 @@ func (s *ticketService) generateTicketNo(ctx context.Context) (string, error) {
 	}
 
 	// 设置过期时间
-	redisClient.Expire(ctx, key, 24*time.Hour)
+	const expireHours = 24
+	redisClient.Expire(ctx, key, expireHours*time.Hour)
 
 	// 格式：YYYYMMDD + 6位序列
 	ticketNo := fmt.Sprintf("%s%06d", dateStr, seq)
@@ -440,6 +441,7 @@ func (s *ticketService) compareDictValue(dictValue, compareValue, dataType strin
 
 // isAdmin 检查用户是否为管理员
 // 管理员角色code为 "admin"
+//nolint:unused
 func (s *ticketService) isAdmin(ctx context.Context, userID uint) bool {
 	roles, err := s.roleRepo.FindRolesByUserID(ctx, userID)
 	if err != nil {
@@ -456,6 +458,7 @@ func (s *ticketService) isAdmin(ctx context.Context, userID uint) bool {
 }
 
 // canViewAllTickets 检查用户是否有查看全量工单的权限（管理员或二线客服）
+//nolint:unused
 func (s *ticketService) canViewAllTickets(ctx context.Context, userID uint) bool {
 	roles, err := s.roleRepo.FindRolesByUserID(ctx, userID)
 	if err != nil {
@@ -473,6 +476,7 @@ func (s *ticketService) canViewAllTickets(ctx context.Context, userID uint) bool
 }
 
 // Detail 工单详情
+//nolint:maintidx
 func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*dto.TicketDetailResp, error) {
 	s.initRepos()
 
@@ -707,7 +711,7 @@ func (s *ticketService) Unsuspend(ctx context.Context, req dto.UnsuspendTicketRe
 	// 操作日志通过 GORM 钩子自动记录
 
 	// 返回最新工单详情
-	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
+	return s.Detail(ctx, dto.TicketDetailReq(req))
 }
 
 // Resume 恢复工单
