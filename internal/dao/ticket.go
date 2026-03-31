@@ -187,26 +187,25 @@ func (r *ticketRepository) UpdateStatus(ctx context.Context, id uint64, status m
 
 // Assign 分配工单
 func (r *ticketRepository) Assign(ctx context.Context, id uint64, assigneeID uint64, assigneeName string, updatedBy uint) error {
-	updates := map[string]interface{}{
-		"assignee_id":   assigneeID,
-		"assignee_name": assigneeName,
-		"updated_by":    updatedBy,
-	}
-
-	// 首次分配时更新首次分配时间
-	var ticket model.Ticket
-	if err := r.db.WithContext(ctx).First(&ticket, id).Error; err != nil {
+	// 查询工单
+	ticket, err := r.FindByID(ctx, id)
+	if err != nil {
 		return err
 	}
+
+	// 更新字段
+	ticket.AssigneeID = assigneeID
+	ticket.AssigneeName = assigneeName
+	ticket.UpdatedBy = updatedBy
+
+	// 首次分配时更新首次分配时间
 	if ticket.FirstAssignTime == nil {
 		now := time.Now()
-		updates["first_assign_time"] = &now
+		ticket.FirstAssignTime = &now
 	}
 
-	return r.db.WithContext(ctx).
-		Model(&model.Ticket{}).
-		Where("id = ?", id).
-		Updates(updates).Error
+	// 使用 Save 触发 GORM 钩子（用于记录操作日志）
+	return r.db.WithContext(ctx).Save(ticket).Error
 }
 
 // Suspend 挂起工单
