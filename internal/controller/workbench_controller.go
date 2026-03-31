@@ -699,3 +699,20 @@ func (c *WorkbenchController) QueryCallPhoneAssociation(ctx *gin.Context) {
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// InboundCount 统计手机号48小时内进线次数
+func (c *WorkbenchController) InboundCount(ctx *gin.Context) {
+	var req struct {
+		Phone string `json:"phone" binding:"required"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil || req.Phone == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "phone 不能为空"))
+		return
+	}
+	count, err := c.service.InboundCount(ctx, req.Phone)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(gin.H{"count": count}))
+}

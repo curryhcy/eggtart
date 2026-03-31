@@ -23,6 +23,7 @@ type TaskCallRepository interface {
 	FindCallsByPhone(ctx context.Context, phone string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhones(ctx context.Context, phones []string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindLatestByCustomerPhone(ctx context.Context, customerPhone string) (*model.TaskCall, bool, error)
+	CountInboundByPhone(ctx context.Context, phone string, since time.Time) (int, error)
 }
 
 type taskCallRepository struct {
@@ -158,6 +159,7 @@ func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPho
 
 // FindCallsForCallDataPage 为通话数据页提供独立分页查询。
 // 支持：手机号、关联手机号、服务总结模板、部门(depart_code)、坐席(seat_id)过滤。
+//
 //nolint:lll
 func (t *taskCallRepository) FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
 	var list []model.TaskCall
@@ -317,4 +319,17 @@ func (t *taskCallRepository) FindLatestByCustomerPhone(ctx context.Context, cust
 		return nil, false, err
 	}
 	return &data, true, nil
+}
+
+// CountInboundByPhone 统计手机号48小时内呼入已接通次数
+func (t *taskCallRepository) CountInboundByPhone(ctx context.Context, phone string, since time.Time) (int, error) {
+	var count int64
+	err := t.db.WithContext(ctx).
+		Model(&model.TaskCall{}).
+		Where("customer_phone = ? AND call_type = 1 AND call_status = 2 AND call_start_time >= ?", phone, since).
+		Count(&count).Error
+	if err != nil {
+		return 0, err
+	}
+	return int(count), nil
 }
