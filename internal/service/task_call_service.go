@@ -297,7 +297,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 
 	// 获取用户信息，写入部门ID
 	departCode := ""
-	user, err := s.userRepo.FindByID(ctx.Request.Context(), uint(userID))
+	user, err := s.userRepo.FindByID(ctx.Request.Context(), userID)
 	if err == nil && user != nil {
 		departCode = strconv.Itoa(int(user.DepartmentID))
 	}
@@ -612,6 +612,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 
 	// 仅在已接通状态下异步上传录音到OSS
 	if taskCall != nil && taskCall.CallStatus == 2 && data.MainUniqueId != "" {
+		logger.Infof(nil, data.MainUniqueId+"已接通，开始异步上传录音到OSS")
 		mainID := data.MainUniqueId
 		recordURL := data.RecordFile
 		go func(ctx context.Context, mainID, recordURL string) {
