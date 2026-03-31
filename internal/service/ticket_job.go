@@ -8,6 +8,7 @@ import (
 
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/model"
+	"eggtart-backend/internal/pkg/gormplugin"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
 )
@@ -85,7 +86,11 @@ func (s *ticketJobService) Stop() {
 
 // autoAssignTickets 自动分配工单
 func (s *ticketJobService) autoAssignTickets() {
-	ctx := context.Background()
+	// 注入系统用户的日志上下文
+	ctx := gormplugin.WithLogContext(context.Background(), &gormplugin.LogContext{
+		OperatorID:   0,
+		OperatorName: "系统自动分配",
+	})
 
 	// 获取待分配工单列表
 	tickets, err := s.ticketRepo.ListPendingAssign(ctx)
@@ -152,17 +157,18 @@ func (s *ticketJobService) autoAssignTickets() {
 		}
 
 		// 分配工单
-		err := s.ticketRepo.Assign(ctx, uint64(ticket.ID), assignee.id, assigneeName, uint(assignee.id))
+		err := s.ticketRepo.Assign(ctx, ticket, assignee.id, assigneeName, uint(assignee.id))
 		if err != nil {
 			logger.Errorf(nil, "自动分配工单失败, ticketId: %d, assigneeId: %d, err: %v",
 				ticket.ID, assignee.id, err)
 			continue
 		}
 
-		// 更新状态为待处理
-		s.ticketRepo.UpdateStatus(ctx, uint64(ticket.ID), model.TicketStatusPending, uint(assignee.id)) //nolint:errcheck
-
-		// 操作日志通过GORM钩子自动记录
+		// 更新状态为待处理（自动分配不需要记录日志，直接更新状态）
+		ticket.Status = model.TicketStatusPending
+		if err := s.ticketRepo.Update(ctx, ticket); err != nil {
+			logger.Errorf(nil, "更新工单状态失败, ticketId: %d, err: %v", ticket.ID, err)
+		}
 
 		logger.Infof(nil, "自动分配工单成功, ticketId: %d, assigneeId: %d",
 			ticket.ID, assignee.id)

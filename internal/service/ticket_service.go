@@ -817,7 +817,10 @@ func (s *ticketService) Assign(ctx context.Context, req dto.AssignTicketReq, ope
 		assigneeName = assignee.Username
 	}
 
-	if err := s.ticketRepo.Assign(ctx, req.TicketID, req.AssigneeID, assigneeName, uint(operatorID)); err != nil {
+	// 保存分配前的数据（用于 GORM 钩子记录日志）
+	ctx = gormplugin.WithBeforeData(ctx, *ticket)
+
+	if err := s.ticketRepo.Assign(ctx, ticket, req.AssigneeID, assigneeName, uint(operatorID)); err != nil {
 		return err
 	}
 
@@ -883,11 +886,14 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 		assigneeName = assignee.Username
 	}
 
-	if err := s.ticketRepo.Assign(ctx, req.TicketID, req.AssigneeID, assigneeName, uint(operatorID)); err != nil {
+	// 保存转分配前的数据（用于 GORM 钩子记录日志）
+	ctx = gormplugin.WithBeforeData(ctx, *ticket)
+
+	if err := s.ticketRepo.Assign(ctx, ticket, req.AssigneeID, assigneeName, uint(operatorID)); err != nil {
 		return err
 	}
 
-	// 操作日志通过GORM钩子自动记录
+	// 操作日志通过 GORM 钩子自动记录
 
 	return nil
 }

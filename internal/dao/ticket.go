@@ -17,7 +17,7 @@ type TicketRepository interface {
 	FindByComplaintPhone(ctx context.Context, phone string) (*model.Ticket, error)
 	List(ctx context.Context, req TicketListQuery) ([]*model.Ticket, int64, error)
 	UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error
-	Assign(ctx context.Context, id uint64, assigneeID uint64, assigneeName string, updatedBy uint) error
+	Assign(ctx context.Context, ticket *model.Ticket, assigneeID uint64, assigneeName string, updatedBy uint) error
 	Suspend(ctx context.Context, ticket *model.Ticket, suspendType model.SuspendType, reason string, updatedBy uint) error
 	Unsuspend(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
 	Resume(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
@@ -186,13 +186,7 @@ func (r *ticketRepository) UpdateStatus(ctx context.Context, id uint64, status m
 }
 
 // Assign 分配工单
-func (r *ticketRepository) Assign(ctx context.Context, id uint64, assigneeID uint64, assigneeName string, updatedBy uint) error {
-	// 查询工单
-	ticket, err := r.FindByID(ctx, id)
-	if err != nil {
-		return err
-	}
-
+func (r *ticketRepository) Assign(ctx context.Context, ticket *model.Ticket, assigneeID uint64, assigneeName string, updatedBy uint) error {
 	// 更新字段
 	ticket.AssigneeID = assigneeID
 	ticket.AssigneeName = assigneeName
