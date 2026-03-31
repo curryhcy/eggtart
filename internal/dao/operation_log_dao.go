@@ -219,7 +219,9 @@ func (d *OperationLogDAO) GetTicketLogsByModules(ctx context.Context, ticketID u
 				}
 			}
 
-		case model.LogModuleUser, model.LogModuleRole, model.LogModuleDict:
+		case model.LogModuleUser, model.LogModuleRole, model.LogModuleDict,
+			model.LogModuleDepartment, model.LogModulePermission, model.LogModuleAgentProfile,
+			model.LogModuleInternalMsg, model.LogModuleSummaryTmpl, model.LogModuleSummaryField:
 			// 这些模块与工单无关，跳过
 			continue
 		}

@@ -219,7 +219,7 @@ func (s *OperationLogService) convertToDTO(log *model.OperationLog) dto.Operatio
 func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) string {
 	// 根据模块和动作返回展示名称
 	switch log.Module {
-	case model.LogModuleTicket, model.LogModuleUser, model.LogModuleRole, model.LogModuleDict:
+	case model.LogModuleTicket:
 		// 工单模块：修改工单展示为"处理工单"
 		if log.Action == model.LogActionUpdate {
 			return actionNameProcessTicket
@@ -231,6 +231,11 @@ func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) stri
 	case model.LogModuleTicketRecord:
 		// 工单记录模块：创建/修改/删除都展示为"处理工单"
 		return "处理工单"
+	case model.LogModuleUser, model.LogModuleRole, model.LogModuleDict,
+		model.LogModuleDepartment, model.LogModulePermission, model.LogModuleAgentProfile,
+		model.LogModuleInternalMsg, model.LogModuleSummaryTmpl, model.LogModuleSummaryField:
+		// 其他模块使用默认操作名称
+		return log.Action.GetActionName()
 	default:
 		return log.Action.GetActionName()
 	}
@@ -278,11 +283,9 @@ func (s *OperationLogService) generateOperationDesc(log *model.OperationLog) str
 		return s.generateFeedbackOperationDesc(log)
 	case model.LogModuleTicketRecord:
 		return s.generateTicketRecordOperationDesc(log)
-	case model.LogModuleUser:
-		return log.Action.GetActionName() + "数据"
-	case model.LogModuleRole:
-		return log.Action.GetActionName() + "数据"
-	case model.LogModuleDict:
+	case model.LogModuleUser, model.LogModuleRole, model.LogModuleDict,
+		model.LogModuleDepartment, model.LogModulePermission, model.LogModuleAgentProfile,
+		model.LogModuleInternalMsg, model.LogModuleSummaryTmpl, model.LogModuleSummaryField:
 		return log.Action.GetActionName() + "数据"
 	default:
 		return log.Action.GetActionName() + "数据"
