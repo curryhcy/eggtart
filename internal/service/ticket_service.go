@@ -654,11 +654,14 @@ func (s *ticketService) Close(ctx context.Context, req dto.CloseTicketReq, opera
 		return nil, errors.New("当前状态不能关闭工单")
 	}
 
-	if err := s.ticketRepo.Close(ctx, req.TicketID, req.CloseReason, req.Satisfaction, uint(operatorID)); err != nil {
+	// 保存更新前数据（用于 GORM 钩子记录日志）
+	ctx = gormplugin.WithBeforeData(ctx, *ticket)
+
+	if err := s.ticketRepo.Close(ctx, ticket, req.CloseReason, req.Satisfaction, uint(operatorID)); err != nil {
 		return nil, err
 	}
 
-	// 操作日志通过GORM钩子自动记录
+	// 操作日志通过 GORM 钩子自动记录
 
 	// 返回最新工单详情
 	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
@@ -678,13 +681,11 @@ func (s *ticketService) Suspend(ctx context.Context, req dto.SuspendTicketReq, o
 	}
 
 	// 保存挂起前的数据（用于 GORM 钩子记录日志）
-	ctx = gormplugin.WithBeforeData(ctx, ticket)
+	ctx = gormplugin.WithBeforeData(ctx, *ticket)
 
-	if err := s.ticketRepo.Suspend(ctx, req.TicketID, model.SuspendType(req.SuspendType), req.SuspendReason, uint(operatorID)); err != nil {
+	if err := s.ticketRepo.Suspend(ctx, ticket, model.SuspendType(req.SuspendType), req.SuspendReason, uint(operatorID)); err != nil {
 		return nil, err
 	}
-
-	// 操作日志通过 GORM 钩子自动记录
 
 	// 返回最新工单详情
 	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
@@ -706,7 +707,7 @@ func (s *ticketService) Unsuspend(ctx context.Context, req dto.UnsuspendTicketRe
 	// 保存解除挂起前的数据（用于 GORM 钩子记录日志）
 	ctx = gormplugin.WithBeforeData(ctx, ticket)
 
-	if err := s.ticketRepo.Unsuspend(ctx, req.TicketID, uint(operatorID)); err != nil {
+	if err := s.ticketRepo.Unsuspend(ctx, ticket, uint(operatorID)); err != nil {
 		return nil, err
 	}
 
@@ -729,11 +730,14 @@ func (s *ticketService) Resume(ctx context.Context, req dto.ResumeTicketReq, ope
 		return errors.New("当前状态不能恢复工单")
 	}
 
-	if err := s.ticketRepo.Resume(ctx, req.TicketID, uint(operatorID)); err != nil {
+	// 保存恢复前的数据（用于 GORM 钩子记录日志）
+	ctx = gormplugin.WithBeforeData(ctx, *ticket)
+
+	if err := s.ticketRepo.Resume(ctx, ticket, uint(operatorID)); err != nil {
 		return err
 	}
 
-	// 操作日志通过GORM钩子自动记录
+	// 操作日志通过 GORM 钩子自动记录
 
 	return nil
 }

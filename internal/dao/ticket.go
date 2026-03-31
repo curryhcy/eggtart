@@ -18,10 +18,10 @@ type TicketRepository interface {
 	List(ctx context.Context, req TicketListQuery) ([]*model.Ticket, int64, error)
 	UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error
 	Assign(ctx context.Context, id uint64, assigneeID uint64, assigneeName string, updatedBy uint) error
-	Suspend(ctx context.Context, id uint64, suspendType model.SuspendType, reason string, updatedBy uint) error
-	Unsuspend(ctx context.Context, id uint64, updatedBy uint) error
-	Resume(ctx context.Context, id uint64, updatedBy uint) error
-	Close(ctx context.Context, id uint64, reason string, satisfaction int, updatedBy uint) error
+	Suspend(ctx context.Context, ticket *model.Ticket, suspendType model.SuspendType, reason string, updatedBy uint) error
+	Unsuspend(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
+	Resume(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
+	Close(ctx context.Context, ticket *model.Ticket, reason string, satisfaction int, updatedBy uint) error
 	CountPendingByAssignee(ctx context.Context, assigneeID uint64) (int64, error)
 	ListPendingAssign(ctx context.Context) ([]*model.Ticket, error)
 }
@@ -209,13 +209,7 @@ func (r *ticketRepository) Assign(ctx context.Context, id uint64, assigneeID uin
 }
 
 // Suspend 挂起工单
-func (r *ticketRepository) Suspend(ctx context.Context, id uint64, suspendType model.SuspendType, reason string, updatedBy uint) error {
-	// 先查询出完整工单结构体，使用 Save 触发 GORM 钩子
-	ticket, err := r.FindByID(ctx, id)
-	if err != nil {
-		return err
-	}
-
+func (r *ticketRepository) Suspend(ctx context.Context, ticket *model.Ticket, suspendType model.SuspendType, reason string, updatedBy uint) error {
 	now := time.Now()
 	ticket.Status = model.TicketStatusSuspended
 	ticket.SuspendType = suspendType
@@ -227,13 +221,7 @@ func (r *ticketRepository) Suspend(ctx context.Context, id uint64, suspendType m
 }
 
 // Unsuspend 解除挂起
-func (r *ticketRepository) Unsuspend(ctx context.Context, id uint64, updatedBy uint) error {
-	// 先查询出完整工单结构体，使用 Save 触发 GORM 钩子
-	ticket, err := r.FindByID(ctx, id)
-	if err != nil {
-		return err
-	}
-
+func (r *ticketRepository) Unsuspend(ctx context.Context, ticket *model.Ticket, updatedBy uint) error {
 	ticket.Status = model.TicketStatusProcessing
 	ticket.SuspendType = 0
 	ticket.SuspendReason = ""
@@ -243,31 +231,27 @@ func (r *ticketRepository) Unsuspend(ctx context.Context, id uint64, updatedBy u
 }
 
 // Resume 恢复工单
-func (r *ticketRepository) Resume(ctx context.Context, id uint64, updatedBy uint) error {
+func (r *ticketRepository) Resume(ctx context.Context, ticket *model.Ticket, updatedBy uint) error {
 	now := time.Now()
-	return r.db.WithContext(ctx).
-		Model(&model.Ticket{}).
-		Where("id = ?", id).
-		Updates(map[string]interface{}{
-			"status":      model.TicketStatusProcessing,
-			"resume_time": &now,
-			"updated_by":  updatedBy,
-		}).Error
+	ticket.Status = model.TicketStatusProcessing
+	ticket.ResumeTime = &now
+	ticket.UpdatedBy = updatedBy
+
+	return r.db.WithContext(ctx).Save(ticket).Error
 }
 
 // Close 关闭工单
-func (r *ticketRepository) Close(ctx context.Context, id uint64, reason string, satisfaction int, updatedBy uint) error {
+func (r *ticketRepository) Close(ctx context.Context, ticket *model.Ticket, reason string, satisfaction int, updatedBy uint) error {
+	// 更新字段
 	now := time.Now()
-	return r.db.WithContext(ctx).
-		Model(&model.Ticket{}).
-		Where("id = ?", id).
-		Updates(map[string]interface{}{
-			"status":       model.TicketStatusClosed,
-			"close_reason": reason,
-			"close_time":   &now,
-			"satisfaction": satisfaction,
-			"updated_by":   updatedBy,
-		}).Error
+	ticket.Status = model.TicketStatusClosed
+	ticket.CloseReason = reason
+	ticket.CloseTime = &now
+	ticket.Satisfaction = satisfaction
+	ticket.UpdatedBy = updatedBy
+
+	// 使用 Save 触发 GORM 钩子（用于记录操作日志）
+	return r.db.WithContext(ctx).Save(ticket).Error
 }
 
 // CountPendingByAssignee 统计处理人待处理工单数量
