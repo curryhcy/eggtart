@@ -494,9 +494,6 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 	if data.CustomerCity != "" {
 		updateData["customer_city"] = data.CustomerCity
 	}
-	if data.RecordFile != "" {
-		updateData["recording_url"] = data.RecordFile
-	}
 
 	// 呼叫类型转换（Ti 的 callType 为 int）
 	switch data.CallType {
@@ -610,11 +607,17 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 		return fmt.Errorf("未找到需要更新的任务通话记录: %s", data.MainUniqueId)
 	}
 
+	logger.InfoJSON(nil, "TiCallBack full payload 开始异步上传录音到OSS", taskCall)
+
 	// 仅在已接通状态下异步上传录音到OSS
 	if taskCall != nil && taskCall.CallStatus == 2 && data.MainUniqueId != "" {
 		logger.Infof(nil, data.MainUniqueId+"已接通，开始异步上传录音到OSS")
+
 		mainID := data.MainUniqueId
-		recordURL := data.RecordFile
+		recordURL, err := utils.GetRecordFileURLByMainID(ctx, mainID)
+		if err != nil {
+			logger.Errorf(nil, "获取录音文件URL失败: %v", err)
+		}
 		go func(ctx context.Context, mainID, recordURL string) {
 			defer func() {
 				if r := recover(); r != nil {
