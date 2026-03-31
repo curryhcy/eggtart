@@ -44,6 +44,7 @@ type ticketService struct {
 	feedbackTextRepo      dao.TicketFeedbackTextRepository
 	dictRepo              dao.DictRepository
 	roleRepo              dao.RoleRepository
+	userRepo              dao.UserRepository
 	logDAO                *dao.OperationLogDAO
 	summaryRepo           dao.TaskCallServiceSummaryRepository
 	templateRepo          dao.ServiceSummaryTemplateRepository
@@ -72,6 +73,7 @@ func (s *ticketService) initRepos() {
 		s.feedbackTextRepo = dao.NewTicketFeedbackTextRepository(db)
 		s.dictRepo = dao.NewDictRepository(db)
 		s.roleRepo = dao.NewRoleRepository(db)
+		s.userRepo = dao.NewUserRepository(db)
 		s.logDAO = dao.NewOperationLogDAO(db)
 		s.summaryRepo = dao.NewTaskCallServiceSummaryRepository(db)
 		s.templateRepo = dao.NewServiceSummaryTemplateRepository(db)
@@ -801,8 +803,15 @@ func (s *ticketService) Assign(ctx context.Context, req dto.AssignTicketReq, ope
 		return errors.New("当前状态不能分配工单")
 	}
 
-	// 查询处理人姓名（这里简化处理，实际应该从用户服务查询）
-	assigneeName := strconv.FormatUint(req.AssigneeID, 10)
+	// 查询处理人姓名
+	assignee, err := s.userRepo.FindByID(ctx, uint(req.AssigneeID))
+	if err != nil {
+		return fmt.Errorf("查询处理人信息失败: %w", err)
+	}
+	assigneeName := assignee.Nickname
+	if assigneeName == "" {
+		assigneeName = assignee.Username
+	}
 
 	if err := s.ticketRepo.Assign(ctx, req.TicketID, req.AssigneeID, assigneeName, uint(operatorID)); err != nil {
 		return err
@@ -860,8 +869,15 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 		return errors.New("已关闭工单不能转分配")
 	}
 
-	// 查询处理人姓名（这里简化处理）
-	assigneeName := strconv.FormatUint(req.AssigneeID, 10)
+	// 查询处理人姓名
+	assignee, err := s.userRepo.FindByID(ctx, uint(req.AssigneeID))
+	if err != nil {
+		return fmt.Errorf("查询处理人信息失败: %w", err)
+	}
+	assigneeName := assignee.Nickname
+	if assigneeName == "" {
+		assigneeName = assignee.Username
+	}
 
 	if err := s.ticketRepo.Assign(ctx, req.TicketID, req.AssigneeID, assigneeName, uint(operatorID)); err != nil {
 		return err
