@@ -65,7 +65,10 @@ func SetupRouter() *gin.Engine {
 
 	// 受保护路由（需要认证）
 	protected := api.Group("/v1")
-	protected.Use(middleware.AuthMiddleware()) // 应用 JWT 认证中间件
+	protected.Use(
+		middleware.AuthMiddleware(),
+		middleware.OperationLogContext(),
+	)
 	{
 		// 当前用户信息
 		protected.GET("/me", authCtrl.GetUserInfo)

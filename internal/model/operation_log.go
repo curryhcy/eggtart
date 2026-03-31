@@ -100,6 +100,18 @@ func (m LogModule) GetModuleName() string {
 		return "角色管理"
 	case LogModuleDict:
 		return "字典管理"
+	case LogModuleDepartment:
+		return "部门管理"
+	case LogModulePermission:
+		return "权限管理"
+	case LogModuleAgentProfile:
+		return "坐席档案"
+	case LogModuleInternalMsg:
+		return "站内消息"
+	case LogModuleSummaryTmpl:
+		return "服务小结模板"
+	case LogModuleSummaryField:
+		return "服务小结字段"
 	default:
 		return StringUnknownModule
 	}

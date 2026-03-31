@@ -219,7 +219,7 @@ func (s *OperationLogService) convertToDTO(log *model.OperationLog) dto.Operatio
 func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) string {
 	// 根据模块和动作返回展示名称
 	switch log.Module {
-	case model.LogModuleTicket, model.LogModuleUser, model.LogModuleRole, model.LogModuleDict:
+	case model.LogModuleTicket:
 		// 工单模块：修改工单展示为"处理工单"
 		if log.Action == model.LogActionUpdate {
 			return actionNameProcessTicket
@@ -231,6 +231,11 @@ func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) stri
 	case model.LogModuleTicketRecord:
 		// 工单记录模块：创建/修改/删除都展示为"处理工单"
 		return "处理工单"
+	case model.LogModuleUser, model.LogModuleRole, model.LogModuleDict,
+		model.LogModuleDepartment, model.LogModulePermission, model.LogModuleAgentProfile,
+		model.LogModuleInternalMsg, model.LogModuleSummaryTmpl, model.LogModuleSummaryField:
+		// 其他模块使用默认操作名称
+		return log.Action.GetActionName()
 	default:
 		return log.Action.GetActionName()
 	}
@@ -279,13 +284,39 @@ func (s *OperationLogService) generateOperationDesc(log *model.OperationLog) str
 	case model.LogModuleTicketRecord:
 		return s.generateTicketRecordOperationDesc(log)
 	case model.LogModuleUser:
-		return log.Action.GetActionName() + "数据"
+		return s.generateModuleOperationDesc(log, "用户")
 	case model.LogModuleRole:
-		return log.Action.GetActionName() + "数据"
+		return s.generateModuleOperationDesc(log, "角色")
 	case model.LogModuleDict:
-		return log.Action.GetActionName() + "数据"
+		return s.generateModuleOperationDesc(log, "字典")
+	case model.LogModuleDepartment:
+		return s.generateModuleOperationDesc(log, "部门")
+	case model.LogModulePermission:
+		return s.generateModuleOperationDesc(log, "权限")
+	case model.LogModuleAgentProfile:
+		return s.generateModuleOperationDesc(log, "坐席档案")
+	case model.LogModuleInternalMsg:
+		return s.generateModuleOperationDesc(log, "站内消息")
+	case model.LogModuleSummaryTmpl:
+		return s.generateModuleOperationDesc(log, "服务小结模板")
+	case model.LogModuleSummaryField:
+		return s.generateModuleOperationDesc(log, "服务小结字段")
 	default:
 		return log.Action.GetActionName() + "数据"
+	}
+}
+
+// generateModuleOperationDesc 生成通用模块操作描述
+func (s *OperationLogService) generateModuleOperationDesc(log *model.OperationLog, moduleName string) string {
+	switch log.Action {
+	case model.LogActionCreate:
+		return "创建" + moduleName
+	case model.LogActionUpdate:
+		return "修改" + moduleName
+	case model.LogActionDelete:
+		return "删除" + moduleName
+	default:
+		return "操作" + moduleName
 	}
 }
 
