@@ -44,6 +44,7 @@ type WorkbenchService interface {
 	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
 	GetRecordURLByMainID(*gin.Context, dto.WorkbenchRecordURLRequest) (*dto.WorkbenchRecordURLResponse, error)
 	CreateUpgradeTicket(*gin.Context, dto.WorkbenchUpgradeTicketRequest, *utils.Claims) (*dto.CreateTicketResp, error)
+	InboundCount(*gin.Context, string) (int, error) // 新增方法：统计手机号48小时内呼入已接通次数
 }
 
 type workbenchService struct {
@@ -1826,4 +1827,15 @@ func buildCallDataPageExcel(items []dto.WorkbenchCallDataItem) ([]byte, error) {
 // GetCallDataPage 通话数据页面查询
 func (s *workbenchService) GetCallDataPage(ctx *gin.Context, q dto.WorkbenchCallDataPageRequest, claims *utils.Claims) ([]dto.WorkbenchCallDataItem, int64, error) {
 	return s.queryCallDataPage(ctx, q, claims, -1)
+}
+
+// InboundCount 统计手机号48小时内呼入已接通次数
+func (s *workbenchService) InboundCount(ctx *gin.Context, phone string) (int, error) {
+	if !isLikelyPhone(phone) {
+		return 0, nil
+	}
+	repo := s.getRepo()
+	now := time.Now()
+	start := now.Add(-48 * time.Hour)
+	return repo.CountInboundByPhone(ctx.Request.Context(), phone, start)
 }
