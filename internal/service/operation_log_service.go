@@ -283,12 +283,40 @@ func (s *OperationLogService) generateOperationDesc(log *model.OperationLog) str
 		return s.generateFeedbackOperationDesc(log)
 	case model.LogModuleTicketRecord:
 		return s.generateTicketRecordOperationDesc(log)
-	case model.LogModuleUser, model.LogModuleRole, model.LogModuleDict,
-		model.LogModuleDepartment, model.LogModulePermission, model.LogModuleAgentProfile,
-		model.LogModuleInternalMsg, model.LogModuleSummaryTmpl, model.LogModuleSummaryField:
-		return log.Action.GetActionName() + "数据"
+	case model.LogModuleUser:
+		return s.generateModuleOperationDesc(log, "用户")
+	case model.LogModuleRole:
+		return s.generateModuleOperationDesc(log, "角色")
+	case model.LogModuleDict:
+		return s.generateModuleOperationDesc(log, "字典")
+	case model.LogModuleDepartment:
+		return s.generateModuleOperationDesc(log, "部门")
+	case model.LogModulePermission:
+		return s.generateModuleOperationDesc(log, "权限")
+	case model.LogModuleAgentProfile:
+		return s.generateModuleOperationDesc(log, "坐席档案")
+	case model.LogModuleInternalMsg:
+		return s.generateModuleOperationDesc(log, "站内消息")
+	case model.LogModuleSummaryTmpl:
+		return s.generateModuleOperationDesc(log, "服务小结模板")
+	case model.LogModuleSummaryField:
+		return s.generateModuleOperationDesc(log, "服务小结字段")
 	default:
 		return log.Action.GetActionName() + "数据"
+	}
+}
+
+// generateModuleOperationDesc 生成通用模块操作描述
+func (s *OperationLogService) generateModuleOperationDesc(log *model.OperationLog, moduleName string) string {
+	switch log.Action {
+	case model.LogActionCreate:
+		return "创建" + moduleName
+	case model.LogActionUpdate:
+		return "修改" + moduleName
+	case model.LogActionDelete:
+		return "删除" + moduleName
+	default:
+		return "操作" + moduleName
 	}
 }
 
