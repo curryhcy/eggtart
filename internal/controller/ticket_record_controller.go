@@ -48,7 +48,7 @@ func (c *TicketRecordController) Create(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	resp, err := c.recordService.Create(contextWithLog, req, operator, operatorID)
 	if err != nil {
@@ -89,7 +89,7 @@ func (c *TicketRecordController) Update(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	if err := c.recordService.Update(contextWithLog, req, operator, operatorID); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
@@ -112,7 +112,7 @@ func (c *TicketRecordController) Delete(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	if err := c.recordService.Delete(contextWithLog, req, operator, operatorID); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
