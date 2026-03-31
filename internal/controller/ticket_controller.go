@@ -49,7 +49,7 @@ func (c *TicketController) Create(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	resp, err := c.ticketService.Create(contextWithLog, req, operator, operatorID)
 	if err != nil {
@@ -128,7 +128,7 @@ func (c *TicketController) Update(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	if err := c.ticketService.Update(contextWithLog, req, operator, operatorID); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
@@ -151,7 +151,7 @@ func (c *TicketController) Close(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	resp, err := c.ticketService.Close(contextWithLog, req, operator, operatorID)
 	if err != nil {
@@ -175,7 +175,7 @@ func (c *TicketController) Suspend(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	resp, err := c.ticketService.Suspend(contextWithLog, req, operator, operatorID)
 	if err != nil {
@@ -199,7 +199,7 @@ func (c *TicketController) Unsuspend(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	resp, err := c.ticketService.Unsuspend(contextWithLog, req, operator, operatorID)
 	if err != nil {
@@ -223,7 +223,7 @@ func (c *TicketController) Resume(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	if err := c.ticketService.Resume(contextWithLog, req, operator, operatorID); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
@@ -246,7 +246,7 @@ func (c *TicketController) AppendFeedback(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	if err := c.ticketService.AppendFeedback(contextWithLog, req, operator, operatorID); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
@@ -269,7 +269,7 @@ func (c *TicketController) Assign(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	if err := c.ticketService.Assign(contextWithLog, req, operator, operatorID); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
@@ -292,7 +292,7 @@ func (c *TicketController) BatchAssign(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	resp, err := c.ticketService.BatchAssign(contextWithLog, req, operator, operatorID)
 	if err != nil {
@@ -316,7 +316,7 @@ func (c *TicketController) Transfer(ctx *gin.Context) {
 
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx, logCtx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	if err := c.ticketService.Transfer(contextWithLog, req, operator, operatorID); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
