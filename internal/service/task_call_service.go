@@ -36,6 +36,7 @@ type TaskCallService interface {
 type taskCallService struct {
 	repo             dao.TaskCallRepository
 	ticketRecordRepo dao.TicketRecordRepository
+	userRepo         dao.UserRepository
 }
 
 var (
@@ -48,6 +49,7 @@ func GetTaskCallService() TaskCallService {
 		taskCallServiceInstance = &taskCallService{
 			repo:             dao.NewTaskCallRepository(database.GetDB()),
 			ticketRecordRepo: dao.NewTicketRecordRepository(database.GetDB()),
+			userRepo:         dao.NewUserRepository(database.GetDB()),
 		}
 	})
 	return taskCallServiceInstance
@@ -293,6 +295,13 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		}
 	}
 
+	// 获取用户信息，写入部门ID
+	departCode := ""
+	user, err := s.userRepo.FindByID(ctx.Request.Context(), uint(userID))
+	if err == nil && user != nil {
+		departCode = strconv.Itoa(int(user.DepartmentID))
+	}
+
 	// 创建新的任务通话记录
 	taskCall := model.TaskCall{
 		MainID:        data.MainUniqueId,
@@ -304,6 +313,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		SeatName:      username,
 		CallType:      callType,
 		CallStartTime: callStartTime,
+		DepartCode:    departCode,
 	}
 
 	if err := s.repo.CreateTaskCall(ctx.Request.Context(), taskCall); err != nil {
