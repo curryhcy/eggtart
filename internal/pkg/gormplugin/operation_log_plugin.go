@@ -93,22 +93,82 @@ func (p *OperationLogPlugin) afterCreate(db *gorm.DB) {
 		return
 	}
 
-	// 获取可日志记录的模型
-	loggable, ok := db.Statement.Dest.(model.Loggable)
-	if !ok {
-		return
-	}
-
 	logCtx := p.getLogContext(db.Statement.Context)
 	if logCtx == nil {
 		return
 	}
 
+	// 获取可日志记录的模型（增强类型处理）
+	loggables := p.extractLoggables(db.Statement.Dest)
+	for _, loggable := range loggables {
+		p.createLog(loggable, logCtx, model.LogActionCreate, "")
+	}
+}
+
+// extractLoggables 从 Dest 中提取 Loggable 对象
+func (p *OperationLogPlugin) extractLoggables(dest interface{}) []model.Loggable {
+	if dest == nil {
+		return nil
+	}
+
+	destVal := reflect.ValueOf(dest)
+	
+	// 处理指针类型
+	if destVal.Kind() == reflect.Ptr {
+		if destVal.IsNil() {
+			return nil
+		}
+		destVal = destVal.Elem()
+	}
+
+	// 处理切片类型
+	if destVal.Kind() == reflect.Slice {
+		var loggables []model.Loggable
+		for i := 0; i < destVal.Len(); i++ {
+			elem := destVal.Index(i)
+			if elem.CanInterface() {
+				// 尝试直接类型断言
+				if l, ok := elem.Interface().(model.Loggable); ok {
+					loggables = append(loggables, l)
+					continue
+				}
+				// 如果元素是指针，解引用后再尝试
+				if elem.Kind() == reflect.Ptr && !elem.IsNil() {
+					elemVal := elem.Elem()
+					if elemVal.CanInterface() {
+						if l, ok := elemVal.Interface().(model.Loggable); ok {
+							loggables = append(loggables, l)
+						}
+					}
+				}
+			}
+		}
+		return loggables
+	}
+
+	// 处理单个元素
+	// 尝试直接类型断言
+	if l, ok := dest.(model.Loggable); ok {
+		return []model.Loggable{l}
+	}
+
+	// 尝试解引用后的类型断言
+	if destVal.CanInterface() {
+		if l, ok := destVal.Interface().(model.Loggable); ok {
+			return []model.Loggable{l}
+		}
+	}
+
+	return nil
+}
+
+// createLog 创建日志记录
+func (p *OperationLogPlugin) createLog(loggable model.Loggable, logCtx *LogContext, action model.LogAction, beforeData string) {
 	afterJSON, _ := json.Marshal(loggable)
 
 	log := &model.OperationLog{
 		Module:        loggable.GetModule(),
-		Action:        model.LogActionCreate,
+		Action:        action,
 		BizID:         loggable.GetBizID(),
 		BizNo:         loggable.GetBizNo(),
 		AfterData:     string(afterJSON),
@@ -120,6 +180,10 @@ func (p *OperationLogPlugin) afterCreate(db *gorm.DB) {
 		RequestMethod: logCtx.RequestMethod,
 		Status:        1,
 		CreatedAt:     time.Now(),
+	}
+
+	if beforeData != "" {
+		log.BeforeData = beforeData
 	}
 
 	p.sendLog(log)
@@ -135,11 +199,6 @@ func (p *OperationLogPlugin) afterUpdate(db *gorm.DB) {
 		return
 	}
 
-	loggable, ok := db.Statement.Dest.(model.Loggable)
-	if !ok {
-		return
-	}
-
 	logCtx := p.getLogContext(db.Statement.Context)
 	if logCtx == nil {
 		return
@@ -148,24 +207,34 @@ func (p *OperationLogPlugin) afterUpdate(db *gorm.DB) {
 	// 获取变更前的数据
 	beforeData := db.Statement.Context.Value("before_data")
 
-	afterJSON, _ := json.Marshal(loggable)
-	beforeJSON := ""
-	diffJSON := ""
+	// 获取可日志记录的模型（增强类型处理）
+	loggables := p.extractLoggables(db.Statement.Dest)
+	for _, loggable := range loggables {
+		beforeJSON := ""
+		diffJSON := ""
 
-	if beforeData != nil {
-		beforeJSONBytes, _ := json.Marshal(beforeData)
-		beforeJSON = string(beforeJSONBytes)
-		diffJSON = p.calculateDiff(beforeData, loggable)
+		if beforeData != nil {
+			beforeJSONBytes, _ := json.Marshal(beforeData)
+			beforeJSON = string(beforeJSONBytes)
+			diffJSON = p.calculateDiff(beforeData, loggable)
+		}
+
+		p.createUpdateLog(loggable, logCtx, beforeJSON, diffJSON)
 	}
+}
+
+// createUpdateLog 创建更新日志记录
+func (p *OperationLogPlugin) createUpdateLog(loggable model.Loggable, logCtx *LogContext, beforeData string, diffData string) {
+	afterJSON, _ := json.Marshal(loggable)
 
 	log := &model.OperationLog{
 		Module:        loggable.GetModule(),
 		Action:        model.LogActionUpdate,
 		BizID:         loggable.GetBizID(),
 		BizNo:         loggable.GetBizNo(),
-		BeforeData:    beforeJSON,
+		BeforeData:    beforeData,
 		AfterData:     string(afterJSON),
-		DiffData:      diffJSON,
+		DiffData:      diffData,
 		OperatorID:    logCtx.OperatorID,
 		OperatorName:  logCtx.OperatorName,
 		IPAddress:     logCtx.IPAddress,
@@ -189,16 +258,20 @@ func (p *OperationLogPlugin) afterDelete(db *gorm.DB) {
 		return
 	}
 
-	loggable, ok := db.Statement.Dest.(model.Loggable)
-	if !ok {
-		return
-	}
-
 	logCtx := p.getLogContext(db.Statement.Context)
 	if logCtx == nil {
 		return
 	}
 
+	// 获取可日志记录的模型（增强类型处理）
+	loggables := p.extractLoggables(db.Statement.Dest)
+	for _, loggable := range loggables {
+		p.createDeleteLog(loggable, logCtx)
+	}
+}
+
+// createDeleteLog 创建删除日志记录
+func (p *OperationLogPlugin) createDeleteLog(loggable model.Loggable, logCtx *LogContext) {
 	beforeJSON, _ := json.Marshal(loggable)
 
 	log := &model.OperationLog{
