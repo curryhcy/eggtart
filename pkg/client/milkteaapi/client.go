@@ -18,6 +18,7 @@ const (
 	defaultLoginPath                        = "/api/api/zhichi_login"
 	defaultGetCustomerInfoPath              = "/api/vip/insurance/get_customer_info"
 	defaultGetCustomerRiskPath              = "/api/vip/insurance/get_customer_risk"
+	defaultGetCustomerRiskV2Path            = "/api/vip/insurance/get_customer_risk_v2"
 	defaultGetComplaintPath                 = "/api/vip/complaint/index"
 	defaultFindPaymentsPath                 = "/api/vip/insurance/find_payments"
 	defaultInsuranceIndexPath               = "/api/vip/insurance/index"
@@ -128,6 +129,28 @@ func (c *Client) GetCustomerRisk(ctx context.Context, bearerToken, phone string)
 		return "", fmt.Errorf("get customer risk failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return strings.TrimSpace(resp.Body), nil
+}
+
+// GetCustomerRiskV2 查询客户风险标签（v2）
+func (c *Client) GetCustomerRiskV2(ctx context.Context, bearerToken, phone string) (*GetCustomerRiskV2Body, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(phone) == "" {
+		return nil, errors.New("phone is required")
+	}
+
+	var resp GetCustomerRiskV2Response
+	if err := c.doPostJSON(ctx, defaultGetCustomerRiskV2Path, bearerToken, GetCustomerRiskRequest{Phone: phone}, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("get customer risk v2 failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	body := resp.Body
+	body.TagCode = strings.TrimSpace(body.TagCode)
+	body.TagName = strings.TrimSpace(body.TagName)
+	return &body, nil
 }
 
 // GetComplaintIndex 查询投诉信息（按手机号）

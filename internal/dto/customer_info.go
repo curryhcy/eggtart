@@ -7,6 +7,8 @@ type CustomerInfo struct {
 	CustomerPhone     string         `json:"customerPhone"`
 	CustomerAge       int            `json:"customerAge"`
 	CustomerLevel     string         `json:"customerLevel"`
+	TagCode           string         `json:"tagCode"`
+	TagName           string         `json:"tagName"`
 	CustomerIsBlack   bool           `json:"customerIsBlack"`
 	CustomerSex       string         `json:"customerSex"`
 	HasKnowledgeOrder bool           `json:"hasKnowledgeOrder"`
