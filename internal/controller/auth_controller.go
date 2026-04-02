@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"github.com/gin-gonic/gin"
 )
 
@@ -54,6 +55,30 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 		return
 	}
 
+	// 登录前：检查是否已通过人脸校验（一次性）
+	rdb := database.GetRedis()
+	if rdb == nil {
+		logger.Errorf(ctx, "redis not initialized")
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "登录服务暂不可用"))
+		return
+	}
+	verifyKey := faceVerifyRedisKeyPrefix + req.Username
+	val, err := rdb.GetDel(ctx, verifyKey).Result()
+	if err != nil {
+		// 只要 key 不存在就拒绝；其他错误按内部错误
+		if err == redis.Nil {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请先通过人脸校验"))
+			return
+		}
+		logger.Errorf(ctx, "redis getdel failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "登录服务暂不可用"))
+		return
+	}
+	if strings.TrimSpace(val) == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请先通过人脸校验"))
+		return
+	}
+
 	// 获取权限
 	permissions, err := ac.userService.FindPermissionsByUserID(reqCtx, user.ID)
 	if err != nil {
@@ -84,7 +109,6 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 		return
 	}
 	// 设置redis
-	rdb := database.GetRedis()
 	err = rdb.Set(ctx, req.Username, token, 24*time.Hour).Err() //nolint:mnd
 	if err != nil {
 		logger.Errorf(ctx, err.Error())

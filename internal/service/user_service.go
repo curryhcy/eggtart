@@ -272,6 +272,7 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 		Status:       int(user.Status),
 		DepartmentID: user.DepartmentID,
 		Password:     currentUser.Password,
+		UserPhoto:    currentUser.UserPhoto,
 		BaseModel: model.BaseModel{
 			ID: user.ID,
 		},
