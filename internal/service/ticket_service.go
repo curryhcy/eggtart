@@ -157,13 +157,6 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		ticket.Status = model.TicketStatusPendingAssign
 	}
 
-	// 检查 context 是否包含日志上下文
-	if logCtx := gormplugin.GetLogContext(ctx); logCtx == nil {
-		fmt.Printf("[DEBUG] ticketService.Create: logCtx is nil!\n")
-	} else {
-		fmt.Printf("[DEBUG] ticketService.Create: logCtx.OperatorName=%s\n", logCtx.OperatorName)
-	}
-
 	if err := s.ticketRepo.Create(ctx, ticket); err != nil {
 		logger.Errorf(nil, "创建工单失败: %v", err)
 		return nil, err
