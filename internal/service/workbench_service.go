@@ -336,12 +336,16 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	}
 
 	customerLevel := ""
+	tagCode := ""
+	tagName := ""
 	if customerPhone != "" {
-		riskLevel, riskErr := client.GetCustomerRisk(requestCtx, loginBody.Token, customerPhone)
+		riskBody, riskErr := client.GetCustomerRiskV2(requestCtx, loginBody.Token, customerPhone)
 		if riskErr != nil {
-			logger.Errorf(ctx, "GetCustomerInfo get_customer_risk query failed: phone=%s err=%v", customerPhone, riskErr)
+			logger.Errorf(ctx, "GetCustomerInfo get_customer_risk_v2 query failed: phone=%s err=%v", customerPhone, riskErr)
 		} else {
-			customerLevel = riskLevel
+			tagCode = strings.TrimSpace(riskBody.TagCode)
+			tagName = strings.TrimSpace(riskBody.TagName)
+			customerLevel = tagCode
 		}
 	}
 	// 投诉接口保持原逻辑
@@ -372,6 +376,8 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 		CustomerPhone:     customerPhone,
 		CustomerAge:       first.CustomerAge,
 		CustomerLevel:     customerLevel,
+		TagCode:           tagCode,
+		TagName:           tagName,
 		CustomerIsBlack:   first.CustomerIsBlack,
 		CustomerSex:       first.CustomerSex,
 		HasKnowledgeOrder: first.HasKnowledgeOrder,

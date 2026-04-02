@@ -225,6 +225,19 @@ type GetCustomerRiskResponse struct {
 	Body    string `json:"body"`
 }
 
+// GetCustomerRiskV2Response 客户风险标签查询响应（v2）
+type GetCustomerRiskV2Response struct {
+	Code    int                   `json:"code"`
+	Message string                `json:"message"`
+	Body    GetCustomerRiskV2Body `json:"body"`
+}
+
+// GetCustomerRiskV2Body 客户风险标签查询响应体（v2）
+type GetCustomerRiskV2Body struct {
+	TagCode string `json:"tagCode"`
+	TagName string `json:"tagName"`
+}
+
 // QuerySignRequest 短信签名查询请求
 type QuerySignRequest struct {
 	ProductNo string `json:"product_no"`

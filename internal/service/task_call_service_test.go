@@ -17,6 +17,11 @@ type MockTaskCallRepository struct {
 	mock.Mock
 }
 
+func (m *MockTaskCallRepository) CountInboundByPhone(ctx context.Context, phone string, since time.Time) (int, error) {
+	//TODO implement me
+	panic("implement me")
+}
+
 func (m *MockTaskCallRepository) AddTaskRecordCall(ctx context.Context, data model.TiCallRecord) error {
 	args := m.Called(ctx, data)
 	return args.Error(0)
