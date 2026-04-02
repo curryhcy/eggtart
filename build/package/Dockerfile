@@ -23,7 +23,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     ca-certificates \
     libblas-dev \
-    libcblas-dev \
+    libopenblas-dev \
     liblapack-dev \
     libjpeg-dev \
     libpng-dev \
