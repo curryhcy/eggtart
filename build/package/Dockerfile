@@ -29,11 +29,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 
 # go-face 需要 dlib 头文件（例如 dlib/graph_utils.h）
-# 这里直接把 dlib/dlib 目录复制到 /usr/include/dlib 供编译使用
-RUN git clone --depth 1 https://github.com/davisking/dlib.git /tmp/dlib \
- && mkdir -p /usr/include/dlib \
- && cp -r /tmp/dlib/dlib/* /usr/include/dlib/ \
- && rm -rf /tmp/dlib
+# 这里使用本地已下载的 third_party 头文件，避免构建时联网 GitHub
+RUN mkdir -p /usr/include/dlib \
+ && cp -r third_party/dlib/dlib/* /usr/include/dlib/
 
 # Copy go mod files
 COPY go.mod go.sum ./
