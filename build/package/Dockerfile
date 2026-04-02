@@ -2,7 +2,7 @@
 # Multi-stage build: Stage 1 - Build, Stage 2 - Runtime
 
 # Stage 1: Build Go application
-FROM golang:1.24 AS builder
+FROM golang:1.25 AS builder
 
 WORKDIR /app
 
@@ -13,7 +13,18 @@ ENV GOPROXY=https://goproxy.cn,direct \
     GOPRIVATE=git.tianjinzhaofa.cn \
     GOOS=linux \
     GOARCH=amd64 \
-    CGO_ENABLED=0
+    CGO_ENABLED=1
+
+# dlib/go-face build dependencies (cgo + image libs)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    cmake \
+    pkg-config \
+    libjpeg-dev \
+    libpng-dev \
+    libwebp-dev \
+    libfreetype6-dev \
+ && rm -rf /var/lib/apt/lists/*
 
 # Copy go mod files
 COPY go.mod go.sum ./
@@ -47,6 +58,11 @@ RUN echo "https://mirrors.aliyun.com/alpine/v3.18/main/" > /etc/apk/repositories
         tzdata \
         bash \
         curl \
+        libstdc++ \
+        libjpeg-turbo \
+        libpng \
+        libwebp \
+        freetype \
         && rm -rf /var/cache/apk/*
 
 # Set timezone
@@ -62,6 +78,7 @@ RUN addgroup -g ${APP_UID} -S ${APP_USER} \
 # Copy configuration and binary
 COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/configs /app/configs
 COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/eggtart-go /app/
+COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/models /app/models
 
 # Set permissions
 RUN chmod +x /app/eggtart-go
@@ -70,6 +87,9 @@ RUN chmod +x /app/eggtart-go
 USER ${APP_USER}
 
 WORKDIR /app
+
+# facecheck model directory
+ENV FACE_MODELS_DIR=/app/models
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \

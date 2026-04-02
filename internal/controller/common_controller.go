@@ -499,7 +499,7 @@ func readAllWithLimit(r io.Reader, limit int64) ([]byte, error) {
 func reopenMultipartForUpload(h *multipart.FileHeader) (multipart.File, *multipart.FileHeader, error) {
 	f, err := h.Open()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("open multipart upload file failed: %w", err)
 	}
 	return f, h, nil
 }

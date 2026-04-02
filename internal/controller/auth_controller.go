@@ -27,6 +27,7 @@ func NewAuthController() *AuthController {
 }
 
 // Login 用户登录
+//nolint:maintidx
 func (ac *AuthController) Login(ctx *gin.Context) {
 	var req dto.LoginRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {

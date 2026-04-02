@@ -93,16 +93,10 @@ func (p *OperationLogPlugin) afterCreate(db *gorm.DB) {
 		return
 	}
 
-	// DEBUG: 打印诊断信息
-	fmt.Printf("[DEBUG] afterCreate called, table=%s, destType=%T, ctx=%v\n", db.Statement.Table, db.Statement.Dest, db.Statement.Context)
-
 	logCtx := p.getLogContext(db.Statement.Context)
 	if logCtx == nil {
-		fmt.Printf("[DEBUG] afterCreate: logCtx is nil, skip logging\n")
 		return
 	}
-
-	fmt.Printf("[DEBUG] afterCreate: logCtx found, operator=%s\n", logCtx.OperatorName)
 
 	// 获取可日志记录的模型（增强类型处理）
 	loggables := p.extractLoggables(db.Statement.Dest)
@@ -205,16 +199,10 @@ func (p *OperationLogPlugin) afterUpdate(db *gorm.DB) {
 		return
 	}
 
-	// DEBUG: 打印诊断信息
-	fmt.Printf("[DEBUG] afterUpdate called, table=%s, destType=%T, ctx=%v\n", db.Statement.Table, db.Statement.Dest, db.Statement.Context)
-
 	logCtx := p.getLogContext(db.Statement.Context)
 	if logCtx == nil {
-		fmt.Printf("[DEBUG] afterUpdate: logCtx is nil, skip logging\n")
 		return
 	}
-
-	fmt.Printf("[DEBUG] afterUpdate: logCtx found, operator=%s\n", logCtx.OperatorName)
 
 	// 获取变更前的数据
 	beforeData := db.Statement.Context.Value("before_data")
