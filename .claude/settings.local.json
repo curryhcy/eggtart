@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git checkout:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git fetch:*)",
+      "Bash(git merge:*)",
+      "Bash(gh pr:*)",
+      "Bash(git remote:*)",
+      "Bash(curl:*)",
+      "Bash(go build:*)"
+    ]
+  }
+}

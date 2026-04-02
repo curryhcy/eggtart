@@ -2,7 +2,9 @@ package dao
 
 import (
 	"context"
+	"fmt"
 	"eggtart-backend/internal/model"
+	"eggtart-backend/internal/pkg/gormplugin"
 	"time"
 
 	"gorm.io/gorm"
@@ -59,6 +61,14 @@ func NewTicketRepository(db *gorm.DB) TicketRepository {
 
 // Create 创建工单
 func (r *ticketRepository) Create(ctx context.Context, ticket *model.Ticket) error {
+	if logCtx := ctx.Value(gormplugin.LogContextKey{}); logCtx == nil {
+		fmt.Printf("[DEBUG] ticketRepo.Create: logCtx is nil!\n")
+	} else {
+		fmt.Printf("[DEBUG] ticketRepo.Create: logCtx found\n")
+	}
+	// 检查 db 实例是否注册了插件
+	callbacks := r.db.Callback().Create().Get("operation_log:create")
+	fmt.Printf("[DEBUG] ticketRepo.Create: operation_log:create callback=%v\n", callbacks != nil)
 	return r.db.WithContext(ctx).Create(ticket).Error
 }
 
