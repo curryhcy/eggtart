@@ -28,11 +28,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libfreetype6-dev \
  && rm -rf /var/lib/apt/lists/*
 
-# go-face 需要 dlib 头文件（例如 dlib/graph_utils.h）
-# 这里使用本地已下载的 third_party 头文件，避免构建时联网 GitHub
-RUN mkdir -p /usr/include/dlib \
- && cp -r third_party/dlib/dlib/* /usr/include/dlib/
-
 # Copy go mod files
 COPY go.mod go.sum ./
 
@@ -41,6 +36,11 @@ RUN go mod download
 
 # Copy source code
 COPY . .
+
+# go-face 需要 dlib 头文件（例如 dlib/graph_utils.h）
+# 这里使用本地已下载的 third_party 头文件，避免构建时联网 GitHub
+RUN mkdir -p /usr/include/dlib \
+ && cp -r third_party/dlib/dlib/* /usr/include/dlib/
 
 # Build the application
 RUN go build -ldflags="-w -s -X 'main.Version=$(git describe --tags 2>/dev/null || echo v0.0.0)'" \
