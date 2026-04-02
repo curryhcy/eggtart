@@ -22,6 +22,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     git \
     ca-certificates \
+    libblas-dev \
+    libcblas-dev \
+    liblapack-dev \
     libjpeg-dev \
     libpng-dev \
     libwebp-dev \
@@ -41,6 +44,15 @@ COPY . .
 # 这里使用本地已下载的 third_party 头文件，避免构建时联网 GitHub
 RUN mkdir -p /usr/include/dlib \
  && cp -r third_party/dlib/dlib/* /usr/include/dlib/
+
+# Build & install dlib library for linker (-ldlib)
+RUN cd /app/third_party/dlib/dlib \
+ && mkdir -p build \
+ && cd build \
+ && cmake .. \
+ && cmake --build . -j"$(nproc)" \
+ && cmake --install . \
+ && ldconfig
 
 # Build the application
 RUN go build -ldflags="-w -s -X 'main.Version=$(git describe --tags 2>/dev/null || echo v0.0.0)'" \
