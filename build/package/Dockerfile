@@ -54,6 +54,20 @@ RUN cd /app/third_party/dlib/dlib \
  && cmake --install . \
  && ldconfig
 
+# Some Debian variants provide OpenBLAS but not libcblas.so name.
+RUN set -eux; \
+    arch="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"; \
+    cblas="/usr/lib/${arch}/libcblas.so"; \
+    if [ ! -e "$cblas" ]; then \
+      for candidate in "/usr/lib/${arch}/libopenblas.so" "/usr/lib/${arch}/libblas.so"; do \
+        if [ -e "$candidate" ]; then \
+          ln -sf "$candidate" "$cblas"; \
+          break; \
+        fi; \
+      done; \
+    fi; \
+    ldconfig
+
 # Build the application
 RUN go build -ldflags="-w -s -X 'main.Version=$(git describe --tags 2>/dev/null || echo v0.0.0)'" \
     -o eggtart-go ./cmd
