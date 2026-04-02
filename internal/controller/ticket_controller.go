@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 
 	"eggtart-backend/internal/dto"
@@ -50,6 +51,7 @@ func (c *TicketController) Create(ctx *gin.Context) {
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
 	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
+	fmt.Printf("[DEBUG] TicketController.Create: injected logCtx.OperatorName=%s\n", logCtx.OperatorName)
 
 	resp, err := c.ticketService.Create(contextWithLog, req, operator, operatorID)
 	if err != nil {
