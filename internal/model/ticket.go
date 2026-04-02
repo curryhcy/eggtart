@@ -122,7 +122,7 @@ func (t *Ticket) IsClosed() bool {
 
 // CanAssign 检查工单是否可以被分配
 func (t *Ticket) CanAssign() bool {
-	return t.Status == TicketStatusPendingAssign || t.Status == TicketStatusPending
+	return !t.IsClosed()
 }
 
 // CanSuspend 检查工单是否可以挂起
