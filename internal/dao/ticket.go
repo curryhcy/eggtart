@@ -2,9 +2,8 @@ package dao
 
 import (
 	"context"
-	"fmt"
 	"eggtart-backend/internal/model"
-	"eggtart-backend/internal/pkg/gormplugin"
+	"eggtart-backend/pkg/database"
 	"time"
 
 	"gorm.io/gorm"
@@ -50,37 +49,32 @@ type TicketListQuery struct {
 }
 
 // ticketRepository 工单数据访问实现
-type ticketRepository struct {
-	db *gorm.DB
-}
+type ticketRepository struct{}
 
 // NewTicketRepository 创建工单数据访问实例
 func NewTicketRepository(db *gorm.DB) TicketRepository {
-	return &ticketRepository{db: db}
+	return &ticketRepository{}
+}
+
+// getDB 获取带插件的 DB 实例
+func (r *ticketRepository) getDB() *gorm.DB {
+	return database.GetDB()
 }
 
 // Create 创建工单
 func (r *ticketRepository) Create(ctx context.Context, ticket *model.Ticket) error {
-	if logCtx := ctx.Value(gormplugin.LogContextKey{}); logCtx == nil {
-		fmt.Printf("[DEBUG] ticketRepo.Create: logCtx is nil!\n")
-	} else {
-		fmt.Printf("[DEBUG] ticketRepo.Create: logCtx found\n")
-	}
-	// 检查 db 实例是否注册了插件
-	callbacks := r.db.Callback().Create().Get("operation_log:create")
-	fmt.Printf("[DEBUG] ticketRepo.Create: operation_log:create callback=%v\n", callbacks != nil)
-	return r.db.WithContext(ctx).Create(ticket).Error
+	return r.getDB().WithContext(ctx).Create(ticket).Error
 }
 
 // Update 更新工单
 func (r *ticketRepository) Update(ctx context.Context, ticket *model.Ticket) error {
-	return r.db.WithContext(ctx).Save(ticket).Error
+	return r.getDB().WithContext(ctx).Save(ticket).Error
 }
 
 // FindByID 根据ID查询工单
 func (r *ticketRepository) FindByID(ctx context.Context, id uint64) (*model.Ticket, error) {
 	var ticket model.Ticket
-	err := r.db.WithContext(ctx).First(&ticket, id).Error
+	err := r.getDB().WithContext(ctx).First(&ticket, id).Error
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +84,7 @@ func (r *ticketRepository) FindByID(ctx context.Context, id uint64) (*model.Tick
 // FindByTicketNo 根据工单编号查询
 func (r *ticketRepository) FindByTicketNo(ctx context.Context, ticketNo string) (*model.Ticket, error) {
 	var ticket model.Ticket
-	err := r.db.WithContext(ctx).Where("ticket_no = ?", ticketNo).First(&ticket).Error
+	err := r.getDB().WithContext(ctx).Where("ticket_no = ?", ticketNo).First(&ticket).Error
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +94,7 @@ func (r *ticketRepository) FindByTicketNo(ctx context.Context, ticketNo string) 
 // FindByComplaintPhone 根据投诉电话查询未完结工单
 func (r *ticketRepository) FindByComplaintPhone(ctx context.Context, phone string) (*model.Ticket, error) {
 	var ticket model.Ticket
-	err := r.db.WithContext(ctx).
+	err := r.getDB().WithContext(ctx).
 		Where("complaint_phone = ?", phone).
 		Where("status != ?", model.TicketStatusClosed).
 		Order("created_at DESC").
@@ -116,7 +110,7 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	var tickets []*model.Ticket
 	var total int64
 
-	db := r.db.WithContext(ctx).Model(&model.Ticket{})
+	db := r.getDB().WithContext(ctx).Model(&model.Ticket{})
 
 	if req.TicketNo != "" {
 		db = db.Where("ticket_no = ?", req.TicketNo)
@@ -186,7 +180,7 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 
 // UpdateStatus 更新工单状态
 func (r *ticketRepository) UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error {
-	return r.db.WithContext(ctx).
+	return r.getDB().WithContext(ctx).
 		Model(&model.Ticket{}).
 		Where("id = ?", id).
 		Updates(map[string]interface{}{
@@ -209,7 +203,7 @@ func (r *ticketRepository) Assign(ctx context.Context, ticket *model.Ticket, ass
 	}
 
 	// 使用 Save 触发 GORM 钩子（用于记录操作日志）
-	return r.db.WithContext(ctx).Save(ticket).Error
+	return r.getDB().WithContext(ctx).Save(ticket).Error
 }
 
 // Suspend 挂起工单
@@ -221,7 +215,7 @@ func (r *ticketRepository) Suspend(ctx context.Context, ticket *model.Ticket, su
 	ticket.SuspendTime = &now
 	ticket.UpdatedBy = updatedBy
 
-	return r.db.WithContext(ctx).Save(ticket).Error
+	return r.getDB().WithContext(ctx).Save(ticket).Error
 }
 
 // Unsuspend 解除挂起
@@ -231,7 +225,7 @@ func (r *ticketRepository) Unsuspend(ctx context.Context, ticket *model.Ticket, 
 	ticket.SuspendReason = ""
 	ticket.UpdatedBy = updatedBy
 
-	return r.db.WithContext(ctx).Save(ticket).Error
+	return r.getDB().WithContext(ctx).Save(ticket).Error
 }
 
 // Resume 恢复工单
@@ -241,7 +235,7 @@ func (r *ticketRepository) Resume(ctx context.Context, ticket *model.Ticket, upd
 	ticket.ResumeTime = &now
 	ticket.UpdatedBy = updatedBy
 
-	return r.db.WithContext(ctx).Save(ticket).Error
+	return r.getDB().WithContext(ctx).Save(ticket).Error
 }
 
 // Close 关闭工单
@@ -255,13 +249,13 @@ func (r *ticketRepository) Close(ctx context.Context, ticket *model.Ticket, reas
 	ticket.UpdatedBy = updatedBy
 
 	// 使用 Save 触发 GORM 钩子（用于记录操作日志）
-	return r.db.WithContext(ctx).Save(ticket).Error
+	return r.getDB().WithContext(ctx).Save(ticket).Error
 }
 
 // CountPendingByAssignee 统计处理人待处理工单数量
 func (r *ticketRepository) CountPendingByAssignee(ctx context.Context, assigneeID uint64) (int64, error) {
 	var count int64
-	err := r.db.WithContext(ctx).
+	err := r.getDB().WithContext(ctx).
 		Model(&model.Ticket{}).
 		Where("assignee_id = ?", assigneeID).
 		Where("status IN ?", []model.TicketStatus{model.TicketStatusPending, model.TicketStatusProcessing}).
@@ -272,7 +266,7 @@ func (r *ticketRepository) CountPendingByAssignee(ctx context.Context, assigneeI
 // ListPendingAssign 查询待分配工单列表
 func (r *ticketRepository) ListPendingAssign(ctx context.Context) ([]*model.Ticket, error) {
 	var tickets []*model.Ticket
-	err := r.db.WithContext(ctx).
+	err := r.getDB().WithContext(ctx).
 		Where("status = ?", model.TicketStatusPendingAssign).
 		Where("assignee_id = ?", 0).
 		Find(&tickets).Error
