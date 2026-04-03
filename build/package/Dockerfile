@@ -86,9 +86,9 @@ ENV TZ=Asia/Shanghai \
     GIN_MODE=release \
     FACE_MODELS_DIR=/app/models
 
-# 运行时依赖：镜像源 + 图像库 + OpenBLAS/LAPACK（与 CGO 动态库一致）
+# 运行时依赖：镜像源 + CGO/dlib/OpenBLAS 常见动态库（多装一些，减少缺 .so 启动失败）
 # builder（Debian）常链接 libjpeg.so.62；Ubuntu 需 libjpeg62-turbo，仅 libjpeg-turbo8（.so.8）不够
-# libcblas3 在部分镜像源无包：用 libopenblas 在 multiarch 目录下提供 libcblas.so.3 别名
+# libcblas / libblas / liblapack：部分镜像源包名不全时用 libopenblas 提供 .so.3 别名
 RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
     && sed -i 's/security.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
     && apt-get update && apt-get install -y --no-install-recommends \
@@ -96,12 +96,22 @@ RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
         tzdata \
         curl \
         libstdc++6 \
+        libgcc-s1 \
+        libatomic1 \
+        zlib1g \
+        libssl3 \
+        libexpat1 \
+        libgomp1 \
+        libquadmath0 \
         libjpeg-turbo8 \
         libjpeg62-turbo \
         libpng16-16 \
         libwebp7 \
+        libtiff5 \
+        libgif7 \
         libfreetype6 \
         libopenblas0 \
+        libblas3 \
         liblapack3 \
         libgfortran5 \
     && set -eux; \
@@ -110,9 +120,19 @@ RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
       if [ -d "$d" ]; then libdir="$d"; break; fi; \
     done; \
     [ -n "$libdir" ]; \
+    if [ ! -e "$libdir/libblas.so.3" ] && [ ! -e "$libdir/libblas.so" ]; then \
+      for c in "$libdir/libopenblas.so.0" "$libdir/libopenblas.so"; do \
+        if [ -e "$c" ]; then ln -sf "$c" "$libdir/libblas.so.3"; break; fi; \
+      done; \
+    fi; \
     if [ ! -e "$libdir/libcblas.so.3" ] && [ ! -e "$libdir/libcblas.so" ]; then \
       for c in "$libdir/libopenblas.so.0" "$libdir/libopenblas.so"; do \
         if [ -e "$c" ]; then ln -sf "$c" "$libdir/libcblas.so.3"; break; fi; \
+      done; \
+    fi; \
+    if [ ! -e "$libdir/liblapack.so.3" ] && [ ! -e "$libdir/liblapack.so" ]; then \
+      for c in "$libdir/libopenblas.so.0" "$libdir/libopenblas.so"; do \
+        if [ -e "$c" ]; then ln -sf "$c" "$libdir/liblapack.so.3"; break; fi; \
       done; \
     fi; \
     ldconfig \
@@ -132,6 +152,10 @@ RUN groupadd -g ${APP_UID} ${APP_USER} \
 COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/configs /app/configs
 COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/eggtart-go /app/
 COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/models /app/models
+
+# builder 里 cmake install 的 libdlib（动态链接 -ldlib 时运行期必需）
+COPY --from=builder /usr/local/lib/libdlib.so* /usr/local/lib/
+RUN ldconfig
 
 # Permissions
 RUN chmod +x /app/eggtart-go
