@@ -146,7 +146,12 @@ COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/models /app/models
 # builder 里 cmake install 的 libdlib（动态链接 -ldlib 时运行期必需）
 COPY --from=builder /usr/local/lib/libdlib.so* /usr/local/lib/
 
-# 装入 libdlib 后刷新动态库缓存（blas 软链已在 apt 阶段写入 /usr 与 /lib 下 multiarch 目录）
+# builder 侧（golang:1.25）编译出来的 dlib/cgo 可能依赖更新的 libstdc++ 符号（如 GLIBCXX_3.4.32），
+# 这里一并复制运行期需要的 C++ 运行时，避免 runtime 基础镜像版本偏低导致启动失败。
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libstdc++.so.6* /usr/local/lib/
+COPY --from=builder /lib/x86_64-linux-gnu/libgcc_s.so.1 /usr/local/lib/
+
+# 装入 libdlib 与 C++ 运行时后刷新动态库缓存（blas 软链已在 apt 阶段写入 /usr 与 /lib 下 multiarch 目录）
 RUN ldconfig
 
 # Permissions
