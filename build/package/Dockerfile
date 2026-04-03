@@ -157,6 +157,10 @@ COPY --from=builder /usr/lib/x86_64-linux-gnu/libblas.so* /usr/local/lib/
 COPY --from=builder /usr/lib/x86_64-linux-gnu/liblapack.so* /usr/local/lib/
 
 # 装入 libdlib / C++ 运行时 / BLAS 兜底后刷新缓存，并强制提供 .so.3 常用名。
+#
+# 同理，人脸二进制通常还会依赖 libjpeg.so.62；不同发行版/打包方式有时会缺失对应主版本名，
+# 因此这里从 builder 侧直接拷贝 libjpeg.so.62* 并创建软链，确保运行时一定可解析。
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libjpeg.so.62* /usr/local/lib/
 RUN set -eux; \
     obs=""; \
     for c in /usr/local/lib/libopenblas.so.0 /usr/local/lib/libopenblas.so; do \
@@ -166,6 +170,15 @@ RUN set -eux; \
       ln -sf "$obs" /usr/local/lib/libblas.so.3; \
       ln -sf "$obs" /usr/local/lib/libcblas.so.3; \
       ln -sf "$obs" /usr/local/lib/liblapack.so.3; \
+    fi; \
+    jpeg=""; \
+    jpeg="$(ls -1 /usr/local/lib/libjpeg.so.62* 2>/dev/null | head -n1 || true)"; \
+    if [ -n "$jpeg" ]; then \
+      ln -sf "$jpeg" /usr/local/lib/libjpeg.so.62; \
+      for d in /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu; do \
+        [ -d "$d" ] || continue; \
+        ln -sf "$jpeg" "$d/libjpeg.so.62"; \
+      done; \
     fi; \
     ldconfig
 
