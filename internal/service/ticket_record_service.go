@@ -171,6 +171,13 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 				if callDetail.CallStatus == 2 {
 					isAnswered = 1
 				}
+				// 获取录音URL优先使用clink查询，失败则使用原URL
+				if callDetail.MainID != "" {
+					callDetail.RecordingURL, err = utils.GetRecordFileURLByMainID(ctx, callDetail.MainID)
+					if err != nil {
+						callDetail.RecordingURL = record.RecordingURL
+					}
+				}
 				item.CallDetail = &dto.CallDetailItem{
 					CallID:        callDetail.CallID,
 					CallStartTime: dto.FormatTime(callDetail.CallStartTime),
