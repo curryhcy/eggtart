@@ -72,8 +72,8 @@ RUN set -eux; \
 RUN go build -ldflags="-w -s -X 'main.Version=$(git describe --tags 2>/dev/null || echo v0.0.0)'" \
     -o eggtart-go ./cmd
 
-# Stage 2: Runtime（Ubuntu 22.04 LTS，glibc + 人脸/dlib 所需 BLAS/LAPACK 等运行时库）
-FROM ubuntu:22.04
+# Stage 2: Runtime（Ubuntu 24.04 LTS，提供更新 glibc，避免 GLIBC_2.38 符号缺失）
+FROM ubuntu:24.04
 
 # Environment variables
 # 加上 DEBIAN_FRONTEND=noninteractive 防止 apt 安装 tzdata 时卡死要求交互
