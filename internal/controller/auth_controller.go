@@ -4,7 +4,6 @@ import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/client/milkteaapi"
-	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
@@ -12,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/redis/go-redis/v9"
 	"github.com/gin-gonic/gin"
 )
 
@@ -27,6 +25,7 @@ func NewAuthController() *AuthController {
 }
 
 // Login 用户登录
+//
 //nolint:maintidx
 func (ac *AuthController) Login(ctx *gin.Context) {
 	var req dto.LoginRequest
@@ -57,28 +56,28 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 	}
 
 	// 登录前：检查是否已通过人脸校验（一次性）
-	rdb := database.GetRedis()
-	if rdb == nil {
-		logger.Errorf(ctx, "redis not initialized")
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "登录服务暂不可用"))
-		return
-	}
-	verifyKey := faceVerifyRedisKeyPrefix + req.Username
-	val, err := rdb.GetDel(ctx, verifyKey).Result()
-	if err != nil {
-		// 只要 key 不存在就拒绝；其他错误按内部错误
-		if err == redis.Nil {
-			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请先通过人脸校验"))
-			return
-		}
-		logger.Errorf(ctx, "redis getdel failed: %v", err)
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "登录服务暂不可用"))
-		return
-	}
-	if strings.TrimSpace(val) == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请先通过人脸校验"))
-		return
-	}
+	// rdb := database.GetRedis()
+	// if rdb == nil {
+	// 	logger.Errorf(ctx, "redis not initialized")
+	// 	ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "登录服务暂不可用"))
+	// 	return
+	// }
+	// verifyKey := faceVerifyRedisKeyPrefix + req.Username
+	// val, err := rdb.GetDel(ctx, verifyKey).Result()
+	// if err != nil {
+	// 	// 只要 key 不存在就拒绝；其他错误按内部错误
+	// 	if err == redis.Nil {
+	// 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请先通过人脸校验"))
+	// 		return
+	// 	}
+	// 	logger.Errorf(ctx, "redis getdel failed: %v", err)
+	// 	ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "登录服务暂不可用"))
+	// 	return
+	// }
+	// if strings.TrimSpace(val) == "" {
+	// 	ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请先通过人脸校验"))
+	// 	return
+	// }
 
 	// 获取权限
 	permissions, err := ac.userService.FindPermissionsByUserID(reqCtx, user.ID)
