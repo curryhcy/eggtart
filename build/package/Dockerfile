@@ -84,7 +84,8 @@ ENV TZ=Asia/Shanghai \
     APP_USER=appuser \
     APP_UID=10001 \
     GIN_MODE=release \
-    FACE_MODELS_DIR=/app/models
+    FACE_MODELS_DIR=/app/models \
+    LD_LIBRARY_PATH=/usr/local/lib:/usr/lib/x86_64-linux-gnu:/usr/lib/aarch64-linux-gnu
 
 # 运行时依赖：镜像源 + CGO/dlib/OpenBLAS 常见动态库（多装一些，减少缺 .so 启动失败）
 # builder（Debian）常链接 libjpeg.so.62；Ubuntu 需 libjpeg62-turbo，仅 libjpeg-turbo8（.so.8）不够
@@ -155,7 +156,22 @@ COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/models /app/models
 
 # builder 里 cmake install 的 libdlib（动态链接 -ldlib 时运行期必需）
 COPY --from=builder /usr/local/lib/libdlib.so* /usr/local/lib/
-RUN ldconfig
+
+# 再扫一遍 multiarch：用 OpenBLAS 强制提供 blas/cblas/lapack 的 .so.3（避免 ld.so 仍找不到 libblas.so.3）
+RUN set -eux; \
+    for d in /usr/lib/x86_64-linux-gnu /usr/lib/aarch64-linux-gnu; do \
+      [ -d "$d" ] || continue; \
+      obs=""; \
+      for c in "$d/libopenblas.so.0" "$d/libopenblas.so"; do \
+        if [ -e "$c" ]; then obs="$c"; break; fi; \
+      done; \
+      [ -n "$obs" ] || continue; \
+      ln -sf "$obs" "$d/libblas.so.3"; \
+      ln -sf "$obs" "$d/libcblas.so.3"; \
+      ln -sf "$obs" "$d/liblapack.so.3"; \
+    done; \
+    echo /usr/local/lib >/etc/ld.so.conf.d/usr-local.conf; \
+    ldconfig
 
 # Permissions
 RUN chmod +x /app/eggtart-go
