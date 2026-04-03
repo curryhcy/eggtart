@@ -96,6 +96,7 @@ RUN echo "https://mirrors.aliyun.com/alpine/v3.18/main/" > /etc/apk/repositories
         libpng \
         libwebp \
         freetype \
+        libc6-compat \
         && rm -rf /var/cache/apk/*
 
 # Set timezone
