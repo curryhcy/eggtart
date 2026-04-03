@@ -150,6 +150,7 @@ COPY --from=builder /usr/local/lib/libdlib.so* /usr/local/lib/
 # 这里一并复制运行期需要的 C++ 运行时，避免 runtime 基础镜像版本偏低导致启动失败。
 COPY --from=builder /usr/lib/x86_64-linux-gnu/libstdc++.so.6* /usr/local/lib/
 COPY --from=builder /lib/x86_64-linux-gnu/libgcc_s.so.1 /usr/local/lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libgfortran.so.5* /usr/local/lib/
 
 # 兜底拷贝 BLAS/OpenBLAS/LAPACK，避免运行时镜像源差异导致缺库。
 COPY --from=builder /usr/lib/x86_64-linux-gnu/libopenblas.so* /usr/local/lib/
@@ -183,6 +184,10 @@ RUN set -eux; \
           ln -sf "$jpeg" "$d/libjpeg.so.62"; \
         fi; \
       done; \
+    fi; \
+    gfortran="$(ls -1 /usr/local/lib/libgfortran.so.5* 2>/dev/null | head -n1 || true)"; \
+    if [ -n "$gfortran" ] && [ "$gfortran" != "/usr/local/lib/libgfortran.so.5" ]; then \
+      ln -sf "$gfortran" /usr/local/lib/libgfortran.so.5; \
     fi; \
     ldconfig
 
