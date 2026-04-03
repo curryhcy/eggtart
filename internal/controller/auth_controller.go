@@ -4,6 +4,7 @@ import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/client/milkteaapi"
+	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
@@ -56,12 +57,12 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 	}
 
 	// 登录前：检查是否已通过人脸校验（一次性）
-	// rdb := database.GetRedis()
-	// if rdb == nil {
-	// 	logger.Errorf(ctx, "redis not initialized")
-	// 	ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "登录服务暂不可用"))
-	// 	return
-	// }
+	rdb := database.GetRedis()
+	if rdb == nil {
+		logger.Errorf(ctx, "redis not initialized")
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "登录服务暂不可用"))
+		return
+	}
 	// verifyKey := faceVerifyRedisKeyPrefix + req.Username
 	// val, err := rdb.GetDel(ctx, verifyKey).Result()
 	// if err != nil {
