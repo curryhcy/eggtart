@@ -174,10 +174,14 @@ RUN set -eux; \
     jpeg=""; \
     jpeg="$(ls -1 /usr/local/lib/libjpeg.so.62* 2>/dev/null | head -n1 || true)"; \
     if [ -n "$jpeg" ]; then \
-      ln -sf "$jpeg" /usr/local/lib/libjpeg.so.62; \
+      if [ "$jpeg" != "/usr/local/lib/libjpeg.so.62" ]; then \
+        ln -sf "$jpeg" /usr/local/lib/libjpeg.so.62; \
+      fi; \
       for d in /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu; do \
         [ -d "$d" ] || continue; \
-        ln -sf "$jpeg" "$d/libjpeg.so.62"; \
+        if [ "$jpeg" != "$d/libjpeg.so.62" ]; then \
+          ln -sf "$jpeg" "$d/libjpeg.so.62"; \
+        fi; \
       done; \
     fi; \
     ldconfig
