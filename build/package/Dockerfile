@@ -72,11 +72,7 @@ RUN set -eux; \
 RUN go build -ldflags="-w -s -X 'main.Version=$(git describe --tags 2>/dev/null || echo v0.0.0)'" \
     -o eggtart-go ./cmd
 
-
-# ==========================================
-# Stage 2: Minimal runtime image (Ubuntu 环境)
-# ==========================================
-# 直接使用最稳定的 Ubuntu 22.04 LTS
+# Stage 2: Runtime（Ubuntu 22.04 LTS，glibc + 人脸/dlib 所需 BLAS/LAPACK 等运行时库）
 FROM ubuntu:22.04
 
 # Environment variables
@@ -90,8 +86,7 @@ ENV TZ=Asia/Shanghai \
     GIN_MODE=release \
     FACE_MODELS_DIR=/app/models
 
-# Install RUNTIME dependencies
-# 替换为阿里云 Ubuntu 镜像源，并安装运行时需要的动态库
+# 运行时依赖：镜像源 + 图像库 + OpenBLAS/CBLAS/LAPACK（与 CGO 动态库一致）
 RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
     && sed -i 's/security.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
     && apt-get update && apt-get install -y --no-install-recommends \
@@ -99,19 +94,21 @@ RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
         tzdata \
         curl \
         libstdc++6 \
-        libjpeg62-turbo \
+        libjpeg-turbo8 \
         libpng16-16 \
         libwebp7 \
         libfreetype6 \
         libopenblas0 \
+        libcblas3 \
         liblapack3 \
+        libgfortran5 \
     && rm -rf /var/lib/apt/lists/*
 
 # Set timezone
 RUN ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
     && echo "Asia/Shanghai" > /etc/timezone
 
-# Create application user and directories (Ubuntu 语法)
+# Create application user and directories
 RUN groupadd -g ${APP_UID} ${APP_USER} \
     && useradd -u ${APP_UID} -g ${APP_USER} -m -s /bin/bash ${APP_USER} \
     && mkdir -p /app/configs /app/logs /app/data /app/models \
