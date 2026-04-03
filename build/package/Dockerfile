@@ -87,6 +87,7 @@ ENV TZ=Asia/Shanghai \
     FACE_MODELS_DIR=/app/models
 
 # 运行时依赖：镜像源 + 图像库 + OpenBLAS/LAPACK（与 CGO 动态库一致）
+# builder（Debian）常链接 libjpeg.so.62；Ubuntu 需 libjpeg62-turbo，仅 libjpeg-turbo8（.so.8）不够
 # libcblas3 在部分镜像源无包：用 libopenblas 在 multiarch 目录下提供 libcblas.so.3 别名
 RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
     && sed -i 's/security.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
@@ -96,6 +97,7 @@ RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
         curl \
         libstdc++6 \
         libjpeg-turbo8 \
+        libjpeg62-turbo \
         libpng16-16 \
         libwebp7 \
         libfreetype6 \
