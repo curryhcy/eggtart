@@ -151,8 +151,23 @@ COPY --from=builder /usr/local/lib/libdlib.so* /usr/local/lib/
 COPY --from=builder /usr/lib/x86_64-linux-gnu/libstdc++.so.6* /usr/local/lib/
 COPY --from=builder /lib/x86_64-linux-gnu/libgcc_s.so.1 /usr/local/lib/
 
-# 装入 libdlib 与 C++ 运行时后刷新动态库缓存（blas 软链已在 apt 阶段写入 /usr 与 /lib 下 multiarch 目录）
-RUN ldconfig
+# 兜底拷贝 BLAS/OpenBLAS/LAPACK，避免运行时镜像源差异导致缺库。
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libopenblas.so* /usr/local/lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/libblas.so* /usr/local/lib/
+COPY --from=builder /usr/lib/x86_64-linux-gnu/liblapack.so* /usr/local/lib/
+
+# 装入 libdlib / C++ 运行时 / BLAS 兜底后刷新缓存，并强制提供 .so.3 常用名。
+RUN set -eux; \
+    obs=""; \
+    for c in /usr/local/lib/libopenblas.so.0 /usr/local/lib/libopenblas.so; do \
+      if [ -e "$c" ]; then obs="$c"; break; fi; \
+    done; \
+    if [ -n "$obs" ]; then \
+      ln -sf "$obs" /usr/local/lib/libblas.so.3; \
+      ln -sf "$obs" /usr/local/lib/libcblas.so.3; \
+      ln -sf "$obs" /usr/local/lib/liblapack.so.3; \
+    fi; \
+    ldconfig
 
 # Permissions
 RUN chmod +x /app/eggtart-go
