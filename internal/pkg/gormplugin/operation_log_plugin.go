@@ -11,6 +11,7 @@ import (
 
 	"eggtart-backend/internal/model"
 
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
 
@@ -84,59 +85,62 @@ func (p *OperationLogPlugin) Close() {
 
 // afterCreate 创建后回调
 func (p *OperationLogPlugin) afterCreate(db *gorm.DB) {
-	fmt.Printf("[DEBUG] afterCreate called, table=%s, error=%v\n", db.Statement.Table, db.Error)
+	log.Debug().Str("table", db.Statement.Table).Err(db.Error).Msg("operation_log afterCreate")
 
 	if db.Error != nil {
-		fmt.Printf("[DEBUG] afterCreate skipped: db.Error != nil\n")
+		log.Debug().Msg("operation_log afterCreate skipped: db.Error != nil")
 		return
 	}
 
 	// 检查是否是操作日志表本身，避免循环记录
 	if p.isOperationLogTable(db.Statement.Table) {
-		fmt.Printf("[DEBUG] afterCreate skipped: isOperationLogTable\n")
+		log.Debug().Msg("operation_log afterCreate skipped: operation_log table")
 		return
 	}
 
 	logCtx := p.getLogContext(db.Statement.Context)
 	if logCtx == nil {
-		fmt.Printf("[DEBUG] afterCreate skipped: logCtx is nil\n")
+		log.Debug().Msg("operation_log afterCreate skipped: logCtx nil")
 		return
 	}
-	fmt.Printf("[DEBUG] afterCreate logCtx found: OperatorName=%s\n", logCtx.OperatorName)
+	log.Debug().Str("operator_name", logCtx.OperatorName).Msg("operation_log afterCreate logCtx ok")
 
 	// 获取可日志记录的模型（增强类型处理）
 	loggables := p.extractLoggables(db.Statement.Dest)
-	fmt.Printf("[DEBUG] afterCreate loggables count=%d\n", len(loggables))
+	log.Debug().Int("loggables_count", len(loggables)).Msg("operation_log afterCreate extractLoggables")
 	for _, loggable := range loggables {
-		fmt.Printf("[DEBUG] afterCreate creating log for BizID=%s, Module=%s\n", loggable.GetBizID(), loggable.GetModule())
+		log.Debug().
+			Str("biz_id", loggable.GetBizID()).
+			Str("module", string(loggable.GetModule())).
+			Msg("operation_log afterCreate createLog")
 		p.createLog(loggable, logCtx, model.LogActionCreate, "")
 	}
 }
 
 // extractLoggables 从 Dest 中提取 Loggable 对象
 func (p *OperationLogPlugin) extractLoggables(dest interface{}) []model.Loggable {
-	fmt.Printf("[DEBUG] extractLoggables called, dest=%T, dest=%+v\n", dest, dest)
+	log.Debug().Str("dest_type", fmt.Sprintf("%T", dest)).Interface("dest", dest).Msg("operation_log extractLoggables")
 	if dest == nil {
-		fmt.Printf("[DEBUG] extractLoggables: dest is nil\n")
+		log.Debug().Msg("operation_log extractLoggables: dest nil")
 		return nil
 	}
 
 	destVal := reflect.ValueOf(dest)
-	fmt.Printf("[DEBUG] extractLoggables: destVal.Kind()=%s\n", destVal.Kind())
+	log.Debug().Str("dest_kind", destVal.Kind().String()).Msg("operation_log extractLoggables kind")
 
 	// 处理指针类型
 	if destVal.Kind() == reflect.Ptr {
 		if destVal.IsNil() {
-			fmt.Printf("[DEBUG] extractLoggables: pointer is nil\n")
+			log.Debug().Msg("operation_log extractLoggables: pointer nil")
 			return nil
 		}
 		destVal = destVal.Elem()
-		fmt.Printf("[DEBUG] extractLoggables: dereferenced, new Kind=%s\n", destVal.Kind())
+		log.Debug().Str("deref_kind", destVal.Kind().String()).Msg("operation_log extractLoggables deref")
 	}
 
 	// 处理切片类型
 	if destVal.Kind() == reflect.Slice {
-		fmt.Printf("[DEBUG] extractLoggables: processing slice, len=%d\n", destVal.Len())
+		log.Debug().Int("slice_len", destVal.Len()).Msg("operation_log extractLoggables slice")
 		var loggables []model.Loggable
 		for i := 0; i < destVal.Len(); i++ {
 			elem := destVal.Index(i)
@@ -163,21 +167,21 @@ func (p *OperationLogPlugin) extractLoggables(dest interface{}) []model.Loggable
 	// 处理单个元素
 	// 尝试直接类型断言
 	if l, ok := dest.(model.Loggable); ok {
-		fmt.Printf("[DEBUG] extractLoggables: direct type assert success\n")
+		log.Debug().Msg("operation_log extractLoggables: direct assert ok")
 		return []model.Loggable{l}
 	}
 
 	// 尝试解引用后的类型断言
 	if destVal.CanInterface() {
-		fmt.Printf("[DEBUG] extractLoggables: trying destVal.Interface()\n")
+		log.Debug().Msg("operation_log extractLoggables: try Interface()")
 		if l, ok := destVal.Interface().(model.Loggable); ok {
-			fmt.Printf("[DEBUG] extractLoggables: destVal type assert success\n")
+			log.Debug().Msg("operation_log extractLoggables: Interface assert ok")
 			return []model.Loggable{l}
 		}
-		fmt.Printf("[DEBUG] extractLoggables: destVal type assert failed, type=%T\n", destVal.Interface())
+		log.Debug().Str("iface_type", fmt.Sprintf("%T", destVal.Interface())).Msg("operation_log extractLoggables: assert failed")
 	}
 
-	fmt.Printf("[DEBUG] extractLoggables: no Loggable found\n")
+	log.Debug().Msg("operation_log extractLoggables: no Loggable")
 	return nil
 }
 
@@ -457,7 +461,6 @@ type defaultLogInserter struct{}
 
 func (d *defaultLogInserter) Insert(log *model.OperationLog) {
 	// 默认空实现，需要在初始化时设置实际的插入器
-	//fmt.Printf("[OperationLog] %s %s %s\n", log.Module, log.Action.GetActionName(), log.BizNo)
 }
 
 // ==================== Context 工具函数 ====================
