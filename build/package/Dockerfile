@@ -85,7 +85,7 @@ ENV TZ=Asia/Shanghai \
     APP_UID=10001 \
     GIN_MODE=release \
     FACE_MODELS_DIR=/app/models \
-    LD_LIBRARY_PATH=/usr/local/lib:/usr/lib/x86_64-linux-gnu:/usr/lib/aarch64-linux-gnu
+    LD_LIBRARY_PATH=/usr/local/lib:/usr/lib/x86_64-linux-gnu:/usr/lib/aarch64-linux-gnu:/lib/x86_64-linux-gnu:/lib/aarch64-linux-gnu
 
 # 运行时依赖：镜像源 + CGO/dlib/OpenBLAS 常见动态库（多装一些，减少缺 .so 启动失败）
 # builder（Debian）常链接 libjpeg.so.62；Ubuntu 需 libjpeg62-turbo，仅 libjpeg-turbo8（.so.8）不够
@@ -116,26 +116,15 @@ RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
         liblapack3 \
         libgfortran5 \
     && set -eux; \
-    libdir=""; \
-    for d in /usr/lib/x86_64-linux-gnu /usr/lib/aarch64-linux-gnu; do \
-      if [ -d "$d" ]; then libdir="$d"; break; fi; \
+    obs="$(find /usr/lib /lib -maxdepth 3 \( -name 'libopenblas.so.0' -o -name 'libopenblas.so' \) 2>/dev/null | head -n1)"; \
+    [ -n "$obs" ]; \
+    for d in /usr/lib/x86_64-linux-gnu /usr/lib/aarch64-linux-gnu /lib/x86_64-linux-gnu /lib/aarch64-linux-gnu; do \
+      [ -d "$d" ] || continue; \
+      ln -sf "$obs" "$d/libblas.so.3"; \
+      ln -sf "$obs" "$d/libcblas.so.3"; \
+      ln -sf "$obs" "$d/liblapack.so.3"; \
     done; \
-    [ -n "$libdir" ]; \
-    if [ ! -e "$libdir/libblas.so.3" ] && [ ! -e "$libdir/libblas.so" ]; then \
-      for c in "$libdir/libopenblas.so.0" "$libdir/libopenblas.so"; do \
-        if [ -e "$c" ]; then ln -sf "$c" "$libdir/libblas.so.3"; break; fi; \
-      done; \
-    fi; \
-    if [ ! -e "$libdir/libcblas.so.3" ] && [ ! -e "$libdir/libcblas.so" ]; then \
-      for c in "$libdir/libopenblas.so.0" "$libdir/libopenblas.so"; do \
-        if [ -e "$c" ]; then ln -sf "$c" "$libdir/libcblas.so.3"; break; fi; \
-      done; \
-    fi; \
-    if [ ! -e "$libdir/liblapack.so.3" ] && [ ! -e "$libdir/liblapack.so" ]; then \
-      for c in "$libdir/libopenblas.so.0" "$libdir/libopenblas.so"; do \
-        if [ -e "$c" ]; then ln -sf "$c" "$libdir/liblapack.so.3"; break; fi; \
-      done; \
-    fi; \
+    echo /usr/local/lib >/etc/ld.so.conf.d/usr-local.conf; \
     ldconfig \
     && rm -rf /var/lib/apt/lists/*
 
@@ -157,21 +146,8 @@ COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/models /app/models
 # builder 里 cmake install 的 libdlib（动态链接 -ldlib 时运行期必需）
 COPY --from=builder /usr/local/lib/libdlib.so* /usr/local/lib/
 
-# 再扫一遍 multiarch：用 OpenBLAS 强制提供 blas/cblas/lapack 的 .so.3（避免 ld.so 仍找不到 libblas.so.3）
-RUN set -eux; \
-    for d in /usr/lib/x86_64-linux-gnu /usr/lib/aarch64-linux-gnu; do \
-      [ -d "$d" ] || continue; \
-      obs=""; \
-      for c in "$d/libopenblas.so.0" "$d/libopenblas.so"; do \
-        if [ -e "$c" ]; then obs="$c"; break; fi; \
-      done; \
-      [ -n "$obs" ] || continue; \
-      ln -sf "$obs" "$d/libblas.so.3"; \
-      ln -sf "$obs" "$d/libcblas.so.3"; \
-      ln -sf "$obs" "$d/liblapack.so.3"; \
-    done; \
-    echo /usr/local/lib >/etc/ld.so.conf.d/usr-local.conf; \
-    ldconfig
+# 装入 libdlib 后刷新动态库缓存（blas 软链已在 apt 阶段写入 /usr 与 /lib 下 multiarch 目录）
+RUN ldconfig
 
 # Permissions
 RUN chmod +x /app/eggtart-go
