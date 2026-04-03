@@ -132,6 +132,15 @@ RUN sed -i 's/archive.ubuntu.com/mirrors.aliyun.com/g' /etc/apt/sources.list \
 RUN ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
     && echo "Asia/Shanghai" > /etc/timezone
 
+# 可选：导入仓库内自定义 CA 证书（将 *.crt 放到 build/package/certs/）
+COPY build/package/certs/ /usr/local/share/ca-certificates/custom/
+RUN set -eux; \
+    if ls /usr/local/share/ca-certificates/custom/*.crt >/dev/null 2>&1; then \
+      update-ca-certificates; \
+    else \
+      echo "no custom CA certs found, skip update-ca-certificates"; \
+    fi
+
 # Create application user and directories
 RUN groupadd -g ${APP_UID} ${APP_USER} \
     && useradd -u ${APP_UID} -g ${APP_USER} -m -s /bin/bash ${APP_USER} \
