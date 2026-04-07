@@ -919,7 +919,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 
 		map3URL := ""
 		mainID := strings.TrimSpace(c.MainID)
-		if mainID != "" {
+		if mainID != "" && c.CallStatus == 2 {
 			if cached, ok := recordURLCache[mainID]; ok {
 				map3URL = cached
 			} else {
