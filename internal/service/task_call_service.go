@@ -269,7 +269,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 
 	callStatus := 0 // 默认状态
 	if data.DeviceStatus != 0 {
-		callStatus = 3 // 设备通话中
+		callStatus = 2 // 设备通话中
 	}
 
 	callType := 0
