@@ -36,6 +36,8 @@ const (
 
 	qrCodeScannedKeyPrefix = "face_verify:qrcode_scanned:"
 	qrCodeScannedKeyTTL    = 3 * time.Minute
+
+	faceVerifyEncUsernameCtxKey = "face_verify_enc_username"
 )
 
 // CommonController 通用接口控制器
@@ -171,7 +173,7 @@ func (c *CommonController) QRCode(ctx *gin.Context) {
 func (c *CommonController) QRCodeScanStatus(ctx *gin.Context) {
 	enc := strings.TrimSpace(ctx.Query("username"))
 	if enc == "" {
-		enc = strings.TrimSpace(ctx.Query("encrypted_username"))
+		enc = normalizeEncryptedUsername(strings.TrimSpace(ctx.Query("encrypted_username")))
 	} else {
 		enc, _ = utils.EncodeEncryptedUsername(enc)
 	}
@@ -263,6 +265,7 @@ func (c *CommonController) faceVerifyEnroll(
 	}
 
 	logger.Infof(ctx, "face_verify enroll ok: username=%s user_id=%d cost_ms=%d", username, user.ID, time.Since(start).Milliseconds())
+	markQRCodeScannedIfPresent(reqCtx, ctx)
 	if err := setFaceVerifyOK(reqCtx, username); err != nil {
 		logger.Errorf(ctx, "face_verify set redis key failed: username=%s user_id=%d err=%v", username, user.ID, err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
@@ -317,6 +320,7 @@ func (c *CommonController) faceVerifyCompare(
 	}
 
 	logger.Infof(ctx, "face_verify compare ok: username=%s user_id=%d score=%.2f dist=%.4f cost_ms=%d", username, uid, remote.Score, remote.Distance, time.Since(start).Milliseconds())
+	markQRCodeScannedIfPresent(reqCtx, ctx)
 	if err := setFaceVerifyOK(reqCtx, username); err != nil {
 		logger.Errorf(ctx, "face_verify set redis key failed: username=%s user_id=%d err=%v", username, uid, err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
@@ -384,11 +388,6 @@ func parseEncryptedUsernameOrRespond(ctx *gin.Context) (string, bool) {
 		return "", false
 	}
 
-	// 打标：二维码已被扫描（供轮询接口判断）
-	if err := rdb.Set(ctx, qrCodeScannedKeyPrefix+encUsername, "1", qrCodeScannedKeyTTL).Err(); err != nil {
-		logger.Errorf(ctx, "set qrcode scanned flag failed: usernameEnc=%s err=%v", encUsername, err)
-	}
-
 	username, decErr := utils.DecodeEncryptedUsername(encUsername)
 	if decErr != nil {
 		logger.Infof(ctx, "face_verify rejected: reason=decrypt_failed")
@@ -402,6 +401,7 @@ func parseEncryptedUsernameOrRespond(ctx *gin.Context) (string, bool) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "用户名解析失败"))
 		return "", false
 	}
+	ctx.Set(faceVerifyEncUsernameCtxKey, encUsername)
 	return username, true
 }
 
@@ -430,6 +430,25 @@ func getDelQRCodeKeyCompatible(ctx context.Context, rdb *redis.Client, key strin
 		return "", delErr
 	}
 	return val, nil
+}
+
+func markQRCodeScannedIfPresent(reqCtx context.Context, ginCtx *gin.Context) {
+	raw, exists := ginCtx.Get(faceVerifyEncUsernameCtxKey)
+	if !exists {
+		return
+	}
+	encUsername, ok := raw.(string)
+	if !ok || strings.TrimSpace(encUsername) == "" {
+		return
+	}
+	rdb := database.GetRedis()
+	if rdb == nil {
+		logger.Errorf(ginCtx, "redis not initialized, skip set qrcode scanned flag")
+		return
+	}
+	if err := rdb.Set(reqCtx, qrCodeScannedKeyPrefix+encUsername, "1", qrCodeScannedKeyTTL).Err(); err != nil {
+		logger.Errorf(ginCtx, "set qrcode scanned flag failed: usernameEnc=%s err=%v", encUsername, err)
+	}
 }
 
 func isRedisGetDelUnsupportedErr(err error) bool {
