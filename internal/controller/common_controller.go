@@ -357,7 +357,7 @@ func parseEncryptedUsernameOrRespond(ctx *gin.Context) (string, bool) {
 		return plainUsername, true
 	}
 
-	encUsername := strings.TrimSpace(ctx.PostForm("encrypted_username"))
+	encUsername := normalizeEncryptedUsername(strings.TrimSpace(ctx.PostForm("encrypted_username")))
 	if encUsername == "" {
 		logger.Infof(ctx, "face_verify rejected: reason=missing_username_and_encrypted_username")
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "username/encrypted_username 不能为空"))
@@ -371,7 +371,7 @@ func parseEncryptedUsernameOrRespond(ctx *gin.Context) (string, bool) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
 		return "", false
 	}
-	if _, err := rdb.GetDel(ctx, qrCodeRedisKeyPrefix+encUsername).Result(); err != nil {
+	if _, err := getDelQRCodeKeyCompatible(ctx, rdb, qrCodeRedisKeyPrefix+encUsername); err != nil {
 		if err == redis.Nil {
 			logger.Infof(ctx, "face_verify rejected: reason=qrcode_key_missing")
 			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "二维码已失效"))
@@ -401,6 +401,41 @@ func parseEncryptedUsernameOrRespond(ctx *gin.Context) (string, bool) {
 		return "", false
 	}
 	return username, true
+}
+
+func normalizeEncryptedUsername(value string) string {
+	trimmed := strings.TrimSpace(value)
+	// 兼容参数带双引号的情况："YWRtaW4"
+	return strings.Trim(trimmed, "\"")
+}
+
+func getDelQRCodeKeyCompatible(ctx context.Context, rdb *redis.Client, key string) (string, error) {
+	val, err := rdb.GetDel(ctx, key).Result()
+	if err == nil || err == redis.Nil {
+		return val, err
+	}
+
+	if !isRedisGetDelUnsupportedErr(err) {
+		return "", err
+	}
+
+	// 兼容低版本 Redis（不支持 GETDEL）
+	val, err = rdb.Get(ctx, key).Result()
+	if err != nil {
+		return "", err
+	}
+	if delErr := rdb.Del(ctx, key).Err(); delErr != nil {
+		return "", delErr
+	}
+	return val, nil
+}
+
+func isRedisGetDelUnsupportedErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "getdel") && strings.Contains(msg, "unknown command")
 }
 
 func readUserPhotoOrRespond(ctx *gin.Context, maxUploadBytes int64) (*multipart.FileHeader, []byte, bool) {
