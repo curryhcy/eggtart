@@ -199,6 +199,10 @@ func (c *CommonController) QRCodeScanStatus(ctx *gin.Context) {
 		return
 	}
 
+	if err := rdb.Del(ctx, qrCodeScannedKeyPrefix+enc).Err(); err != nil {
+		logger.Errorf(ctx, "qrcode scan status del failed: %v", err)
+	}
+
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]any{"is_scanned": true}))
 }
 
