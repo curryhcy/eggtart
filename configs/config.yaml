@@ -53,6 +53,6 @@ clinkcc:
 
 # 人脸服务 HTTP（CompareResult JSON 与 face_check 对齐）
 facecheck:
-  compare_url: ""
-  detect_url: ""
+  compare_url: "https://eggtart-ai.tianjinzhaofa.cn/api/v1/face/compare"
+  detect_url: "https://eggtart-ai.tianjinzhaofa.cn/api/v1/face/detect"
 

@@ -18,8 +18,9 @@ import (
 const (
 	httpTimeout    = 30 * time.Second
 	maxImageBytes  = 10 * 1024 * 1024
-	formFieldImage = "image"
-	formFieldURL   = "image_url"
+	formFieldPhoto1 = "photo_1"
+	formFieldPhoto2 = "photo_2"
+	formFieldFile   = "file"
 
 	compareReadSlackBytes  = 1024
 	detectMaxResponseBytes = 1024 * 1024
@@ -46,8 +47,51 @@ func closeHTTPBody(rc io.ReadCloser) {
 	}
 }
 
+func fetchImageBytes(ctx context.Context, imageURL string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, imageURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("facecheck: build image request: %w", err)
+	}
+	client := &http.Client{Timeout: httpTimeout}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("facecheck: fetch image: %w", err)
+	}
+	defer closeHTTPBody(resp.Body)
+
+	limit := int64(maxImageBytes) + compareReadSlackBytes
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit))
+	if err != nil {
+		return nil, fmt.Errorf("facecheck: read fetched image: %w", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("facecheck: fetch image http %s", resp.Status)
+	}
+	if len(body) == 0 {
+		return nil, fmt.Errorf("facecheck: fetched image is empty")
+	}
+	return body, nil
+}
+
+type compareEnvelope struct {
+	Code    int           `json:"code"`
+	Message string        `json:"message"`
+	Data    CompareResult `json:"data"`
+}
+
+type detectData struct {
+	HasFace  bool `json:"has_face"`
+	NumFaces int  `json:"num_faces"`
+}
+
+type detectEnvelope struct {
+	Code    int        `json:"code"`
+	Message string     `json:"message"`
+	Data    detectData `json:"data"`
+}
+
 // CompareBytesWithURL 将本地上传图片与 reference URL 指向的图片提交给人脸比对 HTTP 服务，解析 JSON 为 CompareResult。
-// 约定：POST compare_url，multipart/form-data：文件字段 image，文本字段 image_url（参考图完整 URL）。
+// 约定：POST compare_url，multipart/form-data：文件字段 photo_1 与 photo_2。
 func CompareBytesWithURL(ctx context.Context, imgBytes []byte, imageURL string) (*CompareResult, error) {
 	endpoint := faceCompareURL()
 	if endpoint == "" {
@@ -63,18 +107,26 @@ func CompareBytesWithURL(ctx context.Context, imgBytes []byte, imageURL string) 
 	if int64(len(imgBytes)) > maxImageBytes {
 		return nil, fmt.Errorf("facecheck: upload image too large")
 	}
+	refBytes, err := fetchImageBytes(ctx, imageURL)
+	if err != nil {
+		return nil, err
+	}
 
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
-	part, err := mw.CreateFormFile(formFieldImage, "upload.jpg")
+	part, err := mw.CreateFormFile(formFieldPhoto1, "photo_1.jpg")
 	if err != nil {
 		return nil, fmt.Errorf("facecheck compare: create form file: %w", err)
 	}
 	if _, err := part.Write(imgBytes); err != nil {
 		return nil, fmt.Errorf("facecheck compare: write form file: %w", err)
 	}
-	if err := mw.WriteField(formFieldURL, imageURL); err != nil {
-		return nil, fmt.Errorf("facecheck compare: write field: %w", err)
+	part2, err := mw.CreateFormFile(formFieldPhoto2, "photo_2.jpg")
+	if err != nil {
+		return nil, fmt.Errorf("facecheck compare: create form file2: %w", err)
+	}
+	if _, err := part2.Write(refBytes); err != nil {
+		return nil, fmt.Errorf("facecheck compare: write form file2: %w", err)
 	}
 	if err := mw.Close(); err != nil {
 		return nil, fmt.Errorf("facecheck compare: close multipart: %w", err)
@@ -102,28 +154,17 @@ func CompareBytesWithURL(ctx context.Context, imgBytes []byte, imageURL string) 
 		return nil, fmt.Errorf("facecheck compare: http %s: %s", resp.Status, truncateForErr(body))
 	}
 
-	var out CompareResult
+	var out compareEnvelope
 	if err := json.Unmarshal(body, &out); err != nil {
 		return nil, fmt.Errorf("facecheck compare: invalid json: %w", err)
 	}
-	return &out, nil
-}
-
-// detectResponse 与人脸检测服务约定的最小响应
-type detectResponse struct {
-	OK        bool `json:"ok"`
-	NumFaces  int  `json:"num_faces"`
-	NumFaces1 int  `json:"num_faces_1"`
-}
-
-func (d detectResponse) faceCount() int {
-	if d.NumFaces > 0 {
-		return d.NumFaces
+	if out.Code != http.StatusOK {
+		return nil, fmt.Errorf("facecheck compare: code=%d message=%s", out.Code, out.Message)
 	}
-	return d.NumFaces1
+	return &out.Data, nil
 }
 
-// HasFaceBytes 调用人脸检测 HTTP：POST detect_url，multipart 文件字段 image。
+// HasFaceBytes 调用人脸检测 HTTP：POST detect_url，multipart 文件字段 file。
 func HasFaceBytes(ctx context.Context, img []byte) (bool, int, error) {
 	endpoint := faceDetectURL()
 	if endpoint == "" {
@@ -138,7 +179,7 @@ func HasFaceBytes(ctx context.Context, img []byte) (bool, int, error) {
 
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
-	part, err := mw.CreateFormFile(formFieldImage, "upload.jpg")
+	part, err := mw.CreateFormFile(formFieldFile, "detect.jpg")
 	if err != nil {
 		return false, 0, fmt.Errorf("facecheck detect: create form file: %w", err)
 	}
@@ -170,16 +211,14 @@ func HasFaceBytes(ctx context.Context, img []byte) (bool, int, error) {
 		return false, 0, fmt.Errorf("facecheck detect: http %s: %s", resp.Status, truncateForErr(body))
 	}
 
-	var out detectResponse
+	var out detectEnvelope
 	if err := json.Unmarshal(body, &out); err != nil {
 		return false, 0, fmt.Errorf("facecheck detect: invalid json: %w", err)
 	}
-	if !out.OK {
-		n := out.faceCount()
-		return false, n, nil
+	if out.Code != http.StatusOK {
+		return false, 0, fmt.Errorf("facecheck detect: code=%d message=%s", out.Code, out.Message)
 	}
-	n := out.faceCount()
-	return n > 0, n, nil
+	return out.Data.HasFace, out.Data.NumFaces, nil
 }
 
 func truncateForErr(b []byte) string {
