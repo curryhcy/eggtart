@@ -268,7 +268,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 	logger.Infof(ctx, "GetCustomerInfo called by user user_id=%d username=%s email=%s", userID, claims.Username, username)
 
 	callStatus := 0 // 默认状态
-	if data.DeviceStatus != 0 {
+	if data.DeviceStatus != 0 && data.DeviceStatus == 4 {
 		callStatus = 2 // 设备通话中
 	}
 
