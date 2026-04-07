@@ -78,9 +78,12 @@ func (c *Client) newCOSClient() (*cos.Client, error) {
 //   - fileURL: 文件访问URL
 //   - fileName: 文件名
 //   - err: 错误信息
-func (c *Client) UploadFile(file multipart.File, header *multipart.FileHeader, fileType, bizType string, bizID uint64) (string, string, error) {
+func (c *Client) UploadFile(ctx context.Context, file multipart.File, header *multipart.FileHeader, fileType, bizType string, bizID uint64) (string, string, error) {
 	if c == nil {
 		return "", "", fmt.Errorf("COS客户端未初始化")
+	}
+	if ctx == nil {
+		return "", "", fmt.Errorf("COS上传: context 不能为空")
 	}
 
 	client, err := c.newCOSClient()
@@ -104,7 +107,7 @@ func (c *Client) UploadFile(file multipart.File, header *multipart.FileHeader, f
 	objectKey := fmt.Sprintf("%s/%s/%d/%02d/%02d/%s", fileType, bizType, now.Year(), now.Month(), now.Day(), fileName)
 
 	// 上传文件
-	_, err = client.Object.Put(context.Background(), objectKey, file, nil)
+	_, err = client.Object.Put(ctx, objectKey, file, nil)
 	if err != nil {
 		return "", "", fmt.Errorf("上传文件到COS失败: %w", err)
 	}
@@ -142,8 +145,8 @@ func getDefaultExt(fileType string) string {
 //   - fileName: 文件名
 //   - err: 错误信息
 // Deprecated: 请使用 UploadFile 方法
-func (c *Client) UploadRecording(file multipart.File, header *multipart.FileHeader, ticketID uint64) (string, string, error) {
-	return c.UploadFile(file, header, "audio", "ticket", ticketID)
+func (c *Client) UploadRecording(ctx context.Context, file multipart.File, header *multipart.FileHeader, ticketID uint64) (string, string, error) {
+	return c.UploadFile(ctx, file, header, "audio", "ticket", ticketID)
 }
 
 // UploadRecordingFromBytes 从字节数组上传录音文件

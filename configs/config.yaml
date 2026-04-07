@@ -51,3 +51,8 @@ clinkcc:
   api_key: "REDACTED_CLINK_API_KEY"
   api_secret: "REDACTED_CLINK_API_SECRET"
 
+# 人脸服务 HTTP（CompareResult JSON 与 face_check 对齐）
+facecheck:
+  compare_url: ""
+  detect_url: ""
+

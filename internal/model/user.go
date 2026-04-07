@@ -10,6 +10,7 @@ type User struct {
 	DepartmentID uint     `json:"department_id" gorm:"comment:所属部门ID"`
 	Status       int      `json:"status" gorm:"type:tinyint(1);default:1;comment:状态 0=禁用 1=启用"`
 	Qnos         []string `json:"qnos" gorm:"type:json;serializer:json;comment:员工组"`
+	UserPhoto    string   `json:"user_photo" gorm:"column:user_photo;type:varchar(255);comment:用户相片URL"`
 }
 
 // TableName 指定表名

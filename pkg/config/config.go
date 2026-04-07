@@ -9,12 +9,13 @@ import (
 
 // Config 全局配置
 type Config struct {
-	Server   ServerConfig   `mapstructure:"server"`
-	JWT      JWTConfig      `mapstructure:"jwt"`
-	Database DatabaseConfig `mapstructure:"database"`
-	Redis    RedisConfig    `mapstructure:"redis"`
-	Log      LogConfig      `mapstructure:"log"`
-	ClinkCC  ClinkCCConfig  `mapstructure:"clinkcc"`
+	Server    ServerConfig    `mapstructure:"server"`
+	JWT       JWTConfig       `mapstructure:"jwt"`
+	Database  DatabaseConfig  `mapstructure:"database"`
+	Redis     RedisConfig     `mapstructure:"redis"`
+	Log       LogConfig       `mapstructure:"log"`
+	ClinkCC   ClinkCCConfig   `mapstructure:"clinkcc"`
+	FaceCheck FaceCheckConfig `mapstructure:"facecheck"`
 }
 
 type ServerConfig struct {
@@ -57,6 +58,12 @@ type ClinkCCConfig struct {
 	APIURL    string `mapstructure:"api_url"`
 	APIKey    string `mapstructure:"api_key"`
 	APISecret string `mapstructure:"api_secret"`
+}
+
+// FaceCheckConfig 人脸检测/比对 HTTP 服务（返回 JSON 与 face_check 输出字段对齐）
+type FaceCheckConfig struct {
+	CompareURL string `mapstructure:"compare_url"` // POST multipart：表单文件 image + 字段 image_url（参考图 URL）
+	DetectURL  string `mapstructure:"detect_url"`  // POST multipart：表单文件 image；响应 {"ok":true,"num_faces":1}
 }
 
 var GlobalConfig *Config

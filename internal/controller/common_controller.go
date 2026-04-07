@@ -1,15 +1,41 @@
 package controller
 
 import (
-	"eggtart-backend/pkg/errno"
+	"context"
+	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
+	"time"
 
+	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
+	"eggtart-backend/internal/model"
+	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/errno"
+	"eggtart-backend/pkg/facecheck"
 	"eggtart-backend/pkg/logger"
 	cos "eggtart-backend/pkg/oss"
+	"eggtart-backend/pkg/utils"
 
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+	"github.com/skip2/go-qrcode"
+)
+
+const (
+	faceVerifyRedisKeyPrefix = "face_verify:ok:"
+	faceVerifyTTL            = 5 * time.Minute
+
+	qrCodeURLPrefix      = "https://eggtart.tianjinzhaofa.cn/h5/capture"
+	qrCodeRedisKeyPrefix = "face_verify:qrcode:"
+	qrCodeRedisKeyTTL    = 3 * time.Minute
+
+	qrCodeScannedKeyPrefix = "face_verify:qrcode_scanned:"
+	qrCodeScannedKeyTTL    = 3 * time.Minute
 )
 
 // CommonController 通用接口控制器
@@ -81,7 +107,8 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 		return
 	}
 
-	fileURL, fileName, err := client.UploadFile(file, header, fileType, bizType, bizID)
+	reqCtx := ctx.Request.Context()
+	fileURL, fileName, err := client.UploadFile(reqCtx, file, header, fileType, bizType, bizID)
 	if err != nil {
 		logger.Errorf(nil, "上传文件失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "上传文件失败"))
@@ -94,6 +121,426 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 		FileType: fileType,
 		FileSize: header.Size,
 	}))
+}
+
+// QRCode 生成二维码（返回 image/png）
+// GET /api/v1/qrcode?username=xxx
+func (c *CommonController) QRCode(ctx *gin.Context) {
+	username := ctx.Query("username")
+	if username == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "username 不能为空"))
+		return
+	}
+
+	enc, err := utils.EncodeEncryptedUsername(username)
+	if err != nil {
+		logger.Errorf(ctx, "encode username failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "username 非法"))
+		return
+	}
+
+	rdb := database.GetRedis()
+	if rdb == nil {
+		logger.Errorf(ctx, "redis not initialized")
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
+		return
+	}
+	if err := rdb.Set(ctx, qrCodeRedisKeyPrefix+enc, "1", qrCodeRedisKeyTTL).Err(); err != nil {
+		logger.Errorf(ctx, "set qrcode redis key failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
+		return
+	}
+
+	qrContent := qrCodeURLPrefix + "?encrypted_username=" + url.QueryEscape(enc)
+	png, err := qrcode.Encode(qrContent, qrcode.Medium, 256) //nolint:mnd
+	if err != nil {
+		logger.Errorf(ctx, "generate qrcode failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "生成二维码失败"))
+		return
+	}
+
+	ctx.Data(http.StatusOK, "image/png", png)
+}
+
+// QRCodeScanStatus 轮询接口：判断二维码是否已被扫描（由 FaceVerify 消费并打标）。
+// 参数：
+// - username: 二维码里的加密用户名（URL query 里的 username=...）
+// - encrypted_username: 兼容参数名（可选）
+// 返回：
+// - is_scanned: bool
+func (c *CommonController) QRCodeScanStatus(ctx *gin.Context) {
+	enc := strings.TrimSpace(ctx.Query("username"))
+	if enc == "" {
+		enc = strings.TrimSpace(ctx.Query("encrypted_username"))
+	}
+	if enc == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "username 不能为空"))
+		return
+	}
+
+	rdb := database.GetRedis()
+	if rdb == nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务暂不可用"))
+		return
+	}
+
+	_, err := rdb.Get(ctx, qrCodeScannedKeyPrefix+enc).Result()
+	if err != nil {
+		if err == redis.Nil {
+			ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]any{"is_scanned": false}))
+			return
+		}
+		logger.Errorf(ctx, "qrcode scan status get failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]any{"is_scanned": true}))
+}
+
+// FaceVerify 个人脸比对/录入接口
+// multipart/form-data 参数：
+// - user_photo: 用户相片（图片流）
+// - encrypted_username: 加密后的用户名（支持 base64/base64url；解码失败会回退为原字符串）
+//
+// 逻辑：
+// 1) 解密用户名 -> 查用户
+// 2) 如果用户有 user_photo：下载相片，与当前图片调用远端比对服务
+// 3) 如果没有 user_photo：上传当前图片到 COS，并写入 users.user_photo
+func (c *CommonController) FaceVerify(ctx *gin.Context) {
+	const maxUploadBytes = 10 * 1024 * 1024
+
+	start := time.Now()
+	username, ok := parseEncryptedUsernameOrRespond(ctx)
+	if !ok {
+		return
+	}
+
+	fileHeader, uploadedBytes, ok := readUserPhotoOrRespond(ctx, maxUploadBytes)
+	if !ok {
+		logger.Infof(ctx, "face_verify rejected: username=%s reason=invalid_upload cost_ms=%d", username, time.Since(start).Milliseconds())
+		return
+	}
+
+	reqCtx := ctx.Request.Context()
+	userRepo := dao.NewUserRepository(database.GetDB())
+	user, err := userRepo.FindByUsername(reqCtx, username)
+	if err != nil || user == nil {
+		logger.Infof(ctx, "face_verify rejected: username=%s reason=user_not_found cost_ms=%d", username, time.Since(start).Milliseconds())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "用户不存在"))
+		return
+	}
+
+	if strings.TrimSpace(user.UserPhoto) == "" {
+		c.faceVerifyEnroll(ctx, reqCtx, start, username, userRepo, user, fileHeader, uploadedBytes)
+		return
+	}
+
+	c.faceVerifyCompare(ctx, start, reqCtx, username, user, uploadedBytes, strings.TrimSpace(user.UserPhoto))
+}
+
+func (c *CommonController) faceVerifyEnroll(
+	ctx *gin.Context,
+	reqCtx context.Context,
+	start time.Time,
+	username string,
+	userRepo dao.UserRepository,
+	user *model.User,
+	fileHeader *multipart.FileHeader,
+	uploadedBytes []byte,
+) {
+	if !validateUploadedPhotoHasFace(reqCtx, ctx, uploadedBytes) {
+		logger.Infof(ctx, "face_verify rejected: username=%s user_id=%d reason=no_face cost_ms=%d", username, user.ID, time.Since(start).Milliseconds())
+		return
+	}
+
+	fileURL, ok := enrollUserPhotoOrRespond(reqCtx, ctx, userRepo, user, fileHeader)
+	if !ok {
+		logger.Infof(ctx, "face_verify failed: username=%s user_id=%d reason=enroll_failed cost_ms=%d", username, user.ID, time.Since(start).Milliseconds())
+		return
+	}
+
+	logger.Infof(ctx, "face_verify enroll ok: username=%s user_id=%d cost_ms=%d", username, user.ID, time.Since(start).Milliseconds())
+	if err := setFaceVerifyOK(reqCtx, username); err != nil {
+		logger.Errorf(ctx, "face_verify set redis key failed: username=%s user_id=%d err=%v", username, user.ID, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]any{
+		"mode":       "enroll",
+		"username":   username,
+		"user_photo": fileURL,
+		"is_check":   true,
+	}))
+}
+
+func (c *CommonController) faceVerifyCompare(
+	ctx *gin.Context,
+	start time.Time,
+	reqCtx context.Context,
+	username string,
+	user *model.User,
+	uploadedBytes []byte,
+	userPhoto string,
+) {
+	uid := user.ID
+	remote, err := facecheck.CompareBytesWithURL(reqCtx, uploadedBytes, userPhoto)
+	if err != nil {
+		logger.Errorf(ctx, "face_verify compare failed: username=%s user_id=%d err=%v cost_ms=%d", username, uid, err, time.Since(start).Milliseconds())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "人脸比对失败"))
+		return
+	}
+	if remote == nil || !remote.OK {
+		logger.Infof(ctx, "face_verify compare not ok: username=%s user_id=%d remote_nil=%v ok=%v cost_ms=%d", username, uid, remote == nil, safeOK(remote), time.Since(start).Milliseconds())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "人脸比对未完成"))
+		return
+	}
+	if !remote.IsPersonOne {
+		logger.Infof(ctx, "face_verify mismatch: username=%s user_id=%d score=%.2f dist=%.4f cost_ms=%d", username, uid, safeScore(remote), safeDistance(remote), time.Since(start).Milliseconds())
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]any{
+			"ok":               remote.OK,
+			"mode":             "compare",
+			"is_check":         false,
+			"username":         username,
+			"user_photo":       userPhoto,
+			"is_person_one":    false,
+			"score":            safeScore(remote),
+			"distance":         safeDistance(remote),
+			"distance_squared": safeDistanceSquared(remote),
+			"num_faces_1":      safeNumFaces1(remote),
+			"num_faces_2":      safeNumFaces2(remote),
+			"backend":          safeBackend(remote),
+		}))
+		return
+	}
+
+	logger.Infof(ctx, "face_verify compare ok: username=%s user_id=%d score=%.2f dist=%.4f cost_ms=%d", username, uid, remote.Score, remote.Distance, time.Since(start).Milliseconds())
+	if err := setFaceVerifyOK(reqCtx, username); err != nil {
+		logger.Errorf(ctx, "face_verify set redis key failed: username=%s user_id=%d err=%v", username, uid, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]any{
+		"ok":               remote.OK,
+		"mode":             "compare",
+		"is_check":         true,
+		"username":         username,
+		"user_photo":       userPhoto,
+		"is_person_one":    remote.IsPersonOne,
+		"score":            remote.Score,
+		"distance":         remote.Distance,
+		"distance_squared": remote.DistanceSquared,
+		"num_faces_1":      remote.NumFaces1,
+		"num_faces_2":      remote.NumFaces2,
+		"backend":          remote.Backend,
+	}))
+}
+
+func setFaceVerifyOK(ctx context.Context, username string) error {
+	rdb := database.GetRedis()
+	if rdb == nil {
+		logger.Errorf(nil, "redis not initialized, skip face_verify key set: username=%s", username)
+		return fmt.Errorf("redis not initialized")
+	}
+	key := faceVerifyRedisKeyPrefix + username
+	if err := rdb.Set(ctx, key, "1", faceVerifyTTL).Err(); err != nil {
+		logger.Errorf(nil, "set face_verify key failed: username=%s err=%v", username, err)
+		return err
+	}
+	return nil
+}
+
+func parseEncryptedUsernameOrRespond(ctx *gin.Context) (string, bool) {
+	// 优先：如果直接传了 username，就直接使用，不走解密/二维码校验
+	plainUsername := strings.TrimSpace(ctx.PostForm("username"))
+	if plainUsername != "" {
+		return plainUsername, true
+	}
+
+	encUsername := strings.TrimSpace(ctx.PostForm("encrypted_username"))
+	if encUsername == "" {
+		logger.Infof(ctx, "face_verify rejected: reason=missing_username_and_encrypted_username")
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "username/encrypted_username 不能为空"))
+		return "", false
+	}
+
+	// 必须来自二维码：校验一次性 key，并删除
+	rdb := database.GetRedis()
+	if rdb == nil {
+		logger.Errorf(ctx, "redis not initialized")
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
+		return "", false
+	}
+	if _, err := rdb.GetDel(ctx, qrCodeRedisKeyPrefix+encUsername).Result(); err != nil {
+		if err == redis.Nil {
+			logger.Infof(ctx, "face_verify rejected: reason=qrcode_key_missing")
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "二维码已失效"))
+			return "", false
+		}
+		logger.Errorf(ctx, "face_verify rejected: redis getdel qrcode key failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
+		return "", false
+	}
+
+	// 打标：二维码已被扫描（供轮询接口判断）
+	if err := rdb.Set(ctx, qrCodeScannedKeyPrefix+encUsername, "1", qrCodeScannedKeyTTL).Err(); err != nil {
+		logger.Errorf(ctx, "set qrcode scanned flag failed: usernameEnc=%s err=%v", encUsername, err)
+	}
+
+	username, decErr := utils.DecodeEncryptedUsername(encUsername)
+	if decErr != nil {
+		logger.Infof(ctx, "face_verify rejected: reason=decrypt_failed")
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "用户名解析失败"))
+		return "", false
+	}
+
+	username = strings.TrimSpace(username)
+	if username == "" {
+		logger.Infof(ctx, "face_verify rejected: reason=invalid_username")
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "用户名解析失败"))
+		return "", false
+	}
+	return username, true
+}
+
+func readUserPhotoOrRespond(ctx *gin.Context, maxUploadBytes int64) (*multipart.FileHeader, []byte, bool) {
+	fileHeader, err := ctx.FormFile("user_photo")
+	if err != nil {
+		// 兼容旧字段名
+		fileHeader, err = ctx.FormFile("file")
+		if err != nil {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请上传图片文件(user_photo)"))
+			return nil, nil, false
+		}
+	}
+
+	f, err := fileHeader.Open()
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "读取上传文件失败"))
+		return nil, nil, false
+	}
+	defer func() { _ = f.Close() }()
+
+	uploadedBytes, err := readAllWithLimit(f, maxUploadBytes)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return nil, nil, false
+	}
+	return fileHeader, uploadedBytes, true
+}
+
+func enrollUserPhotoOrRespond(reqCtx context.Context, ginCtx *gin.Context, userRepo dao.UserRepository, u *model.User, fileHeader *multipart.FileHeader) (string, bool) {
+	client := cos.GetClient()
+	if client == nil {
+		ginCtx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "文件上传服务暂不可用"))
+		return "", false
+	}
+
+	uploadFile, uploadHeader, err := reopenMultipartForUpload(fileHeader)
+	if err != nil {
+		ginCtx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "读取上传文件失败"))
+		return "", false
+	}
+	defer func() { _ = uploadFile.Close() }()
+
+	fileURL, _, err := client.UploadFile(reqCtx, uploadFile, uploadHeader, "image", "user-avatar", uint64(u.ID))
+	if err != nil {
+		logger.Errorf(ginCtx, "upload avatar failed: %v", err)
+		ginCtx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "上传头像失败"))
+		return "", false
+	}
+
+	u.UserPhoto = fileURL
+	if err := userRepo.Update(reqCtx, u); err != nil {
+		logger.Errorf(ginCtx, "update user avatar failed: %v", err)
+		ginCtx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "写入用户头像失败"))
+		return "", false
+	}
+
+	return fileURL, true
+}
+
+func safeOK(r *facecheck.CompareResult) bool {
+	if r == nil {
+		return false
+	}
+	return r.OK
+}
+
+func safeScore(r *facecheck.CompareResult) float64 {
+	if r == nil {
+		return 0
+	}
+	return r.Score
+}
+
+func safeDistance(r *facecheck.CompareResult) float64 {
+	if r == nil {
+		return 0
+	}
+	return r.Distance
+}
+
+func safeDistanceSquared(r *facecheck.CompareResult) float64 {
+	if r == nil {
+		return 0
+	}
+	return r.DistanceSquared
+}
+
+func safeNumFaces1(r *facecheck.CompareResult) int {
+	if r == nil {
+		return 0
+	}
+	return r.NumFaces1
+}
+
+func safeNumFaces2(r *facecheck.CompareResult) int {
+	if r == nil {
+		return 0
+	}
+	return r.NumFaces2
+}
+
+func safeBackend(r *facecheck.CompareResult) string {
+	if r == nil {
+		return ""
+	}
+	return r.Backend
+}
+
+func validateUploadedPhotoHasFace(reqCtx context.Context, ginCtx *gin.Context, uploadedBytes []byte) bool {
+	hasFace, _, faceErr := facecheck.HasFaceBytes(reqCtx, uploadedBytes)
+	if faceErr != nil {
+		logger.Errorf(ginCtx, "face detect failed: %v", faceErr)
+		ginCtx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "人脸检测失败"))
+		return false
+	}
+	if !hasFace {
+		ginCtx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "未检测到人脸"))
+		return false
+	}
+	return true
+}
+
+func readAllWithLimit(r io.Reader, limit int64) ([]byte, error) {
+	lr := &io.LimitedReader{R: r, N: limit}
+	b, err := io.ReadAll(lr)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) >= limit {
+		return nil, fmt.Errorf("image too large (limit=%d bytes)", limit)
+	}
+	return b, nil
+}
+
+func reopenMultipartForUpload(h *multipart.FileHeader) (multipart.File, *multipart.FileHeader, error) {
+	f, err := h.Open()
+	if err != nil {
+		return nil, nil, fmt.Errorf("open multipart upload file failed: %w", err)
+	}
+	return f, h, nil
 }
 
 // isAllowedFileType 检查是否为允许的文件类型
