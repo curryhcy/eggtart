@@ -1054,7 +1054,7 @@ func buildRecordingFileNameFromCall(c model.TaskCall) string {
 	phone = replacer.Replace(phone)
 	seatName = replacer.Replace(seatName)
 
-	return fmt.Sprintf("%s-%s-%s.mp3", phone, callTime, seatName)
+	return fmt.Sprintf("%s-%s-%s", phone, callTime, seatName)
 }
 
 func dedupPhonesFromAssociationRows(seedIncoming string, rows []model.CallPhoneAssociation) []string {

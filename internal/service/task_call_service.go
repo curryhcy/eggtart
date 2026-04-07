@@ -697,7 +697,7 @@ func buildRecordingFileName(taskCall *model.TaskCall, data req.TiCallBackReq) st
 	phone = replacer.Replace(phone)
 	seatName = replacer.Replace(seatName)
 
-	return fmt.Sprintf("%s-%s-%s.mp3", phone, callTime, seatName)
+	return fmt.Sprintf("%s-%s-%s", phone, callTime, seatName)
 }
 
 func getRecordURLWithRetry(mainID string) (string, error) {
