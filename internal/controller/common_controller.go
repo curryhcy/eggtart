@@ -172,6 +172,8 @@ func (c *CommonController) QRCodeScanStatus(ctx *gin.Context) {
 	enc := strings.TrimSpace(ctx.Query("username"))
 	if enc == "" {
 		enc = strings.TrimSpace(ctx.Query("encrypted_username"))
+	} else {
+		enc, _ = utils.EncodeEncryptedUsername(enc)
 	}
 	if enc == "" {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "username 不能为空"))
