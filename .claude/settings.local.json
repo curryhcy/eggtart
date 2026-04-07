@@ -1,0 +1,42 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git checkout:*)",
+      "mcp__filesystem__get_file_info",
+      "mcp__filesystem__read_text_file",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(gh pr:*)",
+      "Bash(git reset:*)",
+      "Bash(go build:*)",
+      "WebSearch",
+      "WebFetch(domain:chejiahao.autohome.com.cn)",
+      "WebFetch(domain:zhuanlan.zhihu.com)",
+      "Bash(tasklist /fo table)",
+      "Bash(wmic process:*)",
+      "Bash(netstat -ano)",
+      "Bash(tasklist)",
+      "Bash(powershell.exe:*)",
+      "Bash(tasklist:*)",
+      "Read(//c/Program Files/Sangfor/**)",
+      "Read(//c/Program Files \\(x86\\)/Sangfor/**)",
+      "Bash(cat \"/c/ProgramData/Sangfor/EAIO3_CFG/\"*)",
+      "Bash(xargs -I {} basename {})",
+      "Bash(driverquery)",
+      "Bash(fltmc filters:*)",
+      "Bash(sigcheck64.exe -m /c/Windows/System32/drivers/ByodGuard64.sys)",
+      "Bash(sc query:*)",
+      "Bash(sc qc:*)",
+      "Bash(git merge:*)",
+      "Bash(git pull:*)",
+      "Bash(git rm:*)",
+      "Bash(python /tmp/fix.py)",
+      "Bash(sed -i '3249s/len\\(\"\"\\)/3/' internal/app/vip/service/insurance.go)",
+      "Bash(sed -i '3259s/len\\(\"\"\\)/1/' internal/app/vip/service/insurance.go)",
+      "Bash(python3:*)",
+      "Bash(tr '\\\\\\\\' '\\\\n')",
+      "Bash(printf '\\\\t\\\\t\"-ios\", \"_ios\", \"ios\",\\\\n\\\\t\\\\t\"苹果\",\\\\n')"
+    ]
+  }
+}

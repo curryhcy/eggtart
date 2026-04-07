@@ -128,8 +128,8 @@ func (p *OperationLogPlugin) extractLoggables(dest interface{}) []model.Loggable
 	destVal := reflect.ValueOf(dest)
 	log.Debug().Str("dest_kind", destVal.Kind().String()).Msg("operation_log extractLoggables kind")
 
-	// 处理指针类型
-	if destVal.Kind() == reflect.Ptr {
+	// 处理指针类型（可能有多层指针，如 **Ticket）
+	for destVal.Kind() == reflect.Ptr {
 		if destVal.IsNil() {
 			log.Debug().Msg("operation_log extractLoggables: pointer nil")
 			return nil
@@ -165,12 +165,6 @@ func (p *OperationLogPlugin) extractLoggables(dest interface{}) []model.Loggable
 	}
 
 	// 处理单个元素
-	// 尝试直接类型断言
-	if l, ok := dest.(model.Loggable); ok {
-		log.Debug().Msg("operation_log extractLoggables: direct assert ok")
-		return []model.Loggable{l}
-	}
-
 	// 尝试解引用后的类型断言
 	if destVal.CanInterface() {
 		log.Debug().Msg("operation_log extractLoggables: try Interface()")
