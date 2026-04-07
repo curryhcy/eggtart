@@ -278,7 +278,7 @@ func (t *taskCallRepository) FindCallsByPhones(ctx context.Context, phones []str
 	var list []model.TaskCall
 	db := t.db.WithContext(ctx).
 		Table("t_task_call tc").
-		Select("tc.*, COALESCE(NULLIF(u.nickname, ''), tc.seat_name) AS seat_name").
+		Select("tc.*, COALESCE(NULLIF(u.nickname, ''), tc.seat_name) AS seat_name, tc.seat_name AS seat_code").
 		Joins("LEFT JOIN users u ON u.id = CAST(tc.seat_id AS UNSIGNED) AND u.is_deleted = 0").
 		Where("tc.customer_phone IN ?", phones)
 

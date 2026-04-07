@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -171,13 +172,19 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 				if callDetail.CallStatus == 2 {
 					isAnswered = 1
 				}
-				// 获取录音URL优先使用clink查询，失败则使用原URL
-				if callDetail.MainID != "" {
-					callDetail.RecordingURL, err = utils.GetRecordFileURLByMainID(ctx, callDetail.MainID)
-					if err != nil {
-						callDetail.RecordingURL = record.RecordingURL
+				// 录音URL优先使用通话表已有值；无值时再查clink；最后兜底工单记录原值。
+				finalRecordingURL := strings.TrimSpace(callDetail.RecordingURL)
+				if finalRecordingURL == "" && strings.TrimSpace(callDetail.MainID) != "" {
+					url, recErr := utils.GetRecordFileURLByMainID(ctx, callDetail.MainID)
+					if recErr == nil {
+						finalRecordingURL = strings.TrimSpace(url)
 					}
 				}
+				if finalRecordingURL == "" {
+					finalRecordingURL = record.RecordingURL
+				}
+				callDetail.RecordingURL = finalRecordingURL
+
 				item.CallDetail = &dto.CallDetailItem{
 					CallID:        callDetail.CallID,
 					CallStartTime: dto.FormatTime(callDetail.CallStartTime),
@@ -185,20 +192,14 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 					SeatName:      callDetail.SeatName,
 					Duration:      callDetail.DurationSeconds,
 					IsAnswered:    isAnswered,
-					RecordingURL:  callDetail.RecordingURL,
+					RecordingURL:  finalRecordingURL,
 					CallerPhone:   callDetail.CallerPhone,
 					CalleePhone:   callDetail.CalleePhone,
 				}
 				item.IsAnswered = isAnswered
 				item.Duration = callDetail.DurationSeconds
 				item.RecordingName = callDetail.RecordingName
-				item.RecordingURL = callDetail.RecordingURL
-				if callDetail.RecordingURL != "" && callDetail.MainID != "" {
-					item.RecordingURL, err = utils.GetRecordFileURLByMainID(ctx, callDetail.MainID)
-					if err != nil {
-						item.RecordingURL = callDetail.RecordingURL
-					}
-				}
+				item.RecordingURL = finalRecordingURL
 			}
 		}
 

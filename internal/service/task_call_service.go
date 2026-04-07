@@ -652,7 +652,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 			if id, err := strconv.ParseUint(mainID, 10, 64); err == nil {
 				mainIDUint = id
 			}
-			ossURL, _, err := ossClient.UploadRecordingFromBytes(dataBytes, fileName, mainIDUint)
+			ossURL, _, err := ossClient.UploadRecordingFromBytes(dataBytes, UNKNOW, fileName, mainIDUint)
 			if err != nil {
 				logger.Errorf(nil, "上传录音到OSS失败: %v", err)
 				return
@@ -671,7 +671,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 }
 
 func buildRecordingFileName(taskCall *model.TaskCall, data req.TiCallBackReq) string {
-	phone := "unknown"
+	phone := UNKNOW
 	if data.CustomerNumber != "" {
 		phone = strings.TrimSpace(data.CustomerNumber)
 	} else if taskCall != nil && strings.TrimSpace(taskCall.CustomerPhone) != "" {
@@ -687,7 +687,7 @@ func buildRecordingFileName(taskCall *model.TaskCall, data req.TiCallBackReq) st
 		callTime = taskCall.CallStartTime.Format("200601021504")
 	}
 
-	seatName := "unknown"
+	seatName := UNKNOW
 	if taskCall != nil && strings.TrimSpace(taskCall.SeatName) != "" {
 		seatName = strings.TrimSpace(taskCall.SeatName)
 	}

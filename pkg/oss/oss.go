@@ -144,13 +144,14 @@ func getDefaultExt(fileType string) string {
 //   - fileURL: 文件访问URL
 //   - fileName: 文件名
 //   - err: 错误信息
+//
 // Deprecated: 请使用 UploadFile 方法
 func (c *Client) UploadRecording(ctx context.Context, file multipart.File, header *multipart.FileHeader, ticketID uint64) (string, string, error) {
 	return c.UploadFile(ctx, file, header, "audio", "ticket", ticketID)
 }
 
 // UploadRecordingFromBytes 从字节数组上传录音文件
-func (c *Client) UploadRecordingFromBytes(data []byte, originalName string, ticketID uint64) (string, string, error) {
+func (c *Client) UploadRecordingFromBytes(data []byte, originalName string, fileName string, ticketID uint64) (string, string, error) {
 	if c == nil {
 		return "", "", fmt.Errorf("COS客户端未初始化")
 	}
@@ -162,12 +163,7 @@ func (c *Client) UploadRecordingFromBytes(data []byte, originalName string, tick
 
 	// 生成文件路径
 	now := time.Now()
-	ext := filepath.Ext(originalName)
-	if ext == "" {
-		ext = ".mp3"
-	}
 
-	fileName := fmt.Sprintf("%d_%d%s", ticketID, now.UnixMilli(), ext)
 	objectKey := fmt.Sprintf("recordings/%d/%02d/%02d/%s", now.Year(), now.Month(), now.Day(), fileName)
 
 	// 上传文件

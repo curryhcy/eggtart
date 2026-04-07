@@ -11,10 +11,13 @@ import (
 	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
+	oss "eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
 	"errors"
 	"fmt"
 	"html"
+	"io"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,6 +49,11 @@ type WorkbenchService interface {
 	CreateUpgradeTicket(*gin.Context, dto.WorkbenchUpgradeTicketRequest, *utils.Claims) (*dto.CreateTicketResp, error)
 	InboundCount(*gin.Context, string) (int, error) // 新增方法：统计手机号48小时内呼入已接通次数
 }
+
+const (
+	UNKNOW   = "unknow"
+	FILENAME = "DanTaskCall"
+)
 
 type workbenchService struct {
 	repo            dao.TaskCallRepository
@@ -917,19 +925,29 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			answerSeat = strings.TrimSpace(c.SeatName)
 		}
 
-		map3URL := ""
+		map3URL := strings.TrimSpace(c.RecordingURL)
 		mainID := strings.TrimSpace(c.MainID)
+		fetchedFromClink := false
 		if mainID != "" && c.CallStatus == 2 {
-			if cached, ok := recordURLCache[mainID]; ok {
-				map3URL = cached
-			} else {
-				url, recErr := utils.GetRecordFileURLByMainID(requestCtx, mainID)
-				if recErr != nil {
-					logger.Errorf(ctx, "GetCallHistoryByParam get record url failed: mainID=%s err=%v", mainID, recErr)
-					recordURLCache[mainID] = ""
+			if map3URL == "" {
+				if cached, ok := recordURLCache[mainID]; ok {
+					map3URL = cached
 				} else {
-					map3URL = url
-					recordURLCache[mainID] = url
+					url, recErr := utils.GetRecordFileURLByMainID(requestCtx, mainID)
+					fetchedFromClink = true
+					if recErr != nil {
+						logger.Errorf(ctx, "GetCallHistoryByParam get record url failed: mainID=%s err=%v", mainID, recErr)
+						recordURLCache[mainID] = ""
+					} else {
+						map3URL = strings.TrimSpace(url)
+						recordURLCache[mainID] = map3URL
+					}
+				}
+
+				// 仅当库内无录音URL且本次实际调用了clink并取到非空URL时，才异步上传OSS并回写。
+				if fetchedFromClink && map3URL != "" {
+					fileName := buildRecordingFileNameFromCall(c)
+					go s.uploadRecordToOSSAndBackfill(mainID, map3URL, fileName)
 				}
 			}
 		}
@@ -960,6 +978,83 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 	}
 
 	return items, total, nil
+}
+
+func (s *workbenchService) uploadRecordToOSSAndBackfill(mainID, recordURL, fileName string) {
+	defer func() {
+		if r := recover(); r != nil {
+			logger.Errorf(nil, "GetCallHistoryByParam async upload to OSS panic: mainID=%s err=%v", mainID, r)
+		}
+	}()
+
+	resp, err := http.Get(recordURL)
+	if err != nil {
+		logger.Errorf(nil, "GetCallHistoryByParam download record failed: mainID=%s err=%v", mainID, err)
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		logger.Errorf(nil, "GetCallHistoryByParam download record failed: mainID=%s status=%d", mainID, resp.StatusCode)
+		return
+	}
+
+	dataBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		logger.Errorf(nil, "GetCallHistoryByParam read record body failed: mainID=%s err=%v", mainID, err)
+		return
+	}
+
+	ossClient := oss.GetClient()
+	if ossClient == nil {
+		logger.Errorf(nil, "GetCallHistoryByParam OSS client is nil: mainID=%s", mainID)
+		return
+	}
+
+	var mainIDUint uint64
+	if id, parseErr := strconv.ParseUint(mainID, 10, 64); parseErr == nil {
+		mainIDUint = id
+	}
+
+	if strings.TrimSpace(fileName) == "" {
+		fileName = mainID + ".mp3"
+	}
+	ossURL, _, err := ossClient.UploadRecordingFromBytes(dataBytes, FILENAME, fileName, mainIDUint)
+	if err != nil {
+		logger.Errorf(nil, "GetCallHistoryByParam upload record to OSS failed: mainID=%s err=%v", mainID, err)
+		return
+	}
+
+	_, _ = s.getRepo().UpdateTaskCall(context.Background(), mainID, map[string]interface{}{
+		"recording_url":   ossURL,
+		"has_oss_storage": 1,
+	})
+}
+
+func buildRecordingFileNameFromCall(c model.TaskCall) string {
+	phone := strings.TrimSpace(c.CustomerPhone)
+	if phone == "" {
+		phone = strings.TrimSpace(c.CallerPhone)
+	}
+	if phone == "" {
+		phone = UNKNOW
+	}
+
+	callTime := time.Now().Format("200601021504")
+	if c.CallStartTime != nil {
+		callTime = c.CallStartTime.Format("200601021504")
+	}
+
+	seatName := strings.TrimSpace(c.SeatCode)
+	if seatName == "" {
+		seatName = UNKNOW
+	}
+	logger.Infof(nil, "GetCallHistoryByParam build recording file name: mainID=%s phone=%s callTime=%s seatName=%s", c.MainID, phone, callTime, seatName)
+
+	replacer := strings.NewReplacer("/", "_", "\\", "_", ":", "_", "*", "_", "?", "_", "\"", "_", "<", "_", ">", "_", "|", "_", " ", "_")
+	phone = replacer.Replace(phone)
+	seatName = replacer.Replace(seatName)
+
+	return fmt.Sprintf("%s-%s-%s.mp3", phone, callTime, seatName)
 }
 
 func dedupPhonesFromAssociationRows(seedIncoming string, rows []model.CallPhoneAssociation) []string {
