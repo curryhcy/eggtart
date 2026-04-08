@@ -127,8 +127,7 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 
 // EraseUserFacePhoto 管理员抹除指定用户的人脸底图
 // 鉴权：仅 username=admin 可操作
-// 参数：
-// - username: 被抹除用户的用户名（支持 query 或 form）
+// 请求体 JSON：{"username":"目标登录名"}
 func (c *CommonController) EraseUserFacePhoto(ctx *gin.Context) {
 	operator := strings.TrimSpace(ctx.GetString("username"))
 	if operator != "admin" {
@@ -136,10 +135,14 @@ func (c *CommonController) EraseUserFacePhoto(ctx *gin.Context) {
 		return
 	}
 
-	targetUsername := strings.TrimSpace(ctx.Query("username"))
-	if targetUsername == "" {
-		targetUsername = strings.TrimSpace(ctx.PostForm("username"))
+	var body struct {
+		Username string `json:"username" binding:"required"`
 	}
+	if err := ctx.ShouldBindJSON(&body); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求体须为 JSON 且包含 username"))
+		return
+	}
+	targetUsername := strings.TrimSpace(body.Username)
 	if targetUsername == "" {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "username 不能为空"))
 		return
