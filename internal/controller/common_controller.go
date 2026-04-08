@@ -125,6 +125,47 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 	}))
 }
 
+// EraseUserFacePhoto 管理员抹除指定用户的人脸底图
+// 鉴权：仅 username=admin 可操作
+// 参数：
+// - username: 被抹除用户的用户名（支持 query 或 form）
+func (c *CommonController) EraseUserFacePhoto(ctx *gin.Context) {
+	operator := strings.TrimSpace(ctx.GetString("username"))
+	if operator != "admin" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeForbidden, "仅管理员可操作"))
+		return
+	}
+
+	targetUsername := strings.TrimSpace(ctx.Query("username"))
+	if targetUsername == "" {
+		targetUsername = strings.TrimSpace(ctx.PostForm("username"))
+	}
+	if targetUsername == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "username 不能为空"))
+		return
+	}
+
+	reqCtx := ctx.Request.Context()
+	userRepo := dao.NewUserRepository(database.GetDB())
+	user, err := userRepo.FindByUsername(reqCtx, targetUsername)
+	if err != nil || user == nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "用户不存在"))
+		return
+	}
+
+	user.UserPhoto = ""
+	if err := userRepo.Update(reqCtx, user); err != nil {
+		logger.Errorf(ctx, "erase user face photo failed: username=%s err=%v", targetUsername, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "抹除失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]any{
+		"username": targetUsername,
+		"erased":   true,
+	}))
+}
+
 // QRCode 生成二维码（返回 image/png）
 // GET /api/v1/qrcode?username=xxx
 func (c *CommonController) QRCode(ctx *gin.Context) {

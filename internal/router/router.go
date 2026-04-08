@@ -293,6 +293,7 @@ func commonRoutes(group *gin.RouterGroup, ctrl *controller.CommonController) {
 	common := group.Group("/common")
 	{
 		common.POST("/file/upload", ctrl.UploadFile)
+		common.POST("/face/erase", ctrl.EraseUserFacePhoto)
 	}
 }
 
