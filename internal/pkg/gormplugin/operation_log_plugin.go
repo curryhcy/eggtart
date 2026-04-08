@@ -106,7 +106,14 @@ func (p *OperationLogPlugin) afterCreate(db *gorm.DB) {
 	log.Debug().Str("operator_name", logCtx.OperatorName).Msg("operation_log afterCreate logCtx ok")
 
 	// 获取可日志记录的模型（增强类型处理）
-	loggables := p.extractLoggables(db.Statement.Dest)
+	// 优先使用 Model（Create/Update/Save 操作），其次使用 Dest（Find 操作）
+	var target interface{}
+	if db.Statement.Model != nil {
+		target = db.Statement.Model
+	} else {
+		target = db.Statement.Dest
+	}
+	loggables := p.extractLoggables(target)
 	log.Debug().Int("loggables_count", len(loggables)).Msg("operation_log afterCreate extractLoggables")
 	for _, loggable := range loggables {
 		log.Debug().
