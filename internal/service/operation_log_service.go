@@ -622,7 +622,7 @@ func (s *OperationLogService) getStatusName(status interface{}) string {
 func (s *OperationLogService) generateFeedbackOperationDesc(log *model.OperationLog) string {
 	switch log.Action {
 	case model.LogActionCreate:
-		return "追加工单"
+		return "追加反馈"
 	case model.LogActionUpdate:
 		return "修改反馈"
 	case model.LogActionDelete:
