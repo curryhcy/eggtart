@@ -107,14 +107,28 @@ func (p *OperationLogPlugin) afterCreate(db *gorm.DB) {
 
 	// 获取可日志记录的模型（增强类型处理）
 	// 优先使用 Model（Create/Update/Save 操作），其次使用 Dest（Find 操作）
+	log.Debug().
+		Bool("model_nil", db.Statement.Model == nil).
+		Bool("dest_nil", db.Statement.Dest == nil).
+		Msg("operation_log afterCreate check source")
+	
 	var target interface{}
 	if db.Statement.Model != nil {
 		target = db.Statement.Model
+		log.Debug().Str("source", "Model").Msg("operation_log afterCreate use source")
 	} else {
 		target = db.Statement.Dest
+		log.Debug().Str("source", "Dest").Msg("operation_log afterCreate use source")
 	}
+	
 	loggables := p.extractLoggables(target)
 	log.Debug().Int("loggables_count", len(loggables)).Msg("operation_log afterCreate extractLoggables")
+	
+	if len(loggables) == 0 {
+		log.Debug().Msg("operation_log afterCreate skipped: no loggables found")
+		return
+	}
+	
 	for _, loggable := range loggables {
 		log.Debug().
 			Str("biz_id", loggable.GetBizID()).
@@ -122,6 +136,8 @@ func (p *OperationLogPlugin) afterCreate(db *gorm.DB) {
 			Msg("operation_log afterCreate createLog")
 		p.createLog(loggable, logCtx, model.LogActionCreate, "")
 	}
+	
+	log.Debug().Msg("operation_log afterCreate completed")
 }
 
 // extractLoggables 从 Dest 中提取 Loggable 对象
@@ -335,10 +351,18 @@ func (p *OperationLogPlugin) isOperationLogTable(tableName string) bool {
 }
 
 // sendLog 发送日志到通道
-func (p *OperationLogPlugin) sendLog(log *model.OperationLog) {
+func (p *OperationLogPlugin) sendLog(operationLog *model.OperationLog) {
+	log.Debug().
+		Str("module", string(operationLog.Module)).
+		Str("biz_id", operationLog.BizID).
+		Str("action", operationLog.Action.GetActionName()).
+		Msg("operation_log sendLog")
+	
 	select {
-	case p.logChan <- log:
+	case p.logChan <- operationLog:
+		log.Debug().Msg("operation_log sendLog: sent to channel")
 	default:
+		log.Warn().Msg("operation_log sendLog: channel full, log dropped")
 		// 通道满了，丢弃日志（可以改为记录到文件或告警）
 	}
 }
@@ -390,12 +414,16 @@ func (p *OperationLogPlugin) flush(logs []*model.OperationLog) {
 		return
 	}
 
+	log.Debug().Int("count", len(logs)).Msg("operation_log flush start")
+
 	// TODO: 这里需要获取数据库连接并批量插入
 	// 由于插件无法直接访问 DAO，可以通过全局变量或回调函数方式实现
 	// 简化起见，这里直接调用全局的日志插入方法
-	for _, log := range logs {
-		GlobalLogInserter.Insert(log)
+	for _, operationLog := range logs {
+		GlobalLogInserter.Insert(operationLog)
 	}
+	
+	log.Debug().Int("count", len(logs)).Msg("operation_log flush completed")
 }
 
 // calculateDiff 计算数据差异
