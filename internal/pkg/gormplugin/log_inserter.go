@@ -7,6 +7,7 @@ import (
 
 	"eggtart-backend/internal/model"
 
+	"github.com/rs/zerolog/log"
 	"gorm.io/gorm"
 )
 
@@ -130,18 +131,23 @@ func (a *AsyncLogInserter) Flush() {
 	a.buffer = a.buffer[:0]
 	a.mutex.Unlock()
 
+	log.Debug().Int("count", len(logs)).Msg("operation_log flush start")
+
 	// 批量插入
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	if err := a.db.WithContext(ctx).CreateInBatches(logs, 100).Error; err != nil {
+		log.Error().Err(err).Int("count", len(logs)).Msg("operation_log flush batch failed")
 		// 批量失败，逐条尝试
-		for _, log := range logs {
+		for _, operationLog := range logs {
 			//nolint:staticcheck
-			if err := a.db.WithContext(ctx).Create(log).Error; err != nil {
-				// 记录失败，可以写入本地文件兜底
+			if err := a.db.WithContext(ctx).Create(operationLog).Error; err != nil {
+				log.Error().Err(err).Str("biz_id", operationLog.BizID).Msg("operation_log flush single failed")
 			}
 		}
+	} else {
+		log.Debug().Int("count", len(logs)).Msg("operation_log flush success")
 	}
 }
 
