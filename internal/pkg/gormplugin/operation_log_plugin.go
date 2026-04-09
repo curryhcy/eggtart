@@ -111,7 +111,7 @@ func (p *OperationLogPlugin) afterCreate(db *gorm.DB) {
 		Bool("model_nil", db.Statement.Model == nil).
 		Bool("dest_nil", db.Statement.Dest == nil).
 		Msg("operation_log afterCreate check source")
-	
+
 	var target interface{}
 	if db.Statement.Model != nil {
 		target = db.Statement.Model
@@ -120,15 +120,15 @@ func (p *OperationLogPlugin) afterCreate(db *gorm.DB) {
 		target = db.Statement.Dest
 		log.Debug().Str("source", "Dest").Msg("operation_log afterCreate use source")
 	}
-	
+
 	loggables := p.extractLoggables(target)
 	log.Debug().Int("loggables_count", len(loggables)).Msg("operation_log afterCreate extractLoggables")
-	
+
 	if len(loggables) == 0 {
 		log.Debug().Msg("operation_log afterCreate skipped: no loggables found")
 		return
 	}
-	
+
 	for _, loggable := range loggables {
 		log.Debug().
 			Str("biz_id", loggable.GetBizID()).
@@ -136,7 +136,7 @@ func (p *OperationLogPlugin) afterCreate(db *gorm.DB) {
 			Msg("operation_log afterCreate createLog")
 		p.createLog(loggable, logCtx, model.LogActionCreate, "")
 	}
-	
+
 	log.Debug().Msg("operation_log afterCreate completed")
 }
 
@@ -166,7 +166,7 @@ func (p *OperationLogPlugin) extractLoggables(dest interface{}) []model.Loggable
 		}
 		destVal = destVal.Elem()
 		log.Debug().Str("deref_kind", destVal.Kind().String()).Msg("operation_log extractLoggables deref")
-		
+
 		// 每解引用一层后尝试断言（指针接收者方法）
 		if destVal.CanInterface() {
 			if l, ok := destVal.Interface().(model.Loggable); ok {
@@ -219,13 +219,14 @@ func (p *OperationLogPlugin) extractLoggables(dest interface{}) []model.Loggable
 // createLog 创建日志记录
 func (p *OperationLogPlugin) createLog(loggable model.Loggable, logCtx *LogContext, action model.LogAction, beforeData string) {
 	afterJSON, _ := json.Marshal(loggable)
+	afterData := string(afterJSON)
 
 	log := &model.OperationLog{
 		Module:        loggable.GetModule(),
 		Action:        action,
 		BizID:         loggable.GetBizID(),
 		BizNo:         loggable.GetBizNo(),
-		AfterData:     string(afterJSON),
+		AfterData:     &afterData,
 		OperatorID:    logCtx.OperatorID,
 		OperatorName:  logCtx.OperatorName,
 		IPAddress:     logCtx.IPAddress,
@@ -237,7 +238,7 @@ func (p *OperationLogPlugin) createLog(loggable model.Loggable, logCtx *LogConte
 	}
 
 	if beforeData != "" {
-		log.BeforeData = beforeData
+		log.BeforeData = &beforeData
 	}
 
 	p.sendLog(log)
@@ -280,15 +281,14 @@ func (p *OperationLogPlugin) afterUpdate(db *gorm.DB) {
 // createUpdateLog 创建更新日志记录
 func (p *OperationLogPlugin) createUpdateLog(loggable model.Loggable, logCtx *LogContext, beforeData string, diffData string) {
 	afterJSON, _ := json.Marshal(loggable)
+	afterData := string(afterJSON)
 
 	log := &model.OperationLog{
 		Module:        loggable.GetModule(),
 		Action:        model.LogActionUpdate,
 		BizID:         loggable.GetBizID(),
 		BizNo:         loggable.GetBizNo(),
-		BeforeData:    beforeData,
-		AfterData:     string(afterJSON),
-		DiffData:      diffData,
+		AfterData:     &afterData,
 		OperatorID:    logCtx.OperatorID,
 		OperatorName:  logCtx.OperatorName,
 		IPAddress:     logCtx.IPAddress,
@@ -297,6 +297,13 @@ func (p *OperationLogPlugin) createUpdateLog(loggable model.Loggable, logCtx *Lo
 		RequestMethod: logCtx.RequestMethod,
 		Status:        1,
 		CreatedAt:     time.Now(),
+	}
+
+	if beforeData != "" {
+		log.BeforeData = &beforeData
+	}
+	if diffData != "" {
+		log.DiffData = &diffData
 	}
 
 	p.sendLog(log)
@@ -327,13 +334,14 @@ func (p *OperationLogPlugin) afterDelete(db *gorm.DB) {
 // createDeleteLog 创建删除日志记录
 func (p *OperationLogPlugin) createDeleteLog(loggable model.Loggable, logCtx *LogContext) {
 	beforeJSON, _ := json.Marshal(loggable)
+	beforeData := string(beforeJSON)
 
 	log := &model.OperationLog{
 		Module:        loggable.GetModule(),
 		Action:        model.LogActionDelete,
 		BizID:         loggable.GetBizID(),
 		BizNo:         loggable.GetBizNo(),
-		BeforeData:    string(beforeJSON),
+		BeforeData:    &beforeData,
 		OperatorID:    logCtx.OperatorID,
 		OperatorName:  logCtx.OperatorName,
 		IPAddress:     logCtx.IPAddress,
@@ -371,7 +379,7 @@ func (p *OperationLogPlugin) sendLog(operationLog *model.OperationLog) {
 		Str("biz_id", operationLog.BizID).
 		Str("action", operationLog.Action.GetActionName()).
 		Msg("operation_log sendLog")
-	
+
 	select {
 	case p.logChan <- operationLog:
 		log.Debug().Msg("operation_log sendLog: sent to channel")
@@ -436,7 +444,7 @@ func (p *OperationLogPlugin) flush(logs []*model.OperationLog) {
 	for _, operationLog := range logs {
 		GlobalLogInserter.Insert(operationLog)
 	}
-	
+
 	log.Debug().Int("count", len(logs)).Msg("operation_log flush completed")
 }
 

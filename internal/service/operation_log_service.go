@@ -43,13 +43,14 @@ type LogContext struct {
 // CreateLog 创建操作日志
 func (s *OperationLogService) CreateLog(ctx context.Context, module model.LogModule, action model.LogAction, bizID, bizNo string, afterData interface{}, logCtx *LogContext) error {
 	afterJSON, _ := json.Marshal(afterData)
+	afterDataStr := string(afterJSON)
 
 	log := &model.OperationLog{
 		Module:        module,
 		Action:        action,
 		BizID:         bizID,
 		BizNo:         bizNo,
-		AfterData:     string(afterJSON),
+		AfterData:     &afterDataStr,
 		OperatorID:    logCtx.OperatorID,
 		OperatorName:  logCtx.OperatorName,
 		IPAddress:     logCtx.IPAddress,
@@ -69,14 +70,16 @@ func (s *OperationLogService) UpdateLog(ctx context.Context, module model.LogMod
 	afterJSON, _ := json.Marshal(afterData)
 	diffJSON := s.calculateDiff(beforeData, afterData)
 
+	beforeDataStr := string(beforeJSON)
+	afterDataStr := string(afterJSON)
+
 	log := &model.OperationLog{
 		Module:        module,
 		Action:        model.LogActionUpdate,
 		BizID:         bizID,
 		BizNo:         bizNo,
-		BeforeData:    string(beforeJSON),
-		AfterData:     string(afterJSON),
-		DiffData:      diffJSON,
+		BeforeData:    &beforeDataStr,
+		AfterData:     &afterDataStr,
 		OperatorID:    logCtx.OperatorID,
 		OperatorName:  logCtx.OperatorName,
 		IPAddress:     logCtx.IPAddress,
@@ -87,19 +90,24 @@ func (s *OperationLogService) UpdateLog(ctx context.Context, module model.LogMod
 		CreatedAt:     time.Now(),
 	}
 
+	if diffJSON != "" {
+		log.DiffData = &diffJSON
+	}
+
 	return s.dao.Create(ctx, log)
 }
 
 // DeleteLog 删除操作日志
 func (s *OperationLogService) DeleteLog(ctx context.Context, module model.LogModule, bizID, bizNo string, beforeData interface{}, logCtx *LogContext) error {
 	beforeJSON, _ := json.Marshal(beforeData)
+	beforeDataStr := string(beforeJSON)
 
 	log := &model.OperationLog{
 		Module:        module,
 		Action:        model.LogActionDelete,
 		BizID:         bizID,
 		BizNo:         bizNo,
-		BeforeData:    string(beforeJSON),
+		BeforeData:    &beforeDataStr,
 		OperatorID:    logCtx.OperatorID,
 		OperatorName:  logCtx.OperatorName,
 		IPAddress:     logCtx.IPAddress,
@@ -206,9 +214,9 @@ func (s *OperationLogService) convertToDTO(log *model.OperationLog) dto.Operatio
 		OperatorID:    log.OperatorID,
 		OperatorName:  log.OperatorName,
 		OperationDesc: s.generateOperationDesc(log),
-		BeforeData:    log.BeforeData,
-		AfterData:     log.AfterData,
-		DiffData:      log.DiffData,
+		BeforeData:    ptrToString(log.BeforeData),
+		AfterData:     ptrToString(log.AfterData),
+		DiffData:      ptrToString(log.DiffData),
 		IPAddress:     log.IPAddress,
 		RequestURL:    log.RequestURL,
 		CreatedAt:     log.CreatedAt.Format("2006-01-02 15:04:05"),
@@ -241,12 +249,26 @@ func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) stri
 	}
 }
 
+// ptrToString 将 *string 转换为 string，nil 时返回空字符串
+func ptrToString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 // convertToDetailDTO 转换为详情DTO
 func (s *OperationLogService) convertToDetailDTO(log *model.OperationLog) *dto.OperationLogDetailResp {
 	var beforeData, afterData, diffData map[string]interface{}
-	json.Unmarshal([]byte(log.BeforeData), &beforeData) //nolint:errcheck
-	json.Unmarshal([]byte(log.AfterData), &afterData)   //nolint:errcheck
-	json.Unmarshal([]byte(log.DiffData), &diffData)     //nolint:errcheck
+	if log.BeforeData != nil {
+		json.Unmarshal([]byte(*log.BeforeData), &beforeData) //nolint:errcheck
+	}
+	if log.AfterData != nil {
+		json.Unmarshal([]byte(*log.AfterData), &afterData) //nolint:errcheck
+	}
+	if log.DiffData != nil {
+		json.Unmarshal([]byte(*log.DiffData), &diffData) //nolint:errcheck
+	}
 
 	return &dto.OperationLogDetailResp{
 		LogID:         log.ID,
@@ -335,20 +357,23 @@ func (s *OperationLogService) generateTicketOperationDesc(log *model.OperationLo
 }
 
 // generateTicketCreateDesc 生成创建工单描述
+//
 //nolint:mnd
 func (s *OperationLogService) generateTicketCreateDesc(log *model.OperationLog) string {
 	// 解析after_data获取创建详情
 	var afterData map[string]interface{}
-	if err := json.Unmarshal([]byte(log.AfterData), &afterData); err == nil {
-		// 根据来源显示不同描述
-		if source, ok := afterData["Source"]; ok {
-			switch source {
-			case float64(1), "1":
-				return "一线工作台升级"
-			case float64(2), "2":
-				return "系统创建工单"
-			case float64(3), "3":
-				return "手动创建工单"
+	if log.AfterData != nil {
+		if err := json.Unmarshal([]byte(*log.AfterData), &afterData); err == nil {
+			// 根据来源显示不同描述
+			if source, ok := afterData["Source"]; ok {
+				switch source {
+				case float64(1), "1":
+					return "一线工作台升级"
+				case float64(2), "2":
+					return "系统创建工单"
+				case float64(3), "3":
+					return "手动创建工单"
+				}
 			}
 		}
 	}
@@ -356,58 +381,61 @@ func (s *OperationLogService) generateTicketCreateDesc(log *model.OperationLog) 
 }
 
 // generateTicketUpdateDesc 生成工单更新描述
+//
 //nolint:mnd
 func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) string {
 	// 解析diff_data获取具体变更内容
 	var diff map[string]interface{}
-	if err := json.Unmarshal([]byte(log.DiffData), &diff); err == nil {
-		// 根据变更字段生成描述
-		if assigneeDiff, ok := diff["AssigneeID"]; ok {
-			assigneeMap, ok := assigneeDiff.(map[string]interface{})
-			if ok {
-				afterAssignee := assigneeMap["after"]
-				if afterAssignee != nil && afterAssignee != "" {
-					return fmt.Sprintf("工单分配坐席：%v", afterAssignee)
-				}
-			}
-			return "分配工单"
-		}
-		if suspendDiff, ok := diff["SuspendType"]; ok {
-			suspendMap, ok := suspendDiff.(map[string]interface{})
-			if ok {
-				afterSuspend := suspendMap["after"]
-				if afterSuspend != nil && afterSuspend != float64(0) {
-					// 解析挂起原因
-					suspendReason := ""
-					if reasonDiff, ok := diff["SuspendReason"]; ok {
-						reasonMap, _ := reasonDiff.(map[string]interface{})
-						suspendReason, _ = reasonMap["after"].(string)
+	if log.DiffData != nil {
+		if err := json.Unmarshal([]byte(*log.DiffData), &diff); err == nil {
+			// 根据变更字段生成描述
+			if assigneeDiff, ok := diff["AssigneeID"]; ok {
+				assigneeMap, ok := assigneeDiff.(map[string]interface{})
+				if ok {
+					afterAssignee := assigneeMap["after"]
+					if afterAssignee != nil && afterAssignee != "" {
+						return fmt.Sprintf("工单分配坐席：%v", afterAssignee)
 					}
-					suspendTypeName := s.getSuspendTypeName(afterSuspend)
-				if suspendReason != "" {
-					return fmt.Sprintf("挂起类型：%s\n挂起原因：%s", suspendTypeName, suspendReason)
 				}
-				return fmt.Sprintf("挂起类型：%s", suspendTypeName)
-				}
+				return "分配工单"
 			}
-			// 解挂操作
-			return "解挂工单"
-		}
-		if statusDiff, ok := diff["Status"]; ok {
-			statusMap, ok := statusDiff.(map[string]interface{})
-			if ok {
-				beforeStatus := statusMap["before"]
-				afterStatus := statusMap["after"]
-				// 检查是否是关闭操作
-				if afterStatus == float64(5) || afterStatus == "5" {
-					return s.generateTicketCloseDesc(log)
+			if suspendDiff, ok := diff["SuspendType"]; ok {
+				suspendMap, ok := suspendDiff.(map[string]interface{})
+				if ok {
+					afterSuspend := suspendMap["after"]
+					if afterSuspend != nil && afterSuspend != float64(0) {
+						// 解析挂起原因
+						suspendReason := ""
+						if reasonDiff, ok := diff["SuspendReason"]; ok {
+							reasonMap, _ := reasonDiff.(map[string]interface{})
+							suspendReason, _ = reasonMap["after"].(string)
+						}
+						suspendTypeName := s.getSuspendTypeName(afterSuspend)
+						if suspendReason != "" {
+							return fmt.Sprintf("挂起类型：%s\n挂起原因：%s", suspendTypeName, suspendReason)
+						}
+						return fmt.Sprintf("挂起类型：%s", suspendTypeName)
+					}
 				}
-				return fmt.Sprintf("工单状态变更：%v → %v", s.getStatusName(beforeStatus), s.getStatusName(afterStatus))
+				// 解挂操作
+				return "解挂工单"
 			}
-			return "修改工单状态"
+			if statusDiff, ok := diff["Status"]; ok {
+				statusMap, ok := statusDiff.(map[string]interface{})
+				if ok {
+					beforeStatus := statusMap["before"]
+					afterStatus := statusMap["after"]
+					// 检查是否是关闭操作
+					if afterStatus == float64(5) || afterStatus == "5" {
+						return s.generateTicketCloseDesc(log)
+					}
+					return fmt.Sprintf("工单状态变更：%v → %v", s.getStatusName(beforeStatus), s.getStatusName(afterStatus))
+				}
+				return "修改工单状态"
+			}
+			// 其他字段变更，展示具体修改内容
+			return s.generateFieldChangesDesc(diff)
 		}
-		// 其他字段变更，展示具体修改内容
-		return s.generateFieldChangesDesc(diff)
 	}
 	return "修改工单"
 }
@@ -502,6 +530,7 @@ func (s *OperationLogService) getFieldChineseName(fieldName string) string {
 }
 
 // formatFieldValue 格式化字段值
+//
 //nolint:mnd
 func (s *OperationLogService) formatFieldValue(fieldName string, value interface{}) string {
 	if value == nil {
@@ -541,19 +570,22 @@ func (s *OperationLogService) formatFieldValue(fieldName string, value interface
 func (s *OperationLogService) generateTicketCloseDesc(log *model.OperationLog) string {
 	// 解析after_data获取关闭详情
 	var afterData map[string]interface{}
-	if err := json.Unmarshal([]byte(log.AfterData), &afterData); err == nil {
-		closeReason := ""
-		if reason, ok := afterData["CloseReason"]; ok {
-			closeReason = fmt.Sprintf("%v", reason)
-		}
-		if closeReason != "" {
-			return fmt.Sprintf("完结工单\n关闭原因：%s", closeReason)
+	if log.AfterData != nil {
+		if err := json.Unmarshal([]byte(*log.AfterData), &afterData); err == nil {
+			closeReason := ""
+			if reason, ok := afterData["CloseReason"]; ok {
+				closeReason = fmt.Sprintf("%v", reason)
+			}
+			if closeReason != "" {
+				return fmt.Sprintf("完结工单\n关闭原因：%s", closeReason)
+			}
 		}
 	}
 	return "完结工单"
 }
 
 // getSuspendTypeName 获取挂起类型名称
+//
 //nolint:mnd
 func (s *OperationLogService) getSuspendTypeName(suspendType interface{}) string {
 	switch suspendType {
@@ -567,6 +599,7 @@ func (s *OperationLogService) getSuspendTypeName(suspendType interface{}) string
 }
 
 // getStatusName 获取状态名称
+//
 //nolint:mnd
 func (s *OperationLogService) getStatusName(status interface{}) string {
 	switch status {
@@ -614,28 +647,31 @@ func (s *OperationLogService) generateTicketRecordOperationDesc(log *model.Opera
 }
 
 // generateTicketRecordCreateDesc 生成创建工单记录描述
+//
 //nolint:mnd
 func (s *OperationLogService) generateTicketRecordCreateDesc(log *model.OperationLog) string {
 	// 解析after_data获取记录详情
 	var afterData map[string]interface{}
-	if err := json.Unmarshal([]byte(log.AfterData), &afterData); err == nil {
-		recordType := ""
-		if rt, ok := afterData["RecordType"]; ok {
-			switch rt {
-			case float64(1), "1":
-				recordType = "手动记录"
-			case float64(2), "2":
-				recordType = "上传录音"
-			case float64(3), "3":
-				recordType = recordTypeOutboundCall
+	if log.AfterData != nil {
+		if err := json.Unmarshal([]byte(*log.AfterData), &afterData); err == nil {
+			recordType := ""
+			if rt, ok := afterData["RecordType"]; ok {
+				switch rt {
+				case float64(1), "1":
+					recordType = "手动记录"
+				case float64(2), "2":
+					recordType = "上传录音"
+				case float64(3), "3":
+					recordType = recordTypeOutboundCall
+				}
 			}
-		}
-		if recordType != "" {
-			// 外呼单独展示，其他显示"添加服务记录"
-			if recordType == recordTypeOutboundCall {
-				return "外呼"
+			if recordType != "" {
+				// 外呼单独展示，其他显示"添加服务记录"
+				if recordType == recordTypeOutboundCall {
+					return "外呼"
+				}
+				return fmt.Sprintf("添加工单记录\n类型：%s", recordType)
 			}
-			return fmt.Sprintf("添加工单记录\n类型：%s", recordType)
 		}
 	}
 	return "外呼/保存记录"
@@ -645,57 +681,60 @@ func (s *OperationLogService) generateTicketRecordCreateDesc(log *model.Operatio
 func (s *OperationLogService) generateTicketRecordUpdateDesc(log *model.OperationLog) string {
 	// 解析diff_data获取变更详情
 	var diff map[string]interface{}
-	if err := json.Unmarshal([]byte(log.DiffData), &diff); err == nil {
-		// 检查是否有服务分类变更
-		if categoryDiff, ok := diff["ServiceCategoryID"]; ok {
-			categoryMap, _ := categoryDiff.(map[string]interface{})
-			beforeCategory := categoryMap["before"]
-			afterCategory := categoryMap["after"]
-			return fmt.Sprintf("编辑服务分类\n变更为：%v → %v", beforeCategory, afterCategory)
-		}
-
-		// 检查记录类型变更
-		if typeDiff, ok := diff["RecordType"]; ok {
-			typeMap, _ := typeDiff.(map[string]interface{})
-			beforeType := typeMap["before"]
-			afterType := typeMap["after"]
-			beforeTypeName := s.getRecordTypeName(beforeType)
-			afterTypeName := s.getRecordTypeName(afterType)
-			return fmt.Sprintf("编辑工单记录\n变更为：%s → %s", beforeTypeName, afterTypeName)
-		}
-
-		// 检查 Remark 变更
-		if remarkDiff, ok := diff["Remark"]; ok {
-			remarkMap, _ := remarkDiff.(map[string]interface{})
-			beforeRemark := remarkMap["before"]
-			afterRemark := remarkMap["after"]
-			beforeStr := fmt.Sprintf("%v", beforeRemark)
-			afterStr := fmt.Sprintf("%v", afterRemark)
-			if beforeStr == "" || beforeStr == "<nil>" {
-				return fmt.Sprintf("编辑工单记录\n人工记录：%s", afterStr)
+	if log.DiffData != nil {
+		if err := json.Unmarshal([]byte(*log.DiffData), &diff); err == nil {
+			// 检查是否有服务分类变更
+			if categoryDiff, ok := diff["ServiceCategoryID"]; ok {
+				categoryMap, _ := categoryDiff.(map[string]interface{})
+				beforeCategory := categoryMap["before"]
+				afterCategory := categoryMap["after"]
+				return fmt.Sprintf("编辑服务分类\n变更为：%v → %v", beforeCategory, afterCategory)
 			}
-			return fmt.Sprintf("编辑工单记录\n人工记录：%s 改为了 %s", beforeStr, afterStr)
-		}
 
-		// 其他字段变更
-		changes := []string{}
-		for field := range diff {
-			switch field {
-			case "Duration":
-				changes = append(changes, "通话时长")
-			case "RecordingURL":
-				changes = append(changes, "录音文件")
+			// 检查记录类型变更
+			if typeDiff, ok := diff["RecordType"]; ok {
+				typeMap, _ := typeDiff.(map[string]interface{})
+				beforeType := typeMap["before"]
+				afterType := typeMap["after"]
+				beforeTypeName := s.getRecordTypeName(beforeType)
+				afterTypeName := s.getRecordTypeName(afterType)
+				return fmt.Sprintf("编辑工单记录\n变更为：%s → %s", beforeTypeName, afterTypeName)
 			}
+
+			// 检查 Remark 变更
+			if remarkDiff, ok := diff["Remark"]; ok {
+				remarkMap, _ := remarkDiff.(map[string]interface{})
+				beforeRemark := remarkMap["before"]
+				afterRemark := remarkMap["after"]
+				beforeStr := fmt.Sprintf("%v", beforeRemark)
+				afterStr := fmt.Sprintf("%v", afterRemark)
+				if beforeStr == "" || beforeStr == "<nil>" {
+					return fmt.Sprintf("编辑工单记录\n人工记录：%s", afterStr)
+				}
+				return fmt.Sprintf("编辑工单记录\n人工记录：%s 改为了 %s", beforeStr, afterStr)
+			}
+
+			// 其他字段变更
+			changes := []string{}
+			for field := range diff {
+				switch field {
+				case "Duration":
+					changes = append(changes, "通话时长")
+				case "RecordingURL":
+					changes = append(changes, "录音文件")
+				}
+			}
+			if len(changes) > 0 {
+				return fmt.Sprintf("编辑工单记录\n变更为：%s", strings.Join(changes, "、"))
+			}
+			return "编辑服务记录"
 		}
-		if len(changes) > 0 {
-			return fmt.Sprintf("编辑工单记录\n变更为：%s", strings.Join(changes, "、"))
-		}
-		return "编辑服务记录"
 	}
 	return "修改工单记录"
 }
 
 // getRecordTypeName 获取记录类型名称
+//
 //nolint:mnd
 func (s *OperationLogService) getRecordTypeName(recordType interface{}) string {
 	switch recordType {

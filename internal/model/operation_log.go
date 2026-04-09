@@ -47,9 +47,9 @@ type OperationLog struct {
 	OperatorName string `json:"operator_name" gorm:"type:varchar(64);comment:操作人姓名"`
 
 	// 数据记录（使用JSON类型存储）
-	BeforeData string `json:"before_data" gorm:"type:json;comment:操作前数据（修改/删除时记录）"`
-	AfterData  string `json:"after_data" gorm:"type:json;comment:操作后数据（新增/修改时记录）"`
-	DiffData   string `json:"diff_data" gorm:"type:json;comment:变更内容差异（仅修改时记录，记录变更的字段）"`
+	BeforeData *string `json:"before_data" gorm:"type:json;comment:操作前数据（修改/删除时记录）"`
+	AfterData  *string `json:"after_data" gorm:"type:json;comment:操作后数据（新增/修改时记录）"`
+	DiffData   *string `json:"diff_data" gorm:"type:json;comment:变更内容差异（仅修改时记录，记录变更的字段）"`
 
 	// 请求信息
 	IPAddress     string `json:"ip_address" gorm:"type:varchar(64);comment:操作IP地址"`
