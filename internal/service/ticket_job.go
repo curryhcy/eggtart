@@ -156,17 +156,25 @@ func (s *ticketJobService) autoAssignTickets() {
 			assigneeName = "处理人" + string(rune(assignee.id))
 		}
 
-		// 分配工单
-		err := s.ticketRepo.Assign(ctx, ticket, assignee.id, assigneeName, uint(assignee.id))
+		// 保存原始数据用于日志记录（第一次保存：用于Assign）
+		originalTicket := *ticket
+
+		// 分配工单（使用 WithBeforeData 记录变更前数据）
+		assignCtx := gormplugin.WithBeforeData(ctx, &originalTicket)
+		err := s.ticketRepo.Assign(assignCtx, ticket, assignee.id, assigneeName, uint(assignee.id))
 		if err != nil {
 			logger.Errorf(nil, "自动分配工单失败, ticketId: %d, assigneeId: %d, err: %v",
 				ticket.ID, assignee.id, err)
 			continue
 		}
 
-		// 更新状态为待处理（自动分配不需要记录日志，直接更新状态）
+		// 保存分配后的状态（用于Update的before_data）
+		ticketAfterAssign := *ticket
+
+		// 更新状态为待处理（使用分配后的状态作为before_data）
 		ticket.Status = model.TicketStatusPending
-		if err := s.ticketRepo.Update(ctx, ticket); err != nil {
+		updateCtx := gormplugin.WithBeforeData(ctx, &ticketAfterAssign)
+		if err := s.ticketRepo.Update(updateCtx, ticket); err != nil {
 			logger.Errorf(nil, "更新工单状态失败, ticketId: %d, err: %v", ticket.ID, err)
 		}
 

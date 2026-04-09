@@ -225,6 +225,11 @@ func (s *OperationLogService) convertToDTO(log *model.OperationLog) dto.Operatio
 
 // getDisplayActionName 获取展示用的操作类型名称
 func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) string {
+	// 根据URL识别特殊操作
+	if strings.Contains(log.RequestURL, "batchAssign") {
+		return "批量分配工单"
+	}
+
 	// 根据模块和动作返回展示名称
 	switch log.Module {
 	case model.LogModuleTicket:
