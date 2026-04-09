@@ -429,6 +429,10 @@ func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) 
 					if afterStatus == float64(5) || afterStatus == "5" {
 						return s.generateTicketCloseDesc(log)
 					}
+					// 检查是否是从待分配(1)变为待处理(2)，这是分配操作
+					if (beforeStatus == float64(1) || beforeStatus == "1") && (afterStatus == float64(2) || afterStatus == "2") {
+						return "分配工单"
+					}
 					return fmt.Sprintf("工单状态变更：%v → %v", s.getStatusName(beforeStatus), s.getStatusName(afterStatus))
 				}
 				return "修改工单状态"
