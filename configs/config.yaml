@@ -26,7 +26,7 @@ doris:
 
 
 redis:
-  host:
+  host: 10.206.154.4
   port: 6379
   password: "REDACTED_REDIS_PASSWORD"
   db: 10
@@ -73,3 +73,8 @@ clinkcc:
   api_url: "https://api-sh.clink.cn"
   api_key: "REDACTED_CLINK_API_KEY"
   api_secret: "REDACTED_CLINK_API_SECRET"
+
+  # 人脸服务 HTTP（CompareResult JSON 与 face_check 对齐）
+facecheck:
+  compare_url: "https://eggtart-ai.tianjinzhaofa.cn/api/v1/face/compare"
+  detect_url: "https://eggtart-ai.tianjinzhaofa.cn/api/v1/face/detect"
