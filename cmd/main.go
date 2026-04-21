@@ -36,6 +36,13 @@ func main() {
 		defer database.CloseDB() //nolint:errcheck
 	}
 
+	if err := database.InitDorisDB(cfg); err != nil {
+		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to connect to doris: %v", err))
+		// 注意：这里不 panic，让应用继续启动
+	} else {
+		defer database.CloseDorisDB() //nolint:errcheck
+	}
+
 	// 初始化 Redis
 	if err := database.InitRedis(cfg); err != nil {
 		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to connect to redis: %v", err))
@@ -85,6 +92,7 @@ func main() {
 📡 Port: %d
 🔧 Mode: %s
 🖥️  Database: %s:%d
+📊 Doris: %s:%d
 🗃️  Redis: %s:%d
 ----------------------------------------
 🔍 Health Check Endpoints:
@@ -100,6 +108,8 @@ func main() {
 		cfg.Server.Mode,
 		cfg.Database.Host,
 		cfg.Database.Port,
+		cfg.Doris.Host,
+		cfg.Doris.Port,
 		cfg.Redis.Host,
 		cfg.Redis.Port,
 		cfg.Server.Port,

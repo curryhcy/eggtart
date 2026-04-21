@@ -15,26 +15,49 @@ database:
   max_idle_conns: 10
   max_open_conns: 100
 
+doris:
+  host: 10.206.172.10
+  port: 9030
+  username: milktea
+  password: "REDACTED_DORIS_PASSWORD"
+  dbname: wizard
+  max_idle_conns: 5
+  max_open_conns: 20
+
+
 redis:
-  host: 10.206.154.4
+  host:
   port: 6379
   password: "REDACTED_REDIS_PASSWORD"
   db: 10
 
-# database:
-#   host: 127.0.0.1
-#   port: 3306
-#   username: eggtart
-#   password: REDACTED_DB_PASSWORD
-#   dbname: eggtart
-#   max_idle_conns: 10
-#   max_open_conns: 100
-
-# redis:
-#   host: 127.0.0.1
-#   port: 6379
-#   password: "REDACTED_REDIS_PASSWORD"
-#   db: 10
+#
+##
+### 数据库配置
+#database:
+#  host: 127.0.0.1
+#  port: 33307
+#  username: eggtart
+#  password: REDACTED_DB_PASSWORD
+#  dbname: eggtart
+#  max_idle_conns: 10
+#  max_open_conns: 100
+#
+## Redis配置
+#redis:
+#  host: 127.0.0.1
+#  port: 6381
+#  password: "REDACTED_REDIS_PASSWORD"
+#  db: 10
+#
+#doris:
+#  host: 127.0.0.1
+#  port: 29030
+#  username: milktea
+#  password: "REDACTED_DORIS_PASSWORD"
+#  dbname: wizard
+#  max_idle_conns: 5
+#  max_open_conns: 20
 
 # 日志配置
 log:
@@ -50,9 +73,3 @@ clinkcc:
   api_url: "https://api-sh.clink.cn"
   api_key: "REDACTED_CLINK_API_KEY"
   api_secret: "REDACTED_CLINK_API_SECRET"
-
-# 人脸服务 HTTP（CompareResult JSON 与 face_check 对齐）
-facecheck:
-  compare_url: "https://eggtart-ai.tianjinzhaofa.cn/api/v1/face/compare"
-  detect_url: "https://eggtart-ai.tianjinzhaofa.cn/api/v1/face/detect"
-

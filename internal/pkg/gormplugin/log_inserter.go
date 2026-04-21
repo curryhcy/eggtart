@@ -141,7 +141,6 @@ func (a *AsyncLogInserter) Flush() {
 		log.Error().Err(err).Int("count", len(logs)).Msg("operation_log flush batch failed")
 		// 批量失败，逐条尝试
 		for _, operationLog := range logs {
-			//nolint:staticcheck
 			if err := a.db.WithContext(ctx).Create(operationLog).Error; err != nil {
 				log.Error().Err(err).Str("biz_id", operationLog.BizID).Msg("operation_log flush single failed")
 			}

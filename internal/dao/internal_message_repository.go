@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"eggtart-backend/internal/model"
+	"eggtart-backend/pkg/database"
 
 	"gorm.io/gorm"
 )
@@ -69,11 +70,15 @@ type InternalMessageRepository interface {
 }
 
 type internalMessageRepository struct {
-	db *gorm.DB
+	db      *gorm.DB
+	dorisDB *gorm.DB
 }
 
 func NewInternalMessageRepository(db *gorm.DB) InternalMessageRepository {
-	return &internalMessageRepository{db: db}
+	return &internalMessageRepository{
+		db:      db,
+		dorisDB: database.GetDorisDB(),
+	}
 }
 
 func (r *internalMessageRepository) RecycleTimeoutClaims(ctx context.Context, userID uint64, now time.Time, maxRetry int) error {
@@ -184,6 +189,9 @@ func (r *internalMessageRepository) ListUserMessages(ctx context.Context, filter
 	if filter.UserID == 0 {
 		return rows, 0, nil
 	}
+	// 联调用：异步查询新数据源 users 表，不影响原有站内信查询结果。
+	//go r.mockQueryNewUsers(context.Background())
+
 	now := time.Now()
 	query := r.db.WithContext(ctx).Table("t_internal_message_delivery d").
 		Joins("JOIN t_internal_message m ON m.message_id = d.message_id AND m.is_deleted = 0").
@@ -211,6 +219,21 @@ func (r *internalMessageRepository) ListUserMessages(ctx context.Context, filter
 	}
 	return rows, total, nil
 }
+
+//func (r *internalMessageRepository) mockQueryNewUsers(ctx context.Context) {
+//	if r.dorisDB == nil {
+//		return
+//	}
+//
+//	rows := make([]map[string]any, 0)
+//	if err := r.dorisDB.WithContext(ctx).
+//		Raw("select * from pay_cycle_payments order by id desc limit 1").
+//		Scan(&rows).Error; err != nil {
+//		logger.Errorf(nil, "ListUserMessages mock query new datasource users failed: %v", err)
+//		return
+//	}
+//	logger.Infof(nil, "ListUserMessages mock query new datasource users success, data=%+v", rows)
+//}
 
 func (r *internalMessageRepository) CreateMessageWithDeliveries(ctx context.Context, message *model.InternalMessage, deliveries []model.InternalMessageDelivery) error {
 	if message == nil || len(deliveries) == 0 {
@@ -332,6 +355,7 @@ func (r *internalMessageRepository) CreateAdminMessage(ctx context.Context, mess
 }
 
 // UpdateAdminMessage 更新管理员消息
+//
 //nolint:lll
 func (r *internalMessageRepository) UpdateAdminMessage(ctx context.Context, id uint64, messageType string, updates map[string]any, scopes []model.InternalMessageScopeDepartment, deliveries []model.InternalMessageDelivery) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

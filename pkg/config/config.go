@@ -12,6 +12,7 @@ type Config struct {
 	Server    ServerConfig    `mapstructure:"server"`
 	JWT       JWTConfig       `mapstructure:"jwt"`
 	Database  DatabaseConfig  `mapstructure:"database"`
+	Doris     DorisConfig     `mapstructure:"doris"`
 	Redis     RedisConfig     `mapstructure:"redis"`
 	Log       LogConfig       `mapstructure:"log"`
 	ClinkCC   ClinkCCConfig   `mapstructure:"clinkcc"`
@@ -29,6 +30,16 @@ type JWTConfig struct {
 }
 
 type DatabaseConfig struct {
+	Host         string `mapstructure:"host"`
+	Port         int    `mapstructure:"port"`
+	Username     string `mapstructure:"username"`
+	Password     string `mapstructure:"password"`
+	DBName       string `mapstructure:"dbname"`
+	MaxIdleConns int    `mapstructure:"max_idle_conns"`
+	MaxOpenConns int    `mapstructure:"max_open_conns"`
+}
+
+type DorisConfig struct {
 	Host         string `mapstructure:"host"`
 	Port         int    `mapstructure:"port"`
 	Username     string `mapstructure:"username"`
