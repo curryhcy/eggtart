@@ -17,7 +17,7 @@ const (
 	sendTemplateAPI = "https://sapi.tianjinzhaofa.cn/v1/external_sms/send_template"
 	apiSuccessCode  = 0
 
-	defaultSendPlatform  = "dahan"
+	defaultSendPlatform  = "zhutong"
 	defaultSMSSignature  = "华民保"
 	resetTemplateID      = 264
 	defaultBusinessScene = 57
