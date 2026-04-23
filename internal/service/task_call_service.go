@@ -554,19 +554,22 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 	// 仅在已接通时计算通话时长
 	//if taskCall != nil && taskCall.CallStatus == 2 {
 	// 通话时长计算 (秒)
-	if data.StartTime != 0 && data.EndTime != 0 {
-		start := int64(data.StartTime)
-		end := int64(data.EndTime)
-		if end > start {
-			updateData["duration_seconds"] = int(end - start)
-		}
-	}
 
-	if data.AnswerTime != 0 && data.EndTime != 0 {
-		answer := int64(data.AnswerTime)
-		end := int64(data.EndTime)
-		if end > answer {
-			updateData["connect_duration"] = int(end - answer)
+	if data.RecordFile != "" {
+		if data.StartTime != 0 && data.EndTime != 0 {
+			start := int64(data.StartTime)
+			end := int64(data.EndTime)
+			if end > start {
+				updateData["duration_seconds"] = int(end - start)
+			}
+		}
+
+		if data.AnswerTime != 0 && data.EndTime != 0 {
+			answer := int64(data.AnswerTime)
+			end := int64(data.EndTime)
+			if end > answer {
+				updateData["connect_duration"] = int(end - answer)
+			}
 		}
 	}
 	//}
