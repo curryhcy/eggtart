@@ -961,7 +961,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			CallTypeName:         enum.CallType(c.CallType).String(),
 			CallType:             c.CallType,
 			CallTime:             callTime,
-			CallDuration:         c.DurationSeconds,
+			CallDuration:         c.ConnectDuration,
 			AnswerStatus:         answerStatusName(c.CallStatus),
 			IncomingPhone:        incomingPhone,
 			AnswerSeat:           answerSeat,

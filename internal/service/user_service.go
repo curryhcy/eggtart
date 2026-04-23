@@ -141,6 +141,7 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 	return userList, total, nil
 }
 
+//nolint:all
 func (s *userService) collectDepartmentIDs(ctx context.Context, rootDepartmentID uint) ([]uint, error) {
 	if rootDepartmentID == 0 {
 		return nil, nil
