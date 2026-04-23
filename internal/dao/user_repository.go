@@ -91,10 +91,18 @@ func (r *userRepository) FindAllByParams(ctx context.Context, req dto.UserReques
 	var users []model.User
 	query := r.db.WithContext(ctx).Model(&model.User{}).Where("is_deleted = ?", 0)
 	if req.Name != "" {
-		query = query.Where("name LIKE ?", "%"+req.Name+"%")
+		query = query.Where("(username LIKE ? OR nickname LIKE ?)", "%"+req.Name+"%", "%"+req.Name+"%")
+	}
+	if req.Nickname != "" {
+		query = query.Where("nickname LIKE ?", "%"+req.Nickname+"%")
 	}
 	if req.Email != "" {
 		query = query.Where("email LIKE ?", "%"+req.Email+"%")
+	}
+	if len(req.DepartmentIDs) > 0 {
+		query = query.Where("department_id IN ?", req.DepartmentIDs)
+	} else if req.DepartmentID > 0 {
+		query = query.Where("department_id = ?", req.DepartmentID)
 	}
 	var total int64
 	err := query.Count(&total).Error

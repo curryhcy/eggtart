@@ -55,9 +55,12 @@ func (b BoolInt) MarshalJSON() ([]byte, error) {
 }
 
 type UserRequest struct {
-	PageReq PageReq `json:",inline"`
-	Name    string  `form:"name" json:"name"`
-	Email   string  `form:"email" json:"email"`
+	PageReq       PageReq `json:",inline"`
+	Name          string  `form:"name" json:"name"`
+	Nickname      string  `form:"nickname" json:"nickname"`
+	Email         string  `form:"email" json:"email"`
+	DepartmentID  uint    `form:"department_id" json:"department_id"`
+	DepartmentIDs []uint  `form:"-" json:"-"`
 }
 
 type UserCreateRequest struct {

@@ -49,6 +49,7 @@ type userService struct {
 	repo             dao.UserRepository
 	agentProfileRepo dao.AgentProfileRepository
 	roleRepo         dao.RoleRepository
+	departmentRepo   dao.DepartmentRepository
 	once             sync.Once
 }
 
@@ -72,12 +73,21 @@ func (s *userService) getRepo() dao.UserRepository {
 		s.repo = dao.NewUserRepository(database.GetDB())
 		s.agentProfileRepo = dao.NewAgentProfileRepository(database.GetDB())
 		s.roleRepo = dao.NewRoleRepository(database.GetDB())
+		s.departmentRepo = dao.NewDepartmentRepository(database.GetDB())
 	})
 	return s.repo
 }
 
 // GetAll 获取所有用户
 func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, int64, error) {
+	if req.DepartmentID > 0 {
+		departmentIDs, err := s.collectDepartmentIDs(ctx, req.DepartmentID)
+		if err != nil {
+			return nil, 0, err
+		}
+		req.DepartmentIDs = departmentIDs
+	}
+
 	users, total, err := s.getRepo().FindAllByParams(ctx, req)
 	if err != nil {
 		return nil, 0, err
@@ -129,6 +139,50 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 		})
 	}
 	return userList, total, nil
+}
+
+func (s *userService) collectDepartmentIDs(ctx context.Context, rootDepartmentID uint) ([]uint, error) {
+	if rootDepartmentID == 0 {
+		return nil, nil
+	}
+
+	// Ensure repositories are initialized.
+	s.getRepo()
+
+	departments, err := s.departmentRepo.FindAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	childrenByParent := make(map[uint][]uint, len(departments))
+	departmentExists := false
+	for _, department := range departments {
+		if department.ID == rootDepartmentID {
+			departmentExists = true
+		}
+		childrenByParent[department.ParentID] = append(childrenByParent[department.ParentID], department.ID)
+	}
+
+	if !departmentExists {
+		return []uint{rootDepartmentID}, nil
+	}
+
+	result := make([]uint, 0, 8)
+	queue := []uint{rootDepartmentID}
+	visited := make(map[uint]struct{}, 8)
+
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		if _, ok := visited[current]; ok {
+			continue
+		}
+		visited[current] = struct{}{}
+		result = append(result, current)
+		queue = append(queue, childrenByParent[current]...)
+	}
+
+	return result, nil
 }
 
 // GetSimpleList 获取所有用户（简洁版）
