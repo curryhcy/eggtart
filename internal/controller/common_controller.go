@@ -88,11 +88,11 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 	}
 
 	// 检查文件类型
-	contentType := header.Header.Get("Content-Type")
-	if !isAllowedFileType(contentType, fileType) {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "不支持的文件类型"))
-		return
-	}
+	//contentType := header.Header.Get("Content-Type")
+	//if !isAllowedFileType(contentType, fileType) {
+	//	ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "不支持的文件类型"))
+	//	return
+	//}
 
 	// 检查文件大小 (最大100MB)
 	const maxFileSize = 100 * 1024 * 1024
