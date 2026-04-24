@@ -494,6 +494,9 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 	if data.CustomerCity != "" {
 		updateData["customer_city"] = data.CustomerCity
 	}
+	if data.Hotline != "" {
+		updateData["trunk_number"] = data.Hotline
+	}
 
 	// 呼叫类型转换（Ti 的 callType 为 int）
 	switch data.CallType {
