@@ -60,8 +60,6 @@ func GetTaskCallService() TaskCallService {
 }
 
 // TiCallBackHandle 处理回调
-//
-//nolint:all
 func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req.TiCallBackReq) error {
 	time.Sleep(callbackUpdateDelay)
 	taskCall, exists, err := s.getTaskCallByMainUniqueId(ctx, callBackData.MainUniqueId)
@@ -264,13 +262,12 @@ func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData
 
 // createHangUpTaskCall 在挂机回调找不到主记录时，按回调数据兜底新建一条通话记录。
 //
-//nolint:mnd
+//nolint:maintidx,mnd
 func (s *taskCallService) createHangUpTaskCall(ctx context.Context, data req.TiCallHangUpReq) error {
 	mainID := strings.TrimSpace(data.MainUniqueId)
 	if mainID == "" {
 		return fmt.Errorf("mainUniqueId 不能为空")
 	}
-
 	// 参考 handleTaskCallCreation：从上下文 claims 获取 seatId/seatName，并尝试补充部门。
 	//seatID := ""
 	//seatName := ""
@@ -285,7 +282,6 @@ func (s *taskCallService) createHangUpTaskCall(ctx context.Context, data req.TiC
 	//		}
 	//	}
 	//}
-
 	callType := 1
 	switch data.CallType {
 	case "4":
@@ -347,15 +343,12 @@ func (s *taskCallService) createHangUpTaskCall(ctx context.Context, data req.TiC
 		// 计算队列到结果节点的秒数：
 		// - 已接通：bridgeTime - joinQueueTime
 		// - 未接通：endTime - joinQueueTime
-
 		if callStatus == 2 {
 			waitSeconds = diffTimestampSeconds(data.BridgeTime, data.JoinQueueTime)
 		} else {
 			waitSeconds = diffTimestampSeconds(data.EndTime, data.JoinQueueTime)
 		}
-
 	}
-
 	callerPhone := ""
 	calleePhone := ""
 	callerDisplay := ""
@@ -380,17 +373,7 @@ func (s *taskCallService) createHangUpTaskCall(ctx context.Context, data req.TiC
 	//if seatName == "" {
 	//	seatName = seatCode
 	//}
-
-	displayNumberType := 1
-	switch data.CustomerNumberType {
-	case "3":
-		displayNumberType = 2
-	default:
-		displayNumberType = 1
-	}
-
 	callStartTime := convertTimestampStringToTimePtr(data.StartTime)
-
 	callID := strings.TrimSpace(data.CallId)
 	taskCall := model.TaskCall{
 		MainID:       mainID,
@@ -411,9 +394,9 @@ func (s *taskCallService) createHangUpTaskCall(ctx context.Context, data req.TiC
 		WaitQueueDuration:   waitSeconds,
 		CallerDisplayNumber: strings.TrimSpace(callerDisplay),
 		CalleeDisplayNumber: strings.TrimSpace(calleeDisplay),
-		DisplayNumberType:   displayNumberType,
-		QueueNumber:         strings.TrimSpace(data.Queue),
-		Remark:              "兜底新建测试",
+		//DisplayNumberType:   displayNumberType,
+		QueueNumber: strings.TrimSpace(data.Queue),
+		Remark:      "兜底新建测试",
 	}
 
 	if err := s.repo.CreateTaskCall(ctx, taskCall); err != nil {
