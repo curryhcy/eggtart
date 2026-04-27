@@ -648,84 +648,84 @@ func reopenMultipartForUpload(h *multipart.FileHeader) (multipart.File, *multipa
 }
 
 // isAllowedFileType 检查是否为允许的文件类型
-func isAllowedFileType(contentType string, fileType string) bool {
-	switch fileType {
-	case "image":
-		allowedTypes := []string{
-			"image/jpeg",
-			"image/jpg",
-			"image/png",
-			"image/gif",
-			"image/webp",
-			"image/bmp",
-			"image/svg+xml",
-		}
-		for _, t := range allowedTypes {
-			if contentType == t {
-				return true
-			}
-		}
-		return false
-	case "audio":
-		allowedTypes := []string{
-			"audio/mpeg",
-			"audio/mp3",
-			"audio/wav",
-			"audio/wave",
-			"audio/x-wav",
-			"audio/ogg",
-			"audio/aac",
-			"audio/mp4",
-			"audio/m4a",
-			"application/octet-stream",
-		}
-		for _, t := range allowedTypes {
-			if contentType == t {
-				return true
-			}
-		}
-		return false
-	case "video":
-		allowedTypes := []string{
-			"video/mp4",
-			"video/mpeg",
-			"video/quicktime",
-			"video/x-msvideo",
-			"video/webm",
-			"video/ogg",
-		}
-		for _, t := range allowedTypes {
-			if contentType == t {
-				return true
-			}
-		}
-		return false
-	case "document":
-		allowedTypes := []string{
-			"application/pdf",
-			"application/msword",
-			"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-			"application/vnd.ms-excel",
-			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-			"application/vnd.ms-powerpoint",
-			"application/vnd.openxmlformats-officedocument.presentationml.presentation",
-			"text/plain",
-			"text/csv",
-			"application/zip",
-			"application/x-zip-compressed",
-			"application/x-rar-compressed",
-			"application/octet-stream",
-		}
-		for _, t := range allowedTypes {
-			if contentType == t {
-				return true
-			}
-		}
-		return false
-	case "other":
-		// 其他类型允许所有
-		return true
-	default:
-		return false
-	}
-}
+//func isAllowedFileType(contentType string, fileType string) bool {
+//	switch fileType {
+//	case "image":
+//		allowedTypes := []string{
+//			"image/jpeg",
+//			"image/jpg",
+//			"image/png",
+//			"image/gif",
+//			"image/webp",
+//			"image/bmp",
+//			"image/svg+xml",
+//		}
+//		for _, t := range allowedTypes {
+//			if contentType == t {
+//				return true
+//			}
+//		}
+//		return false
+//	case "audio":
+//		allowedTypes := []string{
+//			"audio/mpeg",
+//			"audio/mp3",
+//			"audio/wav",
+//			"audio/wave",
+//			"audio/x-wav",
+//			"audio/ogg",
+//			"audio/aac",
+//			"audio/mp4",
+//			"audio/m4a",
+//			"application/octet-stream",
+//		}
+//		for _, t := range allowedTypes {
+//			if contentType == t {
+//				return true
+//			}
+//		}
+//		return false
+//	case "video":
+//		allowedTypes := []string{
+//			"video/mp4",
+//			"video/mpeg",
+//			"video/quicktime",
+//			"video/x-msvideo",
+//			"video/webm",
+//			"video/ogg",
+//		}
+//		for _, t := range allowedTypes {
+//			if contentType == t {
+//				return true
+//			}
+//		}
+//		return false
+//	case "document":
+//		allowedTypes := []string{
+//			"application/pdf",
+//			"application/msword",
+//			"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+//			"application/vnd.ms-excel",
+//			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+//			"application/vnd.ms-powerpoint",
+//			"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+//			"text/plain",
+//			"text/csv",
+//			"application/zip",
+//			"application/x-zip-compressed",
+//			"application/x-rar-compressed",
+//			"application/octet-stream",
+//		}
+//		for _, t := range allowedTypes {
+//			if contentType == t {
+//				return true
+//			}
+//		}
+//		return false
+//	case "other":
+//		// 其他类型允许所有
+//		return true
+//	default:
+//		return false
+//	}
+//}

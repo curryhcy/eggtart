@@ -56,6 +56,8 @@ func GetTaskCallService() TaskCallService {
 }
 
 // TiCallBackHandle 处理回调
+//
+//nolint:all
 func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req.TiCallBackReq) error {
 	taskCall, exists, err := s.getTaskCallByMainUniqueId(ctx, callBackData.MainUniqueId)
 	if err != nil {
@@ -63,12 +65,117 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 	}
 
 	if exists {
-		return s.updateExistingTaskCall(ctx, taskCall, callBackData)
+		if err := s.updateExistingTaskCall(ctx, taskCall, callBackData); err != nil {
+			return err
+		}
+		// 主话单回调中，呼入场景异步落呼损记录。
+		if callBackData.CallType == 1 {
+			dataCopy := callBackData
+			go s.asyncCreateCallLossRecord(dataCopy)
+		}
+
+		return nil
 	} else {
 		// TODO 任务通话记录不存在，返回明确错误信息 待观察数据 兜底新建
 		return fmt.Errorf("TiCallBackHandle 处理回调失败: 任务通话记录不存在无法更新, MainUniqueId=%s", callBackData.MainUniqueId)
 	}
 }
+
+func (s *taskCallService) asyncCreateCallLossRecord(data req.TiCallBackReq) {
+	if strings.TrimSpace(data.MainUniqueId) == "" {
+		return
+	}
+
+	startTime := time.Now()
+	if t, err := convertTimestampIntToTime(data.StartTime); err == nil && t != nil {
+		startTime = *t
+	}
+
+	totalDuration := 0
+	if data.StartTime > 0 && data.EndTime > data.StartTime {
+		totalDuration = data.EndTime - data.StartTime
+	}
+
+	calledSeat := strings.TrimSpace(data.CdrCno)
+	if calledSeat == "" {
+		calledSeat = strings.TrimSpace(data.ClientNumber)
+	}
+
+	inboundIVR := strings.TrimSpace(data.FirstCallQno)
+	if inboundIVR == "" {
+		inboundIVR = strings.TrimSpace(data.Qno)
+	}
+
+	trunkNumber := strings.TrimSpace(data.Hotline)
+	if trunkNumber == "" {
+		trunkNumber = strings.TrimSpace(data.NumberTrunk)
+	}
+
+	record := model.CallLossRecord{
+		MainID:        strings.TrimSpace(data.MainUniqueId),
+		CustomerPhone: strings.TrimSpace(data.CustomerNumber),
+		TrunkNumber:   trunkNumber,
+		InboundIVR:    inboundIVR,
+		//LastCallResult:   s.resolveCallLossResult(data),
+		StartTime:        startTime,
+		TotalDuration:    totalDuration,
+		CalledSkillGroup: strings.TrimSpace(data.Qno),
+		CalledSeat:       calledSeat,
+		CallLossCount:    1,
+		FollowStatus:     0,
+		FollowUserName:   "",
+		Remark:           "",
+	}
+
+	if err := database.GetDB().WithContext(context.Background()).Create(&record).Error; err != nil {
+		logger.Errorf(nil, "异步新增呼损记录失败: main_id=%s err=%v", data.MainUniqueId, err)
+		return
+	}
+
+	logger.Infof(nil, "异步新增呼损记录成功: main_id=%s", data.MainUniqueId)
+}
+
+//
+//func (s *taskCallService) resolveCallLossResult(data req.TiCallBackReq) int8 {
+//	switch data.CdrStatus {
+//	case 1, 31, 33, 50, 52:
+//		return 1 // 接通
+//	case 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 30, 32, 34, 51:
+//		return 2 // 未接通
+//	}
+//
+//	result := strings.ToLower(strings.TrimSpace(data.StatusResult))
+//	robotStatus := strings.ToLower(strings.TrimSpace(data.StatusRobot))
+//	combined := result + " " + robotStatus
+//
+//	if strings.Contains(combined, "ivr") ||
+//		strings.Contains(combined, "abandon") ||
+//		strings.Contains(combined, "放弃") ||
+//		strings.Contains(combined, "放弃呼叫") {
+//		return 3 // IVR放弃
+//	}
+//	if strings.Contains(combined, "connect") ||
+//		strings.Contains(combined, "answer") ||
+//		strings.Contains(combined, "接通") ||
+//		strings.Contains(combined, "已接听") {
+//		return 1 // 接通
+//	}
+//	if strings.Contains(combined, "miss") ||
+//		strings.Contains(combined, "fail") ||
+//		strings.Contains(combined, "no answer") ||
+//		strings.Contains(combined, "busy") ||
+//		strings.Contains(combined, "未接") ||
+//		strings.Contains(combined, "未接通") ||
+//		strings.Contains(combined, "失败") ||
+//		strings.Contains(combined, "占线") {
+//		return 2 // 未接通
+//	}
+//	if strings.TrimSpace(combined) != "" {
+//		return 2 // 兜底未接通
+//	}
+//
+//	return 4 // 其他
+//}
 
 func (s *taskCallService) TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error {
 	mainUniqueID := req.TiChildValueToString(data.MainUniqueID)

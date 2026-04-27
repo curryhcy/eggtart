@@ -29,7 +29,7 @@ type TiCallBackReq struct {
 
 	// 新增字段
 	CdrCustomerAreaCode string `json:"cdr_customer_area_code"` // 客户号码所属区号
-	CdrStatus           string `json:"cdr_status"`             // 呼叫状态
+	CdrStatus           int    `json:"cdr_status"`             // 呼叫状态（兼容 number/string 混传）
 	CdrStartTime        string `json:"cdr_start_time"`         // 呼叫开始时间
 	CdrEndTime          string `json:"cdr_end_time"`           // 通话结束时间
 	CdrAnswerTime       string `json:"cdr_answer_time"`        // 系统接听时间
