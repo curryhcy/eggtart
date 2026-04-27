@@ -31,7 +31,8 @@ type TaskCallService interface {
 	TiCallHangUpHandle(ctx context.Context, data req.TiCallHangUpReq) interface{}
 	InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error
 	TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error
-	GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainID string) (*dto.IncomingCallNumberTrunkResp, error)
+	GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainId string) (*dto.IncomingCallNumberTrunkResp, error)
+	TryAsyncCreateCallLossRecord(mainId string)
 }
 
 type taskCallService struct {
@@ -72,17 +73,6 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 		if err := s.updateExistingTaskCall(ctx, taskCall, callBackData); err != nil {
 			return err
 		}
-		// 主话单回调中，呼入场景异步落呼损记录。
-		if callBackData.CallType == 1 &&
-			(callBackData.CdrStatus == 2 ||
-				callBackData.CdrStatus == 30 ||
-				callBackData.CdrStatus == 5 ||
-				callBackData.CdrStatus == 6 ||
-				callBackData.CdrStatus == 12 ||
-				callBackData.CdrStatus == 13) {
-			dataCopy := callBackData
-			go s.asyncCreateCallLossRecord(dataCopy)
-		}
 		return nil
 	} else {
 		// TODO 任务通话记录不存在，返回明确错误信息 待观察数据 兜底新建
@@ -90,57 +80,31 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 	}
 }
 
-func (s *taskCallService) asyncCreateCallLossRecord(data req.TiCallBackReq) {
-	if strings.TrimSpace(data.MainUniqueId) == "" {
+func (s *taskCallService) TryAsyncCreateCallLossRecord(mainId string) {
+	mainId = strings.TrimSpace(mainId)
+	if mainId == "" {
 		return
 	}
-	startTime := time.Now()
-	if t, err := convertTimestampIntToTime(data.StartTime); err == nil && t != nil {
-		startTime = *t
+	go s.asyncCreateCallLossRecord(mainId)
+}
+
+func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
+	mainId = strings.TrimSpace(mainId)
+	if mainId == "" {
+		return
 	}
 
-	totalDuration := 0
-	if data.StartTime > 0 && data.EndTime > data.StartTime {
-		totalDuration = data.EndTime - data.StartTime
-	}
-
-	calledSeat := strings.TrimSpace(data.CdrCno)
-	if calledSeat == "" {
-		calledSeat = strings.TrimSpace(data.ClientNumber)
-	}
-
-	inboundIVR := strings.TrimSpace(data.FirstCallQno)
-	if inboundIVR == "" {
-		inboundIVR = strings.TrimSpace(data.Qno)
-	}
-
-	trunkNumber := strings.TrimSpace(data.Hotline)
-	if trunkNumber == "" {
-		trunkNumber = strings.TrimSpace(data.NumberTrunk)
-	}
-
+	// 仅落 main_id，其余字段使用默认值/空值。
 	record := model.CallLossRecord{
-		MainID:        strings.TrimSpace(data.MainUniqueId),
-		CustomerPhone: strings.TrimSpace(data.CustomerNumber),
-		TrunkNumber:   trunkNumber,
-		InboundIVR:    inboundIVR,
-		//LastCallResult:   s.resolveCallLossResult(data),
-		StartTime:        startTime,
-		TotalDuration:    totalDuration,
-		CalledSkillGroup: strings.TrimSpace(data.Qno),
-		CalledSeat:       calledSeat,
-		CallLossCount:    1,
-		FollowStatus:     0,
-		FollowUserName:   "",
-		Remark:           "",
+		MainID: mainId,
 	}
 
 	if err := database.GetDB().WithContext(context.Background()).Create(&record).Error; err != nil {
-		logger.Errorf(nil, "异步新增呼损记录失败: main_id=%s err=%v", data.MainUniqueId, err)
+		logger.Errorf(nil, "异步新增呼损记录失败: main_id=%s err=%v", mainId, err)
 		return
 	}
 
-	logger.Infof(nil, "异步新增呼损记录成功: main_id=%s", data.MainUniqueId)
+	logger.Infof(nil, "异步新增呼损记录成功: main_id=%s", mainId)
 }
 
 //
@@ -261,8 +225,8 @@ func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.T
 }
 
 //nolint:all
-func (s *taskCallService) GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainID string) (*dto.IncomingCallNumberTrunkResp, error) {
-	numberTrunk, found, err := s.repo.FindIncomingNumberTrunkByMainID(ctx, strings.TrimSpace(mainID))
+func (s *taskCallService) GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainId string) (*dto.IncomingCallNumberTrunkResp, error) {
+	numberTrunk, found, err := s.repo.FindIncomingNumberTrunkByMainID(ctx, strings.TrimSpace(mainId))
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +235,7 @@ func (s *taskCallService) GetIncomingCallNumberTrunkByMainID(ctx context.Context
 	}
 
 	return &dto.IncomingCallNumberTrunkResp{
-		MainID:      strings.TrimSpace(mainID),
+		MainID:      strings.TrimSpace(mainId),
 		NumberTrunk: numberTrunk,
 	}, nil
 }
@@ -285,7 +249,7 @@ func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData
 			// 不返回错误，继续处理任务通话记录
 		}
 	}
-
+	time.Sleep(callbackUpdateDelay)
 	exists, err := s.checkTaskCallExists(ctx, callHangUpData.MainUniqueId)
 	if err != nil {
 		return fmt.Errorf("检查任务通话记录失败: %w", err)
@@ -294,9 +258,170 @@ func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData
 	if exists {
 		return s.updateHangUpTaskCall(ctx, callHangUpData)
 	} else {
-		// TODO 任务通话记录不存在，返回明确错误信息 待观察数据 兜底新建
-		return fmt.Errorf("TiCallBackHandle 处理回调失败: 任务通话记录不存在无法更新, MainUniqueId=%s", callHangUpData.MainUniqueId)
+		return s.createHangUpTaskCall(ctx, callHangUpData)
 	}
+}
+
+// createHangUpTaskCall 在挂机回调找不到主记录时，按回调数据兜底新建一条通话记录。
+//
+//nolint:mnd
+func (s *taskCallService) createHangUpTaskCall(ctx context.Context, data req.TiCallHangUpReq) error {
+	mainID := strings.TrimSpace(data.MainUniqueId)
+	if mainID == "" {
+		return fmt.Errorf("mainUniqueId 不能为空")
+	}
+
+	// 参考 handleTaskCallCreation：从上下文 claims 获取 seatId/seatName，并尝试补充部门。
+	//seatID := ""
+	//seatName := ""
+	//departCode := ""
+	//if claims, err := utils.ParseClaimsFromContext(ctx); err == nil && claims != nil {
+	//	seatID = strconv.Itoa(int(claims.UserID))
+	//	seatName = strings.TrimSpace(claims.Username)
+	//	if user, findErr := s.userRepo.FindByID(ctx, claims.UserID); findErr == nil && user != nil {
+	//		departCode = strconv.Itoa(int(user.DepartmentID))
+	//		if strings.TrimSpace(user.Nickname) != "" {
+	//			seatName = strings.TrimSpace(user.Nickname)
+	//		}
+	//	}
+	//}
+
+	callType := 1
+	switch data.CallType {
+	case "4":
+		callType = 2
+	case "1":
+		callType = 1
+	}
+
+	var waitSeconds int
+	callStatus := 1
+	// 通话状态转换
+	if data.Status != "" {
+		switch data.Status {
+		case "1":
+			callStatus = 2
+		case "2":
+			callStatus = 1
+		case "3":
+			callStatus = 1
+		case "4":
+			callStatus = 1
+		case "5":
+			callStatus = 1
+		case "6":
+			callStatus = 1
+		case "7":
+			callStatus = 1
+		case "8":
+			callStatus = 1
+		case "9":
+			callStatus = 1
+
+		case "10":
+			callStatus = 1
+		case "11":
+			callStatus = 1
+
+		case "12":
+			callStatus = 1
+		case "13":
+			callStatus = 1
+		case "30":
+			callStatus = 1
+		case "31":
+			callStatus = 2
+		case "32":
+			callStatus = 1
+		case "33": // 已接通
+			callStatus = 2
+		case "34": // 已挂断/未接通
+			callStatus = 1
+		case "50":
+			callStatus = 2
+		case "51":
+			callStatus = 1
+		case "52": // 已接通
+			callStatus = 2
+		}
+		// 计算队列到结果节点的秒数：
+		// - 已接通：bridgeTime - joinQueueTime
+		// - 未接通：endTime - joinQueueTime
+
+		if callStatus == 2 {
+			waitSeconds = diffTimestampSeconds(data.BridgeTime, data.JoinQueueTime)
+		} else {
+			waitSeconds = diffTimestampSeconds(data.EndTime, data.JoinQueueTime)
+		}
+
+	}
+
+	callerPhone := ""
+	calleePhone := ""
+	callerDisplay := ""
+	calleeDisplay := ""
+	switch data.CallType {
+	case "1":
+		callerPhone = data.CustomerNumber
+		calleePhone = data.NumberTrunk
+		callerDisplay = data.CustomerNumber
+		calleeDisplay = data.Hotline
+	case "4":
+		callerPhone = data.Clid
+		calleePhone = data.CustomerNumber
+		callerDisplay = data.Clid
+		calleeDisplay = data.CustCalleeClid
+	}
+
+	seatCode := strings.TrimSpace(data.Cno)
+	if seatCode == "" {
+		seatCode = strings.TrimSpace(data.CalleeCno)
+	}
+	//if seatName == "" {
+	//	seatName = seatCode
+	//}
+
+	displayNumberType := 1
+	switch data.CustomerNumberType {
+	case "3":
+		displayNumberType = 2
+	default:
+		displayNumberType = 1
+	}
+
+	callStartTime := convertTimestampStringToTimePtr(data.StartTime)
+
+	callID := strings.TrimSpace(data.CallId)
+	taskCall := model.TaskCall{
+		MainID:       mainID,
+		CallID:       callID,
+		ProviderCode: "TI",
+		//DepartCode:           departCode,
+		//SeatId:               seatID,
+		//SeatName:             seatName,
+		SeatCode:            seatCode,
+		CallType:            callType,
+		CallStatus:          callStatus,
+		CustomerPhone:       strings.TrimSpace(data.CustomerNumber),
+		CustomerProvince:    strings.TrimSpace(data.CustomerProvince),
+		CustomerCity:        strings.TrimSpace(data.CustomerCity),
+		CallerPhone:         strings.TrimSpace(callerPhone),
+		CalleePhone:         strings.TrimSpace(calleePhone),
+		CallStartTime:       callStartTime,
+		WaitQueueDuration:   waitSeconds,
+		CallerDisplayNumber: strings.TrimSpace(callerDisplay),
+		CalleeDisplayNumber: strings.TrimSpace(calleeDisplay),
+		DisplayNumberType:   displayNumberType,
+		QueueNumber:         strings.TrimSpace(data.Queue),
+		Remark:              "兜底新建测试",
+	}
+
+	if err := s.repo.CreateTaskCall(ctx, taskCall); err != nil {
+		return fmt.Errorf("兜底新建测试 创建任务通话记录失败: %w", err)
+	}
+
+	logger.Infof(nil, "兜底新建测试 挂机回调兜底创建任务通话记录成功: main_id=%s", mainID)
+	return nil
 }
 
 // handleWorkOrderOutCall 处理工单外呼回调
@@ -914,4 +1039,13 @@ func parseTimestampToSeconds(ts string) (int64, bool) {
 		v = v / 1000
 	}
 	return v, true
+}
+
+func convertTimestampStringToTimePtr(ts string) *time.Time {
+	v, ok := parseTimestampToSeconds(ts)
+	if !ok || v <= 0 {
+		return nil
+	}
+	t := time.Unix(v, 0)
+	return &t
 }

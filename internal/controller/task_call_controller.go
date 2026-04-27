@@ -164,6 +164,9 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理挂机数据失败"))
 			return
 		}
+		// 异步呼损落库，仅传 mainId
+		mainId := strings.TrimSpace(hangUpData.MainUniqueId)
+		service.GetTaskCallService().TryAsyncCreateCallLossRecord(mainId)
 
 		duration := time.Since(start)
 		logger.Infof(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
