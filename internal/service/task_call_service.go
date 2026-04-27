@@ -44,6 +44,8 @@ var (
 	taskCallOnce            sync.Once
 )
 
+const callbackUpdateDelay = 500 * time.Millisecond
+
 func GetTaskCallService() TaskCallService {
 	taskCallOnce.Do(func() {
 		taskCallServiceInstance = &taskCallService{
@@ -59,6 +61,7 @@ func GetTaskCallService() TaskCallService {
 //
 //nolint:all
 func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req.TiCallBackReq) error {
+	time.Sleep(callbackUpdateDelay)
 	taskCall, exists, err := s.getTaskCallByMainUniqueId(ctx, callBackData.MainUniqueId)
 	if err != nil {
 		return fmt.Errorf("检查任务通话记录失败: %w", err)
@@ -239,12 +242,15 @@ func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.T
 		return fmt.Errorf("保存来电回调数据失败: %w", err)
 	}
 
+	time.Sleep(callbackUpdateDelay)
+
 	rowsAffected, err := s.repo.UpdateTaskCallTrunkNumberByMainID(ctx, mainID, numberTrunk)
 	if err != nil {
 		return fmt.Errorf("更新任务通话中继号失败: %w", err)
 	}
 	if rowsAffected == 0 {
-		return fmt.Errorf("未找到需要更新的任务通话记录: %s", mainID)
+		logger.Infof(nil, "未找到需要更新的任务通话记录: %s", mainID)
+		return nil
 	}
 	return nil
 }
