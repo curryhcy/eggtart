@@ -44,7 +44,7 @@ var (
 	taskCallOnce            sync.Once
 )
 
-const callbackUpdateDelay = 500 * time.Millisecond
+const callbackUpdateDelay = 1000 * time.Millisecond
 
 func GetTaskCallService() TaskCallService {
 	taskCallOnce.Do(func() {
