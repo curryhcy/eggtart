@@ -165,8 +165,8 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 			return
 		}
 		// 异步呼损落库，仅传 mainId
-		mainId := strings.TrimSpace(hangUpData.MainUniqueId)
-		service.GetTaskCallService().TryAsyncCreateCallLossRecord(mainId)
+		//mainId := strings.TrimSpace(hangUpData.MainUniqueId)
+		//service.GetTaskCallService().TryAsyncCreateCallLossRecord(mainId)
 
 		duration := time.Since(start)
 		logger.Infof(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
