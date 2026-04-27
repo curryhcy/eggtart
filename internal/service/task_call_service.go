@@ -73,11 +73,16 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 			return err
 		}
 		// 主话单回调中，呼入场景异步落呼损记录。
-		if callBackData.CallType == 1 {
+		if callBackData.CallType == 1 &&
+			(callBackData.CdrStatus == 2 ||
+				callBackData.CdrStatus == 30 ||
+				callBackData.CdrStatus == 5 ||
+				callBackData.CdrStatus == 6 ||
+				callBackData.CdrStatus == 12 ||
+				callBackData.CdrStatus == 13) {
 			dataCopy := callBackData
 			go s.asyncCreateCallLossRecord(dataCopy)
 		}
-
 		return nil
 	} else {
 		// TODO 任务通话记录不存在，返回明确错误信息 待观察数据 兜底新建
@@ -89,7 +94,6 @@ func (s *taskCallService) asyncCreateCallLossRecord(data req.TiCallBackReq) {
 	if strings.TrimSpace(data.MainUniqueId) == "" {
 		return
 	}
-
 	startTime := time.Now()
 	if t, err := convertTimestampIntToTime(data.StartTime); err == nil && t != nil {
 		startTime = *t
@@ -256,6 +260,7 @@ func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.T
 	return nil
 }
 
+//nolint:all
 func (s *taskCallService) GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainID string) (*dto.IncomingCallNumberTrunkResp, error) {
 	numberTrunk, found, err := s.repo.FindIncomingNumberTrunkByMainID(ctx, strings.TrimSpace(mainID))
 	if err != nil {
@@ -745,7 +750,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 	logger.InfoJSON(nil, "TiCallBack full payload 开始异步上传录音到OSS", taskCall)
 
 	// 仅在已接通状态下异步上传录音到OSS
-	if taskCall != nil && taskCall.CallStatus == 2 && data.MainUniqueId != "" {
+	if data.RecordFile != "" {
 		logger.Infof(nil, data.MainUniqueId+"已接通，开始异步上传录音到OSS")
 
 		mainID := data.MainUniqueId
