@@ -19,7 +19,7 @@ type TiCallBackReq struct {
 	NumberTrunk      string `json:"numberTrunk"`      // 目的码
 	RecordFile       string `json:"recordFile"`       // 录音文件
 	Qno              string `json:"qno"`              // 队列号
-	StatusResult     string `json:"statusResult"`     // 呼叫结果
+	StatusResult     int    `json:"statusResult"`     // 呼叫结果
 	OnHookSource     int    `json:"onHookSource"`     // 挂断方
 	StatusRobot      string `json:"statusRobot"`      // 机器人接听状态
 	FirstCallCno     string `json:"firstCallCno"`     // 首呼座席
