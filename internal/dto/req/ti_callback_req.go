@@ -21,7 +21,7 @@ type TiCallBackReq struct {
 	Qno              string `json:"qno"`              // 队列号
 	StatusResult     int    `json:"statusResult"`     // 呼叫结果
 	OnHookSource     int    `json:"onHookSource"`     // 挂断方
-	StatusRobot      string `json:"statusRobot"`      // 机器人接听状态
+	StatusRobot      int    `json:"statusRobot"`      // 机器人接听状态
 	FirstCallCno     string `json:"firstCallCno"`     // 首呼座席
 	ClientNumber     string `json:"clientNumber"`     // 首呼座席电话
 	FirstCallQno     string `json:"firstCallQno"`     // 首呼队列
