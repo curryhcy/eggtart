@@ -48,6 +48,11 @@ func (m *MockTaskCallRepository) FindTaskCallByCallId(ctx context.Context, callI
 	return args.Get(0).(*model.TaskCall), args.Bool(1), args.Error(2)
 }
 
+func (m *MockTaskCallRepository) FindIncomingNumberTrunkByMainID(ctx context.Context, mainID string) (string, bool, error) {
+	args := m.Called(ctx, mainID)
+	return args.String(0), args.Bool(1), args.Error(2)
+}
+
 func (m *MockTaskCallRepository) UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error) {
 	args := m.Called(ctx, mainId, data)
 	return args.Get(0).(int64), args.Error(1)

@@ -61,6 +61,8 @@ func SetupRouter() *gin.Engine {
 		public.POST("/tiChildCallBack", tiTaskCtrl.TiChildCallBack)
 		//来电推送回调
 		public.POST("/inComingCallBack", tiTaskCtrl.InComingCallBack)
+		// 按 mainId 查询来电回调中继号
+		public.GET("/inComingCallBack/numberTrunk", tiTaskCtrl.GetIncomingCallNumberTrunkByMainID)
 
 		//
 		public.GET("/milktea/menu", milkTeaCtrl.ListMenu)

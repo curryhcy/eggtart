@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -189,4 +190,25 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+// GetIncomingCallNumberTrunkByMainID 按 mainId 查询来电回调中继号
+func (c TaskCallController) GetIncomingCallNumberTrunkByMainID(ctx *gin.Context) {
+	mainID := strings.TrimSpace(ctx.Query("mainId"))
+	if mainID == "" {
+		mainID = strings.TrimSpace(ctx.Param("mainId"))
+	}
+	if mainID == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "mainId 不能为空"))
+		return
+	}
+
+	resp, err := service.GetTaskCallService().GetIncomingCallNumberTrunkByMainID(ctx.Request.Context(), mainID)
+	if err != nil {
+		logger.Errorf(ctx, "GetIncomingCallNumberTrunkByMainID 查询失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询 numberTrunk 失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }

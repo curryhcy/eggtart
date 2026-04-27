@@ -31,6 +31,7 @@ type TaskCallService interface {
 	TiCallHangUpHandle(ctx context.Context, data req.TiCallHangUpReq) interface{}
 	InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error
 	TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error
+	GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainID string) (*dto.IncomingCallNumberTrunkResp, error)
 }
 
 type taskCallService struct {
@@ -253,6 +254,21 @@ func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.T
 		return nil
 	}
 	return nil
+}
+
+func (s *taskCallService) GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainID string) (*dto.IncomingCallNumberTrunkResp, error) {
+	numberTrunk, found, err := s.repo.FindIncomingNumberTrunkByMainID(ctx, strings.TrimSpace(mainID))
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, nil
+	}
+
+	return &dto.IncomingCallNumberTrunkResp{
+		MainID:      strings.TrimSpace(mainID),
+		NumberTrunk: numberTrunk,
+	}, nil
 }
 
 func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData req.TiCallHangUpReq) interface{} {

@@ -7,3 +7,9 @@ type BusyResponse struct {
 	CustomerArea  string `json:"customerArea"`
 	CallTime      string `json:"callTime"` // 格式化后的时间，例如 "11:45"
 }
+
+// IncomingCallNumberTrunkResp 按 mainId 查询来电回调中继号返回
+type IncomingCallNumberTrunkResp struct {
+	MainID      string `json:"mainId"`
+	NumberTrunk string `json:"numberTrunk"`
+}

@@ -13,6 +13,7 @@ type TaskCallRepository interface {
 	FindTaskCallByMainUniqueId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	CreateTaskCall(ctx context.Context, data model.TaskCall) error
 	FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
+	FindIncomingNumberTrunkByMainID(ctx context.Context, mainID string) (string, bool, error)
 	UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error)
 	CreateIncomingCallBackRaw(ctx context.Context, data model.IncomingCallCallbackRaw) error
 	CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error
@@ -73,6 +74,27 @@ func (t *taskCallRepository) FindTaskCallByCallId(ctx context.Context, callId st
 		return nil, false, err
 	}
 	return &data, true, nil
+}
+
+func (t *taskCallRepository) FindIncomingNumberTrunkByMainID(ctx context.Context, mainID string) (string, bool, error) {
+	if mainID == "" {
+		return "", false, nil
+	}
+
+	var row model.IncomingCallCallbackRaw
+	err := t.db.WithContext(ctx).
+		Model(&model.IncomingCallCallbackRaw{}).
+		Where("main_unique_id = ?", mainID).
+		Order("id DESC").
+		First(&row).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+
+	return row.NumberTrunk, true, nil
 }
 
 func (t *taskCallRepository) FindTaskCallByMainUniqueId(ctx context.Context, mainId string) (*model.TaskCall, bool, error) {
