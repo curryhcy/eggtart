@@ -6,6 +6,7 @@ import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/model"
+	"eggtart-backend/pkg/client/clinkcc"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
@@ -92,60 +93,81 @@ func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
 		return
 	}
 
-	// 仅落 main_id，其余字段使用默认值/空值。
-	record := model.CallLossRecord{
-		MainID: mainId,
+	// 查询第三方接口获取话单详情
+	cdrDetail, err := s.getCallDetailFromClink(mainId)
+	logger.InfoJSON(nil, "异步新增呼损记录-获取话单详情成功", cdrDetail)
+
+	if err != nil {
+		logger.Errorf(nil, "异步新增呼损记录-获取话单详情失败: main_id=%s err=%v", mainId, err)
+		// 即使获取失败，也创建基础记录
+		//record := model.CallLossRecord{
+		//	MainID: mainId,
+		//}
+		//if createErr := database.GetDB().WithContext(context.Background()).Create(&record).Error; createErr != nil {
+		//	logger.Errorf(nil, "异步新增呼损记录失败(无详情): main_id=%s err=%v", mainId, createErr)
+		//} else {
+		//	logger.Infof(nil, "异步新增呼损记录成功(无详情): main_id=%s", mainId)
+		//}
+		return
 	}
+
+	// 构建呼损记录
+	record := model.CallLossRecord{
+		MainID:        mainId,
+		CustomerPhone: cdrDetail.CustomerNumber,
+		//TrunkNumber:   cdrDetail.Hotline,
+		//InboundIVR:    cdrDetail.IvrName,
+		StartTime: convertTimestampIntToTimeForLoss(cdrDetail.StartTime),
+		//TotalDuration: cdrDetail.TotalDuration,
+		//CalledSeat:    cdrDetail.FirstCallCname,
+		Remark: cdrDetail.MarkData,
+	}
+
+	// 处理呼叫结果
+	//record.LastCallResult = s.resolveCallLossResultFromCdr(cdrDetail)
+	// 处理技能组
+	//if cdrDetail.FirstCallQname != "" {
+	//	record.CalledSkillGroup = cdrDetail.FirstCallQname
+	//}
 
 	if err := database.GetDB().WithContext(context.Background()).Create(&record).Error; err != nil {
 		logger.Errorf(nil, "异步新增呼损记录失败: main_id=%s err=%v", mainId, err)
 		return
 	}
 
-	logger.Infof(nil, "异步新增呼损记录成功: main_id=%s", mainId)
+	logger.Infof(nil, "异步新增呼损记录成功: main_id=%s customer_phone=%s", mainId, record.CustomerPhone)
 }
 
-//
-//func (s *taskCallService) resolveCallLossResult(data req.TiCallBackReq) int8 {
-//	switch data.CdrStatus {
-//	case 1, 31, 33, 50, 52:
-//		return 1 // 接通
-//	case 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 30, 32, 34, 51:
-//		return 2 // 未接通
-//	}
-//
-//	result := strings.ToLower(strings.TrimSpace(data.StatusResult))
-//	robotStatus := strings.ToLower(strings.TrimSpace(data.StatusRobot))
-//	combined := result + " " + robotStatus
-//
-//	if strings.Contains(combined, "ivr") ||
-//		strings.Contains(combined, "abandon") ||
-//		strings.Contains(combined, "放弃") ||
-//		strings.Contains(combined, "放弃呼叫") {
-//		return 3 // IVR放弃
-//	}
-//	if strings.Contains(combined, "connect") ||
-//		strings.Contains(combined, "answer") ||
-//		strings.Contains(combined, "接通") ||
-//		strings.Contains(combined, "已接听") {
-//		return 1 // 接通
-//	}
-//	if strings.Contains(combined, "miss") ||
-//		strings.Contains(combined, "fail") ||
-//		strings.Contains(combined, "no answer") ||
-//		strings.Contains(combined, "busy") ||
-//		strings.Contains(combined, "未接") ||
-//		strings.Contains(combined, "未接通") ||
-//		strings.Contains(combined, "失败") ||
-//		strings.Contains(combined, "占线") {
-//		return 2 // 未接通
-//	}
-//	if strings.TrimSpace(combined) != "" {
-//		return 2 // 兜底未接通
-//	}
-//
-//	return 4 // 其他
-//}
+// getCallDetailFromClink 从Clink获取话单详情
+func (s *taskCallService) getCallDetailFromClink(mainId string) (*clinkcc.DetailCdrIbResponse, error) {
+	client := clinkcc.GetClient()
+	if client == nil {
+		return nil, fmt.Errorf("clink client not initialized")
+	}
+
+	resp, err := client.DetailCdrIb(&clinkcc.DetailCdrIbRequest{
+		MainUniqueID: mainId,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("调用Clink detail_cdr_ib接口失败: %w", err)
+	}
+
+	return resp, nil
+}
+
+// convertTimestampIntToTimeForLoss 将时间戳转换为time.Time（用于呼损记录）
+func convertTimestampIntToTimeForLoss(ts int64) time.Time {
+	if ts == 0 {
+		return time.Now()
+	}
+	// 判断是秒还是毫秒
+	if ts > 1e12 { //nolint:mnd
+		// 毫秒
+		return time.Unix(0, ts*int64(time.Millisecond))
+	}
+	// 秒
+	return time.Unix(ts, 0)
+}
 
 func (s *taskCallService) TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error {
 	mainUniqueID := req.TiChildValueToString(data.MainUniqueID)

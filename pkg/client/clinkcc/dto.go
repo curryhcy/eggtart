@@ -132,3 +132,67 @@ type DescribeRecordFileURLResponse struct {
 	RecordFileURL string           `json:"recordFileUrl"`
 	AudioFlows    []map[string]any `json:"audioFlows,omitempty"`
 }
+
+// DetailCdrIbRequest 呼入话单详情请求参数
+type DetailCdrIbRequest struct {
+	MainUniqueID string `json:"mainUniqueId"`
+}
+
+// DetailCdrIbResponse 呼入话单详情响应
+type DetailCdrIbResponse struct {
+	RequestID             string        `json:"requestId"`
+	CustomerNumber        string        `json:"customerNumber"`
+	CustomerNumberEncrypt string        `json:"customerNumberEncrypt"`
+	CustomerProvince      string        `json:"customerProvince"`
+	CustomerCity          string        `json:"customerCity"`
+	FirstCallNumber       string        `json:"firstCallNumber"`
+	FirstCallCno          string        `json:"firstCallCno"`
+	FirstCallCname        string        `json:"firstCallCname"`
+	FirstCallQno          string        `json:"firstCallQno"`
+	FirstCallQname        string        `json:"firstCallQname"`
+	IvrName               string        `json:"ivrName"`
+	Hotline               string        `json:"hotline"`
+	HotlineName           string        `json:"hotlineName"`
+	Xnumber               string        `json:"xnumber"`
+	Status                string        `json:"status"`
+	StatusResult          string        `json:"statusResult"`
+	StatusRobot           string        `json:"statusRobot"`
+	MainUniqueID          string        `json:"mainUniqueId"`
+	TagNames              []string      `json:"tagNames"`
+	CallID                string        `json:"callId"`
+	WebrtcCallID          string        `json:"webrtcCallId"`
+	RecordFile            string        `json:"recordFile"`
+	OnHookSource          string        `json:"onHookSource"`
+	InvestigationKeys     int           `json:"investigationKeys"`
+	AgentAnswerInTime     string        `json:"agentAnswerInTime"`
+	Evaluation            string        `json:"evaluation"`
+	UserField             string        `json:"userField"`
+	StartTime             int64         `json:"startTime"`
+	EndTime               int64         `json:"endTime"`
+	BridgeTime            int64         `json:"bridgeTime"`
+	BridgeDuration        int           `json:"bridgeDuration"`
+	TotalDuration         int           `json:"totalDuration"`
+	FirstJoinQueueTime    int64         `json:"firstJoinQueueTime"`
+	FirstLeaveQueueTime   int64         `json:"firstLeaveQueueTime"`
+	FirstQueueDuration    int64         `json:"firstQueueDuration"`
+	SayVoiceDuration      int           `json:"sayVoiceDuration"`
+	MarkData              string        `json:"markData"`
+	RtcUID                string        `json:"rtcUid"`
+	BindType              int           `json:"bindType"`
+	IvrFlows              []IvrFlow     `json:"ivrFlows"`
+	Investigation         Investigation `json:"investigation"`
+}
+
+// IvrFlow IVR流程信息
+type IvrFlow struct {
+	// 根据实际返回结构补充字段
+	Name string `json:"name,omitempty"`
+	Time int64  `json:"time,omitempty"`
+}
+
+// Investigation 满意度记录
+type Investigation struct {
+	// 根据实际返回结构补充字段
+	Score   int    `json:"score,omitempty"`
+	Comment string `json:"comment,omitempty"`
+}

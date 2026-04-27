@@ -274,3 +274,12 @@ func (c *Client) DescribeRecordFileURL(req *DescribeRecordFileURLRequest) (*Desc
 	}
 	return &resp, nil
 }
+
+// 获取呼入话单详情
+func (c *Client) DetailCdrIb(req *DetailCdrIbRequest) (*DetailCdrIbResponse, error) {
+	var resp DetailCdrIbResponse
+	if err := c.doGet("/cc/detail_cdr_ib", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
