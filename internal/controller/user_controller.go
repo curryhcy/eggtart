@@ -5,6 +5,7 @@ import (
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -26,7 +27,6 @@ func NewUserController() *UserController {
 // @Tags 用户管理
 // @Produce json
 // @Success 200 {object} dto.Response
-// @Router /api/v1/users [get]
 func (c *UserController) GetUsers(ctx *gin.Context) {
 	var pageReq dto.UserRequest
 	if err := ctx.ShouldBindQuery(&pageReq); err != nil {
@@ -40,6 +40,9 @@ func (c *UserController) GetUsers(ctx *gin.Context) {
 		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取用户列表失败"))
 		return
+	}
+	for i := range users {
+		users[i].Cno = fmt.Sprintf("%04d", users[i].ID)
 	}
 	var resp = dto.PageResp[dto.UserListItem]{
 		List:     users,
@@ -206,9 +209,10 @@ func (c *UserController) ResetPassword(ctx *gin.Context) {
 // @Param page query int false "页码，默认1"
 // @Param pageSize query int false "每页数量，默认20"
 // @Success 200 {object} dto.Response{data=dto.PageResp[dto.UserSearchItem]} "成功响应"
-//nolint:lll
 // @Success 200 {object} dto.Response "成功响应示例: {\"code\":200,\"message\":\"success\",\"data\":{\"list\":[{\"id\":1,\"username\":\"zhangsan\",\"nickname\":\"张三\",\"phone\":\"13800138001\"}],\"total\":1,\"page\":1,\"pageSize\":20}}"
 // @Router /api/v1/users/search [get]
+//
+//nolint:lll
 func (c *UserController) Search(ctx *gin.Context) {
 	var req dto.UserSearchReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {

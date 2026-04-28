@@ -98,6 +98,7 @@ type UserListItem struct {
 	Username          string   `json:"username"`
 	Nickname          string   `json:"nickname"`
 	Email             string   `json:"email"`
+	Cno               string   `json:"cno"`
 	Phone             string   `json:"phone"`
 	DepartmentID      uint     `json:"department_id"`
 	Status            int      `json:"status"`
