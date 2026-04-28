@@ -305,20 +305,27 @@ func (s *taskCallService) createHangUpTaskCall(ctx context.Context, data req.TiC
 	if mainID == "" {
 		return fmt.Errorf("mainUniqueId 不能为空")
 	}
-	// 参考 handleTaskCallCreation：从上下文 claims 获取 seatId/seatName，并尝试补充部门。
-	//seatID := ""
-	//seatName := ""
-	//departCode := ""
-	//if claims, err := utils.ParseClaimsFromContext(ctx); err == nil && claims != nil {
-	//	seatID = strconv.Itoa(int(claims.UserID))
-	//	seatName = strings.TrimSpace(claims.Username)
-	//	if user, findErr := s.userRepo.FindByID(ctx, claims.UserID); findErr == nil && user != nil {
-	//		departCode = strconv.Itoa(int(user.DepartmentID))
-	//		if strings.TrimSpace(user.Nickname) != "" {
-	//			seatName = strings.TrimSpace(user.Nickname)
-	//		}
-	//	}
-	//}
+
+	seatID := ""
+	seatName := ""
+	departCode := ""
+	calleeCno := strings.TrimSpace(data.CalleeCno)
+	if calleeCno != "" && s.userRepo != nil {
+		userID, parseErr := strconv.ParseUint(calleeCno, 10, 64)
+		if parseErr != nil {
+			logger.Errorf(nil, "解析 cdr_callee_cno 失败: callee_cno=%s err=%v", calleeCno, parseErr)
+		} else if userID > 0 {
+			user, findErr := s.userRepo.FindByID(ctx, uint(userID))
+			if findErr != nil {
+				logger.Errorf(nil, "根据 cdr_callee_cno 查询用户失败: callee_cno=%s user_id=%d err=%v", calleeCno, userID, findErr)
+			} else if user != nil {
+				seatID = strconv.FormatUint(uint64(user.ID), 10)
+				departCode = strconv.FormatUint(uint64(user.DepartmentID), 10)
+				seatName = strings.TrimSpace(user.Username)
+			}
+		}
+	}
+
 	callType := 1
 	switch data.CallType {
 	case "4":
@@ -413,12 +420,12 @@ func (s *taskCallService) createHangUpTaskCall(ctx context.Context, data req.TiC
 	callStartTime := convertTimestampStringToTimePtr(data.StartTime)
 	callID := strings.TrimSpace(data.CallId)
 	taskCall := model.TaskCall{
-		MainID:       mainID,
-		CallID:       callID,
-		ProviderCode: "TI",
-		//DepartCode:           departCode,
-		//SeatId:               seatID,
-		//SeatName:             seatName,
+		MainID:              mainID,
+		CallID:              callID,
+		ProviderCode:        "TI",
+		DepartCode:          departCode,
+		SeatId:              seatID,
+		SeatName:            seatName,
 		SeatCode:            seatCode,
 		CallType:            callType,
 		CallStatus:          callStatus,
