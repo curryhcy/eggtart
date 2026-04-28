@@ -1,0 +1,137 @@
+package dto
+
+// OperationEffectivenessTodayItem 坐席运营效能单条数据。
+type OperationEffectivenessTodayItem struct {
+	StartDT                             string  `json:"startDt"`
+	Name                                string  `json:"name"`
+	AgentEmail                          string  `json:"agentEmail"`
+	AgentName                           string  `json:"agentName"`
+	TotalOpedPolicyCnt                  int64   `json:"totalOpedPolicyCnt"`
+	TotalOpedAmount                     float64 `json:"totalOpedAmount"`
+	UsersCnt                            int64   `json:"usersCnt"`
+	ShutDeductionPolicyCnt              int64   `json:"shutDeductionPolicyCnt"`
+	ShutDeductionAmount                 float64 `json:"shutDeductionAmount"`
+	ShutDeductionAmountMinusRefund      float64 `json:"shutDeductionAmountMinusRefund"`
+	KeepPolicyPolicyCnt                 int64   `json:"keepPolicyPolicyCnt"`
+	KeepPolicyAmount                    float64 `json:"keepPolicyAmount"`
+	KeepPolicyAmountMinusRefund         float64 `json:"keepPolicyAmountMinusRefund"`
+	KeepPolicySequenceAmountMinusRefund float64 `json:"keepPolicySequenceAmountMinusRefund"`
+	PrivilegeSavePolicyCount            int64   `json:"privilegeSavePolicyCount"`
+	PrivilegeSaveAmount                 float64 `json:"privilegeSaveAmount"`
+	TotalRefundPolicyCnt                int64   `json:"totalRefundPolicyCnt"`
+	TotalRefundAmount                   float64 `json:"totalRefundAmount"`
+	PartialRefundPolicyCnt              int64   `json:"partialRefundPolicyCnt"`
+	PartialRefundRefundAmount           float64 `json:"partialRefundRefundAmount"`
+	PartialRefundDeductAmount           float64 `json:"partialRefundDeductAmount"`
+	ShutDeductSequenceAmount            float64 `json:"shutDeductSequenceAmount"`
+	KeepPolicySequenceAmount            float64 `json:"keepPolicySequenceAmount"`
+	RegretAmount                        float64 `json:"regretAmount"`
+	TotalLoginDuration                  float64 `json:"totalLoginDuration"`
+	InboundCnt                          int64   `json:"inboundCnt"`
+	BasicWage                           float64 `json:"basicWage"`
+	TotalSavedAmount                    float64 `json:"totalSavedAmount"`
+	FinalSavedSequenceAmount            float64 `json:"finalSavedSequenceAmount"`
+	Percentage                          float64 `json:"percentage"`
+	ComplainCnt                         int64   `json:"complainCnt"`
+	DeductUserCnt                       int64   `json:"deductUserCnt"`
+	DeductInboundSameDayUserCnt         int64   `json:"deductInboundSameDayUserCnt"`
+	ShutDeductSequenceAmountMinusRefund float64 `json:"shutDeductSequenceAmountMinusRefund"`
+	WeeklyTotalOpedPolicyCnt            int64   `json:"weeklyTotalOpedPolicyCnt"`
+	DailyTotalSavedAmount               float64 `json:"dailyTotalSavedAmount"`
+	DailyTotalOpedAmount                float64 `json:"dailyTotalOpedAmount"`
+	WeeklyTotalSavedAmount              float64 `json:"weeklyTotalSavedAmount"`
+	WeeklyTotalOpedAmount               float64 `json:"weeklyTotalOpedAmount"`
+	DailyRankingOperators               int64   `json:"dailyRankingOperators"`
+	WeeklyRankingOperators              int64   `json:"weeklyRankingOperators"`
+	DailyRank                           int64   `json:"dailyRank"`
+	WeeklyRank                          int64   `json:"weeklyRank"`
+	BPORank                             int64   `json:"bpoRank"`
+	YesterdayRank                       int64   `json:"yesterdayRank"`
+}
+
+// OperationEffectivenessTodayResponse 坐席运营效能接口响应数据。
+type OperationEffectivenessTodayResponse struct {
+	List  []OperationEffectivenessTodayItem `json:"list"`
+	Total int                               `json:"total"`
+}
+
+// OperationEffectivenessRankingRequest 排行榜查询参数。
+type OperationEffectivenessRankingRequest struct {
+	RankType string `json:"rankType"` // today | week | month
+	Email    string `json:"email"`
+}
+
+// OperationEffectivenessUserCaliberRequest 用户口径查询参数。
+type OperationEffectivenessUserCaliberRequest struct {
+	Email string `json:"email"`
+}
+
+// OperationEffectivenessRankingItem 排行榜单条数据。
+type OperationEffectivenessRankingItem struct {
+	Rank             int64   `json:"rank"`
+	Name             string  `json:"name"`
+	AgentName        string  `json:"agentName"`
+	AgentEmail       string  `json:"agentEmail"`
+	TotalSavedAmount float64 `json:"totalSavedAmount"`
+	InboundCnt       int64   `json:"inboundCnt"`
+}
+
+// OperationEffectivenessRankingResponse 排行榜响应。
+type OperationEffectivenessRankingResponse struct {
+	RankType string                              `json:"rankType"`
+	List     []OperationEffectivenessRankingItem `json:"list"`
+	Total    int                                 `json:"total"`
+	MyRank   OperationEffectivenessMyRank        `json:"myRank"`
+}
+
+// OperationEffectivenessMyRank 当前登录人排名信息。
+type OperationEffectivenessMyRank struct {
+	Rank        int64   `json:"rank"`
+	Total       int64   `json:"total"`
+	SavedAmount float64 `json:"savedAmount"`
+	InboundCnt  int64   `json:"inboundCnt"`
+	IsBottom20  bool    `json:"isBottom20"`
+}
+
+// OperationEffectivenessCaliberMetric 口径指标卡片。
+type OperationEffectivenessCaliberMetric struct {
+	Value float64 `json:"value"` // 挽单金额
+	// CompareValue 对比周期值（如昨日/上周/上月）。
+	CompareValue float64 `json:"compareValue"`
+	MoM          string  `json:"mom"`   // 环比百分比，保留两位小数并拼接%
+	Trend        string  `json:"trend"` // 变化趋势：up/down/flat
+	// DepartmentRank 部门内排名（同部门口径）。
+	DepartmentRank       int64 `json:"departmentRank"`       // 部门排名
+	DepartmentTotalCount int64 `json:"departmentTotalCount"` // 部门参与排名总人数
+	TotalRank            int64 `json:"totalRank"`            // 全量总排名
+	TotalCount           int64 `json:"totalCount"`           // 全量参与排名总人数
+}
+
+// OperationEffectivenessSavedAmountMetrics 挽单金额口径。
+type OperationEffectivenessSavedAmountMetrics struct {
+	Today OperationEffectivenessCaliberMetric `json:"today"`
+	Week  OperationEffectivenessCaliberMetric `json:"week"`
+	Month OperationEffectivenessCaliberMetric `json:"month"`
+}
+
+// OperationEffectivenessPercentMetric 百分比展示口径卡片。
+type OperationEffectivenessPercentMetric struct {
+	Value                string `json:"value"`
+	CompareValue         string `json:"compareValue"`
+	MoM                  string `json:"mom"`
+	Trend                string `json:"trend"`
+	DepartmentRank       int64  `json:"departmentRank"`
+	DepartmentTotalCount int64  `json:"departmentTotalCount"`
+	TotalRank            int64  `json:"totalRank"`
+	TotalCount           int64  `json:"totalCount"`
+}
+
+// OperationEffectivenessUserCaliberResponse 用户口径数据响应。
+type OperationEffectivenessUserCaliberResponse struct {
+	SavedAmount    OperationEffectivenessSavedAmountMetrics `json:"savedAmount"`
+	SaveEfficiency OperationEffectivenessPercentMetric      `json:"saveEfficiency"`
+	RegretRate     OperationEffectivenessPercentMetric      `json:"regretRate"`
+	InboundCount   OperationEffectivenessCaliberMetric      `json:"inboundCount"`
+	HourlyAnswer   OperationEffectivenessCaliberMetric      `json:"hourlyAnswer"`
+	ComplaintCnt   OperationEffectivenessCaliberMetric      `json:"complaintCnt"`
+}

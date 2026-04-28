@@ -37,6 +37,7 @@ func SetupRouter() *gin.Engine {
 	tiTaskCtrl := controller.NewTaskCallController()
 	milkTeaCtrl := controller.NewMilkTeaController()
 	workbenchCtrl := controller.NewWorkbenchController()
+	operationEffectivenessCtrl := controller.NewOperationEffectivenessController()
 	serviceSummaryTemplateFieldCtrl := controller.NewServiceSummaryController()
 	ticketCtrl := controller.NewTicketController()
 	ticketRecordCtrl := controller.NewTicketRecordController()
@@ -102,6 +103,9 @@ func SetupRouter() *gin.Engine {
 
 		// 工作台相关路由
 		workbenchRoutes(protected, workbenchCtrl)
+
+		// 坐席运营效能
+		operationEffectivenessRoutes(protected, operationEffectivenessCtrl)
 
 		// 服务总结模板字段管理
 		serviceSummaryTemplateFieldRoutes(protected, serviceSummaryTemplateFieldCtrl)
@@ -230,6 +234,15 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/callPhoneAssociation", ctrl.SaveCallPhoneAssociation)
 		workbench.POST("/callPhoneAssociation/query", ctrl.QueryCallPhoneAssociation)
 		workbench.POST("/inboundCount", ctrl.InboundCount)
+	}
+}
+
+func operationEffectivenessRoutes(group *gin.RouterGroup, ctrl *controller.OperationEffectivenessController) {
+	op := group.Group("/operationEffectiveness")
+	{
+		op.POST("/today", ctrl.GetToday)
+		op.POST("/rankings", ctrl.GetRanking)
+		op.POST("/userCaliberMetrics", ctrl.GetUserCaliberMetrics)
 	}
 }
 

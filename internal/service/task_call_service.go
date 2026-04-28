@@ -959,7 +959,7 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 
 	// 仅在已接通状态下异步上传录音到OSS
 	if data.RecordFile != "" {
-		logger.Infof(nil, data.MainUniqueId+"已接通，开始异步上传录音到OSS")
+		logger.Infof(nil, "%s已接通，开始异步上传录音到OSS", data.MainUniqueId)
 
 		mainID := data.MainUniqueId
 		fileName := buildRecordingFileName(taskCall, data)

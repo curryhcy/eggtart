@@ -1,0 +1,936 @@
+//nolint:all
+package service
+
+import (
+	"context"
+	"eggtart-backend/internal/model"
+	"errors"
+	"fmt"
+	"math"
+	"net/mail"
+	"strings"
+	"sync"
+	"time"
+
+	"eggtart-backend/internal/dao"
+	"eggtart-backend/internal/dto"
+	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/utils"
+
+	"github.com/gin-gonic/gin"
+	"golang.org/x/sync/errgroup"
+)
+
+type OperationEffectivenessService interface {
+	GetToday(*gin.Context, *utils.Claims) (*dto.OperationEffectivenessTodayResponse, error)
+	GetRanking(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
+	GetUserCaliberMetrics(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
+}
+
+type operationEffectivenessService struct {
+	dorisRepo dao.OperationEffectivenessDorisRepository
+	once      sync.Once
+}
+
+var (
+	operationEffectivenessServiceInstance OperationEffectivenessService
+	operationEffectivenessServiceOnce     sync.Once
+)
+
+func GetOperationEffectivenessService() OperationEffectivenessService {
+	operationEffectivenessServiceOnce.Do(func() {
+		operationEffectivenessServiceInstance = &operationEffectivenessService{}
+	})
+	return operationEffectivenessServiceInstance
+}
+
+func (s *operationEffectivenessService) getDorisRepo() dao.OperationEffectivenessDorisRepository {
+	if s.dorisRepo != nil {
+		return s.dorisRepo
+	}
+	s.once.Do(func() {
+		s.dorisRepo = dao.NewOperationEffectivenessDorisRepository()
+	})
+	return s.dorisRepo
+}
+
+func (s *operationEffectivenessService) resolveTargetEmail(requestCtx context.Context, claims *utils.Claims, override string) (string, error) {
+	override = strings.TrimSpace(override)
+	if override != "" {
+		if _, err := mail.ParseAddress(override); err != nil {
+			return "", errors.New("email格式错误")
+		}
+		return override, nil
+	}
+
+	if claims == nil {
+		return "", errors.New("claims is nil")
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		return "", err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return "", errors.New("current user email is empty")
+	}
+	return email, nil
+}
+
+func (s *operationEffectivenessService) GetToday(ctx *gin.Context, claims *utils.Claims) (*dto.OperationEffectivenessTodayResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetToday 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Now().In(loc)
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	end := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, loc)
+
+	rows, err := s.getDorisRepo().FindByAgentEmailAndStartRange(requestCtx, email, start, end)
+	if err != nil {
+		logger.Errorf(ctx, "GetToday 查询Doris失败: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	list := make([]dto.OperationEffectivenessTodayItem, 0, len(rows))
+	for _, r := range rows {
+		list = append(list, dto.OperationEffectivenessTodayItem{
+			StartDT:                             r.StartDT.Format("2006-01-02 15:04:05"),
+			Name:                                r.Name,
+			AgentEmail:                          r.AgentEmail,
+			AgentName:                           r.AgentName,
+			TotalOpedPolicyCnt:                  r.TotalOpedPolicyCnt,
+			TotalOpedAmount:                     r.TotalOpedAmount,
+			UsersCnt:                            r.UsersCnt,
+			ShutDeductionPolicyCnt:              r.ShutDeductionPolicyCnt,
+			ShutDeductionAmount:                 r.ShutDeductionAmount,
+			ShutDeductionAmountMinusRefund:      r.ShutDeductionAmountMinusRefund,
+			KeepPolicyPolicyCnt:                 r.KeepPolicyPolicyCnt,
+			KeepPolicyAmount:                    r.KeepPolicyAmount,
+			KeepPolicyAmountMinusRefund:         r.KeepPolicyAmountMinusRefund,
+			KeepPolicySequenceAmountMinusRefund: r.KeepPolicySequenceAmountMinusRefund,
+			PrivilegeSavePolicyCount:            r.PrivilegeSavePolicyCount,
+			PrivilegeSaveAmount:                 r.PrivilegeSaveAmount,
+			TotalRefundPolicyCnt:                r.TotalRefundPolicyCnt,
+			TotalRefundAmount:                   r.TotalRefundAmount,
+			PartialRefundPolicyCnt:              r.PartialRefundPolicyCnt,
+			PartialRefundRefundAmount:           r.PartialRefundRefundAmount,
+			PartialRefundDeductAmount:           r.PartialRefundDeductAmount,
+			ShutDeductSequenceAmount:            r.ShutDeductSequenceAmount,
+			KeepPolicySequenceAmount:            r.KeepPolicySequenceAmount,
+			RegretAmount:                        r.RegretAmount,
+			TotalLoginDuration:                  r.TotalLoginDuration,
+			InboundCnt:                          r.InboundCnt,
+			BasicWage:                           r.BasicWage,
+			TotalSavedAmount:                    roundTo2(r.TotalSavedAmount),
+			FinalSavedSequenceAmount:            r.FinalSavedSequenceAmount,
+			Percentage:                          r.Percentage,
+			ComplainCnt:                         r.ComplainCnt,
+			DeductUserCnt:                       r.DeductUserCnt,
+			DeductInboundSameDayUserCnt:         r.DeductInboundSameDayUserCnt,
+			ShutDeductSequenceAmountMinusRefund: r.ShutDeductSequenceAmountMinusRefund,
+			WeeklyTotalOpedPolicyCnt:            r.WeeklyTotalOpedPolicyCnt,
+			DailyTotalSavedAmount:               r.DailyTotalSavedAmount,
+			DailyTotalOpedAmount:                r.DailyTotalOpedAmount,
+			WeeklyTotalSavedAmount:              r.WeeklyTotalSavedAmount,
+			WeeklyTotalOpedAmount:               r.WeeklyTotalOpedAmount,
+			DailyRankingOperators:               r.DailyRankingOperators,
+			WeeklyRankingOperators:              r.WeeklyRankingOperators,
+			DailyRank:                           r.DailyRank,
+			WeeklyRank:                          r.WeeklyRank,
+			BPORank:                             r.BPORank,
+			YesterdayRank:                       r.YesterdayRank,
+		})
+	}
+
+	return &dto.OperationEffectivenessTodayResponse{
+		List:  list,
+		Total: len(list),
+	}, nil
+}
+
+//nolint:all
+func (s *operationEffectivenessService) GetRanking(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	rankType := strings.ToLower(strings.TrimSpace(req.RankType))
+	if rankType == "" {
+		rankType = "today"
+	}
+	if rankType != "today" && rankType != "week" && rankType != "month" {
+		return nil, errors.New("rankType 仅支持 today/week/month")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	email, err := s.resolveTargetEmail(requestCtx, claims, req.Email)
+	if err != nil {
+		logger.Errorf(ctx, "GetRanking 解析目标邮箱失败: user_id=%d override_email=%s err=%v", claims.UserID, req.Email, err)
+		return nil, err
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Now().In(loc)
+
+	var start time.Time
+	var end time.Time
+
+	if rankType == "today" {
+		start = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+		end = time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, loc)
+	} else if rankType == "week" {
+		daysFromMonday := (int(now.Weekday()) + 6) % 7
+		monday := now.AddDate(0, 0, -daysFromMonday)
+		sunday := monday.AddDate(0, 0, 6)
+		start = time.Date(monday.Year(), monday.Month(), monday.Day(), 0, 0, 0, 0, loc)
+		end = time.Date(sunday.Year(), sunday.Month(), sunday.Day(), 23, 59, 59, 0, loc)
+	} else {
+		start = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, loc)
+		monthEnd := start.AddDate(0, 1, 0).Add(-time.Second)
+		end = time.Date(monthEnd.Year(), monthEnd.Month(), monthEnd.Day(), 23, 59, 59, 0, loc)
+	}
+
+	var (
+		rows  []model.PayCustomServiceOperationEffectivenessInfoDWS
+		myRow *dao.OperationEffectivenessMyRankRow
+	)
+
+	var g errgroup.Group
+	g.Go(func() error {
+		res, e := s.getDorisRepo().FindTopRankByStartRange(requestCtx, start, end, rankType, 10)
+		if e != nil {
+			return e
+		}
+		rows = res
+		return nil
+	})
+
+	g.Go(func() error {
+		res, e := s.getDorisRepo().FindMyRankByStartRange(requestCtx, start, end, rankType, email)
+		if e != nil {
+			return e
+		}
+		myRow = res
+		return nil
+	})
+
+	if err = g.Wait(); err != nil {
+		logger.Errorf(ctx, "GetRanking 并发查询失败: rankType=%s email=%s err=%v", rankType, email, err)
+		return nil, err
+	}
+
+	myRank := dto.OperationEffectivenessMyRank{}
+	if myRow != nil {
+		isBottom20 := false
+		if myRow.Total > 0 && myRow.Rank > 0 {
+			threshold := myRow.Total - 20 + 1
+			if threshold < 1 {
+				threshold = 1
+			}
+			isBottom20 = myRow.Rank >= threshold
+		}
+		myRank = dto.OperationEffectivenessMyRank{
+			Rank:        myRow.Rank,
+			Total:       myRow.Total,
+			SavedAmount: roundTo2(myRow.SavedAmount),
+			InboundCnt:  myRow.InboundCnt,
+			IsBottom20:  isBottom20,
+		}
+	}
+
+	list := make([]dto.OperationEffectivenessRankingItem, 0, 20)
+	for i, r := range rows {
+		if r.TotalSavedAmount <= 0 {
+			continue
+		}
+
+		list = append(list, dto.OperationEffectivenessRankingItem{
+			Rank:             int64(i + 1),
+			Name:             r.Name,
+			AgentName:        r.AgentName,
+			AgentEmail:       r.AgentEmail,
+			TotalSavedAmount: roundTo2(r.TotalSavedAmount),
+			InboundCnt:       r.InboundCnt,
+		})
+	}
+
+	return &dto.OperationEffectivenessRankingResponse{
+		RankType: rankType,
+		List:     list,
+		Total:    len(list),
+		MyRank:   myRank,
+	}, nil
+}
+
+func roundTo2(v float64) float64 {
+	return math.Round(v*100) / 100
+}
+
+func roundTo1(v float64) float64 {
+	return math.Round(v*10) / 10
+}
+
+type userCaliberRowsBundle struct {
+	Today     []model.PayCustomServiceOperationEffectivenessInfoDWS
+	Yesterday []model.PayCustomServiceOperationEffectivenessInfoDWS
+	Week      []model.PayCustomServiceOperationEffectivenessInfoDWS
+	LastWeek  []model.PayCustomServiceOperationEffectivenessInfoDWS
+	Month     []model.PayCustomServiceOperationEffectivenessInfoDWS
+	LastMonth []model.PayCustomServiceOperationEffectivenessInfoDWS
+	AgentName string
+}
+
+func firstAgentName(groups ...[]model.PayCustomServiceOperationEffectivenessInfoDWS) string {
+	for _, rows := range groups {
+		for _, r := range rows {
+			if strings.TrimSpace(r.AgentName) != "" {
+				return strings.TrimSpace(r.AgentName)
+			}
+		}
+	}
+	return ""
+}
+
+func (s *operationEffectivenessService) loadUserCaliberRows(
+	requestCtx context.Context,
+	email string,
+	todayStart, todayEnd,
+	yesterdayStart, yesterdayEnd,
+	weekStart, weekEnd,
+	lastWeekStart, lastWeekEnd,
+	monthStart, monthEnd,
+	lastMonthStart, lastMonthEnd time.Time,
+) (*userCaliberRowsBundle, error) {
+	bundle := &userCaliberRowsBundle{}
+
+	var g errgroup.Group
+	g.Go(func() error {
+		rows, err := s.getDorisRepo().FindByAgentEmailAndStartRange(requestCtx, email, todayStart, todayEnd)
+		if err != nil {
+			return err
+		}
+		bundle.Today = rows
+		return nil
+	})
+	g.Go(func() error {
+		rows, err := s.getDorisRepo().FindByAgentEmailAndStartRange(requestCtx, email, yesterdayStart, yesterdayEnd)
+		if err != nil {
+			return err
+		}
+		bundle.Yesterday = rows
+		return nil
+	})
+	g.Go(func() error {
+		rows, err := s.getDorisRepo().FindByAgentEmailAndStartRange(requestCtx, email, weekStart, weekEnd)
+		if err != nil {
+			return err
+		}
+		bundle.Week = rows
+		return nil
+	})
+	g.Go(func() error {
+		rows, err := s.getDorisRepo().FindByAgentEmailAndStartRange(requestCtx, email, lastWeekStart, lastWeekEnd)
+		if err != nil {
+			return err
+		}
+		bundle.LastWeek = rows
+		return nil
+	})
+	g.Go(func() error {
+		rows, err := s.getDorisRepo().FindByAgentEmailAndStartRange(requestCtx, email, monthStart, monthEnd)
+		if err != nil {
+			return err
+		}
+		bundle.Month = rows
+		return nil
+	})
+	g.Go(func() error {
+		rows, err := s.getDorisRepo().FindByAgentEmailAndStartRange(requestCtx, email, lastMonthStart, lastMonthEnd)
+		if err != nil {
+			return err
+		}
+		bundle.LastMonth = rows
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+
+	bundle.AgentName = firstAgentName(bundle.Today, bundle.Yesterday, bundle.Week, bundle.LastWeek, bundle.Month, bundle.LastMonth)
+	return bundle, nil
+}
+
+func sumDailySaved(rows []model.PayCustomServiceOperationEffectivenessInfoDWS) float64 {
+	var v float64
+	for _, r := range rows {
+		v += r.DailyTotalSavedAmount
+	}
+	return v
+}
+
+func sumDailyOped(rows []model.PayCustomServiceOperationEffectivenessInfoDWS) float64 {
+	var v float64
+	for _, r := range rows {
+		v += r.DailyTotalOpedAmount
+	}
+	return v
+}
+
+func calcSaveEfficiency(rows []model.PayCustomServiceOperationEffectivenessInfoDWS) float64 {
+	opedAmount := sumDailyOped(rows)
+	if opedAmount <= 0 {
+		return 0
+	}
+	return sumDailySaved(rows) / opedAmount
+}
+
+func sumRegretAmount(rows []model.PayCustomServiceOperationEffectivenessInfoDWS) float64 {
+	var v float64
+	for _, r := range rows {
+		v += r.RegretAmount
+	}
+	return v
+}
+
+func calcRegretRate(rows []model.PayCustomServiceOperationEffectivenessInfoDWS) float64 {
+	savedAmount := sumDailySaved(rows)
+	if savedAmount <= 0 {
+		return 0
+	}
+	return sumRegretAmount(rows) / savedAmount
+}
+
+func maxWeeklySaved(rows []model.PayCustomServiceOperationEffectivenessInfoDWS) float64 {
+	maxValue := 0.0
+	for _, r := range rows {
+		if r.WeeklyTotalSavedAmount > maxValue {
+			maxValue = r.WeeklyTotalSavedAmount
+		}
+	}
+	return maxValue
+}
+
+func sumPickedUpCalls(rows []model.PayCustomServiceOperationEffectivenessInfoDWS) float64 {
+	var v float64
+	for _, r := range rows {
+		v += float64(r.PickedUpCalls)
+	}
+	return v
+}
+
+func calcHourlyPickedUp(rows []model.PayCustomServiceOperationEffectivenessInfoDWS) float64 {
+	var pickedUp float64
+	var totalDuration float64
+	for _, r := range rows {
+		pickedUp += float64(r.PickedUpCalls)
+		totalDuration += r.TotalDuration
+	}
+	if totalDuration <= 0 {
+		return 0
+	}
+	return pickedUp / (totalDuration / 3600.0)
+}
+
+func sumComplaintCnt(rows []model.PayCustomServiceOperationEffectivenessInfoDWS) float64 {
+	var v float64
+	for _, r := range rows {
+		v += float64(r.ComplainCnt)
+	}
+	return v
+}
+
+func buildMetricCard(current, compare float64, rank, total int64, upIsGood bool, valueRound int) dto.OperationEffectivenessCaliberMetric {
+	mom := 0.0
+	if compare != 0 {
+		mom = (current - compare) / compare
+	}
+
+	trend := "flat"
+	if current > compare {
+		trend = "up"
+	}
+	if current < compare {
+		trend = "down"
+	}
+
+	_ = upIsGood
+
+	if valueRound == 1 {
+		current = roundTo1(current)
+		compare = roundTo1(compare)
+	} else {
+		current = roundTo2(current)
+		compare = roundTo2(compare)
+	}
+
+	return dto.OperationEffectivenessCaliberMetric{
+		Value:          current,
+		CompareValue:   compare,
+		MoM:            formatPercentDeltaString(mom),
+		Trend:          trend,
+		DepartmentRank: 0,
+		TotalRank:      rank,
+		TotalCount:     total,
+	}
+}
+
+func formatPercentString(v float64) string {
+	return fmt.Sprintf("%.2f%%", roundTo2(v*100))
+}
+
+func formatPercentDeltaString(v float64) string {
+	return fmt.Sprintf("%.2f%%", roundTo2(math.Abs(v)*100))
+}
+
+func buildPercentMetricCard(current, compare float64, rank, total, departmentRank, departmentTotal int64) dto.OperationEffectivenessPercentMetric {
+	mom := 0.0
+	if compare != 0 {
+		mom = (current - compare) / compare
+	}
+
+	trend := "flat"
+	if current > compare {
+		trend = "up"
+	}
+	if current < compare {
+		trend = "down"
+	}
+
+	return dto.OperationEffectivenessPercentMetric{
+		Value:                formatPercentString(current),
+		CompareValue:         formatPercentString(compare),
+		MoM:                  formatPercentDeltaString(mom),
+		Trend:                trend,
+		DepartmentRank:       departmentRank,
+		DepartmentTotalCount: departmentTotal,
+		TotalRank:            rank,
+		TotalCount:           total,
+	}
+}
+
+func metricRanks(row *dao.OperationEffectivenessMetricRankRow) (int64, int64) {
+	if row == nil {
+		return 0, 0
+	}
+	return row.Rank, row.Total
+}
+
+func rankTotals(row *dao.OperationEffectivenessMyRankRow) (int64, int64) {
+	if row == nil {
+		return 0, 0
+	}
+	return row.Rank, row.Total
+}
+
+func (s *operationEffectivenessService) buildMetricCardWithRanks(
+	requestCtx context.Context,
+	email, agentName string,
+	start, end time.Time,
+	todayRows, compareRows []model.PayCustomServiceOperationEffectivenessInfoDWS,
+	metricType string,
+	calc func([]model.PayCustomServiceOperationEffectivenessInfoDWS) float64,
+	upIsGood bool,
+	valueRound int,
+) (dto.OperationEffectivenessCaliberMetric, error) {
+	current := calc(todayRows)
+	compare := calc(compareRows)
+
+	var (
+		totalRow *dao.OperationEffectivenessMetricRankRow
+		deptRow  *dao.OperationEffectivenessMetricRankRow
+	)
+
+	var g errgroup.Group
+	g.Go(func() error {
+		row, err := s.getDorisRepo().FindMyMetricRankByStartRange(requestCtx, start, end, metricType, email)
+		if err != nil {
+			return err
+		}
+		totalRow = row
+		return nil
+	})
+	if agentName != "" {
+		g.Go(func() error {
+			row, err := s.getDorisRepo().FindMyMetricRankByStartRangeInDepartment(requestCtx, start, end, metricType, email, agentName)
+			if err != nil {
+				return err
+			}
+			deptRow = row
+			return nil
+		})
+	}
+
+	if err := g.Wait(); err != nil {
+		return dto.OperationEffectivenessCaliberMetric{}, err
+	}
+
+	rank, total := metricRanks(totalRow)
+	deptRank, deptTotal := metricRanks(deptRow)
+	card := buildMetricCard(current, compare, rank, total, upIsGood, valueRound)
+	card.DepartmentRank = deptRank
+	card.DepartmentTotalCount = deptTotal
+	return card, nil
+}
+
+func (s *operationEffectivenessService) buildPercentMetricCardWithRanks(
+	requestCtx context.Context,
+	email, agentName string,
+	start, end time.Time,
+	todayRows, compareRows []model.PayCustomServiceOperationEffectivenessInfoDWS,
+	metricType string,
+	calc func([]model.PayCustomServiceOperationEffectivenessInfoDWS) float64,
+) (dto.OperationEffectivenessPercentMetric, error) {
+	current := calc(todayRows)
+	compare := calc(compareRows)
+
+	var (
+		totalRow *dao.OperationEffectivenessMetricRankRow
+		deptRow  *dao.OperationEffectivenessMetricRankRow
+	)
+
+	var g errgroup.Group
+	g.Go(func() error {
+		row, err := s.getDorisRepo().FindMyMetricRankByStartRange(requestCtx, start, end, metricType, email)
+		if err != nil {
+			return err
+		}
+		totalRow = row
+		return nil
+	})
+	if agentName != "" {
+		g.Go(func() error {
+			row, err := s.getDorisRepo().FindMyMetricRankByStartRangeInDepartment(requestCtx, start, end, metricType, email, agentName)
+			if err != nil {
+				return err
+			}
+			deptRow = row
+			return nil
+		})
+	}
+
+	if err := g.Wait(); err != nil {
+		return dto.OperationEffectivenessPercentMetric{}, err
+	}
+
+	rank, total := metricRanks(totalRow)
+	deptRank, deptTotal := metricRanks(deptRow)
+	return buildPercentMetricCard(current, compare, rank, total, deptRank, deptTotal), nil
+}
+
+func (s *operationEffectivenessService) GetUserCaliberMetrics(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	email, err := s.resolveTargetEmail(requestCtx, claims, req.Email)
+	if err != nil {
+		logger.Errorf(ctx, "GetUserCaliberMetrics 解析目标邮箱失败: user_id=%d override_email=%s err=%v", claims.UserID, req.Email, err)
+		return nil, err
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Now().In(loc)
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	todayEnd := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, loc)
+	yesterdayStart := todayStart.AddDate(0, 0, -1)
+	yesterdayEnd := time.Date(yesterdayStart.Year(), yesterdayStart.Month(), yesterdayStart.Day(), 23, 59, 59, 0, loc)
+
+	daysFromMonday := (int(now.Weekday()) + 6) % 7
+	thisMonday := now.AddDate(0, 0, -daysFromMonday)
+	weekStart := time.Date(thisMonday.Year(), thisMonday.Month(), thisMonday.Day(), 0, 0, 0, 0, loc)
+	weekEnd := time.Date(thisMonday.AddDate(0, 0, 6).Year(), thisMonday.AddDate(0, 0, 6).Month(), thisMonday.AddDate(0, 0, 6).Day(), 23, 59, 59, 0, loc)
+	lastWeekMonday := thisMonday.AddDate(0, 0, -7)
+	lastWeekStart := time.Date(lastWeekMonday.Year(), lastWeekMonday.Month(), lastWeekMonday.Day(), 0, 0, 0, 0, loc)
+	lastWeekEnd := time.Date(lastWeekMonday.AddDate(0, 0, 6).Year(), lastWeekMonday.AddDate(0, 0, 6).Month(), lastWeekMonday.AddDate(0, 0, 6).Day(), 23, 59, 59, 0, loc)
+
+	monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, loc)
+	monthEnd := time.Date(monthStart.AddDate(0, 1, 0).Add(-time.Second).Year(), monthStart.AddDate(0, 1, 0).Add(-time.Second).Month(), monthStart.AddDate(0, 1, 0).Add(-time.Second).Day(), 23, 59, 59, 0, loc)
+	lastMonthStart := monthStart.AddDate(0, -1, 0)
+	lastMonthEnd := time.Date(monthStart.Add(-time.Second).Year(), monthStart.Add(-time.Second).Month(), monthStart.Add(-time.Second).Day(), 23, 59, 59, 0, loc)
+
+	rowsBundle, err := s.loadUserCaliberRows(
+		requestCtx,
+		email,
+		todayStart,
+		todayEnd,
+		yesterdayStart,
+		yesterdayEnd,
+		weekStart,
+		weekEnd,
+		lastWeekStart,
+		lastWeekEnd,
+		monthStart,
+		monthEnd,
+		lastMonthStart,
+		lastMonthEnd,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	resp := &dto.OperationEffectivenessUserCaliberResponse{}
+	var g errgroup.Group
+
+	g.Go(func() error {
+		metrics, err := s.buildSavedAmountMetricsFromRows(
+			requestCtx,
+			email,
+			rowsBundle.AgentName,
+			rowsBundle,
+			todayStart,
+			todayEnd,
+			weekStart,
+			weekEnd,
+			monthStart,
+			monthEnd,
+		)
+		if err != nil {
+			return err
+		}
+		resp.SavedAmount = metrics
+		return nil
+	})
+
+	g.Go(func() error {
+		card, err := s.buildPercentMetricCardWithRanks(
+			requestCtx,
+			email,
+			rowsBundle.AgentName,
+			todayStart,
+			todayEnd,
+			rowsBundle.Today,
+			rowsBundle.Yesterday,
+			"save_efficiency",
+			calcSaveEfficiency,
+		)
+		if err != nil {
+			return err
+		}
+		resp.SaveEfficiency = card
+		return nil
+	})
+
+	g.Go(func() error {
+		card, err := s.buildPercentMetricCardWithRanks(
+			requestCtx,
+			email,
+			rowsBundle.AgentName,
+			todayStart,
+			todayEnd,
+			rowsBundle.Today,
+			rowsBundle.Yesterday,
+			"regret_rate",
+			calcRegretRate,
+		)
+		if err != nil {
+			return err
+		}
+		resp.RegretRate = card
+		return nil
+	})
+
+	g.Go(func() error {
+		card, err := s.buildMetricCardWithRanks(
+			requestCtx,
+			email,
+			rowsBundle.AgentName,
+			todayStart,
+			todayEnd,
+			rowsBundle.Today,
+			rowsBundle.Yesterday,
+			"inbound",
+			sumPickedUpCalls,
+			true,
+			2,
+		)
+		if err != nil {
+			return err
+		}
+		resp.InboundCount = card
+		return nil
+	})
+
+	g.Go(func() error {
+		card, err := s.buildMetricCardWithRanks(
+			requestCtx,
+			email,
+			rowsBundle.AgentName,
+			todayStart,
+			todayEnd,
+			rowsBundle.Today,
+			rowsBundle.Yesterday,
+			"hourly",
+			calcHourlyPickedUp,
+			true,
+			1,
+		)
+		if err != nil {
+			return err
+		}
+		resp.HourlyAnswer = card
+		return nil
+	})
+
+	g.Go(func() error {
+		resp.ComplaintCnt = buildMetricCard(
+			sumComplaintCnt(rowsBundle.Today),
+			sumComplaintCnt(rowsBundle.Yesterday),
+			0,
+			0,
+			false,
+			2,
+		)
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+
+	return resp, nil
+}
+
+func (s *operationEffectivenessService) buildSavedAmountMetricsFromRows(
+	requestCtx context.Context,
+	email string,
+	agentName string,
+	rowsBundle *userCaliberRowsBundle,
+	todayStart, todayEnd,
+	weekStart, weekEnd,
+	monthStart, monthEnd time.Time,
+) (dto.OperationEffectivenessSavedAmountMetrics, error) {
+	if rowsBundle == nil {
+		return dto.OperationEffectivenessSavedAmountMetrics{}, errors.New("rows bundle is nil")
+	}
+
+	savedToday := sumDailySaved(rowsBundle.Today)
+	savedYesterday := sumDailySaved(rowsBundle.Yesterday)
+	savedWeek := maxWeeklySaved(rowsBundle.Week)
+	savedLastWeek := maxWeeklySaved(rowsBundle.LastWeek)
+	savedMonth := sumDailySaved(rowsBundle.Month)
+	savedLastMonth := sumDailySaved(rowsBundle.LastMonth)
+
+	var (
+		myRankToday     *dao.OperationEffectivenessMyRankRow
+		myRankWeek      *dao.OperationEffectivenessMyRankRow
+		myRankMonth     *dao.OperationEffectivenessMyRankRow
+		myDeptRankToday *dao.OperationEffectivenessMyRankRow
+		myDeptRankWeek  *dao.OperationEffectivenessMyRankRow
+		myDeptRankMonth *dao.OperationEffectivenessMyRankRow
+	)
+
+	var g errgroup.Group
+	g.Go(func() error {
+		row, err := s.getDorisRepo().FindMyRankByStartRange(requestCtx, todayStart, todayEnd, "today", email)
+		if err != nil {
+			return err
+		}
+		myRankToday = row
+		return nil
+	})
+	g.Go(func() error {
+		row, err := s.getDorisRepo().FindMyRankByStartRange(requestCtx, weekStart, weekEnd, "week", email)
+		if err != nil {
+			return err
+		}
+		myRankWeek = row
+		return nil
+	})
+	g.Go(func() error {
+		row, err := s.getDorisRepo().FindMyRankByStartRange(requestCtx, monthStart, monthEnd, "month", email)
+		if err != nil {
+			return err
+		}
+		myRankMonth = row
+		return nil
+	})
+	if agentName != "" {
+		g.Go(func() error {
+			row, err := s.getDorisRepo().FindMyRankByStartRangeInDepartment(requestCtx, todayStart, todayEnd, "today", email, agentName)
+			if err != nil {
+				return err
+			}
+			myDeptRankToday = row
+			return nil
+		})
+		g.Go(func() error {
+			row, err := s.getDorisRepo().FindMyRankByStartRangeInDepartment(requestCtx, weekStart, weekEnd, "week", email, agentName)
+			if err != nil {
+				return err
+			}
+			myDeptRankWeek = row
+			return nil
+		})
+		g.Go(func() error {
+			row, err := s.getDorisRepo().FindMyRankByStartRangeInDepartment(requestCtx, monthStart, monthEnd, "month", email, agentName)
+			if err != nil {
+				return err
+			}
+			myDeptRankMonth = row
+			return nil
+		})
+	}
+
+	if err := g.Wait(); err != nil {
+		return dto.OperationEffectivenessSavedAmountMetrics{}, err
+	}
+
+	todayRank, todayTotal := rankTotals(myRankToday)
+	weekRank, weekTotal := rankTotals(myRankWeek)
+	monthRank, monthTotal := rankTotals(myRankMonth)
+	todayDeptRank, todayDeptTotal := rankTotals(myDeptRankToday)
+	weekDeptRank, weekDeptTotal := rankTotals(myDeptRankWeek)
+	monthDeptRank, monthDeptTotal := rankTotals(myDeptRankMonth)
+
+	savedTodayCard := buildMetricCard(savedToday, savedYesterday, todayRank, todayTotal, true, 2)
+	savedTodayCard.DepartmentRank = todayDeptRank
+	savedTodayCard.DepartmentTotalCount = todayDeptTotal
+	savedWeekCard := buildMetricCard(savedWeek, savedLastWeek, weekRank, weekTotal, true, 2)
+	savedWeekCard.DepartmentRank = weekDeptRank
+	savedWeekCard.DepartmentTotalCount = weekDeptTotal
+	savedMonthCard := buildMetricCard(savedMonth, savedLastMonth, monthRank, monthTotal, true, 2)
+	savedMonthCard.DepartmentRank = monthDeptRank
+	savedMonthCard.DepartmentTotalCount = monthDeptTotal
+
+	return dto.OperationEffectivenessSavedAmountMetrics{
+		Today: savedTodayCard,
+		Week:  savedWeekCard,
+		Month: savedMonthCard,
+	}, nil
+}
