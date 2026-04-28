@@ -35,6 +35,7 @@ type UserInfo struct {
 	Nickname       string             `json:"nickname"`
 	Email          string             `json:"email"`
 	Phone          string             `json:"phone"`
+	Cno            string             `json:"cno"`
 	DepartmentID   uint               `json:"department_id"`
 	Status         int                `json:"status"`
 	Permissions    []model.Permission `json:"permissions,omitempty"`

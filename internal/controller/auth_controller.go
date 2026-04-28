@@ -8,6 +8,7 @@ import (
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -98,6 +99,7 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 		Username:       user.Username,
 		Nickname:       user.Nickname,
 		Email:          user.Email,
+		Cno:            fmt.Sprintf("%04d", user.ID),
 		Phone:          user.Phone,
 		DepartmentID:   user.DepartmentID,
 		Status:         user.Status,
@@ -216,6 +218,7 @@ func (ac *AuthController) GetUserInfo(ctx *gin.Context) {
 		Username:       user.Username,
 		Nickname:       user.Nickname,
 		Email:          user.Email,
+		Cno:            fmt.Sprintf("%04d", user.ID),
 		Phone:          user.Phone,
 		DepartmentID:   user.DepartmentID,
 		Status:         user.Status,
