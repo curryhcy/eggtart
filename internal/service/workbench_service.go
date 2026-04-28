@@ -907,6 +907,55 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 		return []dto.WorkbenchCallHistoryItem{}, 0, nil
 	}
 
+	summaryRepo := dao.NewTaskCallServiceSummaryRepository(database.GetDB())
+	type summaryDisplay struct {
+		TemplateName string
+		Remark       string
+	}
+	mainIDs := make([]string, 0, len(calls))
+	mainIDSeen := make(map[string]struct{}, len(calls))
+	for _, c := range calls {
+		mid := strings.TrimSpace(c.MainID)
+		if mid == "" {
+			continue
+		}
+		if _, ok := mainIDSeen[mid]; ok {
+			continue
+		}
+		mainIDSeen[mid] = struct{}{}
+		mainIDs = append(mainIDs, mid)
+	}
+
+	summaryDisplayByMainID := make(map[string]summaryDisplay, len(mainIDs))
+	if len(mainIDs) > 0 {
+		summaryRows, qErr := summaryRepo.ListHistorySummaryDisplayByMainIDs(requestCtx, mainIDs)
+		if qErr != nil {
+			logger.Errorf(ctx, "GetCallHistoryByParam query summary/template failed: err=%v", qErr)
+		} else {
+			for _, row := range summaryRows {
+				mid := strings.TrimSpace(row.MainID)
+				if mid == "" {
+					continue
+				}
+				if _, exists := summaryDisplayByMainID[mid]; exists {
+					continue
+				}
+				templateName := strings.TrimSpace(row.TemplateName)
+				if templateName == "" {
+					templateName = "-"
+				}
+				remark := strings.TrimSpace(row.Remark)
+				if remark == "" {
+					remark = "-"
+				}
+				summaryDisplayByMainID[mid] = summaryDisplay{
+					TemplateName: templateName,
+					Remark:       remark,
+				}
+			}
+		}
+	}
+
 	items := make([]dto.WorkbenchCallHistoryItem, 0, len(calls))
 	recordURLCache := make(map[string]string)
 	for _, c := range calls {
@@ -957,6 +1006,13 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			trunkNumber = c.TrunkNumber
 		}
 
+		summaryTemplateName := "-"
+		summaryRemark := "-"
+		if d, ok := summaryDisplayByMainID[strings.TrimSpace(c.MainID)]; ok {
+			summaryTemplateName = d.TemplateName
+			summaryRemark = d.Remark
+		}
+
 		items = append(items, dto.WorkbenchCallHistoryItem{
 			CallTypeName:         enum.CallType(c.CallType).String(),
 			CallType:             c.CallType,
@@ -971,8 +1027,8 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			MainID:               c.MainID,
 			Map3Url:              map3URL,
 			SummaryClassifyNames: "-",
-			SummaryTemplateName:  "-",
-			Remark:               "-",
+			SummaryTemplateName:  summaryTemplateName,
+			Remark:               summaryRemark,
 			TrunkNumber:          trunkNumber,
 		})
 	}
