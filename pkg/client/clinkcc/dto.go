@@ -183,6 +183,15 @@ type DetailCdrIbResponse struct {
 	Investigation         Investigation `json:"investigation"`
 }
 
+// CdrObDetailsRequest 外呼话单详情请求参数
+type CdrObDetailsRequest struct {
+	MainUniqueID string `json:"mainUniqueId"`
+}
+
+// CdrObDetailsResponse 外呼话单详情响应
+// 目前与呼入详情字段兼容，后续如有差异可按需拆分。
+type CdrObDetailsResponse = DetailCdrIbResponse
+
 // IvrFlow IVR流程信息
 type IvrFlow struct {
 	// 根据实际返回结构补充字段

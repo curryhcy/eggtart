@@ -283,3 +283,12 @@ func (c *Client) DetailCdrIb(req *DetailCdrIbRequest) (*DetailCdrIbResponse, err
 	}
 	return &resp, nil
 }
+
+// 获取外呼话单详情
+func (c *Client) CdrObDetails(req *CdrObDetailsRequest) (*CdrObDetailsResponse, error) {
+	var resp CdrObDetailsResponse
+	if err := c.doGet("/cc/cdr_ob_details", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}

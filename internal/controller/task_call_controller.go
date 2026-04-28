@@ -164,10 +164,6 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理挂机数据失败"))
 			return
 		}
-		// 异步呼损落库，仅传 mainId
-		//mainId := strings.TrimSpace(hangUpData.MainUniqueId)
-		//service.GetTaskCallService().TryAsyncCreateCallLossRecord(mainId)
-
 		duration := time.Since(start)
 		logger.Infof(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
 
@@ -187,7 +183,11 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理话单数据失败"))
 			return
 		}
-
+		if billData.CallType == 1 {
+			// 异步呼损落库，仅传 mainId
+			mainId := strings.TrimSpace(billData.MainUniqueId)
+			service.GetTaskCallService().TryAsyncCreateCallLossRecord(mainId)
+		}
 		duration := time.Since(start)
 		logger.Infof(ctx, "TiCallBack processed: mainUniqueId=%s duration=%s", billData.MainUniqueId, duration.String())
 	}
@@ -210,6 +210,48 @@ func (c TaskCallController) GetIncomingCallNumberTrunkByMainID(ctx *gin.Context)
 	if err != nil {
 		logger.Errorf(ctx, "GetIncomingCallNumberTrunkByMainID 查询失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询 numberTrunk 失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetCallDetailFromClinkByMainID 按 mainId 查询 Clink 呼入话单详情
+func (c TaskCallController) GetCallDetailFromClinkByMainID(ctx *gin.Context) {
+	mainID := strings.TrimSpace(ctx.Query("mainId"))
+	if mainID == "" {
+		mainID = strings.TrimSpace(ctx.Param("mainId"))
+	}
+	if mainID == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "mainId 不能为空"))
+		return
+	}
+
+	resp, err := service.GetTaskCallService().GetCallDetailFromClinkByMainID(ctx.Request.Context(), mainID)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallDetailFromClinkByMainID 查询失败: mainId=%s err=%v", mainID, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询 callDetail 失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetOutboundCallDetailFromClinkByMainID 按 mainId 查询 Clink 外呼话单详情
+func (c TaskCallController) GetOutboundCallDetailFromClinkByMainID(ctx *gin.Context) {
+	mainID := strings.TrimSpace(ctx.Query("mainId"))
+	if mainID == "" {
+		mainID = strings.TrimSpace(ctx.Param("mainId"))
+	}
+	if mainID == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "mainId 不能为空"))
+		return
+	}
+
+	resp, err := service.GetTaskCallService().GetOutboundCallDetailFromClinkByMainID(ctx.Request.Context(), mainID)
+	if err != nil {
+		logger.Errorf(ctx, "GetOutboundCallDetailFromClinkByMainID 查询失败: mainId=%s err=%v", mainID, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询 outbound callDetail 失败"))
 		return
 	}
 

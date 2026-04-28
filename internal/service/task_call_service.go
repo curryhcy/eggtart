@@ -33,6 +33,8 @@ type TaskCallService interface {
 	InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error
 	TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error
 	GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainId string) (*dto.IncomingCallNumberTrunkResp, error)
+	GetCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.DetailCdrIbResponse, error)
+	GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error)
 	TryAsyncCreateCallLossRecord(mainId string)
 }
 
@@ -94,7 +96,7 @@ func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
 	}
 
 	// 查询第三方接口获取话单详情
-	cdrDetail, err := s.getCallDetailFromClink(mainId)
+	cdrDetail, err := s.GetCallDetailFromClinkByMainID(context.Background(), mainId)
 	logger.InfoJSON(nil, "异步新增呼损记录-获取话单详情成功", cdrDetail)
 
 	if err != nil {
@@ -110,32 +112,28 @@ func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
 		//}
 		return
 	}
+}
 
-	// 构建呼损记录
-	record := model.CallLossRecord{
-		MainID:        mainId,
-		CustomerPhone: cdrDetail.CustomerNumber,
-		//TrunkNumber:   cdrDetail.Hotline,
-		//InboundIVR:    cdrDetail.IvrName,
-		StartTime: convertTimestampIntToTimeForLoss(cdrDetail.StartTime),
-		//TotalDuration: cdrDetail.TotalDuration,
-		//CalledSeat:    cdrDetail.FirstCallCname,
-		Remark: cdrDetail.MarkData,
+// GetCallDetailFromClinkByMainID 查询Clink呼入话单详情（对外复用入口）
+func (s *taskCallService) GetCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.DetailCdrIbResponse, error) {
+	_ = ctx
+	mainId = strings.TrimSpace(mainId)
+	if mainId == "" {
+		return nil, fmt.Errorf("mainId 不能为空")
 	}
 
-	// 处理呼叫结果
-	//record.LastCallResult = s.resolveCallLossResultFromCdr(cdrDetail)
-	// 处理技能组
-	//if cdrDetail.FirstCallQname != "" {
-	//	record.CalledSkillGroup = cdrDetail.FirstCallQname
-	//}
+	return s.getCallDetailFromClink(mainId)
+}
 
-	if err := database.GetDB().WithContext(context.Background()).Create(&record).Error; err != nil {
-		logger.Errorf(nil, "异步新增呼损记录失败: main_id=%s err=%v", mainId, err)
-		return
+// GetOutboundCallDetailFromClinkByMainID 查询Clink外呼话单详情（对外复用入口）
+func (s *taskCallService) GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error) {
+	_ = ctx
+	mainId = strings.TrimSpace(mainId)
+	if mainId == "" {
+		return nil, fmt.Errorf("mainId 不能为空")
 	}
 
-	logger.Infof(nil, "异步新增呼损记录成功: main_id=%s customer_phone=%s", mainId, record.CustomerPhone)
+	return s.getOutboundCallDetailFromClink(mainId)
 }
 
 // getCallDetailFromClink 从Clink获取话单详情
@@ -155,19 +153,36 @@ func (s *taskCallService) getCallDetailFromClink(mainId string) (*clinkcc.Detail
 	return resp, nil
 }
 
-// convertTimestampIntToTimeForLoss 将时间戳转换为time.Time（用于呼损记录）
-func convertTimestampIntToTimeForLoss(ts int64) time.Time {
-	if ts == 0 {
-		return time.Now()
+// getOutboundCallDetailFromClink 从Clink获取外呼话单详情
+func (s *taskCallService) getOutboundCallDetailFromClink(mainId string) (*clinkcc.CdrObDetailsResponse, error) {
+	client := clinkcc.GetClient()
+	if client == nil {
+		return nil, fmt.Errorf("clink client not initialized")
 	}
-	// 判断是秒还是毫秒
-	if ts > 1e12 { //nolint:mnd
-		// 毫秒
-		return time.Unix(0, ts*int64(time.Millisecond))
+
+	resp, err := client.CdrObDetails(&clinkcc.CdrObDetailsRequest{
+		MainUniqueID: mainId,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("调用Clink cdr_ob_details接口失败: %w", err)
 	}
-	// 秒
-	return time.Unix(ts, 0)
+
+	return resp, nil
 }
+
+// convertTimestampIntToTimeForLoss 将时间戳转换为time.Time（用于呼损记录）
+//func convertTimestampIntToTimeForLoss(ts int64) time.Time {
+//	if ts == 0 {
+//		return time.Now()
+//	}
+//	// 判断是秒还是毫秒
+//	if ts > 1e12 { //nolint:mnd
+//		// 毫秒
+//		return time.Unix(0, ts*int64(time.Millisecond))
+//	}
+//	// 秒
+//	return time.Unix(ts, 0)
+//}
 
 func (s *taskCallService) TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error {
 	mainUniqueID := req.TiChildValueToString(data.MainUniqueID)
