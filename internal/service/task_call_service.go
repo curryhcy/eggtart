@@ -836,6 +836,9 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 	if data.FirstCallCno != "" {
 		updateData["first_call_cno"] = data.FirstCallCno
 	}
+	if data.CdrCno != "" {
+		updateData["cdr_cno"] = data.CdrCno
+	}
 
 	// 呼叫类型转换（Ti 的 callType 为 int）
 	switch data.CallType {
