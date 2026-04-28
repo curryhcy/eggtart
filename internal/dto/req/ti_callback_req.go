@@ -22,9 +22,10 @@ type TiCallBackReq struct {
 	StatusResult     int    `json:"statusResult"`     // 呼叫结果
 	OnHookSource     int    `json:"onHookSource"`     // 挂断方
 	StatusRobot      int    `json:"statusRobot"`      // 机器人接听状态
-	FirstCallCno     string `json:"firstCallCno"`     // 首呼座席
 	ClientNumber     string `json:"clientNumber"`     // 首呼座席电话
+	FirstCallCno     string `json:"firstCallCno"`     // 首呼座席
 	FirstCallQno     string `json:"firstCallQno"`     // 首呼队列
+	CdrCno           string `json:"cdr_cno"`          // 座席工号
 	CallBackType     string `json:"call_back_type"`   // 3主话单推送
 
 	// 新增字段
@@ -34,6 +35,5 @@ type TiCallBackReq struct {
 	CdrEndTime          string `json:"cdr_end_time"`           // 通话结束时间
 	CdrAnswerTime       string `json:"cdr_answer_time"`        // 系统接听时间
 	CdrClid             string `json:"cdr_clid"`               // 客户侧外显号
-	CdrCno              string `json:"cdr_cno"`                // 座席工号
 	CdrMainUniqueId     string `json:"cdr_main_unique_id"`     // 主通道唯一标识
 }

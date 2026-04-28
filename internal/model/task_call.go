@@ -62,6 +62,9 @@ type TaskCall struct {
 	CallMode        int    `json:"call_mode" gorm:"comment:呼叫模式：1-预览外呼，2-预测外呼，3-自动外呼"`
 	IvrList         string `json:"ivr_list" gorm:"type:varchar(128);comment:ivr轨迹"`
 	LineServiceType int    `json:"line_service_type" gorm:"comment:进线分类。1：产品咨询，2：理赔服务，3：查询保单，4：投诉建议，5：活动咨询，0：人工服务"`
+	FirstCallCno    string `json:"firstCallCno"` // 首呼座席
+	FirstCallQno    string `json:"firstCallQno"` // 首呼队列
+	CdrCno          string `json:"cdr_cno"`      // 座席工号
 
 	Remark string `json:"remark" gorm:"type:text;comment:备注"`
 

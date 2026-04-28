@@ -149,6 +149,7 @@ func (c *Client) doGet(path string, reqObj any, respObj any) error {
 
 	// 5️⃣ 拼接完整 URL
 	fullUrl := c.BaseURL + path + "?" + common.Encode()
+	log.Printf("[Clink][GET] url=%s", fullUrl)
 
 	// 6️⃣ 发请求
 	req, err := http.NewRequest(http.MethodGet, fullUrl, nil)
@@ -277,10 +278,20 @@ func (c *Client) DescribeRecordFileURL(req *DescribeRecordFileURLRequest) (*Desc
 
 // 获取呼入话单详情
 func (c *Client) DetailCdrIb(req *DetailCdrIbRequest) (*DetailCdrIbResponse, error) {
+	if reqBytes, err := json.Marshal(req); err == nil {
+		log.Printf("[Clink][GET][DetailCdrIb] request=%s", string(reqBytes))
+	}
+
 	var resp DetailCdrIbResponse
 	if err := c.doGet("/cc/detail_cdr_ib", req, &resp); err != nil {
+		log.Printf("[Clink][GET][DetailCdrIb] error=%v", err)
 		return nil, err
 	}
+
+	if respBytes, err := json.Marshal(resp); err == nil {
+		log.Printf("[Clink][GET][DetailCdrIb] response=%s", string(respBytes))
+	}
+
 	return &resp, nil
 }
 

@@ -1,5 +1,69 @@
 package clinkcc
 
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"strconv"
+)
+
+// FlexibleString 兼容 string/number/null 三种 JSON 形态。
+type FlexibleString string
+
+func (s *FlexibleString) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*s = ""
+		return nil
+	}
+
+	var strVal string
+	if err := json.Unmarshal(trimmed, &strVal); err == nil {
+		*s = FlexibleString(strVal)
+		return nil
+	}
+
+	var raw any
+	if err := json.Unmarshal(trimmed, &raw); err != nil {
+		return err
+	}
+	*s = FlexibleString(fmt.Sprintf("%v", raw))
+	return nil
+}
+
+// FlexibleInt64 兼容 number/string/null 三种 JSON 形态。
+type FlexibleInt64 int64
+
+func (i *FlexibleInt64) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*i = 0
+		return nil
+	}
+
+	var numVal int64
+	if err := json.Unmarshal(trimmed, &numVal); err == nil {
+		*i = FlexibleInt64(numVal)
+		return nil
+	}
+
+	var strVal string
+	if err := json.Unmarshal(trimmed, &strVal); err == nil {
+		if strVal == "" {
+			*i = 0
+			return nil
+		}
+		parsed, err := strconv.ParseInt(strVal, 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid int64 string: %s", strVal)
+		}
+		*i = FlexibleInt64(parsed)
+		return nil
+	}
+
+	return fmt.Errorf("invalid int64 payload: %s", string(trimmed))
+}
+
 type CreateClientRequest struct {
 	Cno      string   `json:"cno"`
 	Name     string   `json:"name"`
@@ -138,9 +202,8 @@ type DetailCdrIbRequest struct {
 	MainUniqueID string `json:"mainUniqueId"`
 }
 
-// DetailCdrIbResponse 呼入话单详情响应
-type DetailCdrIbResponse struct {
-	RequestID             string        `json:"requestId"`
+// CdrIbDetailItem 呼入话单详情单条记录
+type CdrIbDetailItem struct {
 	CustomerNumber        string        `json:"customerNumber"`
 	CustomerNumberEncrypt string        `json:"customerNumberEncrypt"`
 	CustomerProvince      string        `json:"customerProvince"`
@@ -183,20 +246,64 @@ type DetailCdrIbResponse struct {
 	Investigation         Investigation `json:"investigation"`
 }
 
+// CdrIbDetailList 兼容三方返回 cdrIbDetail 为 object 或 []object 两种形态。
+type CdrIbDetailList []CdrIbDetailItem
+
+func (l *CdrIbDetailList) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*l = nil
+		return nil
+	}
+
+	switch trimmed[0] {
+	case '[':
+		var items []CdrIbDetailItem
+		if err := json.Unmarshal(trimmed, &items); err != nil {
+			return err
+		}
+		*l = items
+		return nil
+	case '{':
+		var item CdrIbDetailItem
+		if err := json.Unmarshal(trimmed, &item); err != nil {
+			return err
+		}
+		*l = []CdrIbDetailItem{item}
+		return nil
+	default:
+		return fmt.Errorf("invalid cdrIbDetail payload: %s", string(trimmed))
+	}
+}
+
+// DetailCdrIbResponse 呼入话单详情响应
+type DetailCdrIbResponse struct {
+	RequestID   string          `json:"requestId"`
+	CdrIbDetail CdrIbDetailList `json:"cdrIbDetail"`
+}
+
 // CdrObDetailsRequest 外呼话单详情请求参数
 type CdrObDetailsRequest struct {
 	MainUniqueID string `json:"mainUniqueId"`
 }
 
 // CdrObDetailsResponse 外呼话单详情响应
-// 目前与呼入详情字段兼容，后续如有差异可按需拆分。
-type CdrObDetailsResponse = DetailCdrIbResponse
+// 目前与呼入详情单条记录字段兼容，后续如有差异可按需拆分。
+type CdrObDetailsResponse = CdrIbDetailItem
 
 // IvrFlow IVR流程信息
 type IvrFlow struct {
-	// 根据实际返回结构补充字段
-	Name string `json:"name,omitempty"`
-	Time int64  `json:"time,omitempty"`
+	PathName        FlexibleString `json:"pathName,omitempty"`
+	Path            FlexibleString `json:"path,omitempty"`
+	RouterStartTime FlexibleInt64  `json:"routerStartTime,omitempty"`
+	RouterEndTime   FlexibleInt64  `json:"routerEndTime,omitempty"`
+	RouterName      FlexibleString `json:"routerName,omitempty"`
+	Name            FlexibleString `json:"name,omitempty"`
+	Action          FlexibleString `json:"action,omitempty"`
+	PressKey        FlexibleString `json:"pressKey,omitempty"`
+	PressTime       FlexibleInt64  `json:"pressTime,omitempty"`
+	StartTime       FlexibleInt64  `json:"startTime,omitempty"`
+	EndTime         FlexibleInt64  `json:"endTime,omitempty"`
 }
 
 // Investigation 满意度记录

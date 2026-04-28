@@ -528,19 +528,66 @@ func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallR
 
 // handleTaskCallCreation 处理任务通话创建
 //
-//nolint:mnd
+//nolint:mnd,maintidx
 func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.TiCallRecord) {
 	exists, err := s.checkTaskCallExists(ctx.Request.Context(), data.MainUniqueId)
 	if err != nil {
 		logger.Errorf(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, err)
 		return
 	}
-
 	if exists {
 		logger.Infof(ctx, "任务通话记录已存在，跳过创建: MainUniqueId=%s", data.MainUniqueId)
-		return
-	}
+		// 如果存在根据data.Cno 更新 SeatId、SeatName、SeatCode、DepartCode
+		seatID := ""
+		seatName := ""
+		departCode := ""
+		seatCode := strings.TrimSpace(data.Cno)
+		if seatCode != "" && s.userRepo != nil {
+			userID, parseErr := strconv.ParseUint(seatCode, 10, 64)
+			if parseErr != nil {
+				logger.Errorf(nil, "解析 cno 失败: cno=%s err=%v", seatCode, parseErr)
+			} else if userID > 0 {
+				user, findErr := s.userRepo.FindByID(ctx, uint(userID))
+				if findErr != nil {
+					logger.Errorf(nil, "根据 cno 查询用户失败: cno=%s user_id=%d err=%v", seatCode, userID, findErr)
+				} else if user != nil {
+					seatID = strconv.FormatUint(uint64(user.ID), 10)
+					departCode = strconv.FormatUint(uint64(user.DepartmentID), 10)
+					seatName = strings.TrimSpace(user.Username)
+				}
+			}
 
+			updateData := make(map[string]interface{})
+			if seatID != "" {
+				updateData["seat_id"] = seatID
+			}
+			if seatName != "" {
+				updateData["seat_name"] = seatName
+			}
+			if seatCode != "" {
+				updateData["seat_code"] = seatCode
+			}
+			if departCode != "" {
+				updateData["depart_code"] = departCode
+			}
+
+			if len(updateData) == 0 {
+				return
+			}
+
+			rowsAffected, updateErr := s.repo.UpdateTaskCall(ctx.Request.Context(), data.MainUniqueId, updateData)
+			if updateErr != nil {
+				logger.Errorf(ctx, "handleTaskCallCreation 更新已存在任务通话坐席信息失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, updateErr)
+				return
+			}
+			if rowsAffected == 0 {
+				logger.Infof(ctx, "handleTaskCallCreation 更新已存在任务通话坐席信息未命中记录: MainUniqueId=%s", data.MainUniqueId)
+				return
+			}
+			logger.Infof(ctx, "handleTaskCallCreation 更新已存在任务通话坐席信息成功: MainUniqueId=%s", data.MainUniqueId)
+			return
+		}
+	}
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
 		logger.Errorf(ctx, "Parse token failed: %v", err)
@@ -782,6 +829,12 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 	}
 	if data.Hotline != "" {
 		updateData["trunk_number"] = data.Hotline
+	}
+	if data.FirstCallQno != "" {
+		updateData["first_call_qno"] = data.FirstCallQno
+	}
+	if data.FirstCallCno != "" {
+		updateData["first_call_cno"] = data.FirstCallCno
 	}
 
 	// 呼叫类型转换（Ti 的 callType 为 int）
