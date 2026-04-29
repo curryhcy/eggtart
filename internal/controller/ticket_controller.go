@@ -2,6 +2,8 @@ package controller
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
 
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/pkg/gormplugin"
@@ -96,6 +98,30 @@ func (c *TicketController) List(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// Export 导出工单列表
+func (c *TicketController) Export(ctx *gin.Context) {
+	var req dto.TicketListReq
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+
+	// 获取当前用户信息
+	userID := ctx.GetUint("user_id")
+	username := ctx.GetString("username")
+
+	fileName, content, err := c.ticketService.ExportList(ctx, req, userID, username)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	escapedFileName := strings.ReplaceAll(url.QueryEscape(fileName), "+", "%20")
+	ctx.Header("Content-Type", "text/csv; charset=utf-8")
+	ctx.Header("Content-Disposition", "attachment; filename*=UTF-8''"+escapedFileName)
+	ctx.Data(http.StatusOK, "text/csv; charset=utf-8", content)
 }
 
 // Detail 工单详情

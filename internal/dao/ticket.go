@@ -33,10 +33,14 @@ type TicketListQuery struct {
 	ComplaintPhone    string
 	Status            int
 	StatusList        []int
+	SourceList        []int
 	ComplaintTime     string // 格式：2006-01-02 15:04:05
 	AssigneeID        uint64
+	AssigneeIDList    []uint64
 	Category1         string
 	Category2         string
+	Category1List     []string
+	Category2List     []string
 	StartTime         *time.Time
 	EndTime           *time.Time
 	Page              int
@@ -138,13 +142,19 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	} else if req.Status > 0 {
 		db = db.Where("status = ?", req.Status)
 	}
-	if req.AssigneeID > 0 {
+	if len(req.AssigneeIDList) > 0 {
+		db = db.Where("assignee_id IN ?", req.AssigneeIDList)
+	} else if req.AssigneeID > 0 {
 		db = db.Where("assignee_id = ?", req.AssigneeID)
 	}
-	if req.Category1 != "" {
+	if len(req.Category1List) > 0 {
+		db = db.Where("category_1 IN ?", req.Category1List)
+	} else if req.Category1 != "" {
 		db = db.Where("category_1 = ?", req.Category1)
 	}
-	if req.Category2 != "" {
+	if len(req.Category2List) > 0 {
+		db = db.Where("category_2 IN ?", req.Category2List)
+	} else if req.Category2 != "" {
 		db = db.Where("category_2 = ?", req.Category2)
 	}
 	if req.StartTime != nil {
@@ -171,7 +181,9 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 		db = db.Where("business_type = ?", req.BusinessType)
 	}
 	// 工单来源查询
-	if req.Source > 0 {
+	if len(req.SourceList) > 0 {
+		db = db.Where("source IN ?", req.SourceList)
+	} else if req.Source > 0 {
 		db = db.Where("source = ?", req.Source)
 	}
 

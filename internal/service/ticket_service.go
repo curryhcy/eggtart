@@ -1,7 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand"
@@ -25,6 +28,7 @@ type TicketService interface {
 	Create(ctx context.Context, req dto.CreateTicketReq, operator string, operatorID uint64) (*dto.CreateTicketResp, error)
 	CheckExist(ctx context.Context, req dto.CheckTicketExistReq) (*dto.CheckTicketExistResp, error)
 	List(ctx context.Context, req dto.TicketListReq, userID uint, username string) (*dto.TicketListResp, error)
+	ExportList(ctx context.Context, req dto.TicketListReq, userID uint, username string) (string, []byte, error)
 	Detail(ctx context.Context, req dto.TicketDetailReq) (*dto.TicketDetailResp, error)
 	Update(ctx context.Context, req dto.UpdateTicketReq, operator string, operatorID uint64) error
 	Close(ctx context.Context, req dto.CloseTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
@@ -39,16 +43,18 @@ type TicketService interface {
 
 // ticketService 工单服务实现
 type ticketService struct {
-	ticketRepo            dao.TicketRepository
-	feedbackFirstLineRepo dao.TicketFeedbackFirstLineRepository
-	feedbackTextRepo      dao.TicketFeedbackTextRepository
-	dictRepo              dao.DictRepository
-	roleRepo              dao.RoleRepository
-	userRepo              dao.UserRepository
-	logDAO                *dao.OperationLogDAO
-	summaryRepo           dao.TaskCallServiceSummaryRepository
-	templateRepo          dao.ServiceSummaryTemplateRepository
-	once                  sync.Once
+	ticketRepo              dao.TicketRepository
+	feedbackFirstLineRepo   dao.TicketFeedbackFirstLineRepository
+	feedbackTextRepo        dao.TicketFeedbackTextRepository
+	dictRepo                dao.DictRepository
+	customerServiceRuleRepo dao.CustomerServiceRuleRepository
+	roleRepo                dao.RoleRepository
+	userRepo                dao.UserRepository
+	logDAO                  *dao.OperationLogDAO
+	summaryRepo             dao.TaskCallServiceSummaryRepository
+	templateRepo            dao.ServiceSummaryTemplateRepository
+	internalMessageService  InternalMessageService
+	once                    sync.Once
 }
 
 var (
@@ -72,11 +78,13 @@ func (s *ticketService) initRepos() {
 		s.feedbackFirstLineRepo = dao.NewTicketFeedbackFirstLineRepository(db)
 		s.feedbackTextRepo = dao.NewTicketFeedbackTextRepository(db)
 		s.dictRepo = dao.NewDictRepository(db)
+		s.customerServiceRuleRepo = dao.NewCustomerServiceRuleRepository(db)
 		s.roleRepo = dao.NewRoleRepository(db)
 		s.userRepo = dao.NewUserRepository(db)
 		s.logDAO = dao.NewOperationLogDAO(db)
 		s.summaryRepo = dao.NewTaskCallServiceSummaryRepository(db)
 		s.templateRepo = dao.NewServiceSummaryTemplateRepository(db)
+		s.internalMessageService = GetInternalMessageService()
 	})
 }
 
@@ -227,6 +235,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 	}
 
 	// 操作日志通过GORM钩子自动记录
+	s.notifyAutoDispatchByRule(ctx, ticket, req, operatorID)
 
 	return &dto.CreateTicketResp{
 		TicketID:        uint64(ticket.ID),
@@ -250,6 +259,293 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		FeedbackList:    feedbackList,
 		FeedbackContent: req.FeedbackContent,
 	}, nil
+}
+
+type ticketDispatchRuleCondition struct {
+	Field    string `json:"field"`
+	Operator string `json:"operator"`
+	Value    any    `json:"value"`
+}
+
+func (s *ticketService) notifyAutoDispatchByRule(ctx context.Context, ticket *model.Ticket, req dto.CreateTicketReq, operatorID uint64) {
+	if ticket == nil || s.customerServiceRuleRepo == nil || s.internalMessageService == nil {
+		return
+	}
+	rules, err := s.customerServiceRuleRepo.ListEnabledByPriority(ctx)
+	if err != nil {
+		logger.Errorf(nil, "查询分单规则失败: %v", err)
+		return
+	}
+	if len(rules) == 0 {
+		return
+	}
+
+	for _, rule := range rules {
+		matched, matchErr := matchDispatchRule(rule, req)
+		if matchErr != nil {
+			logger.Errorf(nil, "分单规则匹配异常, rule_id=%d err=%v", rule.ID, matchErr)
+			continue
+		}
+		if !matched {
+			continue
+		}
+		targetUserIDs := parseTargetUserIDs(rule.TargetUserID)
+		if len(targetUserIDs) == 0 {
+			logger.Errorf(nil, "分单规则命中但未配置目标用户, rule_id=%d", rule.ID)
+			return
+		}
+		title := fmt.Sprintf("新工单待处理：%s", ticket.TicketNo)
+		content := fmt.Sprintf("规则[%s]命中，工单号:%s，投诉电话:%s，请尽快处理。", rule.RuleName, ticket.TicketNo, ticket.ComplaintPhone)
+		_, err = s.internalMessageService.MockBroadcast(ctx, operatorID, dto.InternalMessageMockBroadcastReq{
+			Title:         title,
+			Content:       content,
+			MessageType:   "ticket_dispatch",
+			Priority:      1,
+			TargetUserIDs: targetUserIDs,
+		})
+		if err != nil {
+			logger.Errorf(nil, "发送分单站内信失败, rule_id=%d ticket_id=%d err=%v", rule.ID, ticket.ID, err)
+		}
+		// 命中一条优先级最高规则后即停止匹配
+		return
+	}
+}
+
+func matchDispatchRule(rule model.CustomerServiceRule, req dto.CreateTicketReq) (bool, error) {
+	if len(rule.Conditions) == 0 {
+		return true, nil
+	}
+	var conditions []ticketDispatchRuleCondition
+	if err := json.Unmarshal(rule.Conditions, &conditions); err != nil {
+		return false, err
+	}
+	if len(conditions) == 0 {
+		return true, nil
+	}
+
+	matches := 0
+	for _, cond := range conditions {
+		if matchDispatchRuleCondition(cond, req) {
+			matches++
+		}
+	}
+
+	// 0-全部满足 1-任一满足
+	if rule.ConditionRelation == 1 {
+		return matches > 0, nil
+	}
+	return matches == len(conditions), nil
+}
+
+func matchDispatchRuleCondition(cond ticketDispatchRuleCondition, req dto.CreateTicketReq) bool {
+	left := dispatchFieldValue(cond.Field, req)
+	op := strings.ToLower(strings.TrimSpace(cond.Operator))
+	if op == "" || left == nil {
+		return false
+	}
+
+	switch op {
+	case "eq":
+		return compareEqual(left, cond.Value)
+	case "neq":
+		return !compareEqual(left, cond.Value)
+	case "gt":
+		return compareNumber(left, cond.Value, func(a, b float64) bool { return a > b })
+	case "gte":
+		return compareNumber(left, cond.Value, func(a, b float64) bool { return a >= b })
+	case "lt":
+		return compareNumber(left, cond.Value, func(a, b float64) bool { return a < b })
+	case "lte":
+		return compareNumber(left, cond.Value, func(a, b float64) bool { return a <= b })
+	case "in":
+		return compareIn(left, cond.Value, false)
+	case "not_in":
+		return compareIn(left, cond.Value, true)
+	default:
+		return false
+	}
+}
+
+func dispatchFieldValue(field string, req dto.CreateTicketReq) any {
+	switch strings.ToLower(strings.TrimSpace(field)) {
+	case "biz_main", "business_type":
+		return req.BusinessType
+	case "work_source", "source":
+		return req.Source
+	case "priority":
+		return 0
+	case "customer_level":
+		return ""
+	case "work_type", "category2":
+		return req.Category2
+	case "category1":
+		return req.Category1
+	case "complaint_phone":
+		return req.ComplaintPhone
+	case "policyholder_phone":
+		return req.PolicyholderPhone
+	case "policyholder_name":
+		return req.PolicyholderName
+	case "create_type":
+		return req.CreateType
+	default:
+		return nil
+	}
+}
+
+func compareEqual(left any, right any) bool {
+	lf, lok := ruleCondToFloat(left)
+	rf, rok := ruleCondToFloat(right)
+	if lok && rok {
+		return lf == rf
+	}
+	return strings.TrimSpace(ruleCondToString(left)) == strings.TrimSpace(ruleCondToString(right))
+}
+
+func compareNumber(left any, right any, f func(a, b float64) bool) bool {
+	lf, lok := ruleCondToFloat(left)
+	rf, rok := ruleCondToFloat(right)
+	if !lok || !rok {
+		return false
+	}
+	return f(lf, rf)
+}
+
+func compareIn(left any, right any, negate bool) bool {
+	leftStr := strings.TrimSpace(ruleCondToString(left))
+	if leftStr == "" {
+		return false
+	}
+	items := normalizeToList(right)
+	found := false
+	for _, item := range items {
+		if leftStr == strings.TrimSpace(item) {
+			found = true
+			break
+		}
+	}
+	if negate {
+		return !found
+	}
+	return found
+}
+
+func normalizeToList(v any) []string {
+	switch val := v.(type) {
+	case []any:
+		out := make([]string, 0, len(val))
+		for _, item := range val {
+			s := strings.TrimSpace(ruleCondToString(item))
+			if s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	case []string:
+		out := make([]string, 0, len(val))
+		for _, item := range val {
+			s := strings.TrimSpace(item)
+			if s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	default:
+		raw := strings.TrimSpace(ruleCondToString(v))
+		if raw == "" {
+			return nil
+		}
+		if strings.Contains(raw, ",") {
+			parts := strings.Split(raw, ",")
+			out := make([]string, 0, len(parts))
+			for _, item := range parts {
+				s := strings.TrimSpace(item)
+				if s != "" {
+					out = append(out, s)
+				}
+			}
+			return out
+		}
+		return []string{raw}
+	}
+}
+
+func ruleCondToString(v any) string {
+	switch val := v.(type) {
+	case string:
+		return val
+	case float64:
+		return strconv.FormatFloat(val, 'f', -1, 64)
+	case float32:
+		return strconv.FormatFloat(float64(val), 'f', -1, 32)
+	case int:
+		return strconv.Itoa(val)
+	case int64:
+		return strconv.FormatInt(val, 10)
+	case int32:
+		return strconv.FormatInt(int64(val), 10)
+	case uint:
+		return strconv.FormatUint(uint64(val), 10)
+	case uint64:
+		return strconv.FormatUint(val, 10)
+	case uint32:
+		return strconv.FormatUint(uint64(val), 10)
+	case bool:
+		return strconv.FormatBool(val)
+	default:
+		return fmt.Sprintf("%v", val)
+	}
+}
+
+func ruleCondToFloat(v any) (float64, bool) {
+	switch val := v.(type) {
+	case float64:
+		return val, true
+	case float32:
+		return float64(val), true
+	case int:
+		return float64(val), true
+	case int64:
+		return float64(val), true
+	case int32:
+		return float64(val), true
+	case uint:
+		return float64(val), true
+	case uint64:
+		return float64(val), true
+	case uint32:
+		return float64(val), true
+	case json.Number:
+		f, err := val.Float64()
+		return f, err == nil
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
+		return f, err == nil
+	default:
+		return 0, false
+	}
+}
+
+func parseTargetUserIDs(raw string) []uint64 {
+	parts := strings.Split(raw, ",")
+	result := make([]uint64, 0, len(parts))
+	seen := map[uint64]struct{}{}
+	for _, part := range parts {
+		idStr := strings.TrimSpace(part)
+		if idStr == "" {
+			continue
+		}
+		id, err := strconv.ParseUint(idStr, 10, 64)
+		if err != nil || id == 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		result = append(result, id)
+	}
+	return result
 }
 
 // CheckExist 检查工单是否存在
@@ -276,58 +572,7 @@ func (s *ticketService) CheckExist(ctx context.Context, req dto.CheckTicketExist
 // List 工单列表
 func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID uint, username string) (*dto.TicketListResp, error) {
 	s.initRepos()
-
-	var startTime, endTime *time.Time
-	loc, _ := time.LoadLocation("Asia/Shanghai")
-	if req.StartTime != "" {
-		// 尝试解析完整时间格式，失败则尝试日期格式
-		t, err := time.ParseInLocation("2006-01-02 15:04:05", req.StartTime, loc)
-		if err != nil {
-			t, _ = time.ParseInLocation("2006-01-02", req.StartTime, loc)
-		}
-		startTime = &t
-	}
-	if req.EndTime != "" {
-		// 尝试解析完整时间格式，失败则尝试日期格式
-		t, err := time.ParseInLocation("2006-01-02 15:04:05", req.EndTime, loc)
-		if err != nil {
-			t, _ = time.ParseInLocation("2006-01-02", req.EndTime, loc)
-		}
-		endTime = &t
-	}
-
-	// 检查用户是否有查看全量工单的权限（管理员或二线客服）
-	// canViewAll := s.canViewAllTickets(ctx, userID)
-
-	// // 如果没有全量查看权限，只能查看处理人是自己的工单
-	// var assigneeID uint64
-	// if !canViewAll {
-	// 	assigneeID = uint64(userID)
-	// } else {
-	// 	// 有全量查看权限，但如果请求中指定了处理人，则使用请求中的值
-	// 	assigneeID = req.AssigneeID
-	// }
-
-	query := dao.TicketListQuery{
-		TicketNo:          req.TicketNo,
-		ComplaintPhone:    req.ComplaintPhone,
-		ComplaintTime:     req.ComplaintTime,
-		Status:            req.Status,
-		StatusList:        req.StatusList,
-		AssigneeID:        req.AssigneeID,
-		BusinessType:      req.BusinessType,
-		Source:            req.Source,
-		Category1:         req.Category1,
-		Category2:         req.Category2,
-		StartTime:         startTime,
-		EndTime:           endTime,
-		Page:              req.Page,
-		PageSize:          req.PageSize,
-		Keyword:           req.Keyword,
-		PolicyholderPhone: req.PolicyholderPhone,
-		PolicyholderName:  req.PolicyholderName,
-	}
-
+	query := s.buildTicketListQuery(req)
 	tickets, total, err := s.ticketRepo.List(ctx, query)
 	if err != nil {
 		return nil, err
@@ -367,6 +612,110 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		Page:     req.Page,
 		PageSize: req.PageSize,
 	}, nil
+}
+
+func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, userID uint, username string) (string, []byte, error) {
+	s.initRepos()
+	query := s.buildTicketListQuery(req)
+	query.Page = 1
+	query.PageSize = 10000
+	tickets, _, err := s.ticketRepo.List(ctx, query)
+	if err != nil {
+		return "", nil, err
+	}
+
+	buf := &bytes.Buffer{}
+	writer := csv.NewWriter(buf)
+	if err := writer.Write([]string{"工单号", "业务主体", "来源", "状态", "投诉时间", "投诉电话", "一级分类", "二级分类", "处理人", "创建时间"}); err != nil {
+		return "", nil, fmt.Errorf("write csv header failed: %w", err)
+	}
+	for _, ticket := range tickets {
+		label1, label2 := s.getCategoryLabels(ctx, ticket.Category1, ticket.Category2)
+		if err := writer.Write([]string{
+			ticket.TicketNo,
+			ticket.BusinessType,
+			ticket.Source.GetSourceName(),
+			ticket.Status.GetStatusName(),
+			dto.FormatTime(ticket.ComplaintTime),
+			ticket.ComplaintPhone,
+			label1,
+			label2,
+			ticket.AssigneeName,
+			dto.FormatTime(&ticket.CreatedAt),
+		}); err != nil {
+			return "", nil, fmt.Errorf("write csv row failed: %w", err)
+		}
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		return "", nil, fmt.Errorf("flush csv writer failed: %w", err)
+	}
+	fileName := fmt.Sprintf("ticket_list_%s.csv", time.Now().Format("20060102150405"))
+	return fileName, buf.Bytes(), nil
+}
+
+func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketListQuery {
+	statusList := req.StatusList
+	if len(statusList) == 0 {
+		statusList = req.StatusMulti
+	}
+	sourceList := req.SourceList
+	if len(sourceList) == 0 {
+		sourceList = req.SourceMulti
+	}
+	assigneeIDList := req.AssigneeIDList
+	if len(assigneeIDList) == 0 {
+		assigneeIDList = req.AssigneeMulti
+	}
+	category1List := req.Category1List
+	if len(category1List) == 0 {
+		category1List = req.Category1Multi
+	}
+	category2List := req.Category2List
+	if len(category2List) == 0 {
+		category2List = req.Category2Multi
+	}
+
+	var startTime, endTime *time.Time
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	if req.StartTime != "" {
+		t, err := time.ParseInLocation("2006-01-02 15:04:05", req.StartTime, loc)
+		if err != nil {
+			t, _ = time.ParseInLocation("2006-01-02", req.StartTime, loc)
+		}
+		startTime = &t
+	}
+	if req.EndTime != "" {
+		t, err := time.ParseInLocation("2006-01-02 15:04:05", req.EndTime, loc)
+		if err != nil {
+			t, _ = time.ParseInLocation("2006-01-02", req.EndTime, loc)
+		}
+		endTime = &t
+	}
+
+	return dao.TicketListQuery{
+		TicketNo:          req.TicketNo,
+		ComplaintPhone:    req.ComplaintPhone,
+		ComplaintTime:     req.ComplaintTime,
+		Status:            req.Status,
+		StatusList:        statusList,
+		AssigneeID:        req.AssigneeID,
+		AssigneeIDList:    assigneeIDList,
+		BusinessType:      req.BusinessType,
+		Source:            req.Source,
+		SourceList:        sourceList,
+		Category1:         req.Category1,
+		Category1List:     category1List,
+		Category2:         req.Category2,
+		Category2List:     category2List,
+		StartTime:         startTime,
+		EndTime:           endTime,
+		Page:              req.Page,
+		PageSize:          req.PageSize,
+		Keyword:           req.Keyword,
+		PolicyholderPhone: req.PolicyholderPhone,
+		PolicyholderName:  req.PolicyholderName,
+	}
 }
 
 // getCategoryLabels 获取分类的label值
@@ -443,6 +792,7 @@ func (s *ticketService) compareDictValue(dictValue, compareValue, dataType strin
 
 // isAdmin 检查用户是否为管理员
 // 管理员角色code为 "admin"
+//
 //nolint:unused
 func (s *ticketService) isAdmin(ctx context.Context, userID uint) bool {
 	roles, err := s.roleRepo.FindRolesByUserID(ctx, userID)
@@ -460,6 +810,7 @@ func (s *ticketService) isAdmin(ctx context.Context, userID uint) bool {
 }
 
 // canViewAllTickets 检查用户是否有查看全量工单的权限（管理员或二线客服）
+//
 //nolint:unused
 func (s *ticketService) canViewAllTickets(ctx context.Context, userID uint) bool {
 	roles, err := s.roleRepo.FindRolesByUserID(ctx, userID)
@@ -478,6 +829,7 @@ func (s *ticketService) canViewAllTickets(ctx context.Context, userID uint) bool
 }
 
 // Detail 工单详情
+//
 //nolint:maintidx
 func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*dto.TicketDetailResp, error) {
 	s.initRepos()

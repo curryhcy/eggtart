@@ -46,6 +46,7 @@ func SetupRouter() *gin.Engine {
 	agentProfileCtrl := controller.NewAgentProfileController()
 	commonCtrl := controller.NewCommonController()
 	internalMessageCtrl := controller.NewInternalMessageController()
+	customerServiceRuleCtrl := controller.NewCustomerServiceRuleController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -130,6 +131,9 @@ func SetupRouter() *gin.Engine {
 
 		// 站内信轮询
 		internalMessageRoutes(protected, internalMessageCtrl)
+
+		// 工单自动分单规则
+		customerServiceRuleRoutes(protected, customerServiceRuleCtrl)
 	}
 
 	return r
@@ -278,6 +282,7 @@ func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
 		ticket.POST("/create", ctrl.Create)
 		ticket.GET("/checkExist", ctrl.CheckExist)
 		ticket.GET("/list", ctrl.List)
+		ticket.GET("/list/export", ctrl.Export)
 		ticket.GET("/detail", ctrl.Detail)
 		ticket.POST("/update", ctrl.Update)
 		ticket.POST("/close", ctrl.Close)
@@ -290,6 +295,24 @@ func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
 		ticket.POST("/assign", ctrl.Assign)
 		ticket.POST("/batchAssign", ctrl.BatchAssign)
 		ticket.POST("/transfer", ctrl.Transfer)
+	}
+}
+
+// customerServiceRuleRoutes 工单自动分单规则
+func customerServiceRuleRoutes(group *gin.RouterGroup, ctrl *controller.CustomerServiceRuleController) {
+	rule := group.Group("/ticket/dispatchRule")
+	{
+		rule.GET("/list", ctrl.List)
+		rule.GET("/detail", ctrl.Detail)
+		rule.POST("/create", ctrl.Create)
+		rule.POST("/update", ctrl.Update)
+		rule.POST("/delete", ctrl.Delete)
+		rule.POST("/copy", ctrl.Copy)
+		rule.POST("/priority", ctrl.UpdatePriority)
+		rule.POST("/batchEnable", ctrl.BatchEnable)
+		rule.POST("/batchDisable", ctrl.BatchDisable)
+		rule.POST("/batchDelete", ctrl.BatchDelete)
+		rule.GET("/users", ctrl.DispatchUsers)
 	}
 }
 

@@ -35,25 +35,25 @@ type CreateTicketReq struct {
 
 // CreateTicketResp 创建工单响应
 type CreateTicketResp struct {
-	TicketID       uint64               `json:"ticketId"`
-	TicketNo       string               `json:"ticketNo"`
-	BusinessType   string               `json:"businessType"`
-	Source         int                  `json:"source"`
-	SourceName     string               `json:"sourceName"`
-	CreateType     int                  `json:"createType"`
-	CreateTypeName string               `json:"createTypeName"`
-	Status         int                  `json:"status"`
-	StatusName     string               `json:"statusName"`
-	ComplaintTime  string               `json:"complaintTime"`
-	ComplaintPhone string               `json:"complaintPhone"`
-	Category1      string               `json:"category1"`
-	Category2      string               `json:"category2"`
-	Remark         string               `json:"remark"`
-	CreatedBy      string               `json:"createdBy"`
-	CreatorID      uint64               `json:"creatorId"`
-	CreatedAt      string               `json:"createdAt"`
-	UpdatedAt      string               `json:"updatedAt"`
-	FeedbackList   []TicketFeedbackItem `json:"feedbackList"`
+	TicketID        uint64               `json:"ticketId"`
+	TicketNo        string               `json:"ticketNo"`
+	BusinessType    string               `json:"businessType"`
+	Source          int                  `json:"source"`
+	SourceName      string               `json:"sourceName"`
+	CreateType      int                  `json:"createType"`
+	CreateTypeName  string               `json:"createTypeName"`
+	Status          int                  `json:"status"`
+	StatusName      string               `json:"statusName"`
+	ComplaintTime   string               `json:"complaintTime"`
+	ComplaintPhone  string               `json:"complaintPhone"`
+	Category1       string               `json:"category1"`
+	Category2       string               `json:"category2"`
+	Remark          string               `json:"remark"`
+	CreatedBy       string               `json:"createdBy"`
+	CreatorID       uint64               `json:"creatorId"`
+	CreatedAt       string               `json:"createdAt"`
+	UpdatedAt       string               `json:"updatedAt"`
+	FeedbackList    []TicketFeedbackItem `json:"feedbackList"`
 	FeedbackContent string               `json:"feedbackContent,omitempty"`
 }
 
@@ -74,21 +74,30 @@ type CheckTicketExistResp struct {
 // TicketListReq 工单列表请求
 type TicketListReq struct {
 	PageReq
-	TicketNo          string `form:"ticketNo"`
-	ComplaintPhone    string `form:"complaintPhone"`
-	ComplaintTime     string `form:"complaintTime"` // 格式：2006-01-02 15:04:05
-	Status            int    `form:"status"`
-	StatusList        []int  `form:"statusList[]"` // 状态数组，支持多选
-	AssigneeID        uint64 `form:"assigneeId"`
-	Category1         string `form:"category1"`
-	Category2         string `form:"category2"`
-	StartTime         string `form:"startTime"` // 格式：2006-01-02
-	EndTime           string `form:"endTime"`   // 格式：2006-01-02
-	Keyword           string `form:"keyword"`   // 综合查询：投保人手机号/投诉电话/投保人姓名
-	PolicyholderPhone string `form:"policyholderPhone"`
-	PolicyholderName  string `form:"policyholderName"`
-	BusinessType      string `form:"businessType"` // 新增：业务主体
-	Source            int    `form:"source"`        // 新增：工单来源
+	TicketNo          string   `form:"ticketNo"`
+	ComplaintPhone    string   `form:"complaintPhone"`
+	ComplaintTime     string   `form:"complaintTime"` // 格式：2006-01-02 15:04:05
+	Status            int      `form:"status"`
+	StatusList        []int    `form:"statusList[]"` // 状态数组，支持多选
+	StatusMulti       []int    `form:"statusList"`   // 兼容无[]传参
+	AssigneeID        uint64   `form:"assigneeId"`
+	AssigneeIDList    []uint64 `form:"assigneeIdList[]"` // 处理人数组，支持多选
+	AssigneeMulti     []uint64 `form:"assigneeIdList"`   // 兼容无[]传参
+	Category1         string   `form:"category1"`
+	Category2         string   `form:"category2"`
+	Category1List     []string `form:"category1List[]"` // 一级分类数组，支持多选
+	Category1Multi    []string `form:"category1List"`   // 兼容无[]传参
+	Category2List     []string `form:"category2List[]"` // 二级分类数组，支持多选
+	Category2Multi    []string `form:"category2List"`   // 兼容无[]传参
+	StartTime         string   `form:"startTime"`       // 格式：2006-01-02
+	EndTime           string   `form:"endTime"`         // 格式：2006-01-02
+	Keyword           string   `form:"keyword"`         // 综合查询：投保人手机号/投诉电话/投保人姓名
+	PolicyholderPhone string   `form:"policyholderPhone"`
+	PolicyholderName  string   `form:"policyholderName"`
+	BusinessType      string   `form:"businessType"` // 新增：业务主体
+	Source            int      `form:"source"`       // 新增：工单来源
+	SourceList        []int    `form:"sourceList[]"` // 来源数组，支持多选
+	SourceMulti       []int    `form:"sourceList"`   // 兼容无[]传参
 }
 
 // TicketListResp 工单列表响应
@@ -174,7 +183,7 @@ type TicketFeedbackItem struct {
 	CallPhone           string   `json:"callPhone,omitempty"`
 	UpgradeReason       string   `json:"upgradeReason,omitempty"`
 	RelatedPolicy       []string `json:"relatedPolicy,omitempty"`
-	Remark              string   `json:"remark,omitempty"`         // 服务记录(remark)
+	Remark              string   `json:"remark,omitempty"`              // 服务记录(remark)
 	ServiceTemplateName string   `json:"serviceTemplateName,omitempty"` // 服务总结名称
 	SeatName            string   `json:"seatName,omitempty"`
 	Content             string   `json:"content,omitempty"` // 富文本内容
