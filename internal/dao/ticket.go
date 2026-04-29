@@ -15,6 +15,7 @@ type TicketRepository interface {
 	FindByID(ctx context.Context, id uint64) (*model.Ticket, error)
 	FindByTicketNo(ctx context.Context, ticketNo string) (*model.Ticket, error)
 	FindByComplaintPhone(ctx context.Context, phone string) (*model.Ticket, error)
+	FindByPolicyholderPhone(ctx context.Context, phone string) (*model.Ticket, error)
 	List(ctx context.Context, req TicketListQuery) ([]*model.Ticket, int64, error)
 	UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error
 	Assign(ctx context.Context, ticket *model.Ticket, assigneeID uint64, assigneeName string, updatedBy uint) error
@@ -92,6 +93,20 @@ func (r *ticketRepository) FindByComplaintPhone(ctx context.Context, phone strin
 	var ticket model.Ticket
 	err := r.db.WithContext(ctx).
 		Where("complaint_phone = ?", phone).
+		Where("status != ?", model.TicketStatusClosed).
+		Order("created_at DESC").
+		First(&ticket).Error
+	if err != nil {
+		return nil, err
+	}
+	return &ticket, nil
+}
+
+// FindByPolicyholderPhone 根据投保人手机号查询未完结工单
+func (r *ticketRepository) FindByPolicyholderPhone(ctx context.Context, phone string) (*model.Ticket, error) {
+	var ticket model.Ticket
+	err := r.db.WithContext(ctx).
+		Where("policyholder_phone = ?", phone).
 		Where("status != ?", model.TicketStatusClosed).
 		Order("created_at DESC").
 		First(&ticket).Error

@@ -58,6 +58,7 @@ const (
 type workbenchService struct {
 	repo            dao.TaskCallRepository
 	associationRepo dao.CallPhoneAssociationRepository
+	ticketRepo      dao.TicketRepository
 	once            sync.Once
 }
 
@@ -78,8 +79,10 @@ func (s *workbenchService) getRepo() dao.TaskCallRepository {
 		return s.repo
 	}
 	s.once.Do(func() {
-		s.repo = dao.NewTaskCallRepository(database.GetDB())
-		s.associationRepo = dao.NewCallPhoneAssociationRepository(database.GetDB())
+		db := database.GetDB()
+		s.repo = dao.NewTaskCallRepository(db)
+		s.associationRepo = dao.NewCallPhoneAssociationRepository(db)
+		s.ticketRepo = dao.NewTicketRepository(db)
 	})
 	return s.repo
 }
@@ -1583,38 +1586,10 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 		return nil, errors.New("claims is nil")
 	}
 
-	createType := int(model.TicketCreateTypeManual)
-
 	loc, _ := time.LoadLocation("Asia/Shanghai")
 	callTime := strings.TrimSpace(req.CallTime)
 	if _, err := time.ParseInLocation("2006-01-02 15:04:05", callTime, loc); err != nil {
 		return nil, errors.New("callTime 时间格式错误")
-	}
-
-	currentTime := time.Now().In(loc)
-	currentTimeStr := currentTime.Format("2006-01-02 15:04:05")
-
-	//todo
-	mappedReq := dto.CreateTicketReq{
-		BusinessType:      "环平经纪",
-		Source:            int(model.TicketSourceFirstLine),
-		CreateType:        createType,
-		ComplaintTime:     currentTimeStr,
-		ComplaintPhone:    strings.TrimSpace(req.CallPhone),
-		PolicyholderPhone: strings.TrimSpace(req.PolicyholderPhone),
-		PolicyholderName:  strings.TrimSpace(req.PolicyholderName),
-		Remark:            strings.TrimSpace(req.Remark),
-		CallTime:          callTime,
-		CallPhone:         strings.TrimSpace(req.CallPhone),
-		UpgradeReason:     strings.TrimSpace(req.UpgradeReason),
-		//RelatedPolicy:     strings.TrimSpace(req.RelatedPolicy),
-		//ServiceRecord:     strings.TrimSpace(req.ServiceRecord),
-		SeatName: claims.Username,
-		SeatID:   strconv.Itoa(int(claims.UserID)),
-		MainID:   req.MainId,
-	}
-	if req.IsOwner != nil && *req.IsOwner {
-		mappedReq.AssigneeID = uint64(claims.UserID)
 	}
 
 	// 注入日志上下文
@@ -1626,6 +1601,55 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 		RequestURL:    ctx.Request.URL.Path,
 		RequestMethod: ctx.Request.Method,
 	})
+
+	policyholderPhone := strings.TrimSpace(req.PolicyholderPhone)
+	if policyholderPhone != "" {
+		s.getRepo()
+		existingTicket, err := s.ticketRepo.FindByPolicyholderPhone(requestCtx, policyholderPhone)
+		if err == nil && existingTicket != nil && !existingTicket.IsClosed() {
+			// 存在未完结工单，追加反馈
+			appendReq := dto.AppendFeedbackReq{
+				TicketID:      uint64(existingTicket.ID),
+				MainID:        req.MainId,
+				CallTime:      callTime,
+				CallPhone:     strings.TrimSpace(req.CallPhone),
+				UpgradeReason: strings.TrimSpace(req.UpgradeReason),
+				SeatName:      claims.Username,
+				SeatID:        strconv.Itoa(int(claims.UserID)),
+			}
+			if err := GetTicketService().AppendFeedback(requestCtx, appendReq, claims.Username, uint64(claims.UserID)); err != nil {
+				return nil, err
+			}
+			return &dto.CreateTicketResp{
+				TicketID: uint64(existingTicket.ID),
+				TicketNo: existingTicket.TicketNo,
+			}, nil
+		}
+	}
+
+	currentTime := time.Now().In(loc)
+	currentTimeStr := currentTime.Format("2006-01-02 15:04:05")
+
+	createType := int(model.TicketCreateTypeManual)
+	mappedReq := dto.CreateTicketReq{
+		BusinessType:      "环平经纪",
+		Source:            int(model.TicketSourceFirstLine),
+		CreateType:        createType,
+		ComplaintTime:     currentTimeStr,
+		ComplaintPhone:    strings.TrimSpace(req.CallPhone),
+		PolicyholderPhone: policyholderPhone,
+		PolicyholderName:  strings.TrimSpace(req.PolicyholderName),
+		Remark:            strings.TrimSpace(req.Remark),
+		CallTime:          callTime,
+		CallPhone:         strings.TrimSpace(req.CallPhone),
+		UpgradeReason:     strings.TrimSpace(req.UpgradeReason),
+		SeatName:          claims.Username,
+		SeatID:            strconv.Itoa(int(claims.UserID)),
+		MainID:            req.MainId,
+	}
+	if req.IsOwner != nil && *req.IsOwner {
+		mappedReq.AssigneeID = uint64(claims.UserID)
+	}
 
 	return GetTicketService().Create(requestCtx, mappedReq, claims.Username, uint64(claims.UserID))
 }

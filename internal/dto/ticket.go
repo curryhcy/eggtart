@@ -220,6 +220,7 @@ type AppendFeedbackReq struct {
 	TicketID uint64 `json:"ticketId" binding:"required"`
 
 	// 一线升级字段
+	MainID        string `json:"mainId"`
 	CallTime      string `json:"callTime"`
 	CallPhone     string `json:"callPhone"`
 	UpgradeReason string `json:"upgradeReason"`

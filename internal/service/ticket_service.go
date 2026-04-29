@@ -765,6 +765,7 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 				UpdatedBy: uint(operatorID),
 			},
 			TicketID:      uint64(ticket.ID),
+			MainID:        req.MainID,
 			CallTime:      &callTime,
 			CallPhone:     req.CallPhone,
 			UpgradeReason: req.UpgradeReason,
