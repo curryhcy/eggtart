@@ -46,7 +46,7 @@ func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 		return
 	}
 	if resp == nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "未查询到客户信息"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "当前搜索条件暂无客户信息,请根据保单绑定手机号或身份证进行查询:)"))
 		return
 	}
 
