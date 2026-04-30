@@ -755,6 +755,12 @@ func (s *workbenchService) SaveCallPhoneAssociation(ctx *gin.Context, req dto.Wo
 	if providedPhone == "" {
 		return nil, errors.New("providedPhone is required")
 	}
+	if !isMobilePhone(incomingPhone) {
+		return nil, errors.New("incomingPhone 仅可互相关联手机号")
+	}
+	if !isMobilePhone(providedPhone) {
+		return nil, errors.New("providedPhone 仅可互相关联手机号")
+	}
 
 	if mainID == "" {
 		taskCall, exists, err := s.getRepo().FindLatestByCustomerPhone(ctx.Request.Context(), incomingPhone)
@@ -798,6 +804,21 @@ func (s *workbenchService) SaveCallPhoneAssociation(ctx *gin.Context, req dto.Wo
 		IncomingPhone: row.IncomingPhone,
 		ProvidedPhone: row.ProvidedPhone,
 	}, nil
+}
+
+// isMobilePhone 校验中国大陆常见手机号（11位，1开头，第二位3-9）。
+//
+//nolint:mnd
+func isMobilePhone(s string) bool {
+	if len(s) != 11 {
+		return false
+	}
+	for _, ch := range s {
+		if ch < '0' || ch > '9' {
+			return false
+		}
+	}
+	return s[0] == '1' && s[1] >= '3' && s[1] <= '9'
 }
 
 func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.WorkbenchCallPhoneAssociationQueryRequest, claims *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryResponse, error) {
