@@ -12,6 +12,7 @@ type CallPhoneAssociationRepository interface {
 	FindActiveByUniqueKey(ctx context.Context, mainID, incomingPhone, providedPhone string) (*model.CallPhoneAssociation, error)
 	FindActiveByMainID(ctx context.Context, mainID string) ([]model.CallPhoneAssociation, error)
 	FindActiveByIncomingPhone(ctx context.Context, incomingPhone string) ([]model.CallPhoneAssociation, error)
+	FindActiveByProvidedPhone(ctx context.Context, providedPhone string) ([]model.CallPhoneAssociation, error)
 	FindLatestActiveByIncomingPhone(ctx context.Context, incomingPhone string) (*model.CallPhoneAssociation, error)
 	FindLatestActiveByMainID(ctx context.Context, mainID string) (*model.CallPhoneAssociation, error)
 }
@@ -86,6 +87,20 @@ func (r *callPhoneAssociationRepository) FindLatestActiveByIncomingPhone(ctx con
 		return nil, err
 	}
 	return &row, nil
+}
+
+func (r *callPhoneAssociationRepository) FindActiveByProvidedPhone(ctx context.Context, providedPhone string) ([]model.CallPhoneAssociation, error) {
+	if providedPhone == "" {
+		return []model.CallPhoneAssociation{}, nil
+	}
+	var rows []model.CallPhoneAssociation
+	err := r.db.WithContext(ctx).
+		Where("provided_phone = ? AND is_deleted = 0", providedPhone).
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
 func (r *callPhoneAssociationRepository) FindLatestActiveByMainID(ctx context.Context, mainID string) (*model.CallPhoneAssociation, error) {

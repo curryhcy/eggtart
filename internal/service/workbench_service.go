@@ -881,6 +881,13 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 		if err != nil {
 			return nil, 0, err
 		}
+		// 注意：这里不能直接用 rows 了，因为还要加上 provided_phone 查到的关联，最终要对两者的 incoming_phone 和 provided_phone 一起去重后查询通话记录
+		providedRows, err := associationRepo.FindActiveByProvidedPhone(requestCtx, paramNum)
+		if err != nil {
+			return nil, 0, err
+		}
+		rows = append(rows, providedRows...)
+
 		phones = dedupPhonesFromAssociationRows(paramNum, rows)
 	} else {
 		// paramNum 为 callId：先查 mainId，再按 mainId 查关联并将 incoming/provided 一并去重后查询
