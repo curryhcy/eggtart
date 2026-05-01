@@ -9,6 +9,7 @@ import (
 	"eggtart-backend/pkg/client/clinkcc"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/errno"
+	"eggtart-backend/pkg/feishu"
 	"eggtart-backend/pkg/logger"
 	oss "eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
@@ -37,6 +38,21 @@ type TaskCallService interface {
 	GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error)
 	TryAsyncCreateCallLossRecord(mainId string)
 }
+
+const (
+	callLossAlertChatID   = "oc_30cc64453d161104afa90b69ed62b90a"
+	callLostAlertMinCount = 5
+)
+
+var (
+	callLossAlertAtUserIDs = []string{
+		feishu.GuZuoYouUserID,
+		feishu.XiaoYangUserID,
+		feishu.AYangUserID,
+		feishu.ShuYingUserID,
+		feishu.LiuSuUserID,
+	}
+)
 
 type taskCallService struct {
 	repo             dao.TaskCallRepository
@@ -1131,4 +1147,140 @@ func convertTimestampStringToTimePtr(ts string) *time.Time {
 	}
 	t := time.Unix(v, 0)
 	return &t
+}
+
+// sendRobotCardMsg 发送飞书机器人卡片消息
+func sendRobotCardMsg(ctx context.Context, title, content string) error {
+	agent := "cli_a33c37ee3438500d" // 飞书机器人 web hook agent
+	return feishu.SendRobotWebHookCardMarkdown(ctx, agent, title, content)
+}
+
+// TaskCallJobService 首呼未接通监控定时任务服务
+type TaskCallJobService interface {
+	Start()
+	Stop()
+}
+
+// taskCallJobService 首呼未接通监控定时任务服务实现
+type taskCallJobService struct {
+	repo     dao.TaskCallRepository
+	ticker   *time.Ticker
+	stopChan chan bool
+	once     sync.Once
+}
+
+var (
+	taskCallJobServiceInstance TaskCallJobService
+	taskCallJobOnce            sync.Once
+)
+
+// GetTaskCallJobService 获取首呼未接通监控定时任务服务实例
+func GetTaskCallJobService() TaskCallJobService {
+	taskCallJobOnce.Do(func() {
+		taskCallJobServiceInstance = &taskCallJobService{
+			stopChan: make(chan bool),
+		}
+	})
+	return taskCallJobServiceInstance
+}
+
+func (s *taskCallJobService) initRepo() {
+	s.once.Do(func() {
+		s.repo = dao.NewTaskCallRepository(database.GetDB())
+	})
+}
+
+// Start 启动定时任务
+func (s *taskCallJobService) Start() {
+	s.initRepo()
+
+	// 每10分钟执行一次
+	s.ticker = time.NewTicker(10 * time.Minute) //nolint:mnd
+
+	go func() {
+		for {
+			select {
+			case <-s.ticker.C:
+				s.checkUnansweredCalls()
+			case <-s.stopChan:
+				return
+			}
+		}
+	}()
+
+	logger.Infof(nil, "首呼未接通监控定时任务已启动")
+}
+
+// Stop 停止定时任务
+func (s *taskCallJobService) Stop() {
+	if s.ticker != nil {
+		s.ticker.Stop()
+		close(s.stopChan)
+		logger.Infof(nil, "首呼未接通监控定时任务已停止")
+	}
+}
+
+// checkUnansweredCalls 检查首呼未接通数量
+func (s *taskCallJobService) checkUnansweredCalls() {
+	ctx := context.Background()
+
+	logger.Infof(nil, "开始检查蛋挞呼损")
+
+	now := time.Now()
+	oneHourAgo := now.Add(-1 * time.Hour)
+
+	count, err := s.repo.CountUnansweredWithFirstCallByTimeRange(ctx, oneHourAgo, now)
+	if err != nil {
+		logger.Errorf(nil, "查询首呼未接通数量失败: %v", err)
+		return
+	}
+
+	logger.Infof(nil, "首呼未接通数量: %d, 阈值: %d", count, callLostAlertMinCount)
+
+	if count >= callLostAlertMinCount {
+		s.sendAlert(ctx, count)
+	}
+}
+
+// sendAlert 发送飞书告警消息
+func (s *taskCallJobService) sendAlert(ctx context.Context, count int64) {
+	title := "呼损超过预警"
+	now := time.Now()
+	oneHourAgo := now.Add(-1 * time.Hour)
+	content := fmt.Sprintf("%s~%s，数量：%d\n\n请及时关注", oneHourAgo.Format("2006-01-02 15:04"), now.Format("2006-01-02 15:04"), count)
+
+	// 发送飞书消息
+	messageID, err := sendFeishuPostMsg(ctx, title, content)
+	if err != nil {
+		logger.Errorf(nil, "发送飞书消息失败: %v", err)
+		return
+	}
+	logger.Infof(nil, "飞书消息已发送, messageID: %s", messageID)
+
+	// 电话加急
+	err = sendUrgentPhone(ctx, messageID)
+	if err != nil {
+		logger.Errorf(nil, "发送电话加急失败: %v", err)
+		return
+	}
+
+	logger.Infof(nil, "首呼未接通报警已发送, 数量: %d", count)
+}
+
+// sendFeishuPostMsg 发送飞书富文本消息（带@）
+func sendFeishuPostMsg(ctx context.Context, title, content string) (string, error) {
+	elements := []feishu.PostElement{feishu.NewPostText(content)}
+	for _, uid := range callLossAlertAtUserIDs {
+		elements = append(elements, feishu.NewPostAt(uid))
+	}
+	post := feishu.PostContent{
+		Title:   title,
+		Content: [][]feishu.PostElement{elements},
+	}
+	return feishu.SendPostMessageByClient(ctx, "chat_id", callLossAlertChatID, post)
+}
+
+// sendUrgentPhone 发送电话加急
+func sendUrgentPhone(ctx context.Context, messageID string) error {
+	return feishu.UrgentPhoneMessageByClient(ctx, messageID, callLossAlertAtUserIDs, "user_id")
 }

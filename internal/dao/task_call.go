@@ -25,6 +25,7 @@ type TaskCallRepository interface {
 	FindCallsByPhones(ctx context.Context, phones []string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindLatestByCustomerPhone(ctx context.Context, customerPhone string) (*model.TaskCall, bool, error)
 	CountInboundByPhone(ctx context.Context, phone string, since time.Time) (int, error)
+	CountUnansweredWithFirstCallByTimeRange(ctx context.Context, startTime, endTime time.Time) (int64, error)
 }
 
 type taskCallRepository struct {
@@ -354,4 +355,19 @@ func (t *taskCallRepository) CountInboundByPhone(ctx context.Context, phone stri
 		return 0, err
 	}
 	return int(count), nil
+}
+
+func (t *taskCallRepository) CountUnansweredWithFirstCallByTimeRange(ctx context.Context, startTime, endTime time.Time) (int64, error) {
+	var count int64
+	err := t.db.WithContext(ctx).
+		Model(&model.TaskCall{}).
+		Where("call_start_time >= ? AND call_start_time <= ?", startTime, endTime).
+		Where("call_type = ?", 2).
+		Where("call_status = ?", 1).
+		Where("first_call_qno IS NOT NULL AND first_call_qno != ''").
+		Count(&count).Error
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
 }

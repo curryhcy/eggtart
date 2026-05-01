@@ -58,6 +58,10 @@ type TaskCall struct {
 	TrunkNumber string `json:"trunk_number" gorm:"type:varchar(32);comment:中继号码"`
 	QueueNumber string `json:"queue_number" gorm:"type:varchar(32);comment:队列号"`
 
+	// 首呼相关
+	FirstCallCno string `json:"first_call_cno" gorm:"type:varchar(32);comment:首呼坐席"`
+	FirstCallQno string `json:"first_call_qno" gorm:"type:varchar(32);comment:首呼技能组"`
+
 	// 业务相关
 	CallMode        int    `json:"call_mode" gorm:"comment:呼叫模式：1-预览外呼，2-预测外呼，3-自动外呼"`
 	IvrList         string `json:"ivr_list" gorm:"type:varchar(128);comment:ivr轨迹"`
