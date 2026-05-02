@@ -755,13 +755,6 @@ func (s *workbenchService) SaveCallPhoneAssociation(ctx *gin.Context, req dto.Wo
 	if providedPhone == "" {
 		return nil, errors.New("providedPhone is required")
 	}
-	if !isMobilePhone(incomingPhone) {
-		return nil, errors.New("incomingPhone 仅可互相关联手机号")
-	}
-	if !isMobilePhone(providedPhone) {
-		return nil, errors.New("providedPhone 仅可互相关联手机号")
-	}
-
 	if mainID == "" {
 		taskCall, exists, err := s.getRepo().FindLatestByCustomerPhone(ctx.Request.Context(), incomingPhone)
 		if err != nil {
@@ -835,13 +828,13 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 		MatchBy:        "none",
 	}
 
-	if isLikelyPhone(incomingPhone) {
+	if isMobilePhone(incomingPhone) {
 		rows, err := repo.FindActiveByIncomingPhone(ctx.Request.Context(), incomingPhone)
 		if err != nil {
 			return nil, err
 		}
 		result.ProvidedPhones = dedupPhonesFromAssociationRows(incomingPhone, rows)
-		result.ProvidedPhones = filterProvidedPhones(result.ProvidedPhones)
+		//result.ProvidedPhones = filterProvidedPhones(result.ProvidedPhones)
 		if len(result.ProvidedPhones) > 0 {
 			result.MatchBy = "incomingPhone"
 		} else {
@@ -855,7 +848,7 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 		return nil, err
 	}
 	result.ProvidedPhones = dedupIncomingPhonesFromAssociationRows(rows)
-	result.ProvidedPhones = filterProvidedPhones(result.ProvidedPhones)
+	//result.ProvidedPhones = filterProvidedPhones(result.ProvidedPhones)
 	if len(result.ProvidedPhones) > 0 {
 		result.MatchBy = "mainId"
 	} else {
