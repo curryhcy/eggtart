@@ -841,8 +841,11 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 			return nil, err
 		}
 		result.ProvidedPhones = dedupPhonesFromAssociationRows(incomingPhone, rows)
+		result.ProvidedPhones = filterProvidedPhones(result.ProvidedPhones)
 		if len(result.ProvidedPhones) > 0 {
 			result.MatchBy = "incomingPhone"
+		} else {
+			result.MatchBy = "none"
 		}
 		return result, nil
 	}
@@ -852,10 +855,41 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 		return nil, err
 	}
 	result.ProvidedPhones = dedupIncomingPhonesFromAssociationRows(rows)
+	result.ProvidedPhones = filterProvidedPhones(result.ProvidedPhones)
 	if len(result.ProvidedPhones) > 0 {
 		result.MatchBy = "mainId"
+	} else {
+		result.MatchBy = "none"
 	}
 	return result, nil
+}
+
+// filterProvidedPhones 规则：如果结果中存在非手机号，则剔除所有手机号，仅返回非手机号。
+func filterProvidedPhones(phones []string) []string {
+	if len(phones) == 0 {
+		return phones
+	}
+	hasNonMobile := false
+	for _, p := range phones {
+		if !isMobilePhone(strings.TrimSpace(p)) {
+			hasNonMobile = true
+			break
+		}
+	}
+	if !hasNonMobile {
+		return phones
+	}
+	out := make([]string, 0, len(phones))
+	for _, p := range phones {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if !isMobilePhone(p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func dedupIncomingPhonesFromAssociationRows(rows []model.CallPhoneAssociation) []string {
