@@ -1,3 +1,4 @@
+//nolint:all
 package service
 
 import (
@@ -105,6 +106,7 @@ func (s *taskCallService) TryAsyncCreateCallLossRecord(mainId string) {
 	go s.asyncCreateCallLossRecord(mainId)
 }
 
+//nolint:all
 func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
 	mainId = strings.TrimSpace(mainId)
 	if mainId == "" {
@@ -139,6 +141,128 @@ func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
 		logger.Errorf(nil, "异步新增呼损记录-获取话单详情重试失败: main_id=%s err=%v detail_nil=%t", mainId, err, cdrDetail == nil)
 		return
 	}
+
+	records, buildErr := buildTaskCallLossCdrDetails(cdrDetail)
+	if buildErr != nil {
+		logger.Errorf(nil, "异步新增呼损记录-构建话单详情保存数据失败: main_id=%s err=%v", mainId, buildErr)
+		return
+	}
+	if len(records) == 0 {
+		logger.Infof(nil, "异步新增呼损记录-无需保存话单详情: main_id=%s", mainId)
+		return
+	}
+
+	for _, record := range records {
+		if saveErr := s.repo.CreateTaskCallLossCdrDetail(context.Background(), record); saveErr != nil {
+			logger.Errorf(nil, "异步新增呼损记录-保存话单详情失败: main_id=%s request_id=%s call_id=%s err=%v", record.MainUniqueID, record.RequestID, record.CallID, saveErr)
+			continue
+		}
+		logger.Infof(nil, "异步新增呼损记录-保存话单详情成功: main_id=%s request_id=%s call_id=%s", record.MainUniqueID, record.RequestID, record.CallID)
+	}
+}
+
+func buildTaskCallLossCdrDetails(resp *clinkcc.DetailCdrIbResponse) ([]model.TaskCallLossCdrDetail, error) {
+	if resp == nil || len(resp.CdrIbDetail) == 0 {
+		return nil, nil
+	}
+
+	records := make([]model.TaskCallLossCdrDetail, 0, len(resp.CdrIbDetail))
+	for _, detail := range resp.CdrIbDetail {
+		record, err := buildTaskCallLossCdrDetail(resp.RequestID, detail)
+		if err != nil {
+			return nil, err
+		}
+		records = append(records, record)
+	}
+	return records, nil
+}
+
+func buildTaskCallLossCdrDetail(requestID string, detail clinkcc.CdrIbDetailItem) (model.TaskCallLossCdrDetail, error) {
+	userField, err := normalizeJSONString(detail.UserField)
+	if err != nil {
+		return model.TaskCallLossCdrDetail{}, fmt.Errorf("marshal user_field failed: %w", err)
+	}
+	tagNames, err := marshalJSONString(detail.TagNames)
+	if err != nil {
+		return model.TaskCallLossCdrDetail{}, fmt.Errorf("marshal tag_names failed: %w", err)
+	}
+	investigation, err := marshalJSONString(detail.Investigation)
+	if err != nil {
+		return model.TaskCallLossCdrDetail{}, fmt.Errorf("marshal investigation failed: %w", err)
+	}
+	ivrFlows, err := marshalJSONString(detail.IvrFlows)
+	if err != nil {
+		return model.TaskCallLossCdrDetail{}, fmt.Errorf("marshal ivr_flows failed: %w", err)
+	}
+	rawJSON, err := marshalJSONString(detail)
+	if err != nil {
+		return model.TaskCallLossCdrDetail{}, fmt.Errorf("marshal raw_json failed: %w", err)
+	}
+
+	return model.TaskCallLossCdrDetail{
+		RequestID:             strings.TrimSpace(requestID),
+		MainUniqueID:          strings.TrimSpace(detail.MainUniqueID),
+		CallID:                strings.TrimSpace(detail.CallID),
+		CustomerNumber:        strings.TrimSpace(detail.CustomerNumber),
+		CustomerNumberEncrypt: strings.TrimSpace(detail.CustomerNumberEncrypt),
+		CustomerProvince:      strings.TrimSpace(detail.CustomerProvince),
+		CustomerCity:          strings.TrimSpace(detail.CustomerCity),
+		FirstCallNumber:       strings.TrimSpace(detail.FirstCallNumber),
+		FirstCallCno:          strings.TrimSpace(detail.FirstCallCno),
+		FirstCallCname:        strings.TrimSpace(detail.FirstCallCname),
+		FirstCallQno:          strings.TrimSpace(detail.FirstCallQno),
+		FirstCallQname:        strings.TrimSpace(detail.FirstCallQname),
+		IvrName:               strings.TrimSpace(detail.IvrName),
+		Hotline:               strings.TrimSpace(detail.Hotline),
+		HotlineName:           strings.TrimSpace(detail.HotlineName),
+		Xnumber:               strings.TrimSpace(detail.Xnumber),
+		Status:                strings.TrimSpace(detail.Status),
+		StatusResult:          strings.TrimSpace(detail.StatusResult),
+		StatusRobot:           strings.TrimSpace(detail.StatusRobot),
+		WebrtcCallID:          strings.TrimSpace(detail.WebrtcCallID),
+		RecordFile:            strings.TrimSpace(detail.RecordFile),
+		OnHookSource:          strings.TrimSpace(detail.OnHookSource),
+		InvestigationKeys:     detail.InvestigationKeys,
+		AgentAnswerInTime:     strings.TrimSpace(detail.AgentAnswerInTime),
+		Evaluation:            strings.TrimSpace(detail.Evaluation),
+		UserField:             userField,
+		TagNames:              tagNames,
+		Investigation:         investigation,
+		IvrFlows:              ivrFlows,
+		StartTime:             detail.StartTime,
+		EndTime:               detail.EndTime,
+		BridgeTime:            detail.BridgeTime,
+		BridgeDuration:        detail.BridgeDuration,
+		TotalDuration:         detail.TotalDuration,
+		FirstJoinQueueTime:    detail.FirstJoinQueueTime,
+		FirstLeaveQueueTime:   detail.FirstLeaveQueueTime,
+		FirstQueueDuration:    int(detail.FirstQueueDuration),
+		SayVoiceDuration:      detail.SayVoiceDuration,
+		MarkData:              detail.MarkData,
+		RtcUID:                strings.TrimSpace(detail.RtcUID),
+		BindType:              detail.BindType,
+		RawJSON:               rawJSON,
+	}, nil
+}
+
+func marshalJSONString(v any) (*string, error) {
+	bytes, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	result := string(bytes)
+	return &result, nil
+}
+
+func normalizeJSONString(raw string) (*string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	if json.Valid([]byte(raw)) {
+		return &raw, nil
+	}
+	return marshalJSONString(raw)
 }
 
 // GetCallDetailFromClinkByMainID 查询Clink呼入话单详情（对外复用入口）

@@ -12,6 +12,7 @@ type TaskCallRepository interface {
 	AddTaskRecordCall(ctx context.Context, data model.TiCallRecord) error
 	FindTaskCallByMainUniqueId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	CreateTaskCall(ctx context.Context, data model.TaskCall) error
+	CreateTaskCallLossCdrDetail(ctx context.Context, data model.TaskCallLossCdrDetail) error
 	FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	FindIncomingNumberTrunkByMainID(ctx context.Context, mainID string) (string, bool, error)
 	UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error)
@@ -134,6 +135,10 @@ func (t *taskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Conte
 }
 
 func (t *taskCallRepository) CreateTaskCall(ctx context.Context, data model.TaskCall) error {
+	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+func (t *taskCallRepository) CreateTaskCallLossCdrDetail(ctx context.Context, data model.TaskCallLossCdrDetail) error {
 	return t.db.WithContext(ctx).Create(&data).Error
 }
 
