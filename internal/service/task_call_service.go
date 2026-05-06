@@ -37,7 +37,7 @@ type TaskCallService interface {
 	GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainId string) (*dto.IncomingCallNumberTrunkResp, error)
 	GetCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.DetailCdrIbResponse, error)
 	GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error)
-	TryAsyncCreateCallLossRecord(mainId string)
+	TryAsyncCreateCallLossRecord(tiCall req.TiCallBackReq)
 }
 
 const (
@@ -98,57 +98,69 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 	}
 }
 
-func (s *taskCallService) TryAsyncCreateCallLossRecord(mainId string) {
-	mainId = strings.TrimSpace(mainId)
-	if mainId == "" {
-		return
-	}
-	go s.asyncCreateCallLossRecord(mainId)
+func (s *taskCallService) TryAsyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
+
+	go s.asyncCreateCallLossRecord(tiCall)
 }
 
 //nolint:all
-func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
-	mainId = strings.TrimSpace(mainId)
-	if mainId == "" {
-		return
-	}
-
+func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 	const (
 		maxRetry      = 3
 		retryInterval = 5 * time.Second
 	)
 
+	// callStatus: 1=未接通, 2=已接通
+	callStatus := mapCdrStatusToCallStatus(tiCall.CdrStatus)
+	if callStatus == 0 {
+		logger.Infof(nil, "异步呼损处理跳过: main_id=%s 未识别的cdr_status=%d", tiCall.MainUniqueId, tiCall.CdrStatus)
+		return
+	}
+
+	// 仅处理呼入（1）。外呼不进入呼损新增/更新流程。
+	if tiCall.CallType != 1 {
+		logger.Infof(nil, "异步呼损处理跳过: main_id=%s call_type=%d 非呼入", tiCall.MainUniqueId, tiCall.CallType)
+		return
+	}
+
+	// 呼入已接通走更新分支（具体更新逻辑待补充）。
+	if callStatus == 2 {
+		logger.Infof(nil, "异步呼损处理进入更新分支: main_id=%s call_type=%d call_status=%d", tiCall.MainUniqueId, tiCall.CallType, callStatus)
+		return
+	}
+
 	var (
 		cdrDetail *clinkcc.DetailCdrIbResponse
 		err       error
 	)
+	// 仅有“呼入未接通”会走到这里，执行新增逻辑。
 
 	for attempt := 1; attempt <= maxRetry; attempt++ {
-		cdrDetail, err = s.GetCallDetailFromClinkByMainID(context.Background(), mainId)
+		cdrDetail, err = s.GetCallDetailFromClinkByMainID(context.Background(), tiCall.MainUniqueId)
 		if err == nil && cdrDetail != nil {
-			logger.Infof(nil, "异步新增呼损记录-获取话单详情成功: main_id=%s attempt=%d/%d cdr_detail=%+v", mainId, attempt, maxRetry, cdrDetail)
+			logger.Infof(nil, "异步新增呼损记录-获取话单详情成功: main_id=%s attempt=%d/%d call_status=%d call_type=%d cdr_detail=%+v", tiCall.MainUniqueId, attempt, maxRetry, callStatus, tiCall.CallType, cdrDetail)
 			logger.InfoJSON(nil, "异步新增呼损记录-获取话单详情成功 JSON", cdrDetail)
 			break
 		}
 
-		logger.Infof(nil, "异步新增呼损记录-获取话单详情重试: main_id=%s attempt=%d/%d err=%v detail_nil=%t", mainId, attempt, maxRetry, err, cdrDetail == nil)
+		logger.Infof(nil, "异步新增呼损记录-获取话单详情重试: main_id=%s attempt=%d/%d err=%v detail_nil=%t", tiCall.MainUniqueId, attempt, maxRetry, err, cdrDetail == nil)
 		if attempt < maxRetry {
 			time.Sleep(retryInterval)
 		}
 	}
 
 	if err != nil || cdrDetail == nil {
-		logger.Errorf(nil, "异步新增呼损记录-获取话单详情重试失败: main_id=%s err=%v detail_nil=%t", mainId, err, cdrDetail == nil)
+		logger.Errorf(nil, "异步新增呼损记录-获取话单详情重试失败: main_id=%s err=%v detail_nil=%t", tiCall.MainUniqueId, err, cdrDetail == nil)
 		return
 	}
 
 	records, buildErr := buildTaskCallLossCdrDetails(cdrDetail)
 	if buildErr != nil {
-		logger.Errorf(nil, "异步新增呼损记录-构建话单详情保存数据失败: main_id=%s err=%v", mainId, buildErr)
+		logger.Errorf(nil, "异步新增呼损记录-构建话单详情保存数据失败: main_id=%s err=%v", tiCall.MainUniqueId, buildErr)
 		return
 	}
 	if len(records) == 0 {
-		logger.Infof(nil, "异步新增呼损记录-无需保存话单详情: main_id=%s", mainId)
+		logger.Infof(nil, "异步新增呼损记录-无需保存话单详情: main_id=%s", tiCall.MainUniqueId)
 		return
 	}
 
@@ -158,6 +170,18 @@ func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
 			continue
 		}
 		logger.Infof(nil, "异步新增呼损记录-保存话单详情成功: main_id=%s request_id=%s call_id=%s", record.MainUniqueID, record.RequestID, record.CallID)
+	}
+}
+
+func mapCdrStatusToCallStatus(cdrStatus int) int {
+	switch cdrStatus {
+	case 1, 31, 33, 50, 52:
+		return 2
+	case 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 30, 32, 34, 51:
+		return 1
+	default:
+		// Unknown status is treated as not connected.
+		return 0
 	}
 }
 

@@ -183,11 +183,8 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理话单数据失败"))
 			return
 		}
-		if billData.CallType == 1 {
-			// 异步呼损落库，仅传 mainId
-			mainId := strings.TrimSpace(billData.MainUniqueId)
-			service.GetTaskCallService().TryAsyncCreateCallLossRecord(mainId)
-		}
+		service.GetTaskCallService().TryAsyncCreateCallLossRecord(billData)
+
 		duration := time.Since(start)
 		logger.Infof(ctx, "TiCallBack processed: mainUniqueId=%s duration=%s", billData.MainUniqueId, duration.String())
 	}
