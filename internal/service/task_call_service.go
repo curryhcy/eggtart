@@ -124,8 +124,7 @@ func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
 	for attempt := 1; attempt <= maxRetry; attempt++ {
 		cdrDetail, err = s.GetCallDetailFromClinkByMainID(context.Background(), mainId)
 		if err == nil && cdrDetail != nil {
-			logger.Infof(nil, "异步新增呼损记录-获取话单详情成功: main_id=%s attempt=%d/%d", mainId, attempt, maxRetry)
-			logger.InfoJSON(nil, "异步新增呼损记录-获取话单详情结果", cdrDetail)
+			logger.Infof(nil, "异步新增呼损记录-获取话单详情成功: main_id=%s attempt=%d/%d cdr_detail=%+v", mainId, attempt, maxRetry, cdrDetail)
 			break
 		}
 
@@ -136,7 +135,7 @@ func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
 	}
 
 	if err != nil || cdrDetail == nil {
-		logger.Errorf(nil, "异步新增呼损记录-获取话单详情失败(重试耗尽): main_id=%s err=%v detail_nil=%t", mainId, err, cdrDetail == nil)
+		logger.Errorf(nil, "异步新增呼损记录-获取话单详情重试失败: main_id=%s err=%v detail_nil=%t", mainId, err, cdrDetail == nil)
 		return
 	}
 }

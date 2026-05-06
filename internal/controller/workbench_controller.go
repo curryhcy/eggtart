@@ -167,6 +167,28 @@ func (c *WorkbenchController) ExportCallDataPage(ctx *gin.Context) {
 	ctx.Data(http.StatusOK, "application/vnd.ms-excel; charset=utf-8", content)
 }
 
+// GetCallDetailByMainID POST /api/v1/workbench/callDetail
+func (c *WorkbenchController) GetCallDetailByMainID(ctx *gin.Context) {
+	var req dto.WorkbenchRecordURLRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "GetCallDetailByMainID 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	if strings.TrimSpace(req.MainID) == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "mainId 不能为空"))
+		return
+	}
+
+	resp, err := c.service.GetCallDetailByMainID(ctx, req)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallDetailByMainID service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询通话详情失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetRecordURLByMainID POST /api/v1/workbench/recordFileUrl
 func (c *WorkbenchController) GetRecordURLByMainID(ctx *gin.Context) {
 	var req dto.WorkbenchRecordURLRequest

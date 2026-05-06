@@ -8,6 +8,7 @@ import (
 	"eggtart-backend/internal/dto/enum"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/internal/pkg/gormplugin"
+	"eggtart-backend/pkg/client/clinkcc"
 	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
@@ -46,6 +47,7 @@ type WorkbenchService interface {
 	QueryCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationQueryRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryResponse, error)
 	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
 	GetRecordURLByMainID(*gin.Context, dto.WorkbenchRecordURLRequest) (*dto.WorkbenchRecordURLResponse, error)
+	GetCallDetailByMainID(*gin.Context, dto.WorkbenchRecordURLRequest) (*clinkcc.DetailCdrIbResponse, error)
 	CreateUpgradeTicket(*gin.Context, dto.WorkbenchUpgradeTicketRequest, *utils.Claims) (*dto.CreateTicketResp, error)
 	InboundCount(*gin.Context, string) (int, error) // 新增方法：统计手机号48小时内呼入已接通次数
 }
@@ -1707,6 +1709,20 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 	}
 
 	return GetTicketService().Create(requestCtx, mappedReq, claims.Username, uint64(claims.UserID))
+}
+
+func (s *workbenchService) GetCallDetailByMainID(ctx *gin.Context, req dto.WorkbenchRecordURLRequest) (*clinkcc.DetailCdrIbResponse, error) {
+	mainID := strings.TrimSpace(req.MainID)
+	if mainID == "" {
+		return nil, errors.New("mainId 不能为空")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	return GetTaskCallService().GetCallDetailFromClinkByMainID(requestCtx, mainID)
 }
 
 func (s *workbenchService) GetRecordURLByMainID(ctx *gin.Context, req dto.WorkbenchRecordURLRequest) (*dto.WorkbenchRecordURLResponse, error) {

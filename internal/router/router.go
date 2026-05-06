@@ -227,6 +227,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/insurancePolicies", ctrl.GetInsurancePolicies)
 		workbench.POST("/callHistory", ctrl.GetCallHistoryByParam)
 		workbench.POST("/recordFileUrl", ctrl.GetRecordURLByMainID)
+		workbench.POST("/callDetail", ctrl.GetCallDetailByMainID)
 		workbench.POST("/upgradeTicket", ctrl.CreateUpgradeTicket)
 		workbench.POST("/customerSmsRecords", ctrl.GetCustomerSMSRecords)
 		workbench.POST("/insuranceBlockUserSave", ctrl.SaveInsuranceBlockUser)
