@@ -676,7 +676,7 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 		category2List = req.Category2Multi
 	}
 
-	var startTime, endTime *time.Time
+	var startTime, endTime, updatedAtStartTime, updatedAtEndTime *time.Time
 	loc, _ := time.LoadLocation("Asia/Shanghai")
 	if req.StartTime != "" {
 		t, err := time.ParseInLocation("2006-01-02 15:04:05", req.StartTime, loc)
@@ -692,29 +692,45 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 		}
 		endTime = &t
 	}
+	if req.UpdatedAtStartTime != "" {
+		t, err := time.ParseInLocation("2006-01-02 15:04:05", req.UpdatedAtStartTime, loc)
+		if err != nil {
+			t, _ = time.ParseInLocation("2006-01-02", req.UpdatedAtStartTime, loc)
+		}
+		updatedAtStartTime = &t
+	}
+	if req.UpdatedAtEndTime != "" {
+		t, err := time.ParseInLocation("2006-01-02 15:04:05", req.UpdatedAtEndTime, loc)
+		if err != nil {
+			t, _ = time.ParseInLocation("2006-01-02", req.UpdatedAtEndTime, loc)
+		}
+		updatedAtEndTime = &t
+	}
 
 	return dao.TicketListQuery{
-		TicketNo:          req.TicketNo,
-		ComplaintPhone:    req.ComplaintPhone,
-		ComplaintTime:     req.ComplaintTime,
-		Status:            req.Status,
-		StatusList:        statusList,
-		AssigneeID:        req.AssigneeID,
-		AssigneeIDList:    assigneeIDList,
-		BusinessType:      req.BusinessType,
-		Source:            req.Source,
-		SourceList:        sourceList,
-		Category1:         req.Category1,
-		Category1List:     category1List,
-		Category2:         req.Category2,
-		Category2List:     category2List,
-		StartTime:         startTime,
-		EndTime:           endTime,
-		Page:              req.Page,
-		PageSize:          req.PageSize,
-		Keyword:           req.Keyword,
-		PolicyholderPhone: req.PolicyholderPhone,
-		PolicyholderName:  req.PolicyholderName,
+		TicketNo:           req.TicketNo,
+		ComplaintPhone:     req.ComplaintPhone,
+		ComplaintTime:      req.ComplaintTime,
+		Status:             req.Status,
+		StatusList:         statusList,
+		AssigneeID:         req.AssigneeID,
+		AssigneeIDList:     assigneeIDList,
+		BusinessType:       req.BusinessType,
+		Source:             req.Source,
+		SourceList:         sourceList,
+		Category1:          req.Category1,
+		Category1List:      category1List,
+		Category2:          req.Category2,
+		Category2List:      category2List,
+		StartTime:          startTime,
+		EndTime:            endTime,
+		UpdatedAtStartTime: updatedAtStartTime,
+		UpdatedAtEndTime:   updatedAtEndTime,
+		Page:               req.Page,
+		PageSize:           req.PageSize,
+		Keyword:            req.Keyword,
+		PolicyholderPhone:  req.PolicyholderPhone,
+		PolicyholderName:   req.PolicyholderName,
 	}
 }
 

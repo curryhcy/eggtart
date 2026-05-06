@@ -29,27 +29,29 @@ type TicketRepository interface {
 
 // TicketListQuery 工单列表查询条件
 type TicketListQuery struct {
-	TicketNo          string
-	ComplaintPhone    string
-	Status            int
-	StatusList        []int
-	SourceList        []int
-	ComplaintTime     string // 格式：2006-01-02 15:04:05
-	AssigneeID        uint64
-	AssigneeIDList    []uint64
-	Category1         string
-	Category2         string
-	Category1List     []string
-	Category2List     []string
-	StartTime         *time.Time
-	EndTime           *time.Time
-	Page              int
-	PageSize          int
-	Keyword           string
-	PolicyholderPhone string
-	PolicyholderName  string
-	BusinessType      string // 新增：业务主体
-	Source            int    // 新增：工单来源
+	TicketNo           string
+	ComplaintPhone     string
+	Status             int
+	StatusList         []int
+	SourceList         []int
+	ComplaintTime      string // 格式：2006-01-02 15:04:05
+	AssigneeID         uint64
+	AssigneeIDList     []uint64
+	Category1          string
+	Category2          string
+	Category1List      []string
+	Category2List      []string
+	StartTime          *time.Time
+	EndTime            *time.Time
+	UpdatedAtStartTime *time.Time
+	UpdatedAtEndTime   *time.Time
+	Page               int
+	PageSize           int
+	Keyword            string
+	PolicyholderPhone  string
+	PolicyholderName   string
+	BusinessType       string // 新增：业务主体
+	Source             int    // 新增：工单来源
 }
 
 // ticketRepository 工单数据访问实现
@@ -162,6 +164,12 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	}
 	if req.EndTime != nil {
 		db = db.Where("created_at <= ?", req.EndTime)
+	}
+	if req.UpdatedAtStartTime != nil {
+		db = db.Where("updated_at >= ?", req.UpdatedAtStartTime)
+	}
+	if req.UpdatedAtEndTime != nil {
+		db = db.Where("updated_at <= ?", req.UpdatedAtEndTime)
 	}
 	// 投保人手机号查询
 	if req.PolicyholderPhone != "" {

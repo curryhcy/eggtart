@@ -74,30 +74,32 @@ type CheckTicketExistResp struct {
 // TicketListReq 工单列表请求
 type TicketListReq struct {
 	PageReq
-	TicketNo          string   `form:"ticketNo"`
-	ComplaintPhone    string   `form:"complaintPhone"`
-	ComplaintTime     string   `form:"complaintTime"` // 格式：2006-01-02 15:04:05
-	Status            int      `form:"status"`
-	StatusList        []int    `form:"statusList[]"` // 状态数组，支持多选
-	StatusMulti       []int    `form:"statusList"`   // 兼容无[]传参
-	AssigneeID        uint64   `form:"assigneeId"`
-	AssigneeIDList    []uint64 `form:"assigneeIdList[]"` // 处理人数组，支持多选
-	AssigneeMulti     []uint64 `form:"assigneeIdList"`   // 兼容无[]传参
-	Category1         string   `form:"category1"`
-	Category2         string   `form:"category2"`
-	Category1List     []string `form:"category1List[]"` // 一级分类数组，支持多选
-	Category1Multi    []string `form:"category1List"`   // 兼容无[]传参
-	Category2List     []string `form:"category2List[]"` // 二级分类数组，支持多选
-	Category2Multi    []string `form:"category2List"`   // 兼容无[]传参
-	StartTime         string   `form:"startTime"`       // 格式：2006-01-02
-	EndTime           string   `form:"endTime"`         // 格式：2006-01-02
-	Keyword           string   `form:"keyword"`         // 综合查询：投保人手机号/投诉电话/投保人姓名
-	PolicyholderPhone string   `form:"policyholderPhone"`
-	PolicyholderName  string   `form:"policyholderName"`
-	BusinessType      string   `form:"businessType"` // 新增：业务主体
-	Source            int      `form:"source"`       // 新增：工单来源
-	SourceList        []int    `form:"sourceList[]"` // 来源数组，支持多选
-	SourceMulti       []int    `form:"sourceList"`   // 兼容无[]传参
+	TicketNo           string   `form:"ticketNo"`
+	ComplaintPhone     string   `form:"complaintPhone"`
+	ComplaintTime      string   `form:"complaintTime"` // 格式：2006-01-02 15:04:05
+	Status             int      `form:"status"`
+	StatusList         []int    `form:"statusList[]"` // 状态数组，支持多选
+	StatusMulti        []int    `form:"statusList"`   // 兼容无[]传参
+	AssigneeID         uint64   `form:"assigneeId"`
+	AssigneeIDList     []uint64 `form:"assigneeIdList[]"` // 处理人数组，支持多选
+	AssigneeMulti      []uint64 `form:"assigneeIdList"`   // 兼容无[]传参
+	Category1          string   `form:"category1"`
+	Category2          string   `form:"category2"`
+	Category1List      []string `form:"category1List[]"`    // 一级分类数组，支持多选
+	Category1Multi     []string `form:"category1List"`      // 兼容无[]传参
+	Category2List      []string `form:"category2List[]"`    // 二级分类数组，支持多选
+	Category2Multi     []string `form:"category2List"`      // 兼容无[]传参
+	StartTime          string   `form:"startTime"`          // 创建时间范围-开始，格式：2006-01-02
+	EndTime            string   `form:"endTime"`            // 创建时间范围-结束，格式：2006-01-02
+	UpdatedAtStartTime string   `form:"updatedAtStartTime"` // 更新时间范围-开始，格式：2006-01-02
+	UpdatedAtEndTime   string   `form:"updatedAtEndTime"`   // 更新时间范围-结束，格式：2006-01-02
+	Keyword            string   `form:"keyword"`            // 综合查询：投保人手机号/投诉电话/投保人姓名
+	PolicyholderPhone  string   `form:"policyholderPhone"`
+	PolicyholderName   string   `form:"policyholderName"`
+	BusinessType       string   `form:"businessType"` // 新增：业务主体
+	Source             int      `form:"source"`       // 新增：工单来源
+	SourceList         []int    `form:"sourceList[]"` // 来源数组，支持多选
+	SourceMulti        []int    `form:"sourceList"`   // 兼容无[]传参
 }
 
 // TicketListResp 工单列表响应
