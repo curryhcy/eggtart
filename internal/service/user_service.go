@@ -275,7 +275,7 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 	}
 
 	if req.SyncToMilkTea {
-		if err := s.syncToMilkTea(ctx, user.ID, req); err != nil {
+		if err := s.syncToMilkTea(ctx, user.ID, req, password); err != nil {
 			return err
 		}
 	}
@@ -294,7 +294,7 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 	return nil
 }
 
-func (s *userService) syncToMilkTea(ctx context.Context, userID uint, req dto.UserCreateRequest) error {
+func (s *userService) syncToMilkTea(ctx context.Context, userID uint, req dto.UserCreateRequest, password string) error {
 	claims, err := utils.ParseClaimsFromContext(ctx)
 	if err != nil || claims == nil {
 		_ = s.getRepo().Delete(ctx, userID)
@@ -315,6 +315,7 @@ func (s *userService) syncToMilkTea(ctx context.Context, userID uint, req dto.Us
 		Name:        req.Username,
 		PhoneNumber: req.Phone,
 		Email:       req.Email,
+		Password:    password,
 		Role:        milkteaapi.MilkTeaRoleCustomerService,
 		KefuLevel:   req.KefuLevel,
 		Pages:       []int{195, 205, 220, 207},

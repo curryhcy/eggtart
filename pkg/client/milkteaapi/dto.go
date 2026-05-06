@@ -377,6 +377,7 @@ type CreateUserRequest struct {
 	Name        string      `json:"name"`
 	PhoneNumber string      `json:"phone_number"`
 	Email       string      `json:"email"`
+	Password    string      `json:"password,omitempty"`
 	Role        MilkTeaRole `json:"role"`
 	KefuLevel   int         `json:"kefu_level"`
 	Pages       []int       `json:"pages"`
