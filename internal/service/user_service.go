@@ -232,14 +232,12 @@ func (s *userService) FindByUsername(ctx context.Context, username string) (*mod
 }
 
 // Create 创建用户
-//
-//nolint:mnd // 包含业务常量，如话机类型和权限设置
 func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) error {
 	existingUser, _ := s.FindByUsername(ctx, req.Username)
 	if existingUser != nil {
 		return fmt.Errorf("用户名已存在")
 	}
-	password := PASSWORD // 默认密码
+	password := PASSWORD
 	if req.Password != "" {
 		password = req.Password
 	}
@@ -261,12 +259,8 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 		return err
 	}
 
-	// 创建坐席档案
 	agentProfile := &model.AgentProfile{
-		AuditModel: model.AuditModel{
-			CreatedBy: user.ID,
-			UpdatedBy: user.ID,
-		},
+		AuditModel:        model.AuditModel{CreatedBy: user.ID, UpdatedBy: user.ID},
 		UserID:            user.ID,
 		AcceptOrderSwitch: int(req.AcceptOrderSwitch),
 	}
@@ -274,71 +268,22 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 		log.Printf("创建用户坐席档案失败: userID=%d, err=%v", user.ID, err)
 	}
 
-	// 分配角色
 	if len(req.RoleIDs) > 0 {
-		err := GetUserRoleService().AssignRolesToUser(ctx, user.ID, req.RoleIDs)
-		if err != nil {
+		if err := GetUserRoleService().AssignRolesToUser(ctx, user.ID, req.RoleIDs); err != nil {
 			return err
 		}
 	}
-	// 是否同步到奶茶 management-be-go
+
 	if req.SyncToMilkTea {
-		claims, claimsErr := utils.ParseClaimsFromContext(ctx)
-		if claimsErr != nil || claims == nil {
-			_ = s.getRepo().Delete(ctx, user.ID)
-			return fmt.Errorf("同步奶茶失败: 无法获取当前操作人信息")
-		}
-		operator, operatorErr := s.FindByUsername(ctx, claims.Username)
-		if operatorErr != nil || operator == nil {
-			_ = s.getRepo().Delete(ctx, user.ID)
-			return fmt.Errorf("同步奶茶失败: 无法获取当前操作人邮箱")
-		}
-		mtClient := milkteaapi.NewClient("", nil)
-		loginBody, err := mtClient.Login(ctx, operator.Email)
-		if err != nil {
-			_ = s.getRepo().Delete(ctx, user.ID)
-			return fmt.Errorf("同步奶茶失败(登录): %w", err)
-		}
-		if _, err := mtClient.CreateUser(ctx, loginBody.Token, milkteaapi.CreateUserRequest{
-			Name:        req.Username,
-			PhoneNumber: req.Phone,
-			Email:       req.Email,
-			Role:        milkteaapi.MilkTeaRoleCustomerService,
-			KefuLevel:   req.KefuLevel,
-			Pages:       []int{195, 205, 220, 207},
-		}); err != nil {
-			_ = s.getRepo().Delete(ctx, user.ID)
-			return fmt.Errorf("同步奶茶失败: %w", err)
+		if err := s.syncToMilkTea(ctx, user.ID, req); err != nil {
+			return err
 		}
 	}
-	// 判断是否需要同步到天润系统（有队列才同步）
+
 	if len(req.Qnos) > 0 {
-		// 创建话机
-		_, err := GetClinkService().CreateExten(ctx, &clinkcc.CreateExtenRequest{
-			ExtenNumber: fmt.Sprintf("%04d", user.ID),
-			Password:    password,
-			AreaCode:    "021",
-			Type:        2,
-			Allow:       6,
-		})
-		if err != nil {
-			log.Printf("创建话机失败: userID=%d, err=%v", user.ID, err)
+		if err := s.syncToTi(ctx, user, req, password); err != nil {
 			return err
 		}
-		log.Printf("成功创建话机: userID=%d, exten=%s", user.ID, fmt.Sprintf("%04d", user.ID))
-		// 创建天润坐席
-		_, err = GetClinkService().CreateClient(ctx, &clinkcc.CreateClientRequest{
-			Cno:      fmt.Sprintf("%04d", user.ID),
-			Name:     req.Username,
-			AreaCode: "021",
-			Password: "82a287575927febff7e71a1f330d8c75", // 固定密码, 需和天润对接
-			Qnos:     req.Qnos,
-		})
-		if err != nil {
-			log.Printf("创建天润坐席: userID=%d, err=%v", user.ID, err)
-			return err
-		}
-		log.Printf("成功创建用户并同步到天润系统: userID=%d, username=%s", user.ID, req.Username)
 	}
 
 	if user.Phone != "" {
@@ -346,6 +291,66 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 		log.Printf("创建用户发送初始密码短信: userID=%d phone=%s msgID=%s err=%v", user.ID, user.Phone, msgID, smsErr)
 	}
 
+	return nil
+}
+
+func (s *userService) syncToMilkTea(ctx context.Context, userID uint, req dto.UserCreateRequest) error {
+	claims, err := utils.ParseClaimsFromContext(ctx)
+	if err != nil || claims == nil {
+		_ = s.getRepo().Delete(ctx, userID)
+		return fmt.Errorf("同步奶茶失败: 无法获取当前操作人信息")
+	}
+	operator, err := s.FindByUsername(ctx, claims.Username)
+	if err != nil || operator == nil {
+		_ = s.getRepo().Delete(ctx, userID)
+		return fmt.Errorf("同步奶茶失败: 无法获取当前操作人邮箱")
+	}
+	mtClient := milkteaapi.NewClient("", nil)
+	loginBody, err := mtClient.Login(ctx, operator.Email)
+	if err != nil {
+		_ = s.getRepo().Delete(ctx, userID)
+		return fmt.Errorf("同步奶茶失败(登录): %w", err)
+	}
+	if _, err := mtClient.CreateUser(ctx, loginBody.Token, milkteaapi.CreateUserRequest{
+		Name:        req.Username,
+		PhoneNumber: req.Phone,
+		Email:       req.Email,
+		Role:        milkteaapi.MilkTeaRoleCustomerService,
+		KefuLevel:   req.KefuLevel,
+		Pages:       []int{195, 205, 220, 207},
+	}); err != nil {
+		_ = s.getRepo().Delete(ctx, userID)
+		return fmt.Errorf("同步奶茶失败: %w", err)
+	}
+	return nil
+}
+
+//nolint:mnd
+func (s *userService) syncToTi(ctx context.Context, user *model.User, req dto.UserCreateRequest, password string) error {
+	_, err := GetClinkService().CreateExten(ctx, &clinkcc.CreateExtenRequest{
+		ExtenNumber: fmt.Sprintf("%04d", user.ID),
+		Password:    password,
+		AreaCode:    "021",
+		Type:        2,
+		Allow:       6,
+	})
+	if err != nil {
+		log.Printf("创建话机失败: userID=%d, err=%v", user.ID, err)
+		return err
+	}
+	log.Printf("成功创建话机: userID=%d, exten=%s", user.ID, fmt.Sprintf("%04d", user.ID))
+	_, err = GetClinkService().CreateClient(ctx, &clinkcc.CreateClientRequest{
+		Cno:      fmt.Sprintf("%04d", user.ID),
+		Name:     req.Username,
+		AreaCode: "021",
+		Password: "82a287575927febff7e71a1f330d8c75",
+		Qnos:     req.Qnos,
+	})
+	if err != nil {
+		log.Printf("创建天润坐席: userID=%d, err=%v", user.ID, err)
+		return err
+	}
+	log.Printf("成功创建用户并同步到天润系统: userID=%d, username=%s", user.ID, req.Username)
 	return nil
 }
 
@@ -627,170 +632,160 @@ func (s *userService) Search(ctx context.Context, req dto.UserSearchReq) (*dto.P
 }
 
 // BatchCreate 批量导入创建用户
-//
-//nolint:mnd,gocyclo // 包含业务常量和批量导入校验逻辑
 func (s *userService) BatchCreate(ctx context.Context, items []dto.UserBatchImportItem) (*dto.UserBatchImportResponse, error) {
-	// 预加载所有部门和角色映射
-	departments, err := s.departmentRepo.FindAll(ctx)
+	deptMap, roleMap, err := s.loadDeptAndRoleMaps(ctx)
 	if err != nil {
 		return nil, err
 	}
-	deptNameToID := make(map[string]uint)
-	for _, d := range departments {
-		deptNameToID[d.Name] = d.ID
-	}
 
-	roles, err := s.roleRepo.FindAll(ctx)
-	if err != nil {
-		return nil, err
-	}
-	roleNameToID := make(map[string]uint)
-	for _, r := range roles {
-		roleNameToID[r.Name] = r.ID
-	}
-
-	resp := &dto.UserBatchImportResponse{
-		Total: len(items),
-	}
-
+	resp := &dto.UserBatchImportResponse{Total: len(items)}
 	for i := range items {
 		item := &items[i]
-
-		// 基础校验
-		if item.Username == "" {
-			item.FailedReason = "用户名为空"
+		req, errStr := s.buildCreateReq(item, deptMap, roleMap)
+		if errStr != "" {
+			item.FailedReason = errStr
 			resp.Failed++
 			continue
 		}
-		if item.Phone == "" {
-			item.FailedReason = "手机号为空"
-			resp.Failed++
-			continue
-		}
-		if item.Nickname == "" {
-			item.FailedReason = "姓名为空"
-			resp.Failed++
-			continue
-		}
-		if item.Email == "" {
-			item.FailedReason = "邮箱为空"
-			resp.Failed++
-			continue
-		}
-
-		// 部门映射
-		deptID, ok := deptNameToID[item.Department]
-		if !ok {
-			item.FailedReason = "部门不存在"
-			resp.Failed++
-			continue
-		}
-
-		// 角色映射
-		var roleIDs []uint
-		if item.Roles != "" {
-			roleNames := strings.Split(item.Roles, ",")
-			for _, rn := range roleNames {
-				rn = strings.TrimSpace(rn)
-				if rn == "" {
-					continue
-				}
-				rid, exists := roleNameToID[rn]
-				if !exists {
-					item.FailedReason = fmt.Sprintf("角色 '%s' 不存在", rn)
-					resp.Failed++
-					break
-				}
-				roleIDs = append(roleIDs, rid)
-			}
-			if item.FailedReason != "" {
-				continue
-			}
-		}
-		if len(roleIDs) == 0 {
-			item.FailedReason = "角色为空或不存在"
-			resp.Failed++
-			continue
-		}
-
-		// 状态解析
-		status := dto.BoolInt(1)
-		if item.Status == "禁用" || item.Status == "0" || strings.ToLower(item.Status) == "false" {
-			status = dto.BoolInt(0)
-		}
-
-		// 天润同步解析
-		syncToTi := item.SyncToTi == "是" || item.SyncToTi == "1" || strings.ToLower(item.SyncToTi) == "true"
-		var qnos []string
-		if syncToTi && item.Qnos != "" {
-			for _, q := range strings.Split(item.Qnos, ",") {
-				q = strings.TrimSpace(q)
-				if q != "" {
-					qnos = append(qnos, q)
-				}
-			}
-		}
-
-		// 奶茶同步解析
-		syncToMilkTea := item.SyncToMilkTea == "是" || item.SyncToMilkTea == "1" || strings.ToLower(item.SyncToMilkTea) == "true"
-		kefuLevel := 0
-		if syncToMilkTea {
-			kefuLevel, _ = strconv.Atoi(item.KefuLevel)
-		}
-
-		req := dto.UserCreateRequest{
-			Username:      item.Username,
-			Phone:         item.Phone,
-			Nickname:      item.Nickname,
-			Email:         item.Email,
-			DepartmentID:  deptID,
-			Status:        status,
-			RoleIDs:       roleIDs,
-			SyncToTi:      syncToTi,
-			Qnos:          qnos,
-			SyncToMilkTea: syncToMilkTea,
-			KefuLevel:     kefuLevel,
-		}
-
 		if err := s.Create(ctx, req); err != nil {
 			item.FailedReason = err.Error()
 			resp.Failed++
 			continue
 		}
-
 		resp.Success++
 	}
 
-	// 如果有失败数据,生成 Excel 并上传 COS
 	if resp.Failed > 0 {
-		failedRows := make([]excel.FailedRow, 0)
-		for _, item := range items {
-			if item.FailedReason != "" {
-				failedRows = append(failedRows, excel.FailedRow{
-					RowNum:       item.RowNum,
-					Username:     item.Username,
-					Phone:        item.Phone,
-					FailedReason: item.FailedReason,
-				})
+		resp.FileURL = s.uploadFailedExcel(ctx, items)
+	}
+	return resp, nil
+}
+
+func (s *userService) loadDeptAndRoleMaps(ctx context.Context) (map[string]uint, map[string]uint, error) {
+	departments, err := s.departmentRepo.FindAll(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	deptMap := make(map[string]uint, len(departments))
+	for _, d := range departments {
+		deptMap[d.Name] = d.ID
+	}
+
+	roles, err := s.roleRepo.FindAll(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	roleMap := make(map[string]uint, len(roles))
+	for _, r := range roles {
+		roleMap[r.Name] = r.ID
+	}
+	return deptMap, roleMap, nil
+}
+
+func (s *userService) buildCreateReq(item *dto.UserBatchImportItem, deptMap, roleMap map[string]uint) (dto.UserCreateRequest, string) {
+	if item.Username == "" {
+		return dto.UserCreateRequest{}, "用户名为空"
+	}
+	if item.Phone == "" {
+		return dto.UserCreateRequest{}, "手机号为空"
+	}
+	if item.Nickname == "" {
+		return dto.UserCreateRequest{}, "姓名为空"
+	}
+	if item.Email == "" {
+		return dto.UserCreateRequest{}, "邮箱为空"
+	}
+
+	deptID, ok := deptMap[item.Department]
+	if !ok {
+		return dto.UserCreateRequest{}, "部门不存在"
+	}
+
+	var roleIDs []uint
+	if item.Roles != "" {
+		for _, rn := range strings.Split(item.Roles, ",") {
+			rn = strings.TrimSpace(rn)
+			if rn == "" {
+				continue
 			}
+			rid, exists := roleMap[rn]
+			if !exists {
+				return dto.UserCreateRequest{}, fmt.Sprintf("角色 '%s' 不存在", rn)
+			}
+			roleIDs = append(roleIDs, rid)
 		}
-		if len(failedRows) > 0 {
-			xlsxBytes, genErr := excel.GenerateFailedDataExcel(failedRows)
-			if genErr == nil {
-				cosClient := cos.GetClient()
-				if cosClient != nil {
-					now := time.Now()
-					objectKey := fmt.Sprintf("user-batch-import/%d/%02d/%02d/failed_%d.xlsx", now.Year(), now.Month(), now.Day(), now.Unix())
-					fileURL, uploadErr := cosClient.UploadFromBytes(ctx, xlsxBytes, objectKey, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-					if uploadErr == nil {
-						resp.FileURL = fileURL
-					}
-				}
+	}
+	if len(roleIDs) == 0 {
+		return dto.UserCreateRequest{}, "角色为空或不存在"
+	}
+
+	status := dto.BoolInt(1)
+	if item.Status == "禁用" || item.Status == "0" || strings.ToLower(item.Status) == "false" {
+		status = dto.BoolInt(0)
+	}
+
+	syncToTi := item.SyncToTi == "是" || item.SyncToTi == "1" || strings.ToLower(item.SyncToTi) == "true"
+	var qnos []string
+	if syncToTi && item.Qnos != "" {
+		for _, q := range strings.Split(item.Qnos, ",") {
+			q = strings.TrimSpace(q)
+			if q != "" {
+				qnos = append(qnos, q)
 			}
 		}
 	}
 
-	return resp, nil
+	syncToMilkTea := item.SyncToMilkTea == "是" || item.SyncToMilkTea == "1" || strings.ToLower(item.SyncToMilkTea) == "true"
+	kefuLevel := 0
+	if syncToMilkTea {
+		kefuLevel, _ = strconv.Atoi(item.KefuLevel)
+	}
+
+	return dto.UserCreateRequest{
+		Username:      item.Username,
+		Phone:         item.Phone,
+		Nickname:      item.Nickname,
+		Email:         item.Email,
+		DepartmentID:  deptID,
+		Status:        status,
+		RoleIDs:       roleIDs,
+		SyncToTi:      syncToTi,
+		Qnos:          qnos,
+		SyncToMilkTea: syncToMilkTea,
+		KefuLevel:     kefuLevel,
+	}, ""
+}
+
+func (s *userService) uploadFailedExcel(ctx context.Context, items []dto.UserBatchImportItem) string {
+	failedRows := make([]excel.FailedRow, 0)
+	for _, item := range items {
+		if item.FailedReason != "" {
+			failedRows = append(failedRows, excel.FailedRow{
+				RowNum:       item.RowNum,
+				Username:     item.Username,
+				Phone:        item.Phone,
+				FailedReason: item.FailedReason,
+			})
+		}
+	}
+	if len(failedRows) == 0 {
+		return ""
+	}
+	xlsxBytes, err := excel.GenerateFailedDataExcel(failedRows)
+	if err != nil {
+		return ""
+	}
+	cosClient := cos.GetClient()
+	if cosClient == nil {
+		return ""
+	}
+	now := time.Now()
+	objectKey := fmt.Sprintf("user-batch-import/%d/%02d/%02d/failed_%d.xlsx", now.Year(), now.Month(), now.Day(), now.Unix())
+	fileURL, err := cosClient.UploadFromBytes(ctx, xlsxBytes, objectKey, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	if err != nil {
+		return ""
+	}
+	return fileURL
 }
 
 // BatchImportFromExcel 从 Excel 文件解析并批量创建用户
@@ -802,12 +797,12 @@ func (s *userService) BatchImportFromExcel(ctx context.Context, reader io.Reader
 		return nil, fmt.Errorf("解析Excel失败: %w", err)
 	}
 
-	expectedHeaders := []string{"用户名", "姓名", "邮箱", "手机号", "部门", "角色", "状态", "同步天润", "员工组Qnos", "同步奶茶", "客服级别"}
+	expectedHeaders := []string{"用户名", "姓名", "邮箱", "手机号", "部门", "角色", "状态", "是否同步天润", "员工组Qnos", "是否同步奶茶", "客服级别"}
 	if err := excel.ValidateHeaders(result.Headers, expectedHeaders); err != nil {
 		return nil, err
 	}
 
-	if err := excel.ValidateRowCount(result.TotalRows, 500); err != nil {
+	if err := excel.ValidateRowCount(result.TotalRows, 5000); err != nil {
 		return nil, err
 	}
 

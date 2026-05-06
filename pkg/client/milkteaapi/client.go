@@ -30,7 +30,7 @@ const (
 	defaultRequestTimeout                   = 8 * time.Second
 	defaultSMSInsurancePlaceholderQueryPath = "/api/vip/sms_send_record/kf/insurance_placeholder_query"
 	defaultSMSInsuranceSendPath             = "/api/vip/sms_send_record/kf/insurance_sms_send"
-	defaultCreateUserPath                   = "/user/create"
+	defaultCreateUserPath                   = "/api/user/create"
 )
 
 // Client 奶茶第三方接口客户端

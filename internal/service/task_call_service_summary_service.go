@@ -17,6 +17,11 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	strTrue  = "true"
+	strFalse = "false"
+)
+
 type TaskCallServiceSummaryService interface {
 	SaveTaskCallServiceSummary(ctx context.Context, req dto.SaveTaskCallServiceSummaryReq, operator string) (*dto.TaskCallServiceSummaryDetailResp, error)
 	GetLatestTaskCallServiceSummaryByMainID(ctx context.Context, mainID string) (*dto.TaskCallServiceSummaryDetailResp, error)
@@ -175,9 +180,9 @@ func toFieldValueString(v interface{}) string {
 		return strconv.FormatFloat(vv, 'f', -1, 64)
 	case bool:
 		if vv {
-			return "true"
+			return strTrue
 		}
-		return "false"
+		return strFalse
 	default:
 		b, err := json.Marshal(v)
 		if err != nil {

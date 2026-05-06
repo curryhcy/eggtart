@@ -183,10 +183,6 @@ func (c *Client) UploadFromBytes(ctx context.Context, data []byte, objectKey str
 	if c == nil {
 		return "", fmt.Errorf("COS客户端未初始化")
 	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
 	client, err := c.newCOSClient()
 	if err != nil {
 		return "", err

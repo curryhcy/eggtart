@@ -40,11 +40,14 @@ func ParseClaimsFromGin(c *gin.Context) (*Claims, error) {
 	return ParseTokenFromHeader(c)
 }
 
+// ClaimsContextKey context key 类型，避免使用内置 string 类型
+type ClaimsContextKey struct{}
+
 // ParseClaimsFromContext 从一般的 context.Context 中解析出 Claims（兼容 *gin.Context 和普通 context）
 // 支持的提取来源：
 // - 如果 ctx 是 *gin.Context，读取 Authorization header
 // - ctx.Value("Authorization"), ctx.Value("authorization"), ctx.Value("token") 中的字符串
-// - ctx.Value("claims") 或 ctx.Value("user_claims") 中的 *Claims
+// - ctx.Value(ClaimsContextKey{}) 或 ctx.Value("user_claims") 中的 *Claims
 // 返回解析后的 Claims 或错误
 func ParseClaimsFromContext(ctx context.Context) (*Claims, error) {
 	if ctx == nil {
@@ -62,7 +65,7 @@ func ParseClaimsFromContext(ctx context.Context) (*Claims, error) {
 	}
 
 	// check if claims already present in context
-	if v := ctx.Value("claims"); v != nil {
+	if v := ctx.Value(ClaimsContextKey{}); v != nil {
 		switch c := v.(type) {
 		case *Claims:
 			return c, nil

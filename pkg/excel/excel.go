@@ -23,16 +23,16 @@ func ParseImportFile(reader io.Reader) (*ImportResult, error) {
 
 	sheets := f.GetSheetList()
 	if len(sheets) == 0 {
-		return nil, fmt.Errorf("Excel 文件为空")
+		return nil, fmt.Errorf("excel 文件为空")
 	}
 
 	rows, err := f.GetRows(sheets[0])
 	if err != nil {
-		return nil, fmt.Errorf("读取 Excel 失败: %w", err)
+		return nil, fmt.Errorf("读取 excel 失败: %w", err)
 	}
 
 	if len(rows) == 0 {
-		return nil, fmt.Errorf("Excel 文件为空")
+		return nil, fmt.Errorf("excel 文件为空")
 	}
 
 	return &ImportResult{
@@ -86,9 +86,10 @@ func GenerateFailedDataExcel(failedRows []FailedRow) ([]byte, error) {
 		_ = f.SetCellValue(sheet, cell, h)
 	}
 
-	// 数据
+	// 数据从第2行开始写入
+	const dataStartRow = 2
 	for i, row := range failedRows {
-		r := i + 2
+		r := i + dataStartRow
 		_ = f.SetCellValue(sheet, fmt.Sprintf("A%d", r), row.RowNum)
 		_ = f.SetCellValue(sheet, fmt.Sprintf("B%d", r), row.Username)
 		_ = f.SetCellValue(sheet, fmt.Sprintf("C%d", r), row.Phone)
