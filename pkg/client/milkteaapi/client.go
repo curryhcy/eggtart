@@ -30,6 +30,7 @@ const (
 	defaultRequestTimeout                   = 8 * time.Second
 	defaultSMSInsurancePlaceholderQueryPath = "/api/vip/sms_send_record/kf/insurance_placeholder_query"
 	defaultSMSInsuranceSendPath             = "/api/vip/sms_send_record/kf/insurance_sms_send"
+	defaultCreateUserPath                   = "/user/create"
 )
 
 // Client 奶茶第三方接口客户端
@@ -468,6 +469,25 @@ func (c *Client) doGetJSON(ctx context.Context, pathOrURL, bearerToken string, r
 		return fmt.Errorf("unmarshal response failed: %w", err)
 	}
 	return nil
+}
+
+// CreateUser 创建用户 (奶茶 management-be-go)
+func (c *Client) CreateUser(ctx context.Context, bearerToken string, req CreateUserRequest) (*CreateUserResponse, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(req.Name) == "" {
+		return nil, errors.New("name is required")
+	}
+
+	var resp CreateUserResponse
+	if err := c.doPostJSON(ctx, defaultCreateUserPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("create milktea user failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp, nil
 }
 
 func ensureLeadingSlash(path string) string {

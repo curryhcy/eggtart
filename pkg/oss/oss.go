@@ -1,6 +1,7 @@
 package cos
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"mime/multipart"
@@ -175,6 +176,35 @@ func (c *Client) UploadRecordingFromBytes(data []byte, originalName string, file
 	fileURL := fmt.Sprintf("%s/%s", c.bucketURL, objectKey)
 	logger.Infof(nil, "录音文件上传成功: %s", objectKey)
 	return fileURL, originalName, nil
+}
+
+// UploadFromBytes 从字节数组上传文件到COS
+func (c *Client) UploadFromBytes(ctx context.Context, data []byte, objectKey string, contentType string) (string, error) {
+	if c == nil {
+		return "", fmt.Errorf("COS客户端未初始化")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	client, err := c.newCOSClient()
+	if err != nil {
+		return "", err
+	}
+
+	opt := &cos.ObjectPutOptions{
+		ObjectPutHeaderOptions: &cos.ObjectPutHeaderOptions{
+			ContentType: contentType,
+		},
+	}
+	_, err = client.Object.Put(ctx, objectKey, bytes.NewReader(data), opt)
+	if err != nil {
+		return "", fmt.Errorf("上传文件到COS失败: %w", err)
+	}
+
+	fileURL := fmt.Sprintf("%s/%s", c.bucketURL, objectKey)
+	logger.Infof(nil, "文件上传成功: %s", objectKey)
+	return fileURL, nil
 }
 
 // DeleteFile 删除COS文件

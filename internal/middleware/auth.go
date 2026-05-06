@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/errno"
@@ -55,9 +56,10 @@ func AuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// 将用户信息存入上下文
+		// 将用户信息存入 gin 上下文,并把 claims 写入 request context 供 service 层使用
 		c.Set("user_id", claims.UserID)
 		c.Set("username", claims.Username)
+		c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), "claims", claims))
 		c.Next()
 	}
 }

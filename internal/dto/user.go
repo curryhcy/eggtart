@@ -75,6 +75,8 @@ type UserCreateRequest struct {
 	SyncToTi          bool     `json:"sync_to_ti"`            // 是否同步到天润系统
 	Qnos              []string `gorm:"type:json" json:"qnos"` // 设置员工组
 	AcceptOrderSwitch BoolInt  `json:"accept_order_switch"`   // 接单开关 0=关闭 1=开启
+	SyncToMilkTea     bool     `json:"sync_to_milk_tea"`      // 是否同步到奶茶 management-be-go
+	KefuLevel         int      `json:"kefu_level"`            // 奶茶客服级别（同步奶茶时使用）
 }
 
 // UserUpdateRequest 用于更新用户：ID 必填，其他字段为可选
@@ -134,4 +136,29 @@ type UserSearchItem struct {
 	Username string `json:"username"`
 	Nickname string `json:"nickname"`
 	Phone    string `json:"phone"`
+}
+
+// UserBatchImportItem 批量导入单行数据
+type UserBatchImportItem struct {
+	RowNum        int    // 行号
+	Username      string // 用户名
+	Nickname      string // 姓名
+	Email         string // 邮箱
+	Phone         string // 手机号
+	Department    string // 部门名称
+	Roles         string // 角色名称(多个用逗号)
+	Status        string // 状态
+	SyncToTi      string // 同步天润
+	Qnos          string // 员工组Qnos
+	SyncToMilkTea string // 同步奶茶
+	KefuLevel     string // 客服级别
+	FailedReason  string // 失败原因
+}
+
+// UserBatchImportResponse 批量导入响应
+type UserBatchImportResponse struct {
+	Total   int    `json:"total"`    // 总行数
+	Success int    `json:"success"`  // 成功数
+	Failed  int    `json:"failed"`   // 失败数
+	FileURL string `json:"file_url"` // 失败详情 Excel 下载地址(有失败时返回)
 }

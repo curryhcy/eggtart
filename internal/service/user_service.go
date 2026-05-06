@@ -7,14 +7,20 @@ import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/client/clinkcc"
+	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/client/sms"
 	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/excel"
+	cos "eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
 	"fmt"
+	"io"
 	"log"
 	"math/big"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 //nolint:unused
@@ -43,6 +49,10 @@ type UserService interface {
 	FindDepartmentByID(ctx context.Context, departmentID uint) (*model.Department, error)
 	// 搜索用户（用于工单分配下拉）
 	Search(ctx context.Context, req dto.UserSearchReq) (*dto.PageResp[dto.UserSearchItem], error)
+	// 批量导入创建用户
+	BatchCreate(ctx context.Context, items []dto.UserBatchImportItem) (*dto.UserBatchImportResponse, error)
+	// 从 Excel 文件批量导入创建用户
+	BatchImportFromExcel(ctx context.Context, reader io.Reader) (*dto.UserBatchImportResponse, error)
 }
 
 type userService struct {
@@ -269,6 +279,36 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 		err := GetUserRoleService().AssignRolesToUser(ctx, user.ID, req.RoleIDs)
 		if err != nil {
 			return err
+		}
+	}
+	// 是否同步到奶茶 management-be-go
+	if req.SyncToMilkTea {
+		claims, claimsErr := utils.ParseClaimsFromContext(ctx)
+		if claimsErr != nil || claims == nil {
+			_ = s.getRepo().Delete(ctx, user.ID)
+			return fmt.Errorf("同步奶茶失败: 无法获取当前操作人信息")
+		}
+		operator, operatorErr := s.FindByUsername(ctx, claims.Username)
+		if operatorErr != nil || operator == nil {
+			_ = s.getRepo().Delete(ctx, user.ID)
+			return fmt.Errorf("同步奶茶失败: 无法获取当前操作人邮箱")
+		}
+		mtClient := milkteaapi.NewClient("", nil)
+		loginBody, err := mtClient.Login(ctx, operator.Email)
+		if err != nil {
+			_ = s.getRepo().Delete(ctx, user.ID)
+			return fmt.Errorf("同步奶茶失败(登录): %w", err)
+		}
+		if _, err := mtClient.CreateUser(ctx, loginBody.Token, milkteaapi.CreateUserRequest{
+			Name:        req.Username,
+			PhoneNumber: req.Phone,
+			Email:       req.Email,
+			Role:        milkteaapi.MilkTeaRoleCustomerService,
+			KefuLevel:   req.KefuLevel,
+			Pages:       []int{195, 205, 220, 207},
+		}); err != nil {
+			_ = s.getRepo().Delete(ctx, user.ID)
+			return fmt.Errorf("同步奶茶失败: %w", err)
 		}
 	}
 	// 判断是否需要同步到天润系统（有队列才同步）
@@ -584,4 +624,231 @@ func (s *userService) Search(ctx context.Context, req dto.UserSearchReq) (*dto.P
 		Page:     req.Page,
 		PageSize: req.PageSize,
 	}, nil
+}
+
+// BatchCreate 批量导入创建用户
+//
+//nolint:mnd,gocyclo // 包含业务常量和批量导入校验逻辑
+func (s *userService) BatchCreate(ctx context.Context, items []dto.UserBatchImportItem) (*dto.UserBatchImportResponse, error) {
+	// 预加载所有部门和角色映射
+	departments, err := s.departmentRepo.FindAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	deptNameToID := make(map[string]uint)
+	for _, d := range departments {
+		deptNameToID[d.Name] = d.ID
+	}
+
+	roles, err := s.roleRepo.FindAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	roleNameToID := make(map[string]uint)
+	for _, r := range roles {
+		roleNameToID[r.Name] = r.ID
+	}
+
+	resp := &dto.UserBatchImportResponse{
+		Total: len(items),
+	}
+
+	for i := range items {
+		item := &items[i]
+
+		// 基础校验
+		if item.Username == "" {
+			item.FailedReason = "用户名为空"
+			resp.Failed++
+			continue
+		}
+		if item.Phone == "" {
+			item.FailedReason = "手机号为空"
+			resp.Failed++
+			continue
+		}
+		if item.Nickname == "" {
+			item.FailedReason = "姓名为空"
+			resp.Failed++
+			continue
+		}
+		if item.Email == "" {
+			item.FailedReason = "邮箱为空"
+			resp.Failed++
+			continue
+		}
+
+		// 部门映射
+		deptID, ok := deptNameToID[item.Department]
+		if !ok {
+			item.FailedReason = "部门不存在"
+			resp.Failed++
+			continue
+		}
+
+		// 角色映射
+		var roleIDs []uint
+		if item.Roles != "" {
+			roleNames := strings.Split(item.Roles, ",")
+			for _, rn := range roleNames {
+				rn = strings.TrimSpace(rn)
+				if rn == "" {
+					continue
+				}
+				rid, exists := roleNameToID[rn]
+				if !exists {
+					item.FailedReason = fmt.Sprintf("角色 '%s' 不存在", rn)
+					resp.Failed++
+					break
+				}
+				roleIDs = append(roleIDs, rid)
+			}
+			if item.FailedReason != "" {
+				continue
+			}
+		}
+		if len(roleIDs) == 0 {
+			item.FailedReason = "角色为空或不存在"
+			resp.Failed++
+			continue
+		}
+
+		// 状态解析
+		status := dto.BoolInt(1)
+		if item.Status == "禁用" || item.Status == "0" || strings.ToLower(item.Status) == "false" {
+			status = dto.BoolInt(0)
+		}
+
+		// 天润同步解析
+		syncToTi := item.SyncToTi == "是" || item.SyncToTi == "1" || strings.ToLower(item.SyncToTi) == "true"
+		var qnos []string
+		if syncToTi && item.Qnos != "" {
+			for _, q := range strings.Split(item.Qnos, ",") {
+				q = strings.TrimSpace(q)
+				if q != "" {
+					qnos = append(qnos, q)
+				}
+			}
+		}
+
+		// 奶茶同步解析
+		syncToMilkTea := item.SyncToMilkTea == "是" || item.SyncToMilkTea == "1" || strings.ToLower(item.SyncToMilkTea) == "true"
+		kefuLevel := 0
+		if syncToMilkTea {
+			kefuLevel, _ = strconv.Atoi(item.KefuLevel)
+		}
+
+		req := dto.UserCreateRequest{
+			Username:      item.Username,
+			Phone:         item.Phone,
+			Nickname:      item.Nickname,
+			Email:         item.Email,
+			DepartmentID:  deptID,
+			Status:        status,
+			RoleIDs:       roleIDs,
+			SyncToTi:      syncToTi,
+			Qnos:          qnos,
+			SyncToMilkTea: syncToMilkTea,
+			KefuLevel:     kefuLevel,
+		}
+
+		if err := s.Create(ctx, req); err != nil {
+			item.FailedReason = err.Error()
+			resp.Failed++
+			continue
+		}
+
+		resp.Success++
+	}
+
+	// 如果有失败数据,生成 Excel 并上传 COS
+	if resp.Failed > 0 {
+		failedRows := make([]excel.FailedRow, 0)
+		for _, item := range items {
+			if item.FailedReason != "" {
+				failedRows = append(failedRows, excel.FailedRow{
+					RowNum:       item.RowNum,
+					Username:     item.Username,
+					Phone:        item.Phone,
+					FailedReason: item.FailedReason,
+				})
+			}
+		}
+		if len(failedRows) > 0 {
+			xlsxBytes, genErr := excel.GenerateFailedDataExcel(failedRows)
+			if genErr == nil {
+				cosClient := cos.GetClient()
+				if cosClient != nil {
+					now := time.Now()
+					objectKey := fmt.Sprintf("user-batch-import/%d/%02d/%02d/failed_%d.xlsx", now.Year(), now.Month(), now.Day(), now.Unix())
+					fileURL, uploadErr := cosClient.UploadFromBytes(ctx, xlsxBytes, objectKey, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+					if uploadErr == nil {
+						resp.FileURL = fileURL
+					}
+				}
+			}
+		}
+	}
+
+	return resp, nil
+}
+
+// BatchImportFromExcel 从 Excel 文件解析并批量创建用户
+//
+//nolint:mnd // 包含Excel表头定义常量
+func (s *userService) BatchImportFromExcel(ctx context.Context, reader io.Reader) (*dto.UserBatchImportResponse, error) {
+	result, err := excel.ParseImportFile(reader)
+	if err != nil {
+		return nil, fmt.Errorf("解析Excel失败: %w", err)
+	}
+
+	expectedHeaders := []string{"用户名", "姓名", "邮箱", "手机号", "部门", "角色", "状态", "同步天润", "员工组Qnos", "同步奶茶", "客服级别"}
+	if err := excel.ValidateHeaders(result.Headers, expectedHeaders); err != nil {
+		return nil, err
+	}
+
+	if err := excel.ValidateRowCount(result.TotalRows, 500); err != nil {
+		return nil, err
+	}
+
+	items := make([]dto.UserBatchImportItem, 0, result.TotalRows)
+	for i, row := range result.DataRows {
+		item := dto.UserBatchImportItem{RowNum: i + 2}
+		if len(row) >= 1 {
+			item.Username = strings.TrimSpace(row[0])
+		}
+		if len(row) >= 2 {
+			item.Nickname = strings.TrimSpace(row[1])
+		}
+		if len(row) >= 3 {
+			item.Email = strings.TrimSpace(row[2])
+		}
+		if len(row) >= 4 {
+			item.Phone = strings.TrimSpace(row[3])
+		}
+		if len(row) >= 5 {
+			item.Department = strings.TrimSpace(row[4])
+		}
+		if len(row) >= 6 {
+			item.Roles = strings.TrimSpace(row[5])
+		}
+		if len(row) >= 7 {
+			item.Status = strings.TrimSpace(row[6])
+		}
+		if len(row) >= 8 {
+			item.SyncToTi = strings.TrimSpace(row[7])
+		}
+		if len(row) >= 9 {
+			item.Qnos = strings.TrimSpace(row[8])
+		}
+		if len(row) >= 10 {
+			item.SyncToMilkTea = strings.TrimSpace(row[9])
+		}
+		if len(row) >= 11 {
+			item.KefuLevel = strings.TrimSpace(row[10])
+		}
+		items = append(items, item)
+	}
+
+	return s.BatchCreate(ctx, items)
 }

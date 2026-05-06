@@ -155,6 +155,7 @@ func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
 		users.GET("/search", ctrl.Search)
 		users.GET("/:id", ctrl.GetUserByID)
 		users.POST("", ctrl.CreateUser)
+		users.POST("/batch-import", ctrl.BatchImportUsers)
 		users.PUT("/:id", ctrl.UpdateUser)
 		users.DELETE("/:id", ctrl.DeleteUser)
 		users.GET("/:id/resetPassword", ctrl.ResetPassword)

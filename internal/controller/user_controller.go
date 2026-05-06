@@ -231,3 +231,36 @@ func (c *UserController) Search(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// BatchImportUsers 批量导入用户
+// @Summary 批量导入用户(Excel)
+// @Tags 用户管理
+// @Accept multipart/form-data
+// @Produce json
+// @Param file formData file true "Excel文件"
+// @Success 200 {object} dto.Response{data=dto.UserBatchImportResponse}
+// @Router /api/v1/users/batch-import [post]
+func (c *UserController) BatchImportUsers(ctx *gin.Context) {
+	file, header, err := ctx.Request.FormFile("file")
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请上传文件"))
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	const maxFileSize = 20 * 1024 * 1024
+	if header.Size > maxFileSize {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "文件大小不能超过5MB"))
+		return
+	}
+
+	reqCtx := ctx.Request.Context()
+	resp, svcErr := c.userService.BatchImportFromExcel(reqCtx, file)
+	if svcErr != nil {
+		logger.Errorf(ctx, "BatchImportUsers error: %v", svcErr)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, svcErr.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

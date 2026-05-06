@@ -363,3 +363,27 @@ type SMSInsuranceSendResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 }
+
+// MilkTeaRole 奶茶用户角色枚举
+type MilkTeaRole string
+
+const (
+	MilkTeaRoleCustomerService         MilkTeaRole = "customer_service"          // 外包客服
+	MilkTeaRoleCustomerServiceOfficial MilkTeaRole = "customer_service_official" // 正式客服
+)
+
+// CreateUserRequest 创建用户请求 (调用奶茶 management-be-go /user/create)
+type CreateUserRequest struct {
+	Name        string      `json:"name"`
+	PhoneNumber string      `json:"phone_number"`
+	Email       string      `json:"email"`
+	Role        MilkTeaRole `json:"role"`
+	KefuLevel   int         `json:"kefu_level"`
+	Pages       []int       `json:"pages"`
+}
+
+// CreateUserResponse 创建用户响应
+type CreateUserResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
