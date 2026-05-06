@@ -125,6 +125,7 @@ func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
 		cdrDetail, err = s.GetCallDetailFromClinkByMainID(context.Background(), mainId)
 		if err == nil && cdrDetail != nil {
 			logger.Infof(nil, "异步新增呼损记录-获取话单详情成功: main_id=%s attempt=%d/%d cdr_detail=%+v", mainId, attempt, maxRetry, cdrDetail)
+			logger.InfoJSON(nil, "异步新增呼损记录-获取话单详情成功 JSON", cdrDetail)
 			break
 		}
 
