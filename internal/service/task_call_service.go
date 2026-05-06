@@ -111,21 +111,32 @@ func (s *taskCallService) asyncCreateCallLossRecord(mainId string) {
 		return
 	}
 
-	// 查询第三方接口获取话单详情
-	cdrDetail, err := s.GetCallDetailFromClinkByMainID(context.Background(), mainId)
-	logger.InfoJSON(nil, "异步新增呼损记录-获取话单详情成功", cdrDetail)
+	const (
+		maxRetry      = 3
+		retryInterval = 5 * time.Second
+	)
 
-	if err != nil {
-		logger.Errorf(nil, "异步新增呼损记录-获取话单详情失败: main_id=%s err=%v", mainId, err)
-		// 即使获取失败，也创建基础记录
-		//record := model.CallLossRecord{
-		//	MainID: mainId,
-		//}
-		//if createErr := database.GetDB().WithContext(context.Background()).Create(&record).Error; createErr != nil {
-		//	logger.Errorf(nil, "异步新增呼损记录失败(无详情): main_id=%s err=%v", mainId, createErr)
-		//} else {
-		//	logger.Infof(nil, "异步新增呼损记录成功(无详情): main_id=%s", mainId)
-		//}
+	var (
+		cdrDetail *clinkcc.DetailCdrIbResponse
+		err       error
+	)
+
+	for attempt := 1; attempt <= maxRetry; attempt++ {
+		cdrDetail, err = s.GetCallDetailFromClinkByMainID(context.Background(), mainId)
+		if err == nil && cdrDetail != nil {
+			logger.Infof(nil, "异步新增呼损记录-获取话单详情成功: main_id=%s attempt=%d/%d", mainId, attempt, maxRetry)
+			logger.InfoJSON(nil, "异步新增呼损记录-获取话单详情结果", cdrDetail)
+			break
+		}
+
+		logger.Infof(nil, "异步新增呼损记录-获取话单详情重试: main_id=%s attempt=%d/%d err=%v detail_nil=%t", mainId, attempt, maxRetry, err, cdrDetail == nil)
+		if attempt < maxRetry {
+			time.Sleep(retryInterval)
+		}
+	}
+
+	if err != nil || cdrDetail == nil {
+		logger.Errorf(nil, "异步新增呼损记录-获取话单详情失败(重试耗尽): main_id=%s err=%v detail_nil=%t", mainId, err, cdrDetail == nil)
 		return
 	}
 }
@@ -1150,10 +1161,10 @@ func convertTimestampStringToTimePtr(ts string) *time.Time {
 }
 
 // sendRobotCardMsg 发送飞书机器人卡片消息
-func sendRobotCardMsg(ctx context.Context, title, content string) error {
-	agent := "cli_a33c37ee3438500d" // 飞书机器人 web hook agent
-	return feishu.SendRobotWebHookCardMarkdown(ctx, agent, title, content)
-}
+//func sendRobotCardMsg(ctx context.Context, title, content string) error {
+//	agent := "cli_a33c37ee3438500d" // 飞书机器人 web hook agent
+//	return feishu.SendRobotWebHookCardMarkdown(ctx, agent, title, content)
+//}
 
 // TaskCallJobService 首呼未接通监控定时任务服务
 type TaskCallJobService interface {
