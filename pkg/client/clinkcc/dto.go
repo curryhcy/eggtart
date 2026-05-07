@@ -230,7 +230,7 @@ type CdrIbDetailItem struct {
 	AgentAnswerInTime     string        `json:"agentAnswerInTime"`
 	Evaluation            string        `json:"evaluation"`
 	UserField             string        `json:"userField"`
-	StartTime             int64         `json:"startTime"`
+	StartTime             int           `json:"startTime"`
 	EndTime               int64         `json:"endTime"`
 	BridgeTime            int64         `json:"bridgeTime"`
 	BridgeDuration        int           `json:"bridgeDuration"`

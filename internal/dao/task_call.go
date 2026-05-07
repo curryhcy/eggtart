@@ -178,10 +178,36 @@ func (t *taskCallRepository) UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ct
 		return 0, nil
 	}
 
+	handleSeconds := 0
+	var oldestUnHandled struct {
+		StartTime int64 `gorm:"column:start_time"`
+	}
+
+	err := t.db.WithContext(ctx).
+		Model(&model.TaskCallLossCdrDetail{}).
+		Select("start_time").
+		Where("customer_number = ? AND handle_status = 0", customerPhone).
+		Order("id ASC").
+		Limit(1).
+		Take(&oldestUnHandled).Error
+	if err != nil && err != gorm.ErrRecordNotFound {
+		return 0, err
+	}
+
+	if err == nil {
+		startUnix := oldestUnHandled.StartTime
+		if startUnix > 0 {
+			nowUnix := time.Now().Unix()
+			if nowUnix > startUnix {
+				handleSeconds = int(nowUnix - startUnix)
+			}
+		}
+	}
+
 	result := t.db.WithContext(ctx).
 		Model(&model.TaskCallLossCdrDetail{}).
-		Where("customer_number = ?", customerPhone).
-		Updates(map[string]any{"handle_status": handleStatus})
+		Where("customer_number = ? AND handle_status = 0", customerPhone).
+		Updates(map[string]any{"handle_status": handleStatus, "handle_seconds": handleSeconds})
 	if result.Error != nil {
 		return 0, result.Error
 	}

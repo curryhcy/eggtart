@@ -242,6 +242,10 @@ func buildTaskCallLossCdrDetail(requestID string, detail clinkcc.CdrIbDetailItem
 	if err != nil {
 		return model.TaskCallLossCdrDetail{}, fmt.Errorf("marshal ivr_flows failed: %w", err)
 	}
+	callStartTime, err := convertTimestampIntToTime(detail.StartTime)
+	if err != nil {
+		return model.TaskCallLossCdrDetail{}, fmt.Errorf("convert start_time failed: %w", err)
+	}
 
 	return model.TaskCallLossCdrDetail{
 		RequestID:             strings.TrimSpace(requestID),
@@ -275,6 +279,7 @@ func buildTaskCallLossCdrDetail(requestID string, detail clinkcc.CdrIbDetailItem
 		Investigation:         investigation,
 		IvrFlows:              ivrFlows,
 		StartTime:             detail.StartTime,
+		CallStartTime:         callStartTime,
 		EndTime:               detail.EndTime,
 		BridgeTime:            detail.BridgeTime,
 		BridgeDuration:        detail.BridgeDuration,

@@ -47,7 +47,10 @@ type TaskCallLossCdrDetail struct {
 	Investigation *string `json:"investigation" gorm:"column:investigation;type:json;comment:调查对象JSON"`
 	IvrFlows      *string `json:"ivr_flows" gorm:"column:ivr_flows;type:json;comment:IVR流程数组JSON"`
 
-	StartTime           int64 `json:"start_time" gorm:"column:start_time;comment:开始时间戳(秒)"`
+	StartTime     int        `json:"start_time" gorm:"column:start_time;comment:开始时间戳(秒)"`
+	CallStartTime *time.Time `json:"call_start_time" gorm:"type:datetime;index:idx_call_time;comment:呼叫开始时间"`
+	HandleSeconds int        `json:"handle_seconds" gorm:"comment:处理时长"`
+
 	EndTime             int64 `json:"end_time" gorm:"column:end_time;comment:结束时间戳(秒)"`
 	BridgeTime          int64 `json:"bridge_time" gorm:"column:bridge_time;comment:接通时间戳(秒)"`
 	BridgeDuration      int   `json:"bridge_duration" gorm:"column:bridge_duration;comment:接通时长(秒)"`
@@ -66,6 +69,7 @@ type TaskCallLossCdrDetail struct {
 	SeatName   string `json:"seat_name" gorm:"type:varchar(16);comment:坐席name"`
 
 	RawJSON   *string   `json:"raw_json" gorm:"column:raw_json;type:json;comment:整条明细原始JSON"`
+	Remark    string    `json:"remark" gorm:"type:text;comment:备注"`
 	CreatedAt time.Time `json:"created_at" gorm:"column:created_at;autoCreateTime"`
 }
 
