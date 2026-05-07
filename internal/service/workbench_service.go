@@ -888,18 +888,23 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 //}
 
 func dedupIncomingPhonesFromAssociationRows(rows []model.CallPhoneAssociation) []string {
-	seen := make(map[string]struct{}, len(rows))
-	out := make([]string, 0, len(rows))
-	for _, r := range rows {
-		v := strings.TrimSpace(r.IncomingPhone)
+	seen := make(map[string]struct{}, len(rows)*2)
+	out := make([]string, 0, len(rows)*2)
+	add := func(v string) {
+		v = strings.TrimSpace(v)
 		if v == "" {
-			continue
+			return
 		}
 		if _, ok := seen[v]; ok {
-			continue
+			return
 		}
 		seen[v] = struct{}{}
 		out = append(out, v)
+	}
+	for _, r := range rows {
+		add(r.IncomingPhone)
+		add(r.ProvidedPhone)
+
 	}
 	return out
 }
