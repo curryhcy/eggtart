@@ -200,12 +200,13 @@ func (c *UserController) ResetPassword(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
-// Search 搜索二线客服用户（用于工单分配下拉）
-// @Summary 搜索二线客服用户
-// @Description 搜索角色为二线客服(secondLineSeat)的用户列表，用于工单分配时的处理人选择
+// Search 搜索用户（用于工单分配下拉）
+// @Summary 搜索用户
+// @Description 不传 role 默认搜索二线客服(secondLineSeat)；role=all 搜索全部；role=其他值按角色编码筛选
 // @Tags 用户管理
 // @Produce json
 // @Param keyword query string false "搜索关键词（用户名/姓名）"
+// @Param role query string false "角色编码筛选；all 表示全部；不传默认 secondLineSeat"
 // @Param page query int false "页码，默认1"
 // @Param pageSize query int false "每页数量，默认20"
 // @Success 200 {object} dto.Response{data=dto.PageResp[dto.UserSearchItem]} "成功响应"

@@ -730,10 +730,23 @@ func (s *userService) FindDepartmentByID(ctx context.Context, departmentID uint)
 }
 
 // Search 搜索用户（用于工单分配下拉）
-// 只返回角色为二线客服(secondLineSeat)的用户
+// 默认返回角色为二线客服(secondLineSeat)的用户
+// role=all 时返回全部用户；role=其他值时按角色编码筛选
 func (s *userService) Search(ctx context.Context, req dto.UserSearchReq) (*dto.PageResp[dto.UserSearchItem], error) {
-	// 获取所有二线客服角色的用户
-	users, err := s.roleRepo.FindUsersByRoleCode(ctx, "secondLineSeat")
+	role := strings.TrimSpace(req.Role)
+	var (
+		users []model.User
+		err   error
+	)
+
+	switch {
+	case role == "":
+		users, err = s.roleRepo.FindUsersByRoleCode(ctx, "secondLineSeat")
+	case strings.EqualFold(role, "all"):
+		users, err = s.getRepo().FindAll(ctx)
+	default:
+		users, err = s.roleRepo.FindUsersByRoleCode(ctx, role)
+	}
 	if err != nil {
 		return nil, err
 	}

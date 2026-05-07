@@ -90,6 +90,9 @@ func (r *userRepository) Delete(ctx context.Context, id uint) error {
 func (r *userRepository) FindAllByParams(ctx context.Context, req dto.UserRequest) ([]model.User, int64, error) {
 	var users []model.User
 	query := r.db.WithContext(ctx).Model(&model.User{}).Where("is_deleted = ?", 0)
+	if req.UserID > 0 {
+		query = query.Where("id = ?", req.UserID)
+	}
 	if req.Name != "" {
 		query = query.Where("(username LIKE ? OR nickname LIKE ?)", "%"+req.Name+"%", "%"+req.Name+"%")
 	}

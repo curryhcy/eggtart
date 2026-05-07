@@ -56,6 +56,7 @@ func (b BoolInt) MarshalJSON() ([]byte, error) {
 
 type UserRequest struct {
 	PageReq       PageReq `json:",inline"`
+	UserID        uint    `form:"user_id" json:"user_id"`
 	Name          string  `form:"name" json:"name"`
 	Nickname      string  `form:"nickname" json:"nickname"`
 	Email         string  `form:"email" json:"email"`
@@ -131,7 +132,7 @@ type UserResetPasswordResponse struct {
 type UserSearchReq struct {
 	PageReq
 	Keyword string `form:"keyword" json:"keyword"` // 搜索关键词（用户名/姓名）
-	Role    string `form:"role" json:"role"`       // 角色筛选
+	Role    string `form:"role" json:"role"`       // 不传默认二线客服，all=全部，其他值按角色编码筛选
 }
 
 // UserSearchItem 用户搜索响应项
