@@ -3,6 +3,7 @@ package dao
 import (
 	"context"
 	"eggtart-backend/internal/model"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -13,6 +14,7 @@ type TaskCallRepository interface {
 	FindTaskCallByMainUniqueId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	CreateTaskCall(ctx context.Context, data model.TaskCall) error
 	CreateTaskCallLossCdrDetail(ctx context.Context, data model.TaskCallLossCdrDetail) error
+	UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string, handleStatus int) (int64, error)
 	FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	FindIncomingNumberTrunkByMainID(ctx context.Context, mainID string) (string, bool, error)
 	UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error)
@@ -140,6 +142,22 @@ func (t *taskCallRepository) CreateTaskCall(ctx context.Context, data model.Task
 
 func (t *taskCallRepository) CreateTaskCallLossCdrDetail(ctx context.Context, data model.TaskCallLossCdrDetail) error {
 	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+func (t *taskCallRepository) UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string, handleStatus int) (int64, error) {
+	customerPhone = strings.TrimSpace(customerPhone)
+	if customerPhone == "" {
+		return 0, nil
+	}
+
+	result := t.db.WithContext(ctx).
+		Model(&model.TaskCallLossCdrDetail{}).
+		Where("customer_number = ?", customerPhone).
+		Updates(map[string]any{"handle_status": handleStatus})
+	if result.Error != nil {
+		return 0, result.Error
+	}
+	return result.RowsAffected, nil
 }
 
 // FindCallsByFilters 实现按条件分页查询

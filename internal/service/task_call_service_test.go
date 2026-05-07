@@ -51,6 +51,11 @@ func (m *MockTaskCallRepository) CreateTaskCallLossCdrDetail(ctx context.Context
 	return args.Error(0)
 }
 
+func (m *MockTaskCallRepository) UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string, handleStatus int) (int64, error) {
+	args := m.Called(ctx, customerPhone, handleStatus)
+	return args.Get(0).(int64), args.Error(1)
+}
+
 func (m *MockTaskCallRepository) FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error) {
 	args := m.Called(ctx, callId)
 	if args.Get(0) == nil {

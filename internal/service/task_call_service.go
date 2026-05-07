@@ -117,15 +117,31 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 		return
 	}
 
-	// 仅处理呼入（1）。外呼不进入呼损新增/更新流程。
-	if tiCall.CallType != 1 {
-		logger.Infof(nil, "异步呼损处理跳过: main_id=%s call_type=%d 非呼入", tiCall.MainUniqueId, tiCall.CallType)
+	// 已接通走更新分支：按手机号批量更新为已处理。
+	if callStatus == 2 {
+		customerPhone := strings.TrimSpace(tiCall.CustomerNumber)
+		if customerPhone == "" {
+			logger.Infof(nil, "异步呼损处理更新分支跳过: main_id=%s customer_phone为空", tiCall.MainUniqueId)
+			return
+		}
+
+		rowsAffected, updateErr := s.repo.UpdateTaskCallLossCdrHandleStatusByCustomerPhone(context.Background(), customerPhone, 1)
+		if updateErr != nil {
+			logger.Errorf(nil, "异步呼损处理更新分支失败: main_id=%s customer_phone=%s err=%v", tiCall.MainUniqueId, customerPhone, updateErr)
+			return
+		}
+		if rowsAffected == 0 {
+			logger.Infof(nil, "异步呼损处理更新分支未命中记录: main_id=%s customer_phone=%s", tiCall.MainUniqueId, customerPhone)
+			return
+		}
+
+		logger.Infof(nil, "异步呼损处理更新分支成功: main_id=%s customer_phone=%s updated=%d", tiCall.MainUniqueId, customerPhone, rowsAffected)
 		return
 	}
 
-	// 呼入已接通走更新分支（具体更新逻辑待补充）。
-	if callStatus == 2 {
-		logger.Infof(nil, "异步呼损处理进入更新分支: main_id=%s call_type=%d call_status=%d", tiCall.MainUniqueId, tiCall.CallType, callStatus)
+	// 处理呼入（1）。外呼不进入呼损新增/更新流程。
+	if tiCall.CallType != 1 {
+		logger.Infof(nil, "异步呼损处理跳过: main_id=%s call_type=%d 非呼入", tiCall.MainUniqueId, tiCall.CallType)
 		return
 	}
 
@@ -218,10 +234,6 @@ func buildTaskCallLossCdrDetail(requestID string, detail clinkcc.CdrIbDetailItem
 	if err != nil {
 		return model.TaskCallLossCdrDetail{}, fmt.Errorf("marshal ivr_flows failed: %w", err)
 	}
-	rawJSON, err := marshalJSONString(detail)
-	if err != nil {
-		return model.TaskCallLossCdrDetail{}, fmt.Errorf("marshal raw_json failed: %w", err)
-	}
 
 	return model.TaskCallLossCdrDetail{
 		RequestID:             strings.TrimSpace(requestID),
@@ -251,6 +263,7 @@ func buildTaskCallLossCdrDetail(requestID string, detail clinkcc.CdrIbDetailItem
 		Evaluation:            strings.TrimSpace(detail.Evaluation),
 		UserField:             userField,
 		TagNames:              tagNames,
+		HandleStatus:          0,
 		Investigation:         investigation,
 		IvrFlows:              ivrFlows,
 		StartTime:             detail.StartTime,
@@ -265,7 +278,6 @@ func buildTaskCallLossCdrDetail(requestID string, detail clinkcc.CdrIbDetailItem
 		MarkData:              detail.MarkData,
 		RtcUID:                strings.TrimSpace(detail.RtcUID),
 		BindType:              detail.BindType,
-		RawJSON:               rawJSON,
 	}, nil
 }
 
