@@ -918,20 +918,24 @@ func (s *userService) uploadFailedExcel(ctx context.Context, items []dto.UserBat
 		}
 	}
 	if len(failedRows) == 0 {
+		log.Printf("[uploadFailedExcel] 没有失败行，跳过生成Excel")
 		return ""
 	}
 	xlsxBytes, err := excel.GenerateFailedDataExcel(failedRows)
 	if err != nil {
+		log.Printf("[uploadFailedExcel] 生成Excel失败: %v", err)
 		return ""
 	}
 	cosClient := cos.GetClient()
 	if cosClient == nil {
+		log.Printf("[uploadFailedExcel] COS客户端未初始化，无法上传文件")
 		return ""
 	}
 	now := time.Now()
 	objectKey := fmt.Sprintf("user-batch-import/%d/%02d/%02d/failed_%d.xlsx", now.Year(), now.Month(), now.Day(), now.Unix())
 	fileURL, err := cosClient.UploadFromBytes(ctx, xlsxBytes, objectKey, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	if err != nil {
+		log.Printf("[uploadFailedExcel] 上传文件到COS失败: %v", err)
 		return ""
 	}
 	return fileURL
