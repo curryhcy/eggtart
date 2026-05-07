@@ -30,10 +30,10 @@ func GetRecordFileURLByMainID(ctx context.Context, mainID string) (string, error
 
 	resp, err := client.DescribeRecordFileURL(&clinkcc.DescribeRecordFileURLRequest{
 		MainUniqueID: mid,
-		//RecordSide:   3,
-		RecordType: &recordType,
-		Timeout:    86400,
-		Download:   &download,
+		RecordSide:   3,
+		RecordType:   &recordType,
+		Timeout:      86400,
+		Download:     &download,
 	})
 	if err != nil {
 		return "", err
