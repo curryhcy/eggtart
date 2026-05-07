@@ -151,6 +151,8 @@ func taskCallLossRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCal
 	loss := protected.Group("/taskCallLoss")
 	{
 		loss.POST("/details", taskCall.GetCallLossDetailList)
+		loss.POST("/myDetails", taskCall.GetMyCallLossDetailList)
+		loss.POST("/assign", taskCall.AssignCallLossDetails)
 	}
 }
 
@@ -160,6 +162,7 @@ func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
 	{
 		users.GET("", ctrl.GetUsers)
 		users.GET("/simple", ctrl.GetUserSimpleList)
+		users.GET("/groupByQno", ctrl.GetUsersGroupByQno)
 		users.GET("/search", ctrl.Search)
 		users.GET("/:id", ctrl.GetUserByID)
 		users.POST("", ctrl.CreateUser)

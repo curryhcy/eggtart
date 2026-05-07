@@ -8,6 +8,7 @@ import (
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/utils"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -73,6 +74,65 @@ func (c TaskCallController) GetCallLossDetailList(ctx *gin.Context) {
 		Page:     q.Page,
 		PageSize: q.PageSize,
 	}))
+}
+
+// GetMyCallLossDetailList 查询当前登录人负责的呼损明细列表
+func (c TaskCallController) GetMyCallLossDetailList(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil || claims == nil {
+		logger.Errorf(ctx, "GetMyCallLossDetailList 解析登录态失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var q dto.TaskCallLossDetailListReq
+	if err := ctx.ShouldBindJSON(&q); err != nil {
+		if err2 := ctx.ShouldBindQuery(&q); err2 != nil {
+			logger.Errorf(ctx, "GetMyCallLossDetailList 参数解析失败: %v", err2)
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+			return
+		}
+	}
+
+	if q.Page <= 0 {
+		q.Page = 1
+	}
+	if q.PageSize <= 0 {
+		q.PageSize = 20
+	}
+
+	list, total, err := service.GetTaskCallService().ListMyCallLossDetails(ctx.Request.Context(), claims.UserID, q)
+	if err != nil {
+		logger.Errorf(ctx, "GetMyCallLossDetailList 查询失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询呼损列表失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.PageResp[dto.TaskCallLossDetailItem]{
+		List:     list,
+		Total:    total,
+		Page:     q.Page,
+		PageSize: q.PageSize,
+	}))
+}
+
+// AssignCallLossDetails 批量分配呼损记录
+func (c TaskCallController) AssignCallLossDetails(ctx *gin.Context) {
+	var req dto.TaskCallLossAssignReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "AssignCallLossDetails 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	resp, err := service.GetTaskCallService().AssignCallLossDetails(ctx.Request.Context(), req)
+	if err != nil {
+		logger.Errorf(ctx, "AssignCallLossDetails 处理失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
 // TiChildCallBack 接收子话单回调并落库

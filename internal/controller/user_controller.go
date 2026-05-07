@@ -69,6 +69,18 @@ func (c *UserController) GetUserSimpleList(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(items))
 }
 
+// GetUsersGroupByQno 按 qno 分组查询用户
+func (c *UserController) GetUsersGroupByQno(ctx *gin.Context) {
+	resp, err := c.userService.GetUsersGroupByQno(ctx.Request.Context())
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "按qno分组查询用户失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetUserByID 根据ID获取用户
 // @Summary 获取用户详情
 // @Tags 用户管理

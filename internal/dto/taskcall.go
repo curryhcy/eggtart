@@ -23,6 +23,7 @@ type TaskCallLossDetailListReq struct {
 	DepartCode     string `form:"departCode" json:"departCode"`
 	StatusResult   string `form:"statusResult" json:"statusResult"`
 	Hotline        string `form:"hotline" json:"hotline"`
+	SeatName       string `form:"seatName" json:"seatName"`
 	FirstCallQno   string `form:"firstCallQno" json:"firstCallQno"`
 	StartTimeFrom  string `form:"startTimeFrom" json:"startTimeFrom"`
 	StartTimeTo    string `form:"startTimeTo" json:"startTimeTo"`
@@ -50,4 +51,31 @@ type TaskCallLossDetailItem struct {
 	FollowMethod   string `json:"followMethod"`
 	SeatName       string `json:"seatName"`
 	Remark         string `json:"remark"`
+}
+
+type TaskCallLossAssignRule struct {
+	SeatID   int    `json:"seatId"`
+	SeatName string `json:"seatName"`
+	Count    int    `json:"count"`
+}
+
+type TaskCallLossAssignReq struct {
+	AllSelected bool                      `json:"allSelected"`
+	Query       TaskCallLossDetailListReq `json:"query"`
+	SelectedIDs []uint64                  `json:"selectedIds"`
+	AssignRules []TaskCallLossAssignRule  `json:"assignRules"`
+}
+
+type TaskCallLossAssignRuleResult struct {
+	SeatID         string `json:"seatId"`
+	SeatName       string `json:"seatName"`
+	RequestedCount int    `json:"requestedCount"`
+	AssignedCount  int    `json:"assignedCount"`
+}
+
+type TaskCallLossAssignResp struct {
+	TotalTarget     int                            `json:"totalTarget"`
+	AssignedCount   int                            `json:"assignedCount"`
+	UnassignedCount int                            `json:"unassignedCount"`
+	RuleResults     []TaskCallLossAssignRuleResult `json:"ruleResults"`
 }

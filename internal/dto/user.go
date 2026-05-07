@@ -119,6 +119,22 @@ type UserSimpleItem struct {
 	Name string `json:"name"`
 }
 
+type UserGroupByQnoItem struct {
+	ID       uint   `json:"id"`
+	Username string `json:"username"`
+	Nickname string `json:"nickname"`
+}
+
+type UserGroupByQnoGroup struct {
+	Qno   string               `json:"qno"`
+	Label string               `json:"label"`
+	Users []UserGroupByQnoItem `json:"users"`
+}
+
+type UserGroupByQnoResp struct {
+	List []UserGroupByQnoGroup `json:"list"`
+}
+
 type UserResetPasswordResponse struct {
 	UserID        uint   `json:"userId"`
 	Phone         string `json:"phone"`

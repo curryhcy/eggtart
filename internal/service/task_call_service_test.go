@@ -67,6 +67,16 @@ func (m *MockTaskCallRepository) FindTaskCallLossCdrDetails(ctx context.Context,
 	return args.Get(0).([]model.TaskCallLossCdrDetail), args.Get(1).(int64), args.Error(2)
 }
 
+func (m *MockTaskCallRepository) FindTaskCallLossCdrDetailIDs(ctx context.Context, query dao.TaskCallLossCdrDetailsQuery) ([]uint64, error) {
+	args := m.Called(ctx, query)
+	return args.Get(0).([]uint64), args.Error(1)
+}
+
+func (m *MockTaskCallRepository) BatchUpdateTaskCallLossCdrSeatIDByIDs(ctx context.Context, ids []uint64, seatID, seatName string) (int64, error) {
+	args := m.Called(ctx, ids, seatID, seatName)
+	return args.Get(0).(int64), args.Error(1)
+}
+
 func (m *MockTaskCallRepository) FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error) {
 	args := m.Called(ctx, callId)
 	if args.Get(0) == nil {

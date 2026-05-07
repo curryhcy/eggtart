@@ -33,6 +33,8 @@ type TaskCallService interface {
 	TiCallBackHandle(ctx context.Context, data req.TiCallBackReq) error
 	TiCallHangUpHandle(ctx context.Context, data req.TiCallHangUpReq) interface{}
 	ListCallLossDetails(ctx context.Context, req dto.TaskCallLossDetailListReq) ([]dto.TaskCallLossDetailItem, int64, error)
+	ListMyCallLossDetails(ctx context.Context, userID uint, req dto.TaskCallLossDetailListReq) ([]dto.TaskCallLossDetailItem, int64, error)
+	AssignCallLossDetails(ctx context.Context, req dto.TaskCallLossAssignReq) (*dto.TaskCallLossAssignResp, error)
 	InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error
 	TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error
 	GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainId string) (*dto.IncomingCallNumberTrunkResp, error)
@@ -199,6 +201,101 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 }
 
 func (s *taskCallService) ListCallLossDetails(ctx context.Context, req dto.TaskCallLossDetailListReq) ([]dto.TaskCallLossDetailItem, int64, error) {
+	query, err := buildTaskCallLossQuery(req, "")
+	if err != nil {
+		return nil, 0, err
+	}
+
+	rows, total, err := s.repo.FindTaskCallLossCdrDetails(ctx, query)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return buildTaskCallLossDetailItems(rows), total, nil
+}
+
+func (s *taskCallService) ListMyCallLossDetails(ctx context.Context, userID uint, req dto.TaskCallLossDetailListReq) ([]dto.TaskCallLossDetailItem, int64, error) {
+	if userID == 0 {
+		return nil, 0, fmt.Errorf("用户ID无效")
+	}
+
+	query, err := buildTaskCallLossQuery(req, strconv.FormatUint(uint64(userID), 10))
+	if err != nil {
+		return nil, 0, err
+	}
+
+	rows, total, err := s.repo.FindTaskCallLossCdrDetails(ctx, query)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return buildTaskCallLossDetailItems(rows), total, nil
+}
+
+func (s *taskCallService) AssignCallLossDetails(ctx context.Context, req dto.TaskCallLossAssignReq) (*dto.TaskCallLossAssignResp, error) {
+	if len(req.AssignRules) == 0 {
+		return nil, fmt.Errorf("assignRules 不能为空")
+	}
+
+	targetIDs := make([]uint64, 0)
+	if req.AllSelected {
+		query, err := buildTaskCallLossQuery(req.Query, "")
+		if err != nil {
+			return nil, err
+		}
+
+		ids, err := s.repo.FindTaskCallLossCdrDetailIDs(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		targetIDs = ids
+	} else {
+		targetIDs = append(targetIDs, req.SelectedIDs...)
+	}
+
+	targetIDs = dedupUint64KeepOrder(targetIDs)
+	resp := &dto.TaskCallLossAssignResp{
+		TotalTarget: len(targetIDs),
+		RuleResults: make([]dto.TaskCallLossAssignRuleResult, 0, len(req.AssignRules)),
+	}
+	if len(targetIDs) == 0 {
+		return resp, nil
+	}
+
+	cursor := 0
+	for _, rule := range req.AssignRules {
+		seatID := strings.TrimSpace(strconv.Itoa(rule.SeatID))
+		seatName := strings.TrimSpace(rule.SeatName)
+		requested := rule.Count
+		result := dto.TaskCallLossAssignRuleResult{SeatID: seatID, SeatName: seatName, RequestedCount: requested}
+		if seatID == "" || requested <= 0 || cursor >= len(targetIDs) {
+			resp.RuleResults = append(resp.RuleResults, result)
+			continue
+		}
+
+		end := cursor + requested
+		if end > len(targetIDs) {
+			end = len(targetIDs)
+		}
+		chunk := targetIDs[cursor:end]
+		rows, err := s.repo.BatchUpdateTaskCallLossCdrSeatIDByIDs(ctx, chunk, seatID, seatName)
+		if err != nil {
+			return nil, err
+		}
+		result.AssignedCount = int(rows)
+		resp.AssignedCount += int(rows)
+		resp.RuleResults = append(resp.RuleResults, result)
+		cursor = end
+	}
+
+	if len(targetIDs)-cursor > 0 {
+		resp.UnassignedCount = len(targetIDs) - cursor
+	}
+
+	return resp, nil
+}
+
+func buildTaskCallLossQuery(req dto.TaskCallLossDetailListReq, seatID string) (dao.TaskCallLossCdrDetailsQuery, error) {
 	var (
 		startFrom *time.Time
 		startTo   *time.Time
@@ -207,35 +304,36 @@ func (s *taskCallService) ListCallLossDetails(ctx context.Context, req dto.TaskC
 	if from := strings.TrimSpace(req.StartTimeFrom); from != "" {
 		parsed, parseErr := time.ParseInLocation("2006-01-02 15:04:05", from, time.Local)
 		if parseErr != nil {
-			return nil, 0, fmt.Errorf("开始时间格式错误，应为yyyy-MM-dd HH:mm:ss")
+			return dao.TaskCallLossCdrDetailsQuery{}, fmt.Errorf("开始时间格式错误，应为yyyy-MM-dd HH:mm:ss")
 		}
 		startFrom = &parsed
 	}
 	if to := strings.TrimSpace(req.StartTimeTo); to != "" {
 		parsed, parseErr := time.ParseInLocation("2006-01-02 15:04:05", to, time.Local)
 		if parseErr != nil {
-			return nil, 0, fmt.Errorf("结束时间格式错误，应为yyyy-MM-dd HH:mm:ss")
+			return dao.TaskCallLossCdrDetailsQuery{}, fmt.Errorf("结束时间格式错误，应为yyyy-MM-dd HH:mm:ss")
 		}
 		startTo = &parsed
 	}
 
-	rows, total, err := s.repo.FindTaskCallLossCdrDetails(ctx, dao.TaskCallLossCdrDetailsQuery{
+	return dao.TaskCallLossCdrDetailsQuery{
 		CustomerNumber: req.CustomerNumber,
 		MainUniqueID:   req.MainUniqueID,
 		DepartCode:     req.DepartCode,
 		StatusResult:   req.StatusResult,
 		Hotline:        req.Hotline,
+		SeatID:         seatID,
+		SeatName:       req.SeatName,
 		FirstCallQno:   req.FirstCallQno,
 		StartTimeFrom:  startFrom,
 		StartTimeTo:    startTo,
 		HandleStatus:   req.HandleStatus,
 		Page:           req.Page,
 		PageSize:       req.PageSize,
-	})
-	if err != nil {
-		return nil, 0, err
-	}
+	}, nil
+}
 
+func buildTaskCallLossDetailItems(rows []model.TaskCallLossCdrDetail) []dto.TaskCallLossDetailItem {
 	items := make([]dto.TaskCallLossDetailItem, 0, len(rows))
 	for _, row := range rows {
 		callStartTime := ""
@@ -267,13 +365,28 @@ func (s *taskCallService) ListCallLossDetails(ctx context.Context, req dto.TaskC
 			FirstCallCno:   strings.TrimSpace(row.FirstCallCno),
 			CallMissCount:  row.CallMissCount,
 			HandleStatus:   row.HandleStatus,
-			//FollowMethod:   strings.TrimSpace(row.FollowMethod),
-			SeatName: strings.TrimSpace(row.SeatName),
-			Remark:   strings.TrimSpace(row.Remark),
+			SeatName:       strings.TrimSpace(row.SeatName),
+			Remark:         strings.TrimSpace(row.Remark),
 		})
 	}
 
-	return items, total, nil
+	return items
+}
+
+func dedupUint64KeepOrder(ids []uint64) []uint64 {
+	seen := make(map[uint64]struct{}, len(ids))
+	out := make([]uint64, 0, len(ids))
+	for _, id := range ids {
+		if id == 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
 }
 
 func formatDurationZh(seconds int) string {

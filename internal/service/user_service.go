@@ -41,6 +41,7 @@ const (
 type UserService interface {
 	GetAll(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, int64, error)
 	GetSimpleList(ctx context.Context) ([]dto.UserSimpleItem, error)
+	GetUsersGroupByQno(ctx context.Context) (*dto.UserGroupByQnoResp, error)
 	GetByID(ctx context.Context, id uint) (*model.User, error)
 	FindByID(ctx context.Context, id uint) (*model.User, error)
 	FindByUsername(ctx context.Context, username string) (*model.User, error)
@@ -280,6 +281,59 @@ func (s *userService) GetSimpleList(ctx context.Context) ([]dto.UserSimpleItem, 
 		})
 	}
 	return items, nil
+}
+
+func (s *userService) GetUsersGroupByQno(ctx context.Context) (*dto.UserGroupByQnoResp, error) {
+	dictResp, err := GetDictService().GetDictData(ctx, "call_qnos", "")
+	if err != nil {
+		return nil, err
+	}
+
+	users, err := s.getRepo().FindAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	groups := make([]dto.UserGroupByQnoGroup, 0, len(dictResp.List))
+	for _, item := range dictResp.List {
+		qno := strings.TrimSpace(fmt.Sprintf("%v", item.Value))
+		if qno == "" {
+			continue
+		}
+
+		groupUsers := make([]dto.UserGroupByQnoItem, 0)
+		for _, user := range users {
+			if !containsString(user.Qnos, qno) {
+				continue
+			}
+			groupUsers = append(groupUsers, dto.UserGroupByQnoItem{
+				ID:       user.ID,
+				Username: user.Username,
+				Nickname: user.Nickname,
+			})
+		}
+
+		groups = append(groups, dto.UserGroupByQnoGroup{
+			Qno:   qno,
+			Label: item.Label,
+			Users: groupUsers,
+		})
+	}
+
+	return &dto.UserGroupByQnoResp{List: groups}, nil
+}
+
+func containsString(values []string, target string) bool {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return false
+	}
+	for _, value := range values {
+		if strings.TrimSpace(value) == target {
+			return true
+		}
+	}
+	return false
 }
 
 // GetByID 根据ID获取用户
