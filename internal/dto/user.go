@@ -93,6 +93,8 @@ type UserUpdateRequest struct {
 	SyncToTi          *bool    `json:"sync_to_ti"` // 可选，指示是否同步到TI
 	Qnos              []string `json:"qnos"`
 	AcceptOrderSwitch BoolInt  `json:"accept_order_switch"` // 接单开关 0=关闭 1=开启
+	SyncToMilkTea     *bool    `json:"sync_to_milk_tea"`    // 是否同步到奶茶（可选）
+	KefuLevel         *int     `json:"kefu_level"`          // 奶茶客服级别（可选）
 }
 
 type UserListItem struct {
@@ -107,6 +109,8 @@ type UserListItem struct {
 	RoleIDs           []uint   `json:"role_ids"`
 	Qnos              []string `gorm:"type:json" json:"qnos"` // 设置员工组
 	AcceptOrderSwitch int      `json:"accept_order_switch"`   // 接单开关 0=关闭 1=开启
+	SyncToMilkTea     bool     `json:"sync_to_milk_tea"`      // 是否已同步奶茶
+	KefuLevel         int      `json:"kefu_level"`            // 奶茶客服级别
 }
 
 type UserSimpleItem struct {

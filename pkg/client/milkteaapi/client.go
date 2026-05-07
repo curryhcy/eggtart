@@ -31,6 +31,8 @@ const (
 	defaultSMSInsurancePlaceholderQueryPath = "/api/vip/sms_send_record/kf/insurance_placeholder_query"
 	defaultSMSInsuranceSendPath             = "/api/vip/sms_send_record/kf/insurance_sms_send"
 	defaultCreateUserPath                   = "/api/user/create"
+	defaultIndexUserPath                    = "/api/user/index"
+	defaultEditUserPath                     = "/api/user/edit"
 )
 
 // Client 奶茶第三方接口客户端
@@ -486,6 +488,50 @@ func (c *Client) CreateUser(ctx context.Context, bearerToken string, req CreateU
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("create milktea user failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp, nil
+}
+
+// IndexUser 查询用户列表 (奶茶 management-be-go)
+func (c *Client) IndexUser(ctx context.Context, bearerToken string, req IndexUserRequest) (*IndexUserBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if req.Current <= 0 {
+		req.Current = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 1000
+	}
+
+	var resp IndexUserResponse
+	if err := c.doPostJSON(ctx, defaultIndexUserPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("index milktea user failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
+}
+
+// EditUser 更新用户 (奶茶 management-be-go)
+func (c *Client) EditUser(ctx context.Context, bearerToken string, req EditUserRequest) (*EditUserResponse, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if req.UserID <= 0 {
+		return nil, errors.New("user_id is required")
+	}
+	if strings.TrimSpace(req.Name) == "" {
+		return nil, errors.New("name is required")
+	}
+
+	var resp EditUserResponse
+	if err := c.doPostJSON(ctx, defaultEditUserPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("edit milktea user failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp, nil
 }

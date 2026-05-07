@@ -250,7 +250,7 @@ func (c *UserController) BatchImportUsers(ctx *gin.Context) {
 
 	const maxFileSize = 20 * 1024 * 1024
 	if header.Size > maxFileSize {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "文件大小不能超过5MB"))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "文件大小不能超过20MB"))
 		return
 	}
 

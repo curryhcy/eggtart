@@ -31,6 +31,12 @@ func userByIDCacheKey(id uint) string {
 	return fmt.Sprintf("%s%d", userByIDCachePrefix, id)
 }
 
+// 分页常量
+const (
+	defaultMilkTeaIndexPageSize = 1000
+	defaultMilkTeaQueryPageSize = 100
+)
+
 // UserService 用户服务接口
 type UserService interface {
 	GetAll(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, int64, error)
@@ -146,9 +152,69 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 			RoleIDs:           roleIds,
 			Qnos:              user.Qnos,
 			AcceptOrderSwitch: acceptOrderSwitch,
+			SyncToMilkTea:     user.SyncToMilkTea,
 		})
 	}
+
+	// 批量查询奶茶用户的客服级别
+	if len(userList) > 0 {
+		userList = s.fillMilkTeaKefuLevel(ctx, userList)
+	}
+
 	return userList, total, nil
+}
+
+// fillMilkTeaKefuLevel 从奶茶系统批量查询客服级别并回填
+func (s *userService) fillMilkTeaKefuLevel(ctx context.Context, userList []dto.UserListItem) []dto.UserListItem {
+	var emails []string
+	for _, u := range userList {
+		if u.SyncToMilkTea && strings.TrimSpace(u.Email) != "" {
+			emails = append(emails, u.Email)
+		}
+	}
+	if len(emails) == 0 {
+		return userList
+	}
+
+	claims, err := utils.ParseClaimsFromContext(ctx)
+	if err != nil || claims == nil {
+		return userList
+	}
+	operator, err := s.FindByUsername(ctx, claims.Username)
+	if err != nil || operator == nil || strings.TrimSpace(operator.Email) == "" {
+		return userList
+	}
+
+	mtClient := milkteaapi.NewClient("", nil)
+	loginBody, err := mtClient.Login(ctx, operator.Email)
+	if err != nil {
+		return userList
+	}
+
+	indexBody, err := mtClient.IndexUser(ctx, loginBody.Token, milkteaapi.IndexUserRequest{
+		Current:  1,
+		PageSize: defaultMilkTeaIndexPageSize,
+		Emails:   emails,
+	})
+	if err != nil {
+		return userList
+	}
+
+	kefuLevelMap := make(map[string]int)
+	for _, item := range indexBody.List {
+		if strings.TrimSpace(item.Email) != "" {
+			kefuLevelMap[item.Email] = item.KefuLevel
+		}
+	}
+
+	for i := range userList {
+		if userList[i].SyncToMilkTea {
+			if level, ok := kefuLevelMap[userList[i].Email]; ok {
+				userList[i].KefuLevel = level
+			}
+		}
+	}
+	return userList
 }
 
 //nolint:all
@@ -246,14 +312,15 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 		return err
 	}
 	user := &model.User{
-		Username:     req.Username,
-		Password:     hashedPassword,
-		Nickname:     req.Nickname,
-		Email:        req.Email,
-		Phone:        req.Phone,
-		Status:       int(req.Status),
-		DepartmentID: req.DepartmentID,
-		Qnos:         req.Qnos,
+		Username:      req.Username,
+		Password:      hashedPassword,
+		Nickname:      req.Nickname,
+		Email:         req.Email,
+		Phone:         req.Phone,
+		Status:        int(req.Status),
+		DepartmentID:  req.DepartmentID,
+		Qnos:          req.Qnos,
+		SyncToMilkTea: req.SyncToMilkTea,
 	}
 	if err := s.getRepo().Create(ctx, user); err != nil {
 		return err
@@ -357,7 +424,7 @@ func (s *userService) syncToTi(ctx context.Context, user *model.User, req dto.Us
 
 // Update 更新用户
 //
-//nolint:mnd // 包含业务常量，如话机类型和权限设置
+//nolint:maintidx,mnd // 更新用户涉及多个子系统同步，逻辑集中在此处
 func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) error {
 	// 业务逻辑：检查用户是否存在
 	currentUser, err := s.getRepo().FindByID(ctx, user.ID)
@@ -366,17 +433,21 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 	}
 	// 更新用户信息
 	updatedUser := &model.User{
-		Username:     user.Username,
-		Nickname:     user.Nickname,
-		Email:        user.Email,
-		Phone:        user.Phone,
-		Status:       int(user.Status),
-		DepartmentID: user.DepartmentID,
-		Password:     currentUser.Password,
+		Username:      user.Username,
+		Nickname:      user.Nickname,
+		Email:         user.Email,
+		Phone:         user.Phone,
+		Status:        int(user.Status),
+		DepartmentID:  user.DepartmentID,
+		Password:      currentUser.Password,
+		SyncToMilkTea: currentUser.SyncToMilkTea,
 		BaseModel: model.BaseModel{
 			ID: user.ID,
 		},
 		Qnos: user.Qnos,
+	}
+	if user.SyncToMilkTea != nil {
+		updatedUser.SyncToMilkTea = *user.SyncToMilkTea
 	}
 	if err := s.getRepo().Update(ctx, updatedUser); err != nil {
 		return err
@@ -455,6 +526,83 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 		if err != nil {
 			return err
 		}
+	}
+
+	// 同步奶茶用户
+	if user.SyncToMilkTea != nil && *user.SyncToMilkTea {
+		if err := s.syncMilkTeaOnUpdate(ctx, currentUser, user); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// syncMilkTeaOnUpdate 编辑用户时同步奶茶：未绑定则创建，已绑定则更新
+func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *model.User, req dto.UserUpdateRequest) error {
+	claims, err := utils.ParseClaimsFromContext(ctx)
+	if err != nil || claims == nil {
+		return fmt.Errorf("同步奶茶失败: 无法获取当前操作人信息")
+	}
+	operator, err := s.FindByUsername(ctx, claims.Username)
+	if err != nil || operator == nil {
+		return fmt.Errorf("同步奶茶失败: 无法获取当前操作人邮箱")
+	}
+
+	mtClient := milkteaapi.NewClient("", nil)
+	loginBody, err := mtClient.Login(ctx, operator.Email)
+	if err != nil {
+		return fmt.Errorf("同步奶茶失败(登录): %w", err)
+	}
+
+	kefuLevel := 0
+	if req.KefuLevel != nil {
+		kefuLevel = *req.KefuLevel
+	}
+
+	if !currentUser.SyncToMilkTea {
+		// 未绑定，创建奶茶用户
+		password := PASSWORD
+		if req.Password != "" {
+			password = req.Password
+		}
+		if _, err := mtClient.CreateUser(ctx, loginBody.Token, milkteaapi.CreateUserRequest{
+			Name:        req.Username,
+			PhoneNumber: req.Phone,
+			Email:       req.Email,
+			Password:    password,
+			Role:        milkteaapi.MilkTeaRoleCustomerService,
+			KefuLevel:   kefuLevel,
+			Pages:       []int{195, 205, 220, 207},
+		}); err != nil {
+			return fmt.Errorf("同步奶茶失败(创建): %w", err)
+		}
+		return nil
+	}
+
+	// 已绑定，更新奶茶用户：先通过 email 查询 user_id
+	indexBody, err := mtClient.IndexUser(ctx, loginBody.Token, milkteaapi.IndexUserRequest{
+		Current:  1,
+		PageSize: defaultMilkTeaQueryPageSize,
+		Emails:   []string{currentUser.Email},
+	})
+	if err != nil {
+		return fmt.Errorf("同步奶茶失败(查询): %w", err)
+	}
+	if len(indexBody.List) == 0 {
+		return fmt.Errorf("同步奶茶失败: 奶茶系统中未找到用户 email=%s", currentUser.Email)
+	}
+	mtUser := indexBody.List[0]
+
+	if _, err := mtClient.EditUser(ctx, loginBody.Token, milkteaapi.EditUserRequest{
+		UserID:      mtUser.ID,
+		Name:        req.Username,
+		PhoneNumber: req.Phone,
+		Email:       req.Email,
+		Role:        milkteaapi.MilkTeaRoleCustomerService,
+		KefuLevel:   kefuLevel,
+	}); err != nil {
+		return fmt.Errorf("同步奶茶失败(更新): %w", err)
 	}
 	return nil
 }

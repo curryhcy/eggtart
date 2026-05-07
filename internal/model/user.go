@@ -2,15 +2,16 @@ package model
 
 type User struct {
 	BaseModel
-	Username     string   `json:"username" gorm:"type:varchar(50);not null;unique;comment:登录用户名"`
-	Password     string   `json:"password" gorm:"type:varchar(255);not null;comment:加密后的密码"`
-	Nickname     string   `json:"nickname" gorm:"type:varchar(50);comment:昵称"`
-	Email        string   `json:"email" gorm:"type:varchar(100);comment:邮箱"`
-	Phone        string   `json:"phone" gorm:"type:varchar(20);comment:手机号"`
-	DepartmentID uint     `json:"department_id" gorm:"comment:所属部门ID"`
-	Status       int      `json:"status" gorm:"type:tinyint(1);default:1;comment:状态 0=禁用 1=启用"`
-	Qnos         []string `json:"qnos" gorm:"type:json;serializer:json;comment:员工组"`
-	UserPhoto    string   `json:"user_photo" gorm:"column:user_photo;type:varchar(255);comment:用户相片URL"`
+	Username      string   `json:"username" gorm:"type:varchar(50);not null;unique;comment:登录用户名"`
+	Password      string   `json:"password" gorm:"type:varchar(255);not null;comment:加密后的密码"`
+	Nickname      string   `json:"nickname" gorm:"type:varchar(50);comment:昵称"`
+	Email         string   `json:"email" gorm:"type:varchar(100);comment:邮箱"`
+	Phone         string   `json:"phone" gorm:"type:varchar(20);comment:手机号"`
+	DepartmentID  uint     `json:"department_id" gorm:"comment:所属部门ID"`
+	Status        int      `json:"status" gorm:"type:tinyint(1);default:1;comment:状态 0=禁用 1=启用"`
+	Qnos          []string `json:"qnos" gorm:"type:json;serializer:json;comment:员工组"`
+	UserPhoto     string   `json:"user_photo" gorm:"column:user_photo;type:varchar(255);comment:用户相片URL"`
+	SyncToMilkTea bool     `json:"sync_to_milk_tea" gorm:"type:tinyint(1);default:0;comment:是否已同步奶茶 0=否 1=是"`
 }
 
 // TableName 指定表名

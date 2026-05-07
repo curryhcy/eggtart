@@ -388,3 +388,58 @@ type CreateUserResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 }
+
+// IndexUserRequest 查询用户列表请求 (调用奶茶 management-be-go /user/index)
+type IndexUserRequest struct {
+	Current  int      `json:"current"`
+	PageSize int      `json:"page_size"`
+	Emails   []string `json:"emails"`
+}
+
+// IndexUserResponse 查询用户列表响应
+type IndexUserResponse struct {
+	Code    int           `json:"code"`
+	Message string        `json:"message"`
+	Body    IndexUserBody `json:"body"`
+}
+
+// IndexUserBody 用户列表响应体
+type IndexUserBody struct {
+	List       []IndexUserItem `json:"list"`
+	Pagination PaginationInfo  `json:"pagination"`
+}
+
+// IndexUserItem 用户列表项
+type IndexUserItem struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Role        string `json:"role"`
+	KefuLevel   int    `json:"kefu_level"`
+	Email       string `json:"email"`
+	PhoneNumber string `json:"phone_number"`
+}
+
+// PaginationInfo 分页信息
+type PaginationInfo struct {
+	Current  int `json:"current"`
+	PageSize int `json:"page_size"`
+	Total    int `json:"total"`
+}
+
+// EditUserRequest 更新用户请求 (调用奶茶 management-be-go /user/edit)
+type EditUserRequest struct {
+	UserID      int64       `json:"user_id"`
+	Name        string      `json:"name"`
+	PhoneNumber string      `json:"phone_number"`
+	Email       string      `json:"email"`
+	Password    string      `json:"password,omitempty"`
+	Role        MilkTeaRole `json:"role"`
+	KefuLevel   int         `json:"kefu_level"`
+	Pages       []int       `json:"pages"`
+}
+
+// EditUserResponse 更新用户响应
+type EditUserResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
