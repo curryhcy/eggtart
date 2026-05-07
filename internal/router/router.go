@@ -98,6 +98,8 @@ func SetupRouter() *gin.Engine {
 
 		// 天润任务
 		tiTaskCtrlRoutes(protected, tiTaskCtrl)
+
+		// 呼损
 		taskCallLossRoutes(protected, tiTaskCtrl)
 
 		// 奶茶下单（需登录）

@@ -16,18 +16,18 @@ type IncomingCallNumberTrunkResp struct {
 
 // TaskCallLossDetailListReq 呼损列表查询参数
 type TaskCallLossDetailListReq struct {
-	Page           int    `form:"page" json:"page"`
-	PageSize       int    `form:"pageSize" json:"pageSize"`
-	CustomerNumber string `form:"customerNumber" json:"customerNumber"`
-	MainUniqueID   string `form:"mainUniqueId" json:"mainUniqueId"`
-	DepartCode     string `form:"departCode" json:"departCode"`
-	StatusResult   string `form:"statusResult" json:"statusResult"`
-	Hotline        string `form:"hotline" json:"hotline"`
-	SeatName       string `form:"seatName" json:"seatName"`
-	FirstCallQno   string `form:"firstCallQno" json:"firstCallQno"`
-	StartTimeFrom  string `form:"startTimeFrom" json:"startTimeFrom"`
-	StartTimeTo    string `form:"startTimeTo" json:"startTimeTo"`
-	HandleStatus   *int   `form:"handleStatus" json:"handleStatus"`
+	Page           int      `form:"page" json:"page"`
+	PageSize       int      `form:"pageSize" json:"pageSize"`
+	CustomerNumber string   `form:"customerNumber" json:"customerNumber"`
+	MainUniqueID   string   `form:"mainUniqueId" json:"mainUniqueId"`
+	DepartCode     string   `form:"departCode" json:"departCode"`
+	StatusResult   []string `form:"statusResult" json:"statusResult"`
+	Hotline        string   `form:"hotline" json:"hotline"`
+	SeatName       string   `form:"seatName" json:"seatName"`
+	FirstCallQno   []string `form:"firstCallQno" json:"firstCallQno"`
+	StartTimeFrom  string   `form:"startTimeFrom" json:"startTimeFrom"`
+	StartTimeTo    string   `form:"startTimeTo" json:"startTimeTo"`
+	HandleStatus   []int    `form:"handleStatus" json:"handleStatus"`
 }
 
 // TaskCallLossDetailItem 呼损列表项

@@ -13,14 +13,14 @@ type TaskCallLossCdrDetailsQuery struct {
 	CustomerNumber string
 	MainUniqueID   string
 	DepartCode     string
-	StatusResult   string
+	StatusResult   []string
 	Hotline        string
 	SeatID         string
 	SeatName       string
-	FirstCallQno   string
+	FirstCallQno   []string
 	StartTimeFrom  *time.Time
 	StartTimeTo    *time.Time
-	HandleStatus   *int
+	HandleStatus   []int
 	Page           int
 	PageSize       int
 }
@@ -296,7 +296,7 @@ func (t *taskCallRepository) BatchUpdateTaskCallLossCdrSeatIDByIDs(ctx context.C
 
 func applyTaskCallLossCdrDetailsFilters(db *gorm.DB, query TaskCallLossCdrDetailsQuery) *gorm.DB {
 	if query.CustomerNumber = strings.TrimSpace(query.CustomerNumber); query.CustomerNumber != "" {
-		db = db.Where("customer_number = ?", query.CustomerNumber)
+		db = db.Where("customer_number LIKE ?", "%"+query.CustomerNumber+"%")
 	}
 	if query.MainUniqueID = strings.TrimSpace(query.MainUniqueID); query.MainUniqueID != "" {
 		db = db.Where("main_unique_id = ?", query.MainUniqueID)
@@ -304,8 +304,8 @@ func applyTaskCallLossCdrDetailsFilters(db *gorm.DB, query TaskCallLossCdrDetail
 	if query.DepartCode = strings.TrimSpace(query.DepartCode); query.DepartCode != "" {
 		db = db.Where("depart_code = ?", query.DepartCode)
 	}
-	if query.StatusResult = strings.TrimSpace(query.StatusResult); query.StatusResult != "" {
-		db = db.Where("status_result = ?", query.StatusResult)
+	if statusResults := trimStringList(query.StatusResult); len(statusResults) > 0 {
+		db = db.Where("status_result IN ?", statusResults)
 	}
 	if query.Hotline = strings.TrimSpace(query.Hotline); query.Hotline != "" {
 		db = db.Where("hotline = ?", query.Hotline)
@@ -316,8 +316,8 @@ func applyTaskCallLossCdrDetailsFilters(db *gorm.DB, query TaskCallLossCdrDetail
 	if query.SeatName = strings.TrimSpace(query.SeatName); query.SeatName != "" {
 		db = db.Where("seat_name = ?", query.SeatName)
 	}
-	if query.FirstCallQno = strings.TrimSpace(query.FirstCallQno); query.FirstCallQno != "" {
-		db = db.Where("first_call_qno = ?", query.FirstCallQno)
+	if firstCallQnos := trimStringList(query.FirstCallQno); len(firstCallQnos) > 0 {
+		db = db.Where("first_call_qno IN ?", firstCallQnos)
 	}
 	if query.StartTimeFrom != nil {
 		db = db.Where("call_start_time >= ?", *query.StartTimeFrom)
@@ -325,11 +325,21 @@ func applyTaskCallLossCdrDetailsFilters(db *gorm.DB, query TaskCallLossCdrDetail
 	if query.StartTimeTo != nil {
 		db = db.Where("call_start_time <= ?", *query.StartTimeTo)
 	}
-	if query.HandleStatus != nil {
-		db = db.Where("handle_status = ?", *query.HandleStatus)
+	if len(query.HandleStatus) > 0 {
+		db = db.Where("handle_status IN ?", query.HandleStatus)
 	}
 
 	return db
+}
+
+func trimStringList(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, v := range in {
+		if s := strings.TrimSpace(v); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // FindCallsByFilters 实现按条件分页查询

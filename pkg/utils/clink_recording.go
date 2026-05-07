@@ -10,6 +10,7 @@ import (
 
 // GetRecordFileURLByMainID 根据 MainID(mainUniqueId) 获取录音 URL
 // 默认返回 mp3（不传 recordSide），recordType=record，download=1
+//
 //nolint:mnd // 包含业务常量，如RecordSide和Timeout
 func GetRecordFileURLByMainID(ctx context.Context, mainID string) (string, error) {
 	_ = ctx // 当前 clink client 不接收 context，先保留入参以便后续扩展
@@ -29,10 +30,10 @@ func GetRecordFileURLByMainID(ctx context.Context, mainID string) (string, error
 
 	resp, err := client.DescribeRecordFileURL(&clinkcc.DescribeRecordFileURLRequest{
 		MainUniqueID: mid,
-		RecordSide:   3,
-		RecordType:   &recordType,
-		Timeout:      86400,
-		Download:     &download,
+		//RecordSide:   3,
+		RecordType: &recordType,
+		Timeout:    86400,
+		Download:   &download,
 	})
 	if err != nil {
 		return "", err
