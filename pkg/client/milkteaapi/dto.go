@@ -443,3 +443,29 @@ type EditUserResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 }
+
+// BatchCreateUserRequest 批量创建用户请求
+type BatchCreateUserRequest struct {
+	Users []CreateUserRequest `json:"users"`
+}
+
+// BatchCreateUserError 批量创建失败项
+type BatchCreateUserError struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+// BatchCreateUserData 批量创建响应数据
+type BatchCreateUserData struct {
+	Total   int                    `json:"total"`
+	Success int                    `json:"success"`
+	Failed  int                    `json:"failed"`
+	Errors  []BatchCreateUserError `json:"errors"`
+}
+
+// BatchCreateUserResponse 批量创建用户响应
+type BatchCreateUserResponse struct {
+	Code    int                 `json:"code"`
+	Message string              `json:"message"`
+	Data    BatchCreateUserData `json:"data"`
+}

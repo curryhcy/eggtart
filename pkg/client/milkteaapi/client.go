@@ -31,6 +31,7 @@ const (
 	defaultSMSInsurancePlaceholderQueryPath = "/api/vip/sms_send_record/kf/insurance_placeholder_query"
 	defaultSMSInsuranceSendPath             = "/api/vip/sms_send_record/kf/insurance_sms_send"
 	defaultCreateUserPath                   = "/api/user/create"
+	defaultBatchCreateUserPath              = "/api/user/batch_create"
 	defaultIndexUserPath                    = "/api/user/index"
 	defaultEditUserPath                     = "/api/user/edit"
 )
@@ -489,6 +490,26 @@ func (c *Client) CreateUser(ctx context.Context, bearerToken string, req CreateU
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("create milktea user failed: code=%d message=%s", resp.Code, resp.Message)
 	}
+	return &resp, nil
+}
+
+// BatchCreateUser 批量创建用户 (奶茶 management-be-go)
+func (c *Client) BatchCreateUser(ctx context.Context, bearerToken string, req BatchCreateUserRequest) (*BatchCreateUserResponse, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if len(req.Users) == 0 {
+		return nil, errors.New("users list is required")
+	}
+
+	var resp BatchCreateUserResponse
+	if err := c.doPostJSON(ctx, defaultBatchCreateUserPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("batch create milktea user failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	// Data.Failed > 0 属于业务部分失败，由调用方处理，不返回 error
 	return &resp, nil
 }
 

@@ -11,6 +11,7 @@ import (
 	"eggtart-backend/pkg/client/sms"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/excel"
+	"eggtart-backend/pkg/logger"
 	cos "eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
 	"fmt"
@@ -416,6 +417,10 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 }
 
 func (s *userService) syncToMilkTea(ctx context.Context, userID uint, req dto.UserCreateRequest, password string) error {
+	return s.syncToMilkTeaWithToken(ctx, userID, req, password, "")
+}
+
+func (s *userService) syncToMilkTeaWithToken(ctx context.Context, userID uint, req dto.UserCreateRequest, password, token string) error {
 	claims, err := utils.ParseClaimsFromContext(ctx)
 	if err != nil || claims == nil {
 		_ = s.getRepo().Delete(ctx, userID)
@@ -426,14 +431,21 @@ func (s *userService) syncToMilkTea(ctx context.Context, userID uint, req dto.Us
 		_ = s.getRepo().Delete(ctx, userID)
 		return fmt.Errorf("同步奶茶失败: 无法获取当前操作人邮箱")
 	}
+
 	mtClient := milkteaapi.NewClient("", nil)
-	loginBody, err := mtClient.Login(ctx, operator.Email)
-	if err != nil {
-		_ = s.getRepo().Delete(ctx, userID)
-		return fmt.Errorf("同步奶茶失败(登录): %w", err)
+	var loginBody *milkteaapi.SupportLoginBody
+	if token != "" {
+		loginBody = &milkteaapi.SupportLoginBody{Token: token}
+	} else {
+		lb, err := mtClient.Login(ctx, operator.Email)
+		if err != nil {
+			_ = s.getRepo().Delete(ctx, userID)
+			return fmt.Errorf("同步奶茶失败(登录): %w", err)
+		}
+		loginBody = lb
 	}
 	if _, err := mtClient.CreateUser(ctx, loginBody.Token, milkteaapi.CreateUserRequest{
-		Name:        req.Username,
+		Name:        req.Nickname,
 		PhoneNumber: req.Phone,
 		Email:       req.Email,
 		Password:    password,
@@ -447,32 +459,87 @@ func (s *userService) syncToMilkTea(ctx context.Context, userID uint, req dto.Us
 	return nil
 }
 
+// createBatchItem 批量导入内部创建方法（跳过用户名检查，奶茶同步延后批量处理）
+func (s *userService) createBatchItem(ctx context.Context, req dto.UserCreateRequest) (uint, error) {
+	password := PASSWORD
+	if req.Password != "" {
+		password = req.Password
+	}
+	hashedPassword, err := utils.HashPassword(password)
+	if err != nil {
+		return 0, err
+	}
+	user := &model.User{
+		Username:      req.Username,
+		Password:      hashedPassword,
+		Nickname:      req.Nickname,
+		Email:         req.Email,
+		Phone:         req.Phone,
+		Status:        int(req.Status),
+		DepartmentID:  req.DepartmentID,
+		Qnos:          req.Qnos,
+		SyncToMilkTea: false, // 批量同步成功后再更新
+	}
+	if err := s.getRepo().Create(ctx, user); err != nil {
+		return 0, err
+	}
+
+	agentProfile := &model.AgentProfile{
+		AuditModel:        model.AuditModel{CreatedBy: user.ID, UpdatedBy: user.ID},
+		UserID:            user.ID,
+		AcceptOrderSwitch: int(req.AcceptOrderSwitch),
+	}
+	if err := s.agentProfileRepo.Create(ctx, agentProfile); err != nil {
+		log.Printf("创建用户坐席档案失败: userID=%d, err=%v", user.ID, err)
+	}
+
+	if len(req.RoleIDs) > 0 {
+		if err := GetUserRoleService().AssignRolesToUser(ctx, user.ID, req.RoleIDs); err != nil {
+			return user.ID, err
+		}
+	}
+
+	if len(req.Qnos) > 0 {
+		if err := s.syncToTi(ctx, user, req, password); err != nil {
+			return user.ID, err
+		}
+	}
+
+	if user.Phone != "" {
+		msgID, smsErr := sms.SendPasswordResetSMS(ctx, user.Phone, password)
+		log.Printf("创建用户发送初始密码短信: userID=%d phone=%s msgID=%s err=%v", user.ID, user.Phone, msgID, smsErr)
+	}
+
+	return user.ID, nil
+}
+
 //nolint:mnd
 func (s *userService) syncToTi(ctx context.Context, user *model.User, req dto.UserCreateRequest, password string) error {
+	extenNumber := fmt.Sprintf("%04d", user.ID)
 	_, err := GetClinkService().CreateExten(ctx, &clinkcc.CreateExtenRequest{
-		ExtenNumber: fmt.Sprintf("%04d", user.ID),
+		ExtenNumber: extenNumber,
 		Password:    password,
 		AreaCode:    "021",
 		Type:        2,
 		Allow:       6,
 	})
 	if err != nil {
-		log.Printf("创建话机失败: userID=%d, err=%v", user.ID, err)
+		logger.ErrorfCtxf(ctx, "创建话机失败: userID=%d, exten=%s, err=%v", user.ID, extenNumber, err)
 		return err
 	}
-	log.Printf("成功创建话机: userID=%d, exten=%s", user.ID, fmt.Sprintf("%04d", user.ID))
+	logger.InfofCtxf(ctx, "成功创建话机: userID=%d, exten=%s", user.ID, extenNumber)
 	_, err = GetClinkService().CreateClient(ctx, &clinkcc.CreateClientRequest{
-		Cno:      fmt.Sprintf("%04d", user.ID),
+		Cno:      extenNumber,
 		Name:     req.Username,
 		AreaCode: "021",
 		Password: "82a287575927febff7e71a1f330d8c75",
 		Qnos:     req.Qnos,
 	})
 	if err != nil {
-		log.Printf("创建天润坐席: userID=%d, err=%v", user.ID, err)
+		logger.ErrorfCtxf(ctx, "创建天润坐席失败: userID=%d, cno=%s, err=%v", user.ID, extenNumber, err)
 		return err
 	}
-	log.Printf("成功创建用户并同步到天润系统: userID=%d, username=%s", user.ID, req.Username)
+	logger.InfofCtxf(ctx, "成功创建用户并同步到天润系统: userID=%d, username=%s", user.ID, req.Username)
 	return nil
 }
 
@@ -621,7 +688,7 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 			password = req.Password
 		}
 		if _, err := mtClient.CreateUser(ctx, loginBody.Token, milkteaapi.CreateUserRequest{
-			Name:        req.Username,
+			Name:        req.Nickname,
 			PhoneNumber: req.Phone,
 			Email:       req.Email,
 			Password:    password,
@@ -650,7 +717,7 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 
 	if _, err := mtClient.EditUser(ctx, loginBody.Token, milkteaapi.EditUserRequest{
 		UserID:      mtUser.ID,
-		Name:        req.Username,
+		Name:        req.Nickname,
 		PhoneNumber: req.Phone,
 		Email:       req.Email,
 		Role:        milkteaapi.MilkTeaRoleCustomerService,
@@ -847,34 +914,175 @@ func (s *userService) Search(ctx context.Context, req dto.UserSearchReq) (*dto.P
 	}, nil
 }
 
-// BatchCreate 批量导入创建用户
+// BatchCreate 批量导入创建用户（先奶茶后本地，奶茶失败的本地不创建）
 func (s *userService) BatchCreate(ctx context.Context, items []dto.UserBatchImportItem) (*dto.UserBatchImportResponse, error) {
 	deptMap, roleMap, err := s.loadDeptAndRoleMaps(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	resp := &dto.UserBatchImportResponse{Total: len(items)}
-	for i := range items {
-		item := &items[i]
-		req, errStr := s.buildCreateReq(item, deptMap, roleMap)
-		if errStr != "" {
-			item.FailedReason = errStr
-			resp.Failed++
-			continue
-		}
-		if err := s.Create(ctx, req); err != nil {
-			item.FailedReason = err.Error()
-			resp.Failed++
-			continue
-		}
-		resp.Success++
+	existingMap, err := s.findExistingUsernames(ctx, items)
+	if err != nil {
+		return nil, err
 	}
 
+	noSyncItems, syncItems := s.splitAndValidateItems(items, deptMap, roleMap, existingMap)
+
+	// 不需要同步奶茶的，直接本地创建
+	s.createLocalUsersNoSync(ctx, noSyncItems, deptMap, roleMap)
+
+	// 需要同步奶茶的：先批量创建奶茶，成功的再本地创建
+	if len(syncItems) > 0 {
+		s.syncMilkTeaThenCreateLocal(ctx, syncItems, deptMap, roleMap)
+	}
+
+	resp := &dto.UserBatchImportResponse{Total: len(items)}
+	for i := range items {
+		if items[i].FailedReason != "" {
+			resp.Failed++
+		} else {
+			resp.Success++
+		}
+	}
 	if resp.Failed > 0 {
 		resp.FileURL = s.uploadFailedExcel(ctx, items)
 	}
 	return resp, nil
+}
+
+// findExistingUsernames 批量查询已存在的用户名
+func (s *userService) findExistingUsernames(ctx context.Context, items []dto.UserBatchImportItem) (map[string]bool, error) {
+	var usernames []string
+	for i := range items {
+		if items[i].Username != "" {
+			usernames = append(usernames, items[i].Username)
+		}
+	}
+	existingMap := make(map[string]bool)
+	if len(usernames) > 0 {
+		existingUsers, err := s.getRepo().FindByUsernames(ctx, usernames)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range existingUsers {
+			existingMap[u.Username] = true
+		}
+	}
+	return existingMap, nil
+}
+
+// splitAndValidateItems 校验参数并分离需要/不需要同步奶茶的用户
+func (s *userService) splitAndValidateItems(items []dto.UserBatchImportItem, deptMap, roleMap map[string]uint, existingMap map[string]bool) (noSync, sync []*dto.UserBatchImportItem) {
+	for i := range items {
+		item := &items[i]
+		if existingMap[item.Username] {
+			item.FailedReason = "用户名已存在"
+			continue
+		}
+		req, errStr := s.buildCreateReq(item, deptMap, roleMap)
+		if errStr != "" {
+			item.FailedReason = errStr
+			continue
+		}
+		if req.SyncToMilkTea {
+			sync = append(sync, item)
+		} else {
+			noSync = append(noSync, item)
+		}
+	}
+	return noSync, sync
+}
+
+// createLocalUsersNoSync 不需要同步奶茶的用户直接本地创建
+func (s *userService) createLocalUsersNoSync(ctx context.Context, items []*dto.UserBatchImportItem, deptMap, roleMap map[string]uint) {
+	for _, item := range items {
+		req, _ := s.buildCreateReq(item, deptMap, roleMap)
+		if _, err := s.createBatchItem(ctx, req); err != nil {
+			item.FailedReason = err.Error()
+		}
+	}
+}
+
+// syncMilkTeaThenCreateLocal 先批量创建奶茶用户，成功的再创建本地用户
+func (s *userService) syncMilkTeaThenCreateLocal(ctx context.Context, items []*dto.UserBatchImportItem, deptMap, roleMap map[string]uint) {
+	// 1. 登录奶茶
+	milkTeaToken := s.getMilkTeaToken(ctx)
+	if milkTeaToken == "" {
+		for _, item := range items {
+			item.FailedReason = "同步奶茶失败: 登录奶茶平台失败"
+		}
+		return
+	}
+
+	// 2. 构建批量创建请求
+	milkTeaReqs := make([]milkteaapi.CreateUserRequest, len(items))
+	for i, item := range items {
+		req, _ := s.buildCreateReq(item, deptMap, roleMap)
+		password := PASSWORD
+		if req.Password != "" {
+			password = req.Password
+		}
+		milkTeaReqs[i] = milkteaapi.CreateUserRequest{
+			Name:        req.Nickname,
+			PhoneNumber: req.Phone,
+			Email:       req.Email,
+			Password:    password,
+			Role:        milkteaapi.MilkTeaRoleCustomerService,
+			KefuLevel:   req.KefuLevel,
+			Pages:       []int{195, 205, 220, 207},
+		}
+	}
+
+	// 3. 批量创建奶茶用户
+	mtClient := milkteaapi.NewClient("", nil)
+	batchResp, err := mtClient.BatchCreateUser(ctx, milkTeaToken, milkteaapi.BatchCreateUserRequest{Users: milkTeaReqs})
+
+	// 4. 解析失败结果
+	failedNameToReason := make(map[string]string)
+	if err != nil || batchResp == nil || batchResp.Code != 0 {
+		for _, item := range items {
+			failedNameToReason[item.Username] = "同步奶茶失败"
+		}
+	} else {
+		for _, e := range batchResp.Data.Errors {
+			failedNameToReason[e.Name] = e.Reason
+		}
+	}
+
+	// 5. 奶茶成功的才创建本地
+	for _, item := range items {
+		if reason, failed := failedNameToReason[item.Username]; failed {
+			item.FailedReason = "同步奶茶失败: " + reason
+			continue
+		}
+		req, _ := s.buildCreateReq(item, deptMap, roleMap)
+		userID, err := s.createBatchItem(ctx, req)
+		if err != nil {
+			item.FailedReason = err.Error()
+			continue
+		}
+		if updateErr := s.getRepo().UpdateSyncToMilkTea(ctx, userID, true); updateErr != nil {
+			logger.ErrorfCtxf(ctx, "更新用户 sync_to_milk_tea 失败: userID=%d, err=%v", userID, updateErr)
+		}
+	}
+}
+
+// getMilkTeaToken 获取奶茶平台登录 token
+func (s *userService) getMilkTeaToken(ctx context.Context) string {
+	claims, err := utils.ParseClaimsFromContext(ctx)
+	if err != nil || claims == nil {
+		return ""
+	}
+	operator, err := s.FindByUsername(ctx, claims.Username)
+	if err != nil || operator == nil || strings.TrimSpace(operator.Email) == "" {
+		return ""
+	}
+	mtClient := milkteaapi.NewClient("", nil)
+	loginBody, err := mtClient.Login(ctx, operator.Email)
+	if err != nil {
+		return ""
+	}
+	return loginBody.Token
 }
 
 func (s *userService) loadDeptAndRoleMaps(ctx context.Context) (map[string]uint, map[string]uint, error) {

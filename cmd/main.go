@@ -67,7 +67,7 @@ func main() {
 		// 不panic，允许服务继续启动
 	}
 
-	// 启动定时任务
+	//启动定时任务
 	jobManager := job.NewJobManager()
 	jobManager.Start()
 	defer jobManager.Stop()

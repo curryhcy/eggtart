@@ -1,6 +1,7 @@
 package logger
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 
@@ -19,6 +20,19 @@ func getLogger(c *gin.Context) *zerolog.Logger {
 	traceID := c.GetString(TraceIDKey)
 	logger := log.Logger.With().Str("trace_id", traceID).Logger()
 	return &logger
+}
+
+// getLoggerFromCtx 从 context.Context 获取带 trace_id 的 logger
+func getLoggerFromCtx(ctx context.Context) *zerolog.Logger {
+	if ctx == nil {
+		return &log.Logger
+	}
+	traceID := TraceIDFromContext(ctx)
+	if traceID != "" {
+		logger := log.Logger.With().Str("trace_id", traceID).Logger()
+		return &logger
+	}
+	return &log.Logger
 }
 
 // 封装 info 日志
@@ -53,4 +67,19 @@ func Errorf(c *gin.Context, format string, args ...interface{}) {
 // 封装 debug 日志
 func Debug(c *gin.Context, msg string) {
 	getLogger(c).Debug().Str("msg", msg).Send()
+}
+
+// InfofCtxf 使用 context.Context 输出 info 日志（自动附加 trace_id）
+func InfofCtxf(ctx context.Context, format string, args ...interface{}) {
+	msg := format
+	if len(args) > 0 {
+		msg = fmt.Sprintf(format, args...)
+	}
+	getLoggerFromCtx(ctx).Info().Str("msg", msg).Send()
+}
+
+// ErrorfCtxf 使用 context.Context 输出 error 日志（自动附加 trace_id）
+func ErrorfCtxf(ctx context.Context, format string, args ...interface{}) {
+	msg := fmt.Sprintf(format, args...)
+	getLoggerFromCtx(ctx).Error().Str("msg", msg).Send()
 }

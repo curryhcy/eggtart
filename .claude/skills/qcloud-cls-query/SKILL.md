@@ -14,8 +14,8 @@ pip install tencentcloud-sdk-python-cls
 
 # 设置凭证（必填）
 # 在 https://console.cloud.tencent.com/cam/capi 获取 SecretId 和 SecretKey
-export TENCENTCLOUD_SECRET_ID="your-secret-id"
-export TENCENTCLOUD_SECRET_KEY="your-secret-key"
+export TENCENTCLOUD_SECRET_ID="REDACTED_TENCENT_SECRET_ID"
+export TENCENTCLOUD_SECRET_KEY="REDACTED_TENCENT_SECRET_KEY"
 ```
 
 **注意**：凭证必须通过 `export` 导出为环境变量。如果 `.bashrc` 中只写了 `VAR=value` 而没有 `export`，脚本无法读取。可以用以下方式确认：

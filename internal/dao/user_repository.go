@@ -15,10 +15,12 @@ type UserRepository interface {
 	FindByID(ctx context.Context, id uint) (*model.User, error)
 	FindByIDs(ctx context.Context, ids []uint) ([]model.User, error)
 	FindByUsername(ctx context.Context, username string) (*model.User, error)
+	FindByUsernames(ctx context.Context, usernames []string) ([]model.User, error)
 	Create(ctx context.Context, user *model.User) error
 	Update(ctx context.Context, user *model.User) error
 	Delete(ctx context.Context, id uint) error
 	FindAllByParams(ctx context.Context, req dto.UserRequest) ([]model.User, int64, error)
+	UpdateSyncToMilkTea(ctx context.Context, id uint, syncToMilkTea bool) error
 }
 
 type userRepository struct {
@@ -69,6 +71,16 @@ func (r *userRepository) FindByUsername(ctx context.Context, username string) (*
 	return &user, nil
 }
 
+// FindByUsernames 根据用户名列表批量查找用户（未删除）
+func (r *userRepository) FindByUsernames(ctx context.Context, usernames []string) ([]model.User, error) {
+	var users []model.User
+	if len(usernames) == 0 {
+		return users, nil
+	}
+	err := r.db.WithContext(ctx).Where("username IN ? AND is_deleted = ?", usernames, 0).Find(&users).Error
+	return users, err
+}
+
 // Create 创建用户
 func (r *userRepository) Create(ctx context.Context, user *model.User) error {
 	return r.db.WithContext(ctx).Create(user).Error
@@ -114,4 +126,9 @@ func (r *userRepository) FindAllByParams(ctx context.Context, req dto.UserReques
 	}
 	err = query.Offset((req.PageReq.Page - 1) * req.PageReq.PageSize).Limit(req.PageReq.PageSize).Find(&users).Error
 	return users, total, err
+}
+
+// UpdateSyncToMilkTea 只更新 sync_to_milk_tea 字段
+func (r *userRepository) UpdateSyncToMilkTea(ctx context.Context, id uint, syncToMilkTea bool) error {
+	return r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Update("sync_to_milk_tea", syncToMilkTea).Error
 }
