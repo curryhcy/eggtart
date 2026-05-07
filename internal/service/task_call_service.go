@@ -32,6 +32,7 @@ type TaskCallService interface {
 	AddTaskRecordCall(ctx *gin.Context, data model.TiCallRecord) error
 	TiCallBackHandle(ctx context.Context, data req.TiCallBackReq) error
 	TiCallHangUpHandle(ctx context.Context, data req.TiCallHangUpReq) interface{}
+	ListCallLossDetails(ctx context.Context, req dto.TaskCallLossDetailListReq) ([]dto.TaskCallLossDetailItem, int64, error)
 	InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error
 	TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error
 	GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainId string) (*dto.IncomingCallNumberTrunkResp, error)
@@ -197,6 +198,111 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 	}
 }
 
+func (s *taskCallService) ListCallLossDetails(ctx context.Context, req dto.TaskCallLossDetailListReq) ([]dto.TaskCallLossDetailItem, int64, error) {
+	var (
+		startFrom *time.Time
+		startTo   *time.Time
+	)
+
+	if from := strings.TrimSpace(req.StartTimeFrom); from != "" {
+		parsed, parseErr := time.ParseInLocation("2006-01-02 15:04:05", from, time.Local)
+		if parseErr != nil {
+			return nil, 0, fmt.Errorf("开始时间格式错误，应为yyyy-MM-dd HH:mm:ss")
+		}
+		startFrom = &parsed
+	}
+	if to := strings.TrimSpace(req.StartTimeTo); to != "" {
+		parsed, parseErr := time.ParseInLocation("2006-01-02 15:04:05", to, time.Local)
+		if parseErr != nil {
+			return nil, 0, fmt.Errorf("结束时间格式错误，应为yyyy-MM-dd HH:mm:ss")
+		}
+		startTo = &parsed
+	}
+
+	rows, total, err := s.repo.FindTaskCallLossCdrDetails(ctx, dao.TaskCallLossCdrDetailsQuery{
+		CustomerNumber: req.CustomerNumber,
+		MainUniqueID:   req.MainUniqueID,
+		DepartCode:     req.DepartCode,
+		StatusResult:   req.StatusResult,
+		Hotline:        req.Hotline,
+		FirstCallQno:   req.FirstCallQno,
+		StartTimeFrom:  startFrom,
+		StartTimeTo:    startTo,
+		HandleStatus:   req.HandleStatus,
+		Page:           req.Page,
+		PageSize:       req.PageSize,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+
+	items := make([]dto.TaskCallLossDetailItem, 0, len(rows))
+	for _, row := range rows {
+		callStartTime := ""
+		if row.CallStartTime != nil {
+			callStartTime = row.CallStartTime.Format("2006-01-02 15:04:05")
+		} else if row.StartTime > 0 {
+			callStartTime = time.Unix(int64(row.StartTime), 0).Format("2006-01-02 15:04:05")
+		}
+
+		inboundIVR := extractFirstIVRName(row.IvrFlows)
+		if inboundIVR == "" {
+			inboundIVR = strings.TrimSpace(row.IvrName)
+		}
+
+		items = append(items, dto.TaskCallLossDetailItem{
+			ID:             row.ID,
+			MainUniqueID:   strings.TrimSpace(row.MainUniqueID),
+			DepartCode:     strings.TrimSpace(row.DepartCode),
+			CustomerNumber: strings.TrimSpace(row.CustomerNumber),
+			Hotline:        strings.TrimSpace(row.Hotline),
+			InboundIVR:     inboundIVR,
+			StatusResult:   strings.TrimSpace(row.StatusResult),
+			CallStartTime:  callStartTime,
+			HandleSeconds:  row.HandleSeconds,
+			HandleSecondsS: row.HandleSeconds,
+			HandleTimeText: formatDurationZh(row.HandleSeconds),
+			FirstCallQname: strings.TrimSpace(row.FirstCallQname),
+			FirstCallCname: strings.TrimSpace(row.FirstCallCname),
+			FirstCallCno:   strings.TrimSpace(row.FirstCallCno),
+			CallMissCount:  row.CallMissCount,
+			HandleStatus:   row.HandleStatus,
+			//FollowMethod:   strings.TrimSpace(row.FollowMethod),
+			SeatName: strings.TrimSpace(row.SeatName),
+			Remark:   strings.TrimSpace(row.Remark),
+		})
+	}
+
+	return items, total, nil
+}
+
+func formatDurationZh(seconds int) string {
+	if seconds <= 0 {
+		return "0秒"
+	}
+
+	day := seconds / 86400
+	seconds %= 86400
+	hour := seconds / 3600
+	seconds %= 3600
+	minute := seconds / 60
+	second := seconds % 60
+
+	parts := make([]string, 0, 4)
+	if day > 0 {
+		parts = append(parts, fmt.Sprintf("%d天", day))
+	}
+	if day > 0 || hour > 0 {
+		parts = append(parts, fmt.Sprintf("%d小时", hour))
+	}
+	if day > 0 || hour > 0 || minute > 0 {
+		parts = append(parts, fmt.Sprintf("%d分", minute))
+	}
+	parts = append(parts, fmt.Sprintf("%d秒", second))
+
+	return strings.Join(parts, "")
+}
+
 func mapCdrStatusToCallStatus(cdrStatus int) int {
 	switch cdrStatus {
 	case 1, 31, 33, 50, 52:
@@ -312,6 +418,24 @@ func normalizeJSONString(raw string) (*string, error) {
 		return &raw, nil
 	}
 	return marshalJSONString(raw)
+}
+
+func extractFirstIVRName(ivrFlows *string) string {
+	if ivrFlows == nil {
+		return ""
+	}
+	raw := strings.TrimSpace(*ivrFlows)
+	if raw == "" {
+		return ""
+	}
+
+	var flows []struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal([]byte(raw), &flows); err != nil || len(flows) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(flows[0].Name)
 }
 
 // GetCallDetailFromClinkByMainID 查询Clink呼入话单详情（对外复用入口）

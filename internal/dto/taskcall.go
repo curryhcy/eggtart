@@ -13,3 +13,41 @@ type IncomingCallNumberTrunkResp struct {
 	MainID      string `json:"mainId"`
 	NumberTrunk string `json:"numberTrunk"`
 }
+
+// TaskCallLossDetailListReq 呼损列表查询参数
+type TaskCallLossDetailListReq struct {
+	Page           int    `form:"page" json:"page"`
+	PageSize       int    `form:"pageSize" json:"pageSize"`
+	CustomerNumber string `form:"customerNumber" json:"customerNumber"`
+	MainUniqueID   string `form:"mainUniqueId" json:"mainUniqueId"`
+	DepartCode     string `form:"departCode" json:"departCode"`
+	StatusResult   string `form:"statusResult" json:"statusResult"`
+	Hotline        string `form:"hotline" json:"hotline"`
+	FirstCallQno   string `form:"firstCallQno" json:"firstCallQno"`
+	StartTimeFrom  string `form:"startTimeFrom" json:"startTimeFrom"`
+	StartTimeTo    string `form:"startTimeTo" json:"startTimeTo"`
+	HandleStatus   *int   `form:"handleStatus" json:"handleStatus"`
+}
+
+// TaskCallLossDetailItem 呼损列表项
+type TaskCallLossDetailItem struct {
+	ID             uint64 `json:"id"`
+	MainUniqueID   string `json:"mainUniqueId"`
+	DepartCode     string `json:"departCode"`
+	CustomerNumber string `json:"customerNumber"`
+	Hotline        string `json:"hotline"`
+	InboundIVR     string `json:"inboundIvr"`
+	StatusResult   string `json:"statusResult"`
+	CallStartTime  string `json:"callStartTime"`
+	HandleSeconds  int    `json:"handleSeconds"`
+	HandleSecondsS int    `json:"handle_seconds"`
+	HandleTimeText string `json:"handleSecondsText"`
+	FirstCallQname string `json:"firstCallQname"`
+	FirstCallCname string `json:"firstCallCname"`
+	FirstCallCno   string `json:"firstCallCno"`
+	CallMissCount  int    `json:"callMissCount"`
+	HandleStatus   int    `json:"handleStatus"`
+	FollowMethod   string `json:"followMethod"`
+	SeatName       string `json:"seatName"`
+	Remark         string `json:"remark"`
+}

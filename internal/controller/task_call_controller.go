@@ -42,6 +42,39 @@ func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
+// GetCallLossDetailList 查询呼损明细列表
+func (c TaskCallController) GetCallLossDetailList(ctx *gin.Context) {
+	var q dto.TaskCallLossDetailListReq
+	if err := ctx.ShouldBindJSON(&q); err != nil {
+		if err2 := ctx.ShouldBindQuery(&q); err2 != nil {
+			logger.Errorf(ctx, "GetCallLossDetailList 参数解析失败: %v", err2)
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+			return
+		}
+	}
+
+	if q.Page <= 0 {
+		q.Page = 1
+	}
+	if q.PageSize <= 0 {
+		q.PageSize = 20
+	}
+
+	list, total, err := service.GetTaskCallService().ListCallLossDetails(ctx.Request.Context(), q)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallLossDetailList 查询失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询呼损列表失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.PageResp[dto.TaskCallLossDetailItem]{
+		List:     list,
+		Total:    total,
+		Page:     q.Page,
+		PageSize: q.PageSize,
+	}))
+}
+
 // TiChildCallBack 接收子话单回调并落库
 func (c TaskCallController) TiChildCallBack(ctx *gin.Context) {
 	body, err := io.ReadAll(ctx.Request.Body)

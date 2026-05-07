@@ -98,6 +98,7 @@ func SetupRouter() *gin.Engine {
 
 		// 天润任务
 		tiTaskCtrlRoutes(protected, tiTaskCtrl)
+		taskCallLossRoutes(protected, tiTaskCtrl)
 
 		// 奶茶下单（需登录）
 		milkteaRoutes(protected, milkTeaCtrl)
@@ -143,6 +144,13 @@ func tiTaskCtrlRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCallC
 	taskCalls := protected.Group("/taskCall")
 	{
 		taskCalls.POST("/addTaskCall", taskCall.AddTaskCall)
+	}
+}
+
+func taskCallLossRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCallController) {
+	loss := protected.Group("/taskCallLoss")
+	{
+		loss.POST("/details", taskCall.GetCallLossDetailList)
 	}
 }
 

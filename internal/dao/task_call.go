@@ -9,6 +9,20 @@ import (
 	"gorm.io/gorm"
 )
 
+type TaskCallLossCdrDetailsQuery struct {
+	CustomerNumber string
+	MainUniqueID   string
+	DepartCode     string
+	StatusResult   string
+	Hotline        string
+	FirstCallQno   string
+	StartTimeFrom  *time.Time
+	StartTimeTo    *time.Time
+	HandleStatus   *int
+	Page           int
+	PageSize       int
+}
+
 type TaskCallRepository interface {
 	AddTaskRecordCall(ctx context.Context, data model.TiCallRecord) error
 	FindTaskCallByMainUniqueId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
@@ -16,6 +30,7 @@ type TaskCallRepository interface {
 	CreateTaskCallLossCdrDetail(ctx context.Context, data model.TaskCallLossCdrDetail) error
 	GetNextCallMissCountByCustomerPhone(ctx context.Context, customerPhone string) (int, error)
 	UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string, handleStatus int) (int64, error)
+	FindTaskCallLossCdrDetails(ctx context.Context, query TaskCallLossCdrDetailsQuery) ([]model.TaskCallLossCdrDetail, int64, error)
 	FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	FindIncomingNumberTrunkByMainID(ctx context.Context, mainID string) (string, bool, error)
 	UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error)
@@ -212,6 +227,61 @@ func (t *taskCallRepository) UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ct
 		return 0, result.Error
 	}
 	return result.RowsAffected, nil
+}
+
+//nolint:lll
+func (t *taskCallRepository) FindTaskCallLossCdrDetails(ctx context.Context, query TaskCallLossCdrDetailsQuery) ([]model.TaskCallLossCdrDetail, int64, error) {
+	var list []model.TaskCallLossCdrDetail
+	db := t.db.WithContext(ctx).
+		Model(&model.TaskCallLossCdrDetail{}).
+		Select("id, main_unique_id, depart_code, customer_number, hotline, ivr_flows, ivr_name, status_result, call_start_time, handle_seconds, first_call_qname, first_call_qno, first_call_cname, first_call_cno, call_miss_count, handle_status, seat_name, remark")
+
+	if query.CustomerNumber = strings.TrimSpace(query.CustomerNumber); query.CustomerNumber != "" {
+		db = db.Where("customer_number = ?", query.CustomerNumber)
+	}
+	if query.MainUniqueID = strings.TrimSpace(query.MainUniqueID); query.MainUniqueID != "" {
+		db = db.Where("main_unique_id = ?", query.MainUniqueID)
+	}
+	if query.DepartCode = strings.TrimSpace(query.DepartCode); query.DepartCode != "" {
+		db = db.Where("depart_code = ?", query.DepartCode)
+	}
+	if query.StatusResult = strings.TrimSpace(query.StatusResult); query.StatusResult != "" {
+		db = db.Where("status_result = ?", query.StatusResult)
+	}
+	if query.Hotline = strings.TrimSpace(query.Hotline); query.Hotline != "" {
+		db = db.Where("hotline = ?", query.Hotline)
+	}
+	if query.FirstCallQno = strings.TrimSpace(query.FirstCallQno); query.FirstCallQno != "" {
+		db = db.Where("first_call_qno = ?", query.FirstCallQno)
+	}
+	if query.StartTimeFrom != nil {
+		db = db.Where("call_start_time >= ?", *query.StartTimeFrom)
+	}
+	if query.StartTimeTo != nil {
+		db = db.Where("call_start_time <= ?", *query.StartTimeTo)
+	}
+	if query.HandleStatus != nil {
+		db = db.Where("handle_status = ?", *query.HandleStatus)
+	}
+
+	var total int64
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	if query.Page <= 0 {
+		query.Page = 1
+	}
+	if query.PageSize <= 0 {
+		query.PageSize = 20
+	}
+	offset := (query.Page - 1) * query.PageSize
+
+	if err := db.Order("id DESC").Limit(query.PageSize).Offset(offset).Find(&list).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return list, total, nil
 }
 
 // FindCallsByFilters 实现按条件分页查询

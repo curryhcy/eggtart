@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/model"
 	"errors"
@@ -59,6 +60,11 @@ func (m *MockTaskCallRepository) GetNextCallMissCountByCustomerPhone(ctx context
 func (m *MockTaskCallRepository) UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string, handleStatus int) (int64, error) {
 	args := m.Called(ctx, customerPhone, handleStatus)
 	return args.Get(0).(int64), args.Error(1)
+}
+
+func (m *MockTaskCallRepository) FindTaskCallLossCdrDetails(ctx context.Context, query dao.TaskCallLossCdrDetailsQuery) ([]model.TaskCallLossCdrDetail, int64, error) {
+	args := m.Called(ctx, query)
+	return args.Get(0).([]model.TaskCallLossCdrDetail), args.Get(1).(int64), args.Error(2)
 }
 
 func (m *MockTaskCallRepository) FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error) {
