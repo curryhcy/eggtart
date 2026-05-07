@@ -14,6 +14,7 @@ type TaskCallRepository interface {
 	FindTaskCallByMainUniqueId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	CreateTaskCall(ctx context.Context, data model.TaskCall) error
 	CreateTaskCallLossCdrDetail(ctx context.Context, data model.TaskCallLossCdrDetail) error
+	GetNextCallMissCountByCustomerPhone(ctx context.Context, customerPhone string) (int, error)
 	UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string, handleStatus int) (int64, error)
 	FindTaskCallByCallId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	FindIncomingNumberTrunkByMainID(ctx context.Context, mainID string) (string, bool, error)
@@ -142,6 +143,33 @@ func (t *taskCallRepository) CreateTaskCall(ctx context.Context, data model.Task
 
 func (t *taskCallRepository) CreateTaskCallLossCdrDetail(ctx context.Context, data model.TaskCallLossCdrDetail) error {
 	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+func (t *taskCallRepository) GetNextCallMissCountByCustomerPhone(ctx context.Context, customerPhone string) (int, error) {
+	customerPhone = strings.TrimSpace(customerPhone)
+	if customerPhone == "" {
+		return 1, nil
+	}
+
+	var nextCount int
+	err := t.db.WithContext(ctx).Raw(`
+		SELECT COUNT(1) + 1 AS next_count
+		FROM t_task_call_loss_cdr_detail
+		WHERE customer_number = ?
+		  AND id > COALESCE((
+			SELECT MAX(id)
+			FROM t_task_call_loss_cdr_detail
+			WHERE customer_number = ? AND handle_status = 1
+		  ), 0)
+	`, customerPhone, customerPhone).Scan(&nextCount).Error
+	if err != nil {
+		return 0, err
+	}
+	if nextCount <= 0 {
+		return 1, nil
+	}
+
+	return nextCount, nil
 }
 
 func (t *taskCallRepository) UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string, handleStatus int) (int64, error) {

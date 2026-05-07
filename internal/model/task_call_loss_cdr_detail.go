@@ -32,7 +32,8 @@ type TaskCallLossCdrDetail struct {
 	StatusResult string `json:"status_result" gorm:"column:status_result;type:varchar(64);comment:状态结果"`
 	StatusRobot  string `json:"status_robot" gorm:"column:status_robot;type:varchar(64);comment:机器人状态"`
 
-	HandleStatus int `json:"handle_status" gorm:"column:handle_status;comment:处理状态默认0待处理 1已处理"`
+	HandleStatus  int `json:"handle_status" gorm:"column:handle_status;comment:处理状态默认0待处理 1已处理"`
+	CallMissCount int `json:"call_miss_count" gorm:"column:call_miss_count;comment:count"`
 
 	WebrtcCallID      string `json:"webrtc_call_id" gorm:"column:webrtc_call_id;type:varchar(128);comment:webrtc通话ID"`
 	RecordFile        string `json:"record_file" gorm:"column:record_file;type:varchar(512);comment:录音文件"`
@@ -59,6 +60,10 @@ type TaskCallLossCdrDetail struct {
 	MarkData string `json:"mark_data" gorm:"column:mark_data;type:text;comment:标记数据"`
 	RtcUID   string `json:"rtc_uid" gorm:"column:rtc_uid;type:varchar(128);comment:RTC UID"`
 	BindType int    `json:"bind_type" gorm:"column:bind_type;comment:绑定类型"`
+
+	DepartCode string `json:"depart_code" gorm:"type:varchar(16);comment:部门code"`
+	SeatId     string `json:"seat_id" gorm:"type:varchar(16);comment:坐席id"`
+	SeatName   string `json:"seat_name" gorm:"type:varchar(16);comment:坐席name"`
 
 	RawJSON   *string   `json:"raw_json" gorm:"column:raw_json;type:json;comment:整条明细原始JSON"`
 	CreatedAt time.Time `json:"created_at" gorm:"column:created_at;autoCreateTime"`

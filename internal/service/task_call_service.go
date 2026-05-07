@@ -181,11 +181,19 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 	}
 
 	for _, record := range records {
+		//实际只会循环一次
+		nextCallMissCount, countErr := s.repo.GetNextCallMissCountByCustomerPhone(context.Background(), record.CustomerNumber)
+		if countErr != nil {
+			logger.Errorf(nil, "异步新增呼损记录-计算call_miss_count失败: main_id=%s customer_phone=%s err=%v", record.MainUniqueID, record.CustomerNumber, countErr)
+			continue
+		}
+		record.CallMissCount = nextCallMissCount
+
 		if saveErr := s.repo.CreateTaskCallLossCdrDetail(context.Background(), record); saveErr != nil {
 			logger.Errorf(nil, "异步新增呼损记录-保存话单详情失败: main_id=%s request_id=%s call_id=%s err=%v", record.MainUniqueID, record.RequestID, record.CallID, saveErr)
 			continue
 		}
-		logger.Infof(nil, "异步新增呼损记录-保存话单详情成功: main_id=%s request_id=%s call_id=%s", record.MainUniqueID, record.RequestID, record.CallID)
+		logger.Infof(nil, "异步新增呼损记录-保存话单详情成功: main_id=%s request_id=%s call_id=%s call_miss_count=%d", record.MainUniqueID, record.RequestID, record.CallID, record.CallMissCount)
 	}
 }
 
