@@ -18,6 +18,11 @@ type MockTaskCallRepository struct {
 	mock.Mock
 }
 
+func (m *MockTaskCallRepository) FindCallsByPhonesWithMainID(ctx context.Context, phones []string, mainID string, page, pageSize int) ([]model.TaskCall, int64, error) {
+	//TODO implement me
+	panic("implement me")
+}
+
 // todo 临时
 func (m *MockTaskCallRepository) CountInboundByPhone(ctx context.Context, phone string, since time.Time) (int, error) {
 	args := m.Called(ctx, phone, since)

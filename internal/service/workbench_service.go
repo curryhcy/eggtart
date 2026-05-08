@@ -916,6 +916,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 	associationRepo := s.getAssociationRepo()
 	paramNum := strings.TrimSpace(req.ParamNum)
 	mainID := strings.TrimSpace(req.MainID)
+	logger.Infof(ctx, "GetCallHistoryByParam start: paramNum=%s mainId=%s page=%d pageSize=%d", paramNum, mainID, req.Page, req.PageSize)
 	if paramNum == "" && mainID == "" {
 		return []dto.WorkbenchCallHistoryItem{}, 0, errors.New("paramNum or mainId is required")
 	}
@@ -932,7 +933,9 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 	}
 
 	var phones []string
+	useMainID := false
 	if isLikelyPhone(paramNum) {
+		logger.Infof(ctx, "GetCallHistoryByParam branch=phone paramNum=%s", paramNum)
 		// paramNum 为手机号：按 incoming_phone 查所有关联，并将 incoming/provided 一并去重后查询
 		rows, err := associationRepo.FindActiveByIncomingPhone(requestCtx, paramNum)
 		if err != nil {
@@ -944,9 +947,12 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			return nil, 0, err
 		}
 		rows = append(rows, providedRows...)
-
 		phones = dedupPhonesFromAssociationRows(paramNum, rows)
+		if mainID != "" {
+			useMainID = true
+		}
 	} else {
+		logger.Infof(ctx, "GetCallHistoryByParam branch=mainId mainId=%s", mainID)
 		if mainID == "" {
 			return []dto.WorkbenchCallHistoryItem{}, 0, errors.New("mainId is required when paramNum is not a phone number")
 		}
@@ -955,15 +961,28 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 			return nil, 0, err
 		}
 		phones = dedupPhonesFromAssociationRows("", rows)
+		useMainID = true
 	}
 
 	if len(phones) == 0 {
+		logger.Infof(ctx, "GetCallHistoryByParam empty phones: paramNum=%s mainId=%s", paramNum, mainID)
 		return []dto.WorkbenchCallHistoryItem{}, 0, nil
 	}
 	// 仅保留正常手机号（11位，1开头，第二位3-9）。
 	phones = filterValidMobilePhones(phones)
+	if len(phones) == 0 {
+		logger.Infof(ctx, "GetCallHistoryByParam no valid phones after filter: paramNum=%s mainId=%s", paramNum, mainID)
+		return []dto.WorkbenchCallHistoryItem{}, 0, nil
+	}
 
-	calls, total, err := repo.FindCallsByPhones(requestCtx, phones, req.Page, req.PageSize)
+	var calls []model.TaskCall
+	var total int64
+	var err error
+	if useMainID {
+		calls, total, err = repo.FindCallsByPhonesWithMainID(requestCtx, phones, mainID, req.Page, req.PageSize)
+	} else {
+		calls, total, err = repo.FindCallsByPhones(requestCtx, phones, req.Page, req.PageSize)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1277,17 +1296,12 @@ func toInt(v any, def int) int {
 	}
 }
 
-//nolint:mnd // 包含电话号码长度判断常量
 func isLikelyPhone(s string) bool {
-	if len(s) < 6 {
+	s = strings.TrimSpace(s)
+	if s == "" {
 		return false
 	}
-	for _, ch := range s {
-		if ch < '0' || ch > '9' {
-			return false
-		}
-	}
-	return true
+	return isMobilePhone(s)
 }
 
 //nolint:mnd // 包含通话状态常量
@@ -1765,7 +1779,7 @@ func (s *workbenchService) GetRecordURLByMainID(ctx *gin.Context, req dto.Workbe
 	//// 异步上传录音到OSS（使用字节流方式）
 	//go func(recordURL, mainID string) {
 	//	defer func() {
-	//		if r := recover(); r != nil {
+	//		 if r := recover(); r != nil {
 	//			logger.Errorf(nil, "异步上传录音到OSS发生panic: %v", r)
 	//		}
 	//	}()
