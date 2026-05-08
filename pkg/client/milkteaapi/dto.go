@@ -396,6 +396,7 @@ type IndexUserRequest struct {
 	PageSize int      `json:"page_size"`
 	Emails   []string `json:"emails"`
 	Name     string   `json:"name"`
+	IsValid  *int     `json:"is_valid" structs:"is_valid"` // 是否有效，用于查询过滤
 }
 
 // IndexUserResponse 查询用户列表响应
@@ -420,6 +421,7 @@ type IndexUserItem struct {
 	Email       string `json:"email"`
 	PhoneNumber string `json:"phone_number"`
 	Pages       []int  `json:"pages"`
+	IsValid     bool   `json:"is_valid"`
 }
 
 // PaginationInfo 分页信息

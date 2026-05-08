@@ -38,6 +38,10 @@ const (
 	defaultMilkTeaQueryPageSize = 100
 )
 
+var (
+	milkTeaIsValidTrue = 1
+)
+
 // UserService 用户服务接口
 type UserService interface {
 	GetAll(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, int64, error)
@@ -197,6 +201,7 @@ func (s *userService) fillMilkTeaKefuLevel(ctx context.Context, userList []dto.U
 		Current:  1,
 		PageSize: defaultMilkTeaIndexPageSize,
 		Emails:   emails,
+		IsValid:  &milkTeaIsValidTrue,
 	})
 	if err != nil {
 		return userList
@@ -660,7 +665,7 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 	return nil
 }
 
-// syncMilkTeaOnUpdate 编辑用户时同步奶茶：未绑定则创建，已绑定则更新
+// syncMilkTeaOnUpdate 编辑用户时同步奶茶：先查询奶茶账号，有则更新，无则创建
 //
 //nolint:maintidx
 func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *model.User, req dto.UserUpdateRequest) error {
@@ -684,33 +689,13 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 		kefuLevel = *req.KefuLevel
 	}
 
-	if !currentUser.SyncToMilkTea {
-		// 未绑定，创建奶茶用户
-		password := PASSWORD
-		if req.Password != "" {
-			password = req.Password
-		}
-		if _, err := mtClient.CreateUser(ctx, loginBody.Token, milkteaapi.CreateUserRequest{
-			Name:        req.Nickname,
-			PhoneNumber: req.Phone,
-			Email:       req.Email,
-			Password:    password,
-			Role:        milkteaapi.MilkTeaRoleCustomerService,
-			KefuLevel:   kefuLevel,
-			Pages:       []int{195, 205, 220, 207},
-			IsValid:     true,
-		}); err != nil {
-			return fmt.Errorf("同步奶茶失败(创建): %w", err)
-		}
-		return nil
-	}
-
-	// 已绑定，更新奶茶用户：先通过 email 查询 user_id，查不到再用 nickname 查
+	// 查询奶茶账号（通过 email 查找）
 	var mtUser *milkteaapi.IndexUserItem
 	indexBody, err := mtClient.IndexUser(ctx, loginBody.Token, milkteaapi.IndexUserRequest{
 		Current:  1,
 		PageSize: defaultMilkTeaQueryPageSize,
 		Emails:   []string{currentUser.Email},
+		IsValid:  &milkTeaIsValidTrue,
 	})
 	if err != nil {
 		return fmt.Errorf("同步奶茶失败(查询): %w", err)
@@ -728,6 +713,7 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 				Current:  1,
 				PageSize: defaultMilkTeaQueryPageSize,
 				Name:     searchName,
+				IsValid:  &milkTeaIsValidTrue,
 			})
 			if err != nil {
 				return fmt.Errorf("同步奶茶失败(查询): %w", err)
@@ -743,6 +729,7 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 					Current:  1,
 					PageSize: defaultMilkTeaQueryPageSize,
 					Name:     searchName,
+					IsValid:  &milkTeaIsValidTrue,
 				})
 				if err != nil {
 					return fmt.Errorf("同步奶茶失败(查询): %w", err)
@@ -753,21 +740,39 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 			mtUser = &indexBody.List[0]
 		}
 	}
-	if mtUser == nil {
-		return fmt.Errorf("同步奶茶失败: 奶茶系统中未找到用户 email=%s nickname=%s", currentUser.Email, currentUser.Nickname)
-	}
 
-	if _, err := mtClient.EditUser(ctx, loginBody.Token, milkteaapi.EditUserRequest{
-		UserID:      mtUser.ID,
-		Name:        req.Nickname,
-		PhoneNumber: req.Phone,
-		Email:       req.Email,
-		Role:        milkteaapi.MilkTeaRoleCustomerService,
-		KefuLevel:   kefuLevel,
-		IsValid:     true,
-		Pages:       mtUser.Pages,
-	}); err != nil {
-		return fmt.Errorf("同步奶茶失败(更新): %w", err)
+	if mtUser != nil {
+		// 奶茶账号存在，更新
+		if _, err := mtClient.EditUser(ctx, loginBody.Token, milkteaapi.EditUserRequest{
+			UserID:      mtUser.ID,
+			Name:        req.Nickname,
+			PhoneNumber: req.Phone,
+			Email:       req.Email,
+			Role:        milkteaapi.MilkTeaRoleCustomerService,
+			KefuLevel:   kefuLevel,
+			IsValid:     true,
+			Pages:       mtUser.Pages,
+		}); err != nil {
+			return fmt.Errorf("同步奶茶失败(更新): %w", err)
+		}
+	} else {
+		// 奶茶账号不存在，创建
+		password := PASSWORD
+		if req.Password != "" {
+			password = req.Password
+		}
+		if _, err := mtClient.CreateUser(ctx, loginBody.Token, milkteaapi.CreateUserRequest{
+			Name:        req.Nickname,
+			PhoneNumber: req.Phone,
+			Email:       req.Email,
+			Password:    password,
+			Role:        milkteaapi.MilkTeaRoleCustomerService,
+			KefuLevel:   kefuLevel,
+			Pages:       []int{195, 205, 220, 207},
+			IsValid:     true,
+		}); err != nil {
+			return fmt.Errorf("同步奶茶失败(创建): %w", err)
+		}
 	}
 	return nil
 }
