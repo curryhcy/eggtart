@@ -394,6 +394,7 @@ type IndexUserRequest struct {
 	Current  int      `json:"current"`
 	PageSize int      `json:"page_size"`
 	Emails   []string `json:"emails"`
+	Name     string   `json:"name"`
 }
 
 // IndexUserResponse 查询用户列表响应

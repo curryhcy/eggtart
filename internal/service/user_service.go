@@ -701,7 +701,8 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 		return nil
 	}
 
-	// 已绑定，更新奶茶用户：先通过 email 查询 user_id
+	// 已绑定，更新奶茶用户：先通过 email 查询 user_id，查不到再用 nickname 查
+	var mtUser *milkteaapi.IndexUserItem
 	indexBody, err := mtClient.IndexUser(ctx, loginBody.Token, milkteaapi.IndexUserRequest{
 		Current:  1,
 		PageSize: defaultMilkTeaQueryPageSize,
@@ -710,10 +711,47 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 	if err != nil {
 		return fmt.Errorf("同步奶茶失败(查询): %w", err)
 	}
-	if len(indexBody.List) == 0 {
-		return fmt.Errorf("同步奶茶失败: 奶茶系统中未找到用户 email=%s", currentUser.Email)
+	if len(indexBody.List) > 0 {
+		mtUser = &indexBody.List[0]
+	} else {
+		// email 查不到，用 nickname 兜底查，再查不到用 username
+		searchName := req.Nickname
+		if searchName == "" {
+			searchName = currentUser.Nickname
+		}
+		if searchName != "" {
+			indexBody, err = mtClient.IndexUser(ctx, loginBody.Token, milkteaapi.IndexUserRequest{
+				Current:  1,
+				PageSize: defaultMilkTeaQueryPageSize,
+				Name:     searchName,
+			})
+			if err != nil {
+				return fmt.Errorf("同步奶茶失败(查询): %w", err)
+			}
+		}
+		if len(indexBody.List) == 0 {
+			searchName = req.Username
+			if searchName == "" {
+				searchName = currentUser.Username
+			}
+			if searchName != "" {
+				indexBody, err = mtClient.IndexUser(ctx, loginBody.Token, milkteaapi.IndexUserRequest{
+					Current:  1,
+					PageSize: defaultMilkTeaQueryPageSize,
+					Name:     searchName,
+				})
+				if err != nil {
+					return fmt.Errorf("同步奶茶失败(查询): %w", err)
+				}
+			}
+		}
+		if len(indexBody.List) > 0 {
+			mtUser = &indexBody.List[0]
+		}
 	}
-	mtUser := indexBody.List[0]
+	if mtUser == nil {
+		return fmt.Errorf("同步奶茶失败: 奶茶系统中未找到用户 email=%s nickname=%s", currentUser.Email, currentUser.Nickname)
+	}
 
 	if _, err := mtClient.EditUser(ctx, loginBody.Token, milkteaapi.EditUserRequest{
 		UserID:      mtUser.ID,
