@@ -760,6 +760,7 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 		Email:       req.Email,
 		Role:        milkteaapi.MilkTeaRoleCustomerService,
 		KefuLevel:   kefuLevel,
+		Pages:       []int{195, 205, 220, 207},
 	}); err != nil {
 		return fmt.Errorf("同步奶茶失败(更新): %w", err)
 	}
