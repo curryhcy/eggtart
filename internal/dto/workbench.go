@@ -101,8 +101,10 @@ type WorkbenchInsuranceIndexResponse struct {
 
 // WorkbenchCallHistoryRequest 按 callId 或手机号查询该手机号通话历史
 // paramNum: 可能是 callId，也可能是手机号
+// mainId: 当 paramNum 不是手机号时，直接使用 mainId 查询
 type WorkbenchCallHistoryRequest struct {
 	ParamNum string `json:"paramNum"`
+	MainID   string `json:"mainId"`
 	Page     int    `json:"page"`
 	PageSize int    `json:"pageSize"`
 }

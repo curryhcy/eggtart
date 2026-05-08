@@ -285,8 +285,9 @@ func (c *WorkbenchController) GetCallHistoryByParam(ctx *gin.Context) {
 	}
 
 	req.ParamNum = strings.TrimSpace(req.ParamNum)
-	if req.ParamNum == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "参数 不能为空"))
+	req.MainID = strings.TrimSpace(req.MainID)
+	if req.ParamNum == "" && req.MainID == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "paramNum 和 mainId 不能同时为空"))
 		return
 	}
 	if req.Page <= 0 {

@@ -915,8 +915,9 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 	repo := s.getRepo()
 	associationRepo := s.getAssociationRepo()
 	paramNum := strings.TrimSpace(req.ParamNum)
-	if paramNum == "" {
-		return []dto.WorkbenchCallHistoryItem{}, 0, errors.New("paramNum is required")
+	mainID := strings.TrimSpace(req.MainID)
+	if paramNum == "" && mainID == "" {
+		return []dto.WorkbenchCallHistoryItem{}, 0, errors.New("paramNum or mainId is required")
 	}
 	if req.Page <= 0 {
 		req.Page = 1
@@ -946,15 +947,10 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 
 		phones = dedupPhonesFromAssociationRows(paramNum, rows)
 	} else {
-		// paramNum 为 callId：先查 mainId，再按 mainId 查关联并将 incoming/provided 一并去重后查询
-		data, exists, err := repo.FindTaskCallByCallId(requestCtx, paramNum)
-		if err != nil {
-			return nil, 0, err
+		if mainID == "" {
+			return []dto.WorkbenchCallHistoryItem{}, 0, errors.New("mainId is required when paramNum is not a phone number")
 		}
-		if !exists || data == nil || strings.TrimSpace(data.MainID) == "" {
-			return []dto.WorkbenchCallHistoryItem{}, 0, nil
-		}
-		rows, err := associationRepo.FindActiveByMainID(requestCtx, strings.TrimSpace(data.MainID))
+		rows, err := associationRepo.FindActiveByMainID(requestCtx, mainID)
 		if err != nil {
 			return nil, 0, err
 		}
