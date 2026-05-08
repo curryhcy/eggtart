@@ -964,6 +964,8 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 	if len(phones) == 0 {
 		return []dto.WorkbenchCallHistoryItem{}, 0, nil
 	}
+	// 仅保留正常手机号（11位，1开头，第二位3-9）。
+	phones = filterValidMobilePhones(phones)
 
 	calls, total, err := repo.FindCallsByPhones(requestCtx, phones, req.Page, req.PageSize)
 	if err != nil {
@@ -1199,6 +1201,23 @@ func dedupPhonesFromAssociationRows(seedIncoming string, rows []model.CallPhoneA
 	for _, r := range rows {
 		add(r.IncomingPhone)
 		add(r.ProvidedPhone)
+	}
+	return out
+}
+
+func filterValidMobilePhones(phones []string) []string {
+	seen := make(map[string]struct{}, len(phones))
+	out := make([]string, 0, len(phones))
+	for _, p := range phones {
+		p = strings.TrimSpace(p)
+		if p == "" || !isMobilePhone(p) {
+			continue
+		}
+		if _, ok := seen[p]; ok {
+			continue
+		}
+		seen[p] = struct{}{}
+		out = append(out, p)
 	}
 	return out
 }
