@@ -965,14 +965,22 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 	}
 
 	if len(phones) == 0 {
-		logger.Infof(ctx, "GetCallHistoryByParam empty phones: paramNum=%s mainId=%s", paramNum, mainID)
-		return []dto.WorkbenchCallHistoryItem{}, 0, nil
+		if mainID == "" {
+			logger.Infof(ctx, "GetCallHistoryByParam empty phones: paramNum=%s mainId=%s", paramNum, mainID)
+			return []dto.WorkbenchCallHistoryItem{}, 0, nil
+		}
+		logger.Infof(ctx, "GetCallHistoryByParam empty phones, fallback mainId: paramNum=%s mainId=%s", paramNum, mainID)
+		useMainID = true
 	}
 	// 仅保留正常手机号（11位，1开头，第二位3-9）。
 	phones = filterValidMobilePhones(phones)
 	if len(phones) == 0 {
-		logger.Infof(ctx, "GetCallHistoryByParam no valid phones after filter: paramNum=%s mainId=%s", paramNum, mainID)
-		return []dto.WorkbenchCallHistoryItem{}, 0, nil
+		if mainID == "" {
+			logger.Infof(ctx, "GetCallHistoryByParam no valid phones after filter: paramNum=%s mainId=%s", paramNum, mainID)
+			return []dto.WorkbenchCallHistoryItem{}, 0, nil
+		}
+		logger.Infof(ctx, "GetCallHistoryByParam no valid phones after filter, fallback mainId: paramNum=%s mainId=%s", paramNum, mainID)
+		useMainID = true
 	}
 
 	var calls []model.TaskCall
