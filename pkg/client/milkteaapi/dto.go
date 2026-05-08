@@ -381,6 +381,7 @@ type CreateUserRequest struct {
 	Role        MilkTeaRole `json:"role"`
 	KefuLevel   int         `json:"kefu_level"`
 	Pages       []int       `json:"pages"`
+	IsValid     int         `json:"is_valid"` // 是否可用
 }
 
 // CreateUserResponse 创建用户响应
@@ -437,6 +438,7 @@ type EditUserRequest struct {
 	Role        MilkTeaRole `json:"role"`
 	KefuLevel   int         `json:"kefu_level"`
 	Pages       []int       `json:"pages"`
+	IsValid     int         `json:"is_valid"` // 是否可用
 }
 
 // EditUserResponse 更新用户响应
