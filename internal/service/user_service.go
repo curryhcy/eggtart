@@ -452,7 +452,7 @@ func (s *userService) syncToMilkTeaWithToken(ctx context.Context, userID uint, r
 		Role:        milkteaapi.MilkTeaRoleCustomerService,
 		KefuLevel:   req.KefuLevel,
 		Pages:       []int{195, 205, 220, 207},
-		IsValid:     1,
+		IsValid:     true,
 	}); err != nil {
 		_ = s.getRepo().Delete(ctx, userID)
 		return fmt.Errorf("同步奶茶失败: %w", err)
@@ -698,7 +698,7 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 			Role:        milkteaapi.MilkTeaRoleCustomerService,
 			KefuLevel:   kefuLevel,
 			Pages:       []int{195, 205, 220, 207},
-			IsValid:     1,
+			IsValid:     true,
 		}); err != nil {
 			return fmt.Errorf("同步奶茶失败(创建): %w", err)
 		}
@@ -764,7 +764,7 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 		Email:       req.Email,
 		Role:        milkteaapi.MilkTeaRoleCustomerService,
 		KefuLevel:   kefuLevel,
-		IsValid:     1,
+		IsValid:     true,
 		Pages:       []int{195, 205, 220, 207},
 	}); err != nil {
 		return fmt.Errorf("同步奶茶失败(更新): %w", err)
@@ -1074,7 +1074,7 @@ func (s *userService) syncMilkTeaThenCreateLocal(ctx context.Context, items []*d
 			Role:        milkteaapi.MilkTeaRoleCustomerService,
 			KefuLevel:   req.KefuLevel,
 			Pages:       []int{195, 205, 220, 207},
-			IsValid:     1,
+			IsValid:     true,
 		}
 	}
 
