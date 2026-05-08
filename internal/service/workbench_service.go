@@ -860,33 +860,35 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 }
 
 // filterProvidedPhones 规则：如果结果中存在非手机号，则剔除所有手机号，仅返回非手机号。
-//func filterProvidedPhones(phones []string) []string {
-//	if len(phones) == 0 {
-//		return phones
-//	}
-//	hasNonMobile := false
-//	for _, p := range phones {
-//		if !isMobilePhone(strings.TrimSpace(p)) {
-//			hasNonMobile = true
-//			break
+//
+//	func filterProvidedPhones(phones []string) []string {
+//		if len(phones) == 0 {
+//			return phones
 //		}
-//	}
-//	if !hasNonMobile {
-//		return phones
-//	}
-//	out := make([]string, 0, len(phones))
-//	for _, p := range phones {
-//		p = strings.TrimSpace(p)
-//		if p == "" {
-//			continue
+//		hasNonMobile := false
+//		for _, p := range phones {
+//			if !isMobilePhone(strings.TrimSpace(p)) {
+//				hasNonMobile = true
+//				break
+//			}
 //		}
-//		if !isMobilePhone(p) {
-//			out = append(out, p)
+//		if !hasNonMobile {
+//			return phones
 //		}
+//		out := make([]string, 0, len(phones))
+//		for _, p := range phones {
+//			p = strings.TrimSpace(p)
+//			if p == "" {
+//				continue
+//			}
+//			if !isMobilePhone(p) {
+//				out = append(out, p)
+//			}
+//		}
+//		return out
 //	}
-//	return out
-//}
-
+//
+//nolint:mnd
 func dedupIncomingPhonesFromAssociationRows(rows []model.CallPhoneAssociation) []string {
 	seen := make(map[string]struct{}, len(rows)*2)
 	out := make([]string, 0, len(rows)*2)
@@ -904,7 +906,6 @@ func dedupIncomingPhonesFromAssociationRows(rows []model.CallPhoneAssociation) [
 	for _, r := range rows {
 		add(r.IncomingPhone)
 		add(r.ProvidedPhone)
-
 	}
 	return out
 }

@@ -660,6 +660,8 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 }
 
 // syncMilkTeaOnUpdate 编辑用户时同步奶茶：未绑定则创建，已绑定则更新
+//
+//nolint:maintidx
 func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *model.User, req dto.UserUpdateRequest) error {
 	claims, err := utils.ParseClaimsFromContext(ctx)
 	if err != nil || claims == nil {
