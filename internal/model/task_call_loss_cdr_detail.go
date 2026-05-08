@@ -32,9 +32,9 @@ type TaskCallLossCdrDetail struct {
 	StatusResult string `json:"status_result" gorm:"column:status_result;type:varchar(64);comment:状态结果"`
 	StatusRobot  string `json:"status_robot" gorm:"column:status_robot;type:varchar(64);comment:机器人状态"`
 
-	HandleStatus  int    `json:"handle_status" gorm:"column:handle_status;comment:处理状态默认0待处理 1已处理"`
-	CallMissCount int    `json:"call_miss_count" gorm:"column:call_miss_count;comment:count"`
-	FollowMethod  string `json:"follow_method" gorm:"column:follow_method;type:varchar(64);comment:跟进方式"`
+	HandleStatus  int `json:"handle_status" gorm:"column:handle_status;comment:处理状态默认0待处理 1已处理"`
+	CallMissCount int `json:"call_miss_count" gorm:"column:call_miss_count;comment:count"`
+	//FollowMethod  string `json:"follow_method" gorm:"column:follow_method;type:varchar(64);comment:跟进方式"`
 
 	WebrtcCallID      string `json:"webrtc_call_id" gorm:"column:webrtc_call_id;type:varchar(128);comment:webrtc通话ID"`
 	RecordFile        string `json:"record_file" gorm:"column:record_file;type:varchar(512);comment:录音文件"`
