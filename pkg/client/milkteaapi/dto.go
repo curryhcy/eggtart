@@ -419,6 +419,7 @@ type IndexUserItem struct {
 	KefuLevel   int    `json:"kefu_level"`
 	Email       string `json:"email"`
 	PhoneNumber string `json:"phone_number"`
+	Pages       []int  `json:"pages"`
 }
 
 // PaginationInfo 分页信息
