@@ -211,7 +211,7 @@ func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentSt
 		}
 	}
 
-	if currentUser.DepartmentID == 1 {
+	if currentUser.DepartmentID == 1 && len(req.Cnos) == 0 {
 		queuesResp, err := s.ListQueues(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("list queues for agent status: %w", err)
