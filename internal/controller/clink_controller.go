@@ -68,7 +68,13 @@ func (cc *ClinkController) ListQueues(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取队列列表失败"))
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.ClinkListQueuesResponse{
+		RequestID: resp.RequestID,
+		List:      resp.Queues,
+		Page:      resp.PageNumber,
+		PageSize:  resp.PageSize,
+		Total:     resp.TotalCount,
+	}))
 }
 
 // GetQueueStatus 获取队列状态
