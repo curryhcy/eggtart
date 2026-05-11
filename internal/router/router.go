@@ -165,6 +165,8 @@ func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
 		users.GET("", ctrl.GetUsers)
 		users.GET("/simple", ctrl.GetUserSimpleList)
 		users.GET("/groupByQno", ctrl.GetUsersGroupByQno)
+		users.POST("/groupByDepartment", ctrl.GetUsersGroupByDepartment)
+		users.GET("/departments", ctrl.GetDepartmentsForUsers)
 		users.GET("/search", ctrl.Search)
 		users.GET("/:id", ctrl.GetUserByID)
 		users.POST("", ctrl.CreateUser)
@@ -218,6 +220,9 @@ func clinkRoutes(group *gin.RouterGroup, ctrl *controller.ClinkController) {
 		clinkcc.POST("/authToken", ctrl.GetAuthToken)
 		clinkcc.POST("/agentToken", ctrl.GetAgentToken)
 		clinkcc.GET("/listQueues", ctrl.ListQueues)
+		clinkcc.POST("/queueStatus", ctrl.GetQueueStatus)
+		clinkcc.POST("/statNewQueue", ctrl.GetStatNewQueue)
+		clinkcc.POST("/agentStatus", ctrl.GetAgentStatus)
 	}
 }
 

@@ -13,7 +13,12 @@ import (
 type UserRepository interface {
 	FindAll(ctx context.Context) ([]model.User, error)
 	FindByID(ctx context.Context, id uint) (*model.User, error)
+	// FindByIDs 根据ID批量查找未删除的用户
+	// FindByDepartmentIDs 根据部门ID批量查找未删除的用户
 	FindByIDs(ctx context.Context, ids []uint) ([]model.User, error)
+	FindByDepartmentIDs(ctx context.Context, departmentIDs []uint) ([]model.User, error)
+	FindIDsByDepartmentIDsPaged(ctx context.Context, departmentIDs []uint, offset, limit int) ([]uint, error)
+	CountByDepartmentIDs(ctx context.Context, departmentIDs []uint) (int64, error)
 	FindByUsername(ctx context.Context, username string) (*model.User, error)
 	FindByUsernames(ctx context.Context, usernames []string) ([]model.User, error)
 	Create(ctx context.Context, user *model.User) error
@@ -58,6 +63,15 @@ func (r *userRepository) FindByIDs(ctx context.Context, ids []uint) ([]model.Use
 		return users, nil
 	}
 	err := r.db.WithContext(ctx).Where("id IN ? AND is_deleted = ?", ids, 0).Find(&users).Error
+	return users, err
+}
+
+func (r *userRepository) FindByDepartmentIDs(ctx context.Context, departmentIDs []uint) ([]model.User, error) {
+	var users []model.User
+	if len(departmentIDs) == 0 {
+		return users, nil
+	}
+	err := r.db.WithContext(ctx).Where("department_id IN ? AND is_deleted = ?", departmentIDs, 0).Find(&users).Error
 	return users, err
 }
 
@@ -128,7 +142,35 @@ func (r *userRepository) FindAllByParams(ctx context.Context, req dto.UserReques
 	return users, total, err
 }
 
-// UpdateSyncToMilkTea 只更新 sync_to_milk_tea 字段
+// UpdateSyncToMilkTea 只更��� sync_to_milk_tea 字段
 func (r *userRepository) UpdateSyncToMilkTea(ctx context.Context, id uint, syncToMilkTea bool) error {
 	return r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Update("sync_to_milk_tea", syncToMilkTea).Error
+}
+
+func (r *userRepository) FindIDsByDepartmentIDsPaged(ctx context.Context, departmentIDs []uint, offset, limit int) ([]uint, error) {
+	ids := make([]uint, 0)
+	if len(departmentIDs) == 0 || limit <= 0 {
+		return ids, nil
+	}
+	err := r.db.WithContext(ctx).
+		Model(&model.User{}).
+		Select("id").
+		Where("department_id IN ? AND is_deleted = ?", departmentIDs, 0).
+		Order("id DESC").
+		Offset(offset).
+		Limit(limit).
+		Pluck("id", &ids).Error
+	return ids, err
+}
+
+func (r *userRepository) CountByDepartmentIDs(ctx context.Context, departmentIDs []uint) (int64, error) {
+	if len(departmentIDs) == 0 {
+		return 0, nil
+	}
+	var total int64
+	err := r.db.WithContext(ctx).
+		Model(&model.User{}).
+		Where("department_id IN ? AND is_deleted = ?", departmentIDs, 0).
+		Count(&total).Error
+	return total, err
 }

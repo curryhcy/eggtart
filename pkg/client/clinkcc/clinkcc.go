@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -131,13 +132,62 @@ func (c *Client) doPost(path string, bizBody any, respObj any) error {
 	return nil
 }
 
+func (c *Client) doPostWithValues(path string, reqValues url.Values, respObj any) error {
+	common := c.buildCommonParams(60) //nolint:mnd
+	// Do NOT merge reqValues into common; only send common in URL, reqValues in body
+	common.Set("Signature", c.sign(common, "POST", path))
+	fullUrl := c.BaseURL + path + "?" + common.Encode()
+
+	body := ""
+	if reqValues != nil {
+		body = reqValues.Encode()
+	}
+	log.Printf("[Clink][POST] url=%s body=%s", fullUrl, body)
+
+	req, err := http.NewRequest(http.MethodPost, fullUrl, strings.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := c.HttpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("http request failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	respBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+
+	log.Printf("[Clink][POST] response=%s", string(respBytes))
+	var errResp struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+		RequestId string `json:"requestId"`
+	}
+	if err := json.Unmarshal(respBytes, &errResp); err == nil && errResp.Error.Code != "" {
+		return &APIError{Code: errResp.Error.Code, Message: errResp.Error.Message, ReqID: errResp.RequestId}
+	}
+
+	if err := json.Unmarshal(respBytes, respObj); err != nil {
+		return err
+	}
+	return nil
+}
+
 // get调用
 func (c *Client) doGet(path string, reqObj any, respObj any) error {
-	// 1️⃣ 构建公共参数
-	common := c.buildCommonParams(60) //nolint:mnd
-
 	// 2️⃣ 结构体 -> url.Values
 	reqValues := structToValues(reqObj)
+	return c.doGetWithValues(path, reqValues, respObj)
+}
+
+func (c *Client) doGetWithValues(path string, reqValues url.Values, respObj any) error {
+	// 1️⃣ 构建公共参数
+	common := c.buildCommonParams(60) //nolint:mnd
 
 	// 3️⃣ 合并公共参数
 	for k, v := range reqValues {
@@ -199,7 +249,30 @@ func structToValues(reqObj any) url.Values {
 
 	// 转成 url.Values
 	for k, v := range m {
-		values.Set(k, fmt.Sprintf("%v", v)) // int, float, string 都能转换成 string
+		if v == nil {
+			continue
+		}
+		switch typed := v.(type) {
+		case []any:
+			if len(typed) == 0 {
+				continue
+			}
+			for _, item := range typed {
+				if item == nil {
+					continue
+				}
+				values.Add(k, fmt.Sprintf("%v", item))
+			}
+		case map[string]any:
+			if len(typed) == 0 {
+				continue
+			}
+			if b, err := json.Marshal(typed); err == nil {
+				values.Set(k, string(b))
+			}
+		default:
+			values.Set(k, fmt.Sprintf("%v", typed))
+		}
 	}
 
 	return values
@@ -244,6 +317,26 @@ func (c *Client) GetAgentToken(req *GetAgentTokenRequest) (*GetAgentTokenRespons
 func (c *Client) ListQueues() (*ListQueuesResponse, error) {
 	var resp ListQueuesResponse
 	if err := c.doGet("/cc/list_queues", nil, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// 获取队列状态
+func (c *Client) QueueStatus(req *QueueStatusRequest) (*QueueStatusResponse, error) {
+	var resp QueueStatusResponse
+	reqValues := buildQueueStatusValues(req)
+	if err := c.doGetWithValues("/cc/queue_status", reqValues, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// 新队列统计
+func (c *Client) StatNewQueue(req *StatNewQueueRequest) (*StatNewQueueResponse, error) {
+	var resp StatNewQueueResponse
+	reqValues := buildStatNewQueueValues(req)
+	if err := c.doPostWithValues("/cc/stat_new_queue", reqValues, &resp); err != nil {
 		return nil, err
 	}
 	return &resp, nil
@@ -302,4 +395,79 @@ func (c *Client) CdrObDetails(req *CdrObDetailsRequest) (*CdrObDetailsResponse, 
 		return nil, err
 	}
 	return &resp, nil
+}
+
+// 获取座席状态
+func (c *Client) AgentStatus(req *AgentStatusRequest) (*AgentStatusResponse, error) {
+	var resp AgentStatusResponse
+	reqValues := buildAgentStatusValues(req)
+	if err := c.doGetWithValues("/cc/agent_status", reqValues, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+func buildAgentStatusValues(req *AgentStatusRequest) url.Values {
+	values := url.Values{}
+	if req == nil {
+		return values
+	}
+	if len(req.Qnos) > 0 {
+		values.Set("qnos", strings.Join(req.Qnos, ","))
+	}
+	if len(req.Cnos) > 0 {
+		values.Set("cnos", strings.Join(req.Cnos, ","))
+	}
+	if len(req.AgentStatus) > 0 {
+		values.Set("agentStatus", strings.Join(req.AgentStatus, ","))
+	}
+	if len(req.AgentStatusDetails) > 0 {
+		values.Set("agentStatusDetails", strings.Join(req.AgentStatusDetails, ","))
+	}
+	if len(req.PauseTypes) > 0 {
+		parts := make([]string, 0, len(req.PauseTypes))
+		for _, v := range req.PauseTypes {
+			parts = append(parts, strconv.Itoa(v))
+		}
+		values.Set("pauseTypes", strings.Join(parts, ","))
+	}
+	if req.Offset != nil {
+		values.Set("offset", strconv.Itoa(*req.Offset))
+	}
+	if req.Limit != nil {
+		values.Set("limit", strconv.Itoa(*req.Limit))
+	}
+	return values
+}
+
+func buildQueueStatusValues(req *QueueStatusRequest) url.Values {
+	values := url.Values{}
+	if req == nil {
+		return values
+	}
+	if len(req.Qnos) > 0 {
+		values.Set("qnos", strings.Join(req.Qnos, ","))
+	}
+	if req.StatusScope != nil && *req.StatusScope != "" {
+		values.Set("statusScope", *req.StatusScope)
+	}
+	return values
+}
+
+func buildStatNewQueueValues(req *StatNewQueueRequest) url.Values {
+	values := url.Values{}
+	if req == nil {
+		return values
+	}
+	if req.Date != "" {
+		values.Set("date", req.Date)
+	}
+	if len(req.Cnos) > 0 {
+		values.Set("cnos", strings.Join(req.Cnos, ","))
+	}
+	if req.StatisticMethod != nil {
+		values.Set("statisticMethod", strconv.Itoa(*req.StatisticMethod))
+	}
+	// Only encode date and cnos fields for stat_client
+	return values
 }

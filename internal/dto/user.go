@@ -135,6 +135,27 @@ type UserGroupByQnoResp struct {
 	List []UserGroupByQnoGroup `json:"list"`
 }
 
+type UserGroupByDepartmentRequest struct {
+	DepartmentIDs []uint `json:"departmentIds"`
+}
+
+type UserGroupByDepartmentItem struct {
+	ID       uint   `json:"id"`
+	Cno      string `json:"cno"`
+	Username string `json:"username"`
+	Nickname string `json:"nickname"`
+}
+
+type UserGroupByDepartmentGroup struct {
+	DepartmentID   uint                        `json:"departmentId"`
+	DepartmentName string                      `json:"departmentName"`
+	Users          []UserGroupByDepartmentItem `json:"users"`
+}
+
+type UserGroupByDepartmentResp struct {
+	List []UserGroupByDepartmentGroup `json:"list"`
+}
+
 type UserResetPasswordResponse struct {
 	UserID        uint   `json:"userId"`
 	Phone         string `json:"phone"`

@@ -115,6 +115,16 @@ type ListClientsResponse struct {
 	Clients   []ClientInfo `json:"clients"` // 座席列表
 }
 
+// 新队列统计
+type StatNewQueueRequest struct {
+	Date            string   `json:"date"`
+	DateEnd         string   `json:"dateEnd,omitempty"`
+	StatisticMethod *int     `json:"statisticMethod,omitempty"`
+	Cnos            []string `json:"cnos,omitempty"`
+}
+
+type StatNewQueueResponse map[string]any
+
 // 获取authToken请求参数
 type GetAuthTokenRequest struct {
 	Username string `json:"username"` // 座席用户名
@@ -154,6 +164,68 @@ type Queue struct {
 	OmniClientNum int    `json:"omniClientNum"`
 	CallClientNum int    `json:"callClientNum"`
 	ChatClientNum int    `json:"chatClientNum"`
+}
+
+// 查询队列状态
+type QueueStatusRequest struct {
+	Qnos        []string `json:"qnos,omitempty"`
+	StatusScope *string  `json:"statusScope,omitempty"`
+}
+
+type QueueStatusResponse struct {
+	QueueStatus []QueueStatusItem `json:"queueStatus"`
+	RequestID   string            `json:"requestId"`
+}
+
+type QueueStatusItem struct {
+	Qno          string                 `json:"qno"`
+	Qname        string                 `json:"qname"`
+	QueueParams  *QueueParams           `json:"queueParams"`
+	AgentStatus  []QueueAgentStatusItem `json:"agentStatus"`
+	QueueEntries []QueueEntry           `json:"queueEntries"`
+}
+
+type QueueParams struct {
+	MaxWait          *int   `json:"maxWait"`
+	AvailableCount   *int   `json:"availableCount"`
+	IdleCount        *int   `json:"idleCount"`
+	Completed        *int   `json:"completed"`
+	Abandoned        *int   `json:"abandoned"`
+	Calls            *int   `json:"calls"`
+	ServiceLevel     *int   `json:"serviceLevel"`
+	ServiceLevelPerf string `json:"serviceLevelPerf"`
+	Weight           *int   `json:"weight"`
+	Strategy         *int   `json:"strategy"`
+	QueueTimeout     *int   `json:"queueTimeout"`
+	MemberTimeout    *int   `json:"memberTimeout"`
+}
+
+type QueueAgentStatusItem struct {
+	Cno                   string         `json:"cno"`
+	ClientName            string         `json:"clientName"`
+	BindType              *int           `json:"bindType"`
+	BindTel               string         `json:"bindTel"`
+	CustomerNumber        string         `json:"customerNumber"`
+	CustomerNumberEncrypt FlexibleString `json:"customerNumberEncrypt"`
+	PauseType             *int           `json:"pauseType"`
+	PauseDescription      string         `json:"pauseDescription"`
+	AgentStatus           string         `json:"agentStatus"`
+	IncomingCallCount     *int           `json:"incomingCallCount"`
+	BridgeCallCount       *int           `json:"bridgeCallCount"`
+	StateDuration         FlexibleInt64  `json:"stateDuration"`
+	LoginDuration         FlexibleInt64  `json:"loginDuration"`
+}
+
+type QueueEntry struct {
+	UniqueID              string         `json:"uniqueId"`
+	CustomerNumber        string         `json:"customerNumber"`
+	CustomerNumberEncrypt FlexibleString `json:"customerNumberEncrypt"`
+	StartTime             FlexibleInt64  `json:"startTime"`
+	JoinTime              FlexibleInt64  `json:"joinTime"`
+	WaitTime              FlexibleInt64  `json:"waitTime"`
+	Priority              *int           `json:"priority"`
+	Overflow              *int           `json:"overflow"`
+	Position              *int           `json:"position"`
 }
 
 // 新增话机
@@ -311,4 +383,62 @@ type Investigation struct {
 	// 根据实际返回结构补充字段
 	Score   int    `json:"score,omitempty"`
 	Comment string `json:"comment,omitempty"`
+}
+
+type AgentStatusRequest struct {
+	Qnos               []string `json:"qnos,omitempty"`
+	Cnos               []string `json:"cnos,omitempty"`
+	AgentStatus        []string `json:"agentStatus,omitempty"`
+	AgentStatusDetails []string `json:"agentStatusDetails,omitempty"`
+	PauseTypes         []int    `json:"pauseTypes,omitempty"`
+	Offset             *int     `json:"offset,omitempty"`
+	Limit              *int     `json:"limit,omitempty"`
+}
+
+type AgentStatusResponse struct {
+	RequestID   string            `json:"requestId"`
+	AgentStatus []AgentStatusItem `json:"agentStatus"`
+	PageNumber  int               `json:"pageNumber"`
+	PageSize    int               `json:"pageSize"`
+	TotalCount  int               `json:"totalCount"`
+}
+
+// AgentStatusItem 座席状态详情
+type AgentStatusItem struct {
+	Cno                       string            `json:"cno"`
+	ClientName                string            `json:"clientName"`
+	BindType                  *int              `json:"bindType"`
+	BindTel                   string            `json:"bindTel"`
+	CustomerNumber            string            `json:"customerNumber"`
+	CustomerNumberEncrypt     string            `json:"customerNumberEncrypt"`
+	PauseType                 *int              `json:"pauseType"`
+	PauseDescription          string            `json:"pauseDescription"`
+	AgentStatus               string            `json:"agentStatus"`
+	CustomerStatus            string            `json:"customerStatus"`
+	AgentStatusDetail         string            `json:"agentStatusDetail"`
+	IdleTimeOut               *int              `json:"idleTimeOut"`
+	IncomingCallCount         *int              `json:"incomingCallCount"`
+	QueueIncomingCallCount    *int              `json:"queueIncomingCallCount"`
+	BridgeCallCount           *int              `json:"bridgeCallCount"`
+	StateDuration             FlexibleInt64     `json:"stateDuration"`
+	LoginDuration             FlexibleInt64     `json:"loginDuration"`
+	IbAnsweredRingingDuration FlexibleInt64     `json:"ibAnsweredRingingDuration"`
+	Code                      string            `json:"code"`
+	QueueInfo                 string            `json:"queueInfo"`
+	Queues                    string            `json:"queues"`
+	ObCallCount               *int              `json:"obCallCount"`
+	ObClientUnbridgeCount     *int              `json:"obClientUnbridgeCount"`
+	ObCustomerBridgeCount     *int              `json:"obCustomerBridgeCount"`
+	ObCustomerUnbridgeCount   *int              `json:"obCustomerUnbridgeCount"`
+	ObBridgeRate              *float64          `json:"obBridgeRate"`
+	ObBridgeDuration          FlexibleInt64     `json:"obBridgeDuration"`
+	ObAvgBridgeDuration       FlexibleInt64     `json:"obAvgBridgeDuration"`
+	TagNames                  []string          `json:"tagNames"`
+	IbClientAnsweredCount     *int              `json:"ibClientAnsweredCount"`
+	IbClientUnansweredCount   *int              `json:"ibClientUnansweredCount"`
+	QuickUnlinkCount          *int              `json:"quickUnlinkCount"`
+	IbClientTotalCount        *int              `json:"ibClientTotalCount"`
+	IbClientAnsweredRate      *float64          `json:"ibClientAnsweredRate"`
+	PredictToCall             *int              `json:"predictToCall"`
+	QueuesMap                 map[string]string `json:"queuesMap"`
 }

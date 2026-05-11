@@ -13,12 +13,14 @@ import (
 )
 
 type UserController struct {
-	userService service.UserService
+	userService       service.UserService
+	departmentService service.DepartmentService
 }
 
 func NewUserController() *UserController {
 	return &UserController{
-		userService: service.GetUserService(),
+		userService:       service.GetUserService(),
+		departmentService: service.GetDepartmentService(),
 	}
 }
 
@@ -276,4 +278,85 @@ func (c *UserController) BatchImportUsers(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetUsersGroupByDepartment 按部门分组查询用户
+func (c *UserController) GetUsersGroupByDepartment(ctx *gin.Context) {
+	var req dto.UserGroupByDepartmentRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	resp, err := c.userService.GetUsersGroupByDepartment(ctx.Request.Context(), req)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "按部门分组查询用户失败"))
+		return
+	}
+
+	for gi := range resp.List {
+		for ui := range resp.List[gi].Users {
+			resp.List[gi].Users[ui].Cno = fmt.Sprintf("%04d", resp.List[gi].Users[ui].ID)
+		}
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetDepartmentsForUsers 获取全部部门（用户侧使用）
+// @Summary 获取全部部门
+// @Tags 用户管理
+// @Produce json
+// @Success 200 {object} dto.Response
+// @Router /api/v1/users/departments [get]
+func (c *UserController) GetDepartmentsForUsers(ctx *gin.Context) {
+	userIDValue, exists := ctx.Get("user_id")
+	if !exists {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "未登录"))
+		return
+	}
+
+	userID, ok := userIDValue.(uint)
+	if !ok {
+		logger.Errorf(ctx, "invalid user_id type in context")
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "未登录"))
+		return
+	}
+
+	currentUser, err := c.userService.FindByID(ctx.Request.Context(), userID)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeNotFound, "用户不存在"))
+		return
+	}
+	if currentUser.DepartmentID == 0 {
+		ctx.JSON(http.StatusOK, dto.SuccessResponse([]dto.DepartmentResponse{}))
+		return
+	}
+
+	departments, err := c.departmentService.FindAll(ctx.Request.Context())
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取部门列表失败"))
+		return
+	}
+
+	filtered := findDepartmentSubTree(departments, currentUser.DepartmentID)
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(filtered))
+}
+
+func findDepartmentSubTree(departments []dto.DepartmentResponse, departmentID uint) []dto.DepartmentResponse {
+	for _, department := range departments {
+		if department.ID == departmentID {
+			return []dto.DepartmentResponse{department}
+		}
+		if len(department.Children) == 0 {
+			continue
+		}
+		if childTree := findDepartmentSubTree(department.Children, departmentID); len(childTree) > 0 {
+			return childTree
+		}
+	}
+	return []dto.DepartmentResponse{}
 }

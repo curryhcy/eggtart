@@ -47,6 +47,11 @@ type UserService interface {
 	GetAll(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, int64, error)
 	GetSimpleList(ctx context.Context) ([]dto.UserSimpleItem, error)
 	GetUsersGroupByQno(ctx context.Context) (*dto.UserGroupByQnoResp, error)
+	GetUsersGroupByDepartment(ctx context.Context, req dto.UserGroupByDepartmentRequest) (*dto.UserGroupByDepartmentResp, error)
+	// 获取指定部门ID列表下的用户ID，支持分页（用于坐席状态查询等场景）
+	GetUserIDsByDepartments(ctx context.Context, departmentIDs []uint, pageNum, pageSize int) ([]uint, error)
+	GetUserIDsByDepartmentsAll(ctx context.Context, departmentIDs []uint) ([]uint, error)
+	GetUserCountByDepartments(ctx context.Context, departmentIDs []uint) (int64, error)
 	GetByID(ctx context.Context, id uint) (*model.User, error)
 	FindByID(ctx context.Context, id uint) (*model.User, error)
 	FindByUsername(ctx context.Context, username string) (*model.User, error)
@@ -63,7 +68,7 @@ type UserService interface {
 	Search(ctx context.Context, req dto.UserSearchReq) (*dto.PageResp[dto.UserSearchItem], error)
 	// 批量导入创建用户
 	BatchCreate(ctx context.Context, items []dto.UserBatchImportItem) (*dto.UserBatchImportResponse, error)
-	// 从 Excel 文件批量导入创建用户
+	// 从 Excel 文件批量导入创建用��
 	BatchImportFromExcel(ctx context.Context, reader io.Reader) (*dto.UserBatchImportResponse, error)
 }
 
@@ -269,6 +274,37 @@ func (s *userService) collectDepartmentIDs(ctx context.Context, rootDepartmentID
 	return result, nil
 }
 
+// GetUserIDsByDepartments 获取指定部门ID列表下的用户ID，支持分页（用于坐席状态查询等场景）
+func (s *userService) GetUserIDsByDepartments(ctx context.Context, departmentIDs []uint, pageNum, pageSize int) ([]uint, error) {
+	s.getRepo()
+	if pageNum < 1 {
+		pageNum = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+	offset := (pageNum - 1) * pageSize
+	return s.repo.FindIDsByDepartmentIDsPaged(ctx, departmentIDs, offset, pageSize)
+}
+
+func (s *userService) GetUserIDsByDepartmentsAll(ctx context.Context, departmentIDs []uint) ([]uint, error) {
+	s.getRepo()
+	users, err := s.repo.FindByDepartmentIDs(ctx, departmentIDs)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uint, 0, len(users))
+	for _, user := range users {
+		ids = append(ids, user.ID)
+	}
+	return ids, nil
+}
+
+func (s *userService) GetUserCountByDepartments(ctx context.Context, departmentIDs []uint) (int64, error) {
+	s.getRepo()
+	return s.repo.CountByDepartmentIDs(ctx, departmentIDs)
+}
+
 // GetSimpleList 获取所有用户（简洁版）
 func (s *userService) GetSimpleList(ctx context.Context) ([]dto.UserSimpleItem, error) {
 	users, err := s.getRepo().FindAll(ctx)
@@ -340,6 +376,54 @@ func containsString(values []string, target string) bool {
 		}
 	}
 	return false
+}
+
+// Group users by department
+func (s *userService) GetUsersGroupByDepartment(ctx context.Context, req dto.UserGroupByDepartmentRequest) (*dto.UserGroupByDepartmentResp, error) {
+	s.getRepo()
+	departments, err := s.departmentRepo.FindAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	allowed := map[uint]struct{}{}
+	if len(req.DepartmentIDs) > 0 {
+		for _, id := range req.DepartmentIDs {
+			allowed[id] = struct{}{}
+		}
+	}
+	filteredDepartments := make([]model.Department, 0, len(departments))
+	departmentIDs := make([]uint, 0, len(departments))
+	for _, dept := range departments {
+		if len(allowed) > 0 {
+			if _, ok := allowed[dept.ID]; !ok {
+				continue
+			}
+		}
+		filteredDepartments = append(filteredDepartments, dept)
+		departmentIDs = append(departmentIDs, dept.ID)
+	}
+	users, err := s.repo.FindByDepartmentIDs(ctx, departmentIDs)
+	if err != nil {
+		return nil, err
+	}
+	usersByDepartment := make(map[uint][]dto.UserGroupByDepartmentItem, len(departmentIDs))
+	for _, user := range users {
+		usersByDepartment[user.DepartmentID] = append(usersByDepartment[user.DepartmentID], dto.UserGroupByDepartmentItem{
+			ID:       user.ID,
+			Cno:      fmt.Sprintf("%04d", user.ID),
+			Username: user.Username,
+			Nickname: user.Nickname,
+		})
+	}
+	groups := make([]dto.UserGroupByDepartmentGroup, 0, len(filteredDepartments))
+	for _, dept := range filteredDepartments {
+		groups = append(groups, dto.UserGroupByDepartmentGroup{
+			DepartmentID:   dept.ID,
+			DepartmentName: dept.Name,
+			Users:          usersByDepartment[dept.ID],
+		})
+	}
+	return &dto.UserGroupByDepartmentResp{List: groups}, nil
 }
 
 // GetByID 根据ID获取用户
