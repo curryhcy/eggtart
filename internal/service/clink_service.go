@@ -200,9 +200,25 @@ func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentSt
 			TotalCount:  0,
 		}, nil
 	}
-
+	hasDepartmentsFilter := len(req.Departments) > 0
 	deptIDs := []uint{currentUser.DepartmentID}
-	useDeptCount := currentUser.DepartmentID != 1
+	if hasDepartmentsFilter {
+		deptIDs = make([]uint, 0, len(req.Departments))
+		for _, id := range req.Departments {
+			if id > 0 {
+				deptIDs = append(deptIDs, uint(id))
+			}
+		}
+		if len(deptIDs) == 0 {
+			return &dto.AgentStatusResponse{
+				AgentStatus: []dto.AgentStatusItem{},
+				PageNumber:  pageNum,
+				PageSize:    pageSize,
+				TotalCount:  0,
+			}, nil
+		}
+	}
+	useDeptCount := hasDepartmentsFilter || currentUser.DepartmentID != 1
 	deptTotalCount := int64(0)
 	if useDeptCount {
 		deptTotalCount, err = userService.GetUserCountByDepartments(ctx, deptIDs)
@@ -211,7 +227,28 @@ func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentSt
 		}
 	}
 
-	if currentUser.DepartmentID == 1 && len(req.Cnos) == 0 {
+	if hasDepartmentsFilter {
+		if len(req.Cnos) == 0 {
+			userIDs, err := userService.GetUserIDsByDepartmentsAll(ctx, deptIDs)
+			if err != nil {
+				return nil, fmt.Errorf("list users for agent status by department: %w", err)
+			}
+			if len(userIDs) == 0 {
+				return &dto.AgentStatusResponse{
+					AgentStatus: []dto.AgentStatusItem{},
+					PageNumber:  pageNum,
+					PageSize:    pageSize,
+					TotalCount:  int(deptTotalCount),
+				}, nil
+			}
+			cnos := make([]string, 0, len(userIDs))
+			for _, id := range userIDs {
+				cnos = append(cnos, fmt.Sprintf("%04d", id))
+			}
+			req.Cnos = cnos
+		}
+		req.Qnos = nil
+	} else if currentUser.DepartmentID == 1 && len(req.Cnos) == 0 {
 		queuesResp, err := s.ListQueues(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("list queues for agent status: %w", err)
