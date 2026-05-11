@@ -99,6 +99,23 @@ type WorkbenchInsuranceIndexResponse struct {
 	PageSize int              `json:"pageSize"`
 }
 
+// WorkbenchIndustryQueryRequest 行业信息查询请求
+type WorkbenchIndustryQueryRequest struct {
+	Phone string `json:"phone"`
+}
+
+// WorkbenchIndustryQueryResponse 行业信息查询响应
+type WorkbenchIndustryQueryResponse struct {
+	IndustryRiskGrade     string `json:"industry_risk_grade"`
+	IndCate1              string `json:"ind_cate1"`
+	IndCate1Name          string `json:"ind_cate1_name"`
+	IndCate2              string `json:"ind_cate2"`
+	IndCate2Name          string `json:"ind_cate2_name"`
+	BusType               string `json:"bus_type"`
+	BusTypeName           string `json:"bus_type_name"`
+	OccupationalRiskGrade string `json:"occupational_risk_grade"`
+}
+
 // WorkbenchCallHistoryRequest 按 callId 或手机号查询该手机号通话历史
 // paramNum: 可能是 callId，也可能是手机号
 // mainId: 当 paramNum 不是手机号时，直接使用 mainId 查询

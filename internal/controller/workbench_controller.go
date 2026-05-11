@@ -274,6 +274,41 @@ func (c *WorkbenchController) GetInsurancePolicies(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetIndustryByPhone POST /api/v1/workbench/industryQuery
+// 请求体: {"phone":"15226686135"}
+func (c *WorkbenchController) GetIndustryByPhone(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchIndustryQueryRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "GetIndustryByPhone 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "请求参数错误"))
+		return
+	}
+	req.Phone = strings.TrimSpace(req.Phone)
+	if req.Phone == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "phone 不能为空"))
+		return
+	}
+
+	resp, err := c.service.GetIndustryByPhone(ctx, req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetIndustryByPhone service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询行业信息失败"))
+		return
+	}
+	if resp == nil {
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetCallHistoryByParam POST /api/v1/workbench/callHistory
 // 请求体: {"paramNum":"callId或手机号","page":1,"pageSize":10}
 func (c *WorkbenchController) GetCallHistoryByParam(ctx *gin.Context) {

@@ -22,10 +22,10 @@ type ClinkAgentStatusQuery struct {
 // AgentStatusResponse 座席状态响应。
 type AgentStatusResponse struct {
 	RequestID   string            `json:"requestId"`
-	AgentStatus []AgentStatusItem `json:"agentStatus"`
-	PageNumber  int               `json:"pageNumber"`
+	AgentStatus []AgentStatusItem `json:"list"`
+	PageNumber  int               `json:"page"`
 	PageSize    int               `json:"pageSize"`
-	TotalCount  int               `json:"totalCount"`
+	TotalCount  int               `json:"total"`
 }
 
 // AgentStatusItem 座席状态详情，附带匹配到的用户信息。

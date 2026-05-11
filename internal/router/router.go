@@ -245,6 +245,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/callDataPage/export", ctrl.ExportCallDataPage)
 		workbench.POST("/paymentOrders", ctrl.GetPaymentOrders)
 		workbench.POST("/insurancePolicies", ctrl.GetInsurancePolicies)
+		workbench.POST("/industryQuery", ctrl.GetIndustryByPhone)
 		workbench.POST("/callHistory", ctrl.GetCallHistoryByParam)
 		workbench.POST("/recordFileUrl", ctrl.GetRecordURLByMainID)
 		workbench.POST("/callDetail", ctrl.GetCallDetailByMainID)

@@ -20,6 +20,7 @@ const (
 	defaultGetCustomerRiskPath              = "/api/vip/insurance/get_customer_risk"
 	defaultGetCustomerRiskV2Path            = "/api/vip/insurance/get_customer_risk_v2"
 	defaultGetComplaintPath                 = "/api/vip/complaint/index"
+	defaultIndustryQueryPath                = "/api/vip/industry/query"
 	defaultFindPaymentsPath                 = "/api/vip/insurance/find_payments"
 	defaultInsuranceIndexPath               = "/api/vip/insurance/index"
 	defaultCustomerSMSPath                  = "/api/vip/sms_send_record/customer_sms_record"
@@ -176,6 +177,29 @@ func (c *Client) GetComplaintIndex(ctx context.Context, bearerToken, phone strin
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("get complaint info failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
+}
+
+// IndustryQuery 查询行业信息（按手机号）
+func (c *Client) IndustryQuery(ctx context.Context, bearerToken, phone string) (*IndustryQueryBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(phone) == "" {
+		return nil, errors.New("phone is required")
+	}
+
+	query := url.Values{}
+	query.Set("phone", strings.TrimSpace(phone))
+	pathWithQuery := defaultIndustryQueryPath + "?" + query.Encode()
+
+	var resp IndustryQueryResponse
+	if err := c.doGetJSON(ctx, pathWithQuery, bearerToken, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("industry query failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp.Body, nil
 }

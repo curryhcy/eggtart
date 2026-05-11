@@ -36,6 +36,7 @@ type WorkbenchService interface {
 	ExportCallDataPage(*gin.Context, dto.WorkbenchCallDataPageRequest, *utils.Claims) (string, []byte, error)
 	GetPaymentOrders(*gin.Context, dto.WorkbenchFindPaymentsRequest, *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error)
 	GetInsurancePolicies(*gin.Context, dto.WorkbenchInsuranceIndexRequest, *utils.Claims) (*dto.WorkbenchInsuranceIndexResponse, error)
+	GetIndustryByPhone(*gin.Context, dto.WorkbenchIndustryQueryRequest, *utils.Claims) (*dto.WorkbenchIndustryQueryResponse, error)
 	GetCustomerSMSRecords(*gin.Context, dto.WorkbenchCustomerSMSRecordRequest, *utils.Claims) (*dto.WorkbenchCustomerSMSRecordResponse, error)
 	SaveInsuranceBlockUser(*gin.Context, dto.WorkbenchInsuranceBlockUserSaveRequest, *utils.Claims) (*dto.WorkbenchInsuranceBlockUserSaveResponse, error)
 	GetSMSQuerySign(*gin.Context, dto.WorkbenchSMSQuerySignRequest, *utils.Claims) (*dto.WorkbenchSMSQuerySignResponse, error)
@@ -561,6 +562,63 @@ func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.Workbe
 		PageSize: pageSize,
 	}
 	return resp, nil
+}
+
+func (s *workbenchService) GetIndustryByPhone(ctx *gin.Context, req dto.WorkbenchIndustryQueryRequest, claims *utils.Claims) (*dto.WorkbenchIndustryQueryResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	phone := strings.TrimSpace(req.Phone)
+	if phone == "" {
+		return nil, errors.New("phone is required")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetIndustryByPhone 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetIndustryByPhone third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	body, err := client.IndustryQuery(requestCtx, loginBody.Token, phone)
+	if err != nil {
+		logger.Errorf(ctx, "GetIndustryByPhone third-party query failed: phone=%s err=%v", phone, err)
+		return nil, err
+	}
+	if body == nil {
+		return nil, nil //nolint:nilnil
+	}
+
+	return &dto.WorkbenchIndustryQueryResponse{
+		IndustryRiskGrade:     body.IndustryRiskGrade,
+		IndCate1:              body.IndCate1,
+		IndCate1Name:          body.IndCate1Name,
+		IndCate2:              body.IndCate2,
+		IndCate2Name:          body.IndCate2Name,
+		BusType:               body.BusType,
+		BusTypeName:           body.BusTypeName,
+		OccupationalRiskGrade: body.OccupationalRiskGrade,
+	}, nil
 }
 
 //nolint:maintidx

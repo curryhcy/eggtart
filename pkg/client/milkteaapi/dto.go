@@ -238,6 +238,25 @@ type GetCustomerRiskV2Body struct {
 	TagName string `json:"tagName"`
 }
 
+// IndustryQueryResponse 行业信息查询响应
+type IndustryQueryResponse struct {
+	Code    int               `json:"code"`
+	Message string            `json:"message"`
+	Body    IndustryQueryBody `json:"body"`
+}
+
+// IndustryQueryBody 行业信息查询响应体
+type IndustryQueryBody struct {
+	IndustryRiskGrade     string `json:"industry_risk_grade"`
+	IndCate1              string `json:"ind_cate1"`
+	IndCate1Name          string `json:"ind_cate1_name"`
+	IndCate2              string `json:"ind_cate2"`
+	IndCate2Name          string `json:"ind_cate2_name"`
+	BusType               string `json:"bus_type"`
+	BusTypeName           string `json:"bus_type_name"`
+	OccupationalRiskGrade string `json:"occupational_risk_grade"`
+}
+
 // QuerySignRequest 短信签名查询请求
 type QuerySignRequest struct {
 	ProductNo string `json:"product_no"`
