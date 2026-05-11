@@ -12,7 +12,7 @@ type ClinkAgentStatusQuery struct {
 	AgentStatusDetails []string `json:"agentStatusDetails"`
 	PauseTypes         []int    `json:"pauseTypes"`
 	Departments        []int    `json:"departments"`
-	PageNum            *int     `json:"pageNum"`
+	PageNum            *int     `json:"page"`
 	PageSize           *int     `json:"pageSize"`
 	Offset             *int     `json:"-"`
 	Limit              *int     `json:"-"`
