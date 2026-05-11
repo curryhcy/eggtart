@@ -985,8 +985,8 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	}
 	if req.Category1 != "" {
 		ticket.Category1 = req.Category1
-	}
-	if req.Category2 != "" {
+		ticket.Category2 = req.Category2
+	} else if req.Category2 != "" {
 		ticket.Category2 = req.Category2
 	}
 	if req.Remark != "" {
