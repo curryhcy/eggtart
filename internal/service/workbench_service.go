@@ -318,7 +318,6 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	if email == "" {
 		return nil, errors.New("current user email is empty")
 	}
-
 	client := milkteaapi.NewClient("", nil)
 	loginBody, err := client.Login(requestCtx, email)
 	if err != nil {
