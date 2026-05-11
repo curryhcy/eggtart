@@ -166,6 +166,7 @@ func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
 		users.GET("/simple", ctrl.GetUserSimpleList)
 		users.GET("/groupByQno", ctrl.GetUsersGroupByQno)
 		users.POST("/groupByDepartment", ctrl.GetUsersGroupByDepartment)
+		users.POST("/byDepartment", ctrl.GetUsersByDepartment)
 		users.GET("/departments", ctrl.GetDepartmentsForUsers)
 		users.GET("/search", ctrl.Search)
 		users.GET("/:id", ctrl.GetUserByID)

@@ -5,7 +5,9 @@ import (
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -283,11 +285,24 @@ func (c *UserController) BatchImportUsers(ctx *gin.Context) {
 // GetUsersGroupByDepartment 按部门分组查询用户
 func (c *UserController) GetUsersGroupByDepartment(ctx *gin.Context) {
 	var req dto.UserGroupByDepartmentRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
+	if err := ctx.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
 		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
+	userIDValue, exists := ctx.Get("user_id")
+	if !exists {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "未登录"))
+		return
+	}
+	userID, ok := userIDValue.(uint)
+	if !ok {
+		logger.Errorf(ctx, "invalid user_id type in context")
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "未登录"))
+		return
+	}
+	req.CurrentUserID = userID
+
 	resp, err := c.userService.GetUsersGroupByDepartment(ctx.Request.Context(), req)
 	if err != nil {
 		logger.Errorf(ctx, err.Error())
@@ -301,6 +316,39 @@ func (c *UserController) GetUsersGroupByDepartment(ctx *gin.Context) {
 		}
 	}
 
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetUsersByDepartment 按部门范围聚合查询用户（不分组）
+func (c *UserController) GetUsersByDepartment(ctx *gin.Context) {
+	var req dto.UserGroupByDepartmentRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	userIDValue, exists := ctx.Get("user_id")
+	if !exists {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "未登录"))
+		return
+	}
+	userID, ok := userIDValue.(uint)
+	if !ok {
+		logger.Errorf(ctx, "invalid user_id type in context")
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "未登录"))
+		return
+	}
+	req.CurrentUserID = userID
+
+	resp, err := c.userService.GetUsersByDepartment(ctx.Request.Context(), req)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "按部门查询用户失败"))
+		return
+	}
+	for i := range resp.List {
+		resp.List[i].Cno = fmt.Sprintf("%04d", resp.List[i].ID)
+	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 

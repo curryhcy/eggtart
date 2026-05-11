@@ -48,6 +48,7 @@ type UserService interface {
 	GetSimpleList(ctx context.Context) ([]dto.UserSimpleItem, error)
 	GetUsersGroupByQno(ctx context.Context) (*dto.UserGroupByQnoResp, error)
 	GetUsersGroupByDepartment(ctx context.Context, req dto.UserGroupByDepartmentRequest) (*dto.UserGroupByDepartmentResp, error)
+	GetUsersByDepartment(ctx context.Context, req dto.UserGroupByDepartmentRequest) (*dto.UserByDepartmentResp, error)
 	// 获取指定部门ID列表下的用户ID，支持分页（用于坐席状态查询等场景）
 	GetUserIDsByDepartments(ctx context.Context, departmentIDs []uint, pageNum, pageSize int) ([]uint, error)
 	GetUserIDsByDepartmentsAll(ctx context.Context, departmentIDs []uint) ([]uint, error)
@@ -381,6 +382,24 @@ func containsString(values []string, target string) bool {
 // Group users by department
 func (s *userService) GetUsersGroupByDepartment(ctx context.Context, req dto.UserGroupByDepartmentRequest) (*dto.UserGroupByDepartmentResp, error) {
 	s.getRepo()
+	if len(req.DepartmentIDs) == 0 {
+		if req.CurrentUserID == 0 {
+			return nil, fmt.Errorf("current user id is required")
+		}
+		currentUser, err := s.FindByID(ctx, req.CurrentUserID)
+		if err != nil {
+			return nil, err
+		}
+		if currentUser == nil || currentUser.DepartmentID == 0 {
+			return &dto.UserGroupByDepartmentResp{List: []dto.UserGroupByDepartmentGroup{}}, nil
+		}
+		departmentIDs, err := s.collectDepartmentIDs(ctx, currentUser.DepartmentID)
+		if err != nil {
+			return nil, err
+		}
+		req.DepartmentIDs = departmentIDs
+	}
+
 	departments, err := s.departmentRepo.FindAll(ctx)
 	if err != nil {
 		return nil, err
@@ -424,6 +443,18 @@ func (s *userService) GetUsersGroupByDepartment(ctx context.Context, req dto.Use
 		})
 	}
 	return &dto.UserGroupByDepartmentResp{List: groups}, nil
+}
+
+func (s *userService) GetUsersByDepartment(ctx context.Context, req dto.UserGroupByDepartmentRequest) (*dto.UserByDepartmentResp, error) {
+	grouped, err := s.GetUsersGroupByDepartment(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]dto.UserGroupByDepartmentItem, 0)
+	for _, group := range grouped.List {
+		items = append(items, group.Users...)
+	}
+	return &dto.UserByDepartmentResp{List: items}, nil
 }
 
 // GetByID 根据ID获取用户

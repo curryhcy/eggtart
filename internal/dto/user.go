@@ -137,6 +137,7 @@ type UserGroupByQnoResp struct {
 
 type UserGroupByDepartmentRequest struct {
 	DepartmentIDs []uint `json:"departmentIds"`
+	CurrentUserID uint   `json:"-"`
 }
 
 type UserGroupByDepartmentItem struct {
@@ -154,6 +155,10 @@ type UserGroupByDepartmentGroup struct {
 
 type UserGroupByDepartmentResp struct {
 	List []UserGroupByDepartmentGroup `json:"list"`
+}
+
+type UserByDepartmentResp struct {
+	List []UserGroupByDepartmentItem `json:"list"`
 }
 
 type UserResetPasswordResponse struct {

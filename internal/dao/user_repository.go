@@ -4,6 +4,8 @@ import (
 	"context"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
+	"strconv"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -21,6 +23,7 @@ type UserRepository interface {
 	CountByDepartmentIDs(ctx context.Context, departmentIDs []uint) (int64, error)
 	FindByUsername(ctx context.Context, username string) (*model.User, error)
 	FindByUsernames(ctx context.Context, usernames []string) ([]model.User, error)
+	FindByCnos(ctx context.Context, cnos []string) ([]model.User, error)
 	Create(ctx context.Context, user *model.User) error
 	Update(ctx context.Context, user *model.User) error
 	Delete(ctx context.Context, id uint) error
@@ -93,6 +96,12 @@ func (r *userRepository) FindByUsernames(ctx context.Context, usernames []string
 	}
 	err := r.db.WithContext(ctx).Where("username IN ? AND is_deleted = ?", usernames, 0).Find(&users).Error
 	return users, err
+}
+
+// FindByCnos 根据 cno 批量查找用户（未删除）。
+// 转换规则：4 位 cno 去掉前导 0 后即为 users.id，例如 0049 -> 49。
+func (r *userRepository) FindByCnos(ctx context.Context, cnos []string) ([]model.User, error) {
+	return r.FindByIDs(ctx, convertCnosToUserIDs(cnos))
 }
 
 // Create 创建用户
@@ -173,4 +182,30 @@ func (r *userRepository) CountByDepartmentIDs(ctx context.Context, departmentIDs
 		Where("department_id IN ? AND is_deleted = ?", departmentIDs, 0).
 		Count(&total).Error
 	return total, err
+}
+
+func convertCnosToUserIDs(cnos []string) []uint {
+	ids := make([]uint, 0, len(cnos))
+	seen := make(map[uint]struct{}, len(cnos))
+	for _, cno := range cnos {
+		trimmed := strings.TrimSpace(cno)
+		if trimmed == "" {
+			continue
+		}
+		trimmed = strings.TrimLeft(trimmed, "0")
+		if trimmed == "" {
+			continue
+		}
+		parsed, err := strconv.ParseUint(trimmed, 10, 64)
+		if err != nil || parsed == 0 {
+			continue
+		}
+		id := uint(parsed)
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	return ids
 }

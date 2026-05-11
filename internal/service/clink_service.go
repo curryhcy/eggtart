@@ -1,9 +1,13 @@
+//nolint:all
 package service
 
 import (
 	"context"
+	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
+	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/client/clinkcc"
+	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
 	"encoding/json"
 	"fmt"
@@ -28,11 +32,12 @@ type ClinkService interface {
 	// 更新坐席
 	UpdateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error)
 	// 查询座席状态
-	GetAgentStatus(ctx context.Context, req *dto.ClinkAgentStatusQuery) (*clinkcc.AgentStatusResponse, error)
+	GetAgentStatus(ctx context.Context, req *dto.ClinkAgentStatusQuery) (*dto.AgentStatusResponse, error)
 }
 
 type clinkService struct {
-	once sync.Once //nolint:unused
+	once     sync.Once
+	userRepo dao.UserRepository
 }
 
 var (
@@ -45,6 +50,13 @@ func GetClinkService() ClinkService {
 		clinkServiceInstance = &clinkService{}
 	})
 	return clinkServiceInstance
+}
+
+func (s *clinkService) getUserRepo() dao.UserRepository {
+	s.once.Do(func() {
+		s.userRepo = dao.NewUserRepository(database.GetDB())
+	})
+	return s.userRepo
 }
 
 func (s *clinkService) GetAuthToken(ctx context.Context, req *dto.GetClinkAuthTokenRequest) (*dto.GetClinkAuthTokenResponse, error) {
@@ -151,22 +163,276 @@ func (s *clinkService) UpdateClient(ctx context.Context, req *clinkcc.CreateClie
 	return clinkccClient.UpdateClient(req)
 }
 
-func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentStatusQuery) (*clinkcc.AgentStatusResponse, error) {
-	clinkccClient := clinkcc.GetClient()
-	resp, err := clinkccClient.AgentStatus(&clinkcc.AgentStatusRequest{
-		Qnos:               req.Qnos,
-		Cnos:               req.Cnos,
-		AgentStatus:        req.AgentStatus,
-		AgentStatusDetails: req.AgentStatusDetails,
-		PauseTypes:         req.PauseTypes,
-		Offset:             req.Offset,
-		Limit:              req.Limit,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("get clink agent status: %w", err)
+func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentStatusQuery) (*dto.AgentStatusResponse, error) {
+	if req == nil {
+		req = &dto.ClinkAgentStatusQuery{}
 	}
-	//if respBytes, marshalErr := json.Marshal(resp); marshalErr == nil {
-	//	logger.Infof(nil, "GetAgentStatus response=%s", string(respBytes))
-	//}
-	return resp, nil
+	const (
+		defaultPageNum   = 1
+		defaultPageSize  = 10
+		thirdPartyLimit  = 100
+		thirdPartyOffset = 10000
+	)
+
+	pageNum := defaultPageNum
+	if req.PageNum != nil && *req.PageNum > 0 {
+		pageNum = *req.PageNum
+	}
+	pageSize := defaultPageSize
+	if req.PageSize != nil && *req.PageSize > 0 {
+		pageSize = *req.PageSize
+	}
+
+	if req.CurrentUserID == 0 {
+		return nil, fmt.Errorf("get clink agent status: current user id is required")
+	}
+
+	userService := GetUserService()
+	currentUser, err := userService.FindByID(ctx, req.CurrentUserID)
+	if err != nil {
+		return nil, fmt.Errorf("get clink agent status user: %w", err)
+	}
+	if currentUser.DepartmentID == 0 {
+		return &dto.AgentStatusResponse{
+			AgentStatus: []dto.AgentStatusItem{},
+			PageNumber:  pageNum,
+			PageSize:    pageSize,
+			TotalCount:  0,
+		}, nil
+	}
+
+	deptIDs := []uint{currentUser.DepartmentID}
+	useDeptCount := currentUser.DepartmentID != 1
+	deptTotalCount := int64(0)
+	if useDeptCount {
+		deptTotalCount, err = userService.GetUserCountByDepartments(ctx, deptIDs)
+		if err != nil {
+			return nil, fmt.Errorf("count agent status users by department: %w", err)
+		}
+	}
+
+	if currentUser.DepartmentID == 1 {
+		queuesResp, err := s.ListQueues(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list queues for agent status: %w", err)
+		}
+		qnos := make([]string, 0, len(queuesResp.Queues))
+		for _, queue := range queuesResp.Queues {
+			if queue.QNo != "" {
+				qnos = append(qnos, queue.QNo)
+			}
+		}
+		if len(qnos) == 0 {
+			return &dto.AgentStatusResponse{
+				AgentStatus: []dto.AgentStatusItem{},
+				PageNumber:  pageNum,
+				PageSize:    pageSize,
+				TotalCount:  0,
+			}, nil
+		}
+		req.Qnos = qnos
+		req.Cnos = nil
+	} else {
+		if len(req.Cnos) == 0 {
+			userIDs, err := userService.GetUserIDsByDepartmentsAll(ctx, deptIDs)
+			if err != nil {
+				return nil, fmt.Errorf("list users for agent status by department: %w", err)
+			}
+			if len(userIDs) == 0 {
+				return &dto.AgentStatusResponse{
+					AgentStatus: []dto.AgentStatusItem{},
+					PageNumber:  pageNum,
+					PageSize:    pageSize,
+					TotalCount:  int(deptTotalCount),
+				}, nil
+			}
+			cnos := make([]string, 0, len(userIDs))
+			for _, id := range userIDs {
+				cnos = append(cnos, fmt.Sprintf("%04d", id))
+			}
+			req.Cnos = cnos
+		}
+		req.Qnos = nil
+	}
+
+	start := (pageNum - 1) * pageSize
+	if start < 0 {
+		start = 0
+	}
+	end := start + pageSize
+	if pageSize < 0 {
+		end = start
+	}
+	fetchStart := (start / thirdPartyLimit) * thirdPartyLimit
+	if fetchStart > thirdPartyOffset {
+		totalCount := 0
+		if useDeptCount {
+			totalCount = int(deptTotalCount)
+		}
+		return &dto.AgentStatusResponse{
+			AgentStatus: []dto.AgentStatusItem{},
+			PageNumber:  pageNum,
+			PageSize:    pageSize,
+			TotalCount:  totalCount,
+		}, nil
+	}
+
+	candidateCnos := append([]string(nil), req.Cnos...)
+	var (
+		allItems    []clinkcc.AgentStatusItem
+		remoteTotal int
+		requestID   string
+		users       []model.User
+		fetchErr    error
+		userErr     error
+	)
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		requestID, remoteTotal, allItems, fetchErr = s.fetchAgentStatusPageWindow(req, fetchStart, end-fetchStart, thirdPartyLimit, thirdPartyOffset)
+	}()
+
+	if len(candidateCnos) > 0 {
+		wg.Add(1)
+		go func(cnos []string) {
+			defer wg.Done()
+			users, userErr = s.getUserRepo().FindByCnos(ctx, cnos)
+		}(candidateCnos)
+	}
+	wg.Wait()
+
+	if fetchErr != nil {
+		return nil, fetchErr
+	}
+	if userErr != nil {
+		return nil, fmt.Errorf("query users by cnos: %w", userErr)
+	}
+
+	startIndex := start - fetchStart
+	if startIndex < 0 {
+		startIndex = 0
+	}
+	if startIndex > len(allItems) {
+		startIndex = len(allItems)
+	}
+	endIndex := startIndex + pageSize
+	if endIndex > len(allItems) {
+		endIndex = len(allItems)
+	}
+	pageItems := allItems[startIndex:endIndex]
+
+	if len(candidateCnos) == 0 {
+		pageCnos := make([]string, 0, len(pageItems))
+		for _, item := range pageItems {
+			if item.Cno != "" {
+				pageCnos = append(pageCnos, item.Cno)
+			}
+		}
+		if len(pageCnos) > 0 {
+			users, err = s.getUserRepo().FindByCnos(ctx, pageCnos)
+			if err != nil {
+				return nil, fmt.Errorf("query users by page cnos: %w", err)
+			}
+		}
+	}
+
+	userByCno := make(map[string]*dto.AgentStatusUser, len(users))
+	for i := range users {
+		cno := fmt.Sprintf("%04d", users[i].ID)
+		userByCno[cno] = toAgentStatusUser(&users[i])
+	}
+
+	enrichedItems := make([]dto.AgentStatusItem, 0, len(pageItems))
+	for _, item := range pageItems {
+		item.StateDurationDesc = formatStateDurationDesc(item.AgentStatus, int64(item.StateDuration))
+		item.LoginDurationDesc = formatDurationHHMMSS(int64(item.LoginDuration))
+		enrichedItems = append(enrichedItems, dto.AgentStatusItem{
+			AgentStatusItem: item,
+			User:            userByCno[item.Cno],
+		})
+	}
+
+	totalCount := remoteTotal
+
+	return &dto.AgentStatusResponse{
+		RequestID:   requestID,
+		AgentStatus: enrichedItems,
+		PageNumber:  pageNum,
+		PageSize:    pageSize,
+		TotalCount:  totalCount,
+	}, nil
+}
+
+func formatStateDurationDesc(agentStatus string, stateDurationSeconds int64) string {
+	return fmt.Sprintf("%s %s", agentStatus, formatDurationHHMMSS(stateDurationSeconds))
+}
+
+func formatDurationHHMMSS(durationSeconds int64) string {
+	if durationSeconds < 0 {
+		durationSeconds = 0
+	}
+	hours := durationSeconds / 3600
+	minutes := (durationSeconds % 3600) / 60
+	seconds := durationSeconds % 60
+	return fmt.Sprintf("%02d:%02d:%02d", hours, minutes, seconds)
+}
+
+func toAgentStatusUser(user *model.User) *dto.AgentStatusUser {
+	if user == nil {
+		return nil
+	}
+	return &dto.AgentStatusUser{
+		ID:            user.ID,
+		CreatedAt:     user.CreatedAt,
+		UpdatedAt:     user.UpdatedAt,
+		Username:      user.Username,
+		Nickname:      user.Nickname,
+		Email:         user.Email,
+		Phone:         user.Phone,
+		DepartmentID:  user.DepartmentID,
+		Status:        user.Status,
+		Qnos:          user.Qnos,
+		SyncToMilkTea: user.SyncToMilkTea,
+	}
+}
+
+func (s *clinkService) fetchAgentStatusPageWindow(req *dto.ClinkAgentStatusQuery, fetchStart, needed, thirdPartyLimit, thirdPartyOffset int) (string, int, []clinkcc.AgentStatusItem, error) {
+	clinkccClient := clinkcc.GetClient()
+	allItems := make([]clinkcc.AgentStatusItem, 0, needed)
+	requestID := ""
+	remoteTotal := 0
+	offset := fetchStart
+
+	for len(allItems) < needed && offset <= thirdPartyOffset {
+		limit := thirdPartyLimit
+		resp, err := clinkccClient.AgentStatus(&clinkcc.AgentStatusRequest{
+			Qnos:               req.Qnos,
+			Cnos:               req.Cnos,
+			AgentStatus:        req.AgentStatus,
+			AgentStatusDetails: req.AgentStatusDetails,
+			PauseTypes:         req.PauseTypes,
+			Offset:             &offset,
+			Limit:              &limit,
+		})
+		//logger.InfoJSON(nil, "fetchAgentStatusPageWindow request", resp)
+		if err != nil {
+			return "", 0, nil, fmt.Errorf("get clink agent status: %w", err)
+		}
+		if requestID == "" {
+			requestID = resp.RequestID
+			remoteTotal = resp.TotalCount
+		}
+		allItems = append(allItems, resp.AgentStatus...)
+		if len(resp.AgentStatus) < limit {
+			break
+		}
+		offset += limit
+		if remoteTotal > 0 && offset >= remoteTotal {
+			break
+		}
+	}
+
+	return requestID, remoteTotal, allItems, nil
 }

@@ -421,7 +421,9 @@ type AgentStatusItem struct {
 	QueueIncomingCallCount    *int              `json:"queueIncomingCallCount"`
 	BridgeCallCount           *int              `json:"bridgeCallCount"`
 	StateDuration             FlexibleInt64     `json:"stateDuration"`
+	StateDurationDesc         string            `json:"stateDurationDesc"`
 	LoginDuration             FlexibleInt64     `json:"loginDuration"`
+	LoginDurationDesc         string            `json:"loginDurationDesc"`
 	IbAnsweredRingingDuration FlexibleInt64     `json:"ibAnsweredRingingDuration"`
 	Code                      string            `json:"code"`
 	QueueInfo                 string            `json:"queueInfo"`
