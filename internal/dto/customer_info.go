@@ -14,7 +14,20 @@ type CustomerInfo struct {
 	HasKnowledgeOrder bool           `json:"hasKnowledgeOrder"`
 	PhoneLocation     string         `json:"phoneLocation"`
 	IDCardLocation    string         `json:"idCardLocation"`
+	IndustryInfo      *IndustryInfo  `json:"industryInfo,omitempty"`
 	ComplaintInfo     *ComplaintInfo `json:"complaintInfo,omitempty"`
+}
+
+// IndustryInfo 行业信息
+type IndustryInfo struct {
+	IndustryRiskGrade     string `json:"industry_risk_grade"`
+	IndCate1              string `json:"ind_cate1"`
+	IndCate1Name          string `json:"ind_cate1_name"`
+	IndCate2              string `json:"ind_cate2"`
+	IndCate2Name          string `json:"ind_cate2_name"`
+	BusType               string `json:"bus_type"`
+	BusTypeName           string `json:"bus_type_name"`
+	OccupationalRiskGrade string `json:"occupational_risk_grade"`
 }
 
 // ComplaintInfo 投诉信息

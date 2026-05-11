@@ -352,6 +352,7 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	customerLevel := ""
 	tagCode := ""
 	tagName := ""
+	var industryInfo *dto.IndustryInfo
 	if customerPhone != "" {
 		riskBody, riskErr := client.GetCustomerRiskV2(requestCtx, loginBody.Token, customerPhone)
 		if riskErr != nil {
@@ -360,6 +361,22 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 			tagCode = strings.TrimSpace(riskBody.TagCode)
 			tagName = strings.TrimSpace(riskBody.TagName)
 			customerLevel = tagCode
+		}
+
+		industryBody, industryErr := client.IndustryQuery(requestCtx, loginBody.Token, customerPhone)
+		if industryErr != nil {
+			logger.Errorf(ctx, "GetCustomerInfo industry query failed: phone=%s err=%v", customerPhone, industryErr)
+		} else if industryBody != nil {
+			industryInfo = &dto.IndustryInfo{
+				IndustryRiskGrade:     industryBody.IndustryRiskGrade,
+				IndCate1:              industryBody.IndCate1,
+				IndCate1Name:          industryBody.IndCate1Name,
+				IndCate2:              industryBody.IndCate2,
+				IndCate2Name:          industryBody.IndCate2Name,
+				BusType:               industryBody.BusType,
+				BusTypeName:           industryBody.BusTypeName,
+				OccupationalRiskGrade: industryBody.OccupationalRiskGrade,
+			}
 		}
 	}
 	// 投诉接口保持原逻辑
@@ -397,6 +414,7 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 		HasKnowledgeOrder: first.HasKnowledgeOrder,
 		PhoneLocation:     first.PhoneLocation,
 		IDCardLocation:    first.IDCardLocation,
+		IndustryInfo:      industryInfo,
 		ComplaintInfo:     complaintInfo,
 	}
 	return resp, nil
