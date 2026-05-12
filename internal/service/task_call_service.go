@@ -37,6 +37,7 @@ type TaskCallService interface {
 	AssignCallLossDetails(ctx context.Context, req dto.TaskCallLossAssignReq) (*dto.TaskCallLossAssignResp, error)
 	InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error
 	TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error
+	TiRealtimeTranscribeCallBackHandle(ctx context.Context, data req.TiRealtimeTranscribeCallBackReq, rawBody string) error
 	GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainId string) (*dto.IncomingCallNumberTrunkResp, error)
 	GetCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.DetailCdrIbResponse, error)
 	GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error)
@@ -646,6 +647,41 @@ func (s *taskCallService) TiChildCallBackHandle(ctx context.Context, data req.Ti
 	if err := s.repo.CreateTiChildCallBackRaw(ctx, row); err != nil {
 		return fmt.Errorf("保存子话单回调数据失败: %w", err)
 	}
+	return nil
+}
+
+func (s *taskCallService) TiRealtimeTranscribeCallBackHandle(ctx context.Context, data req.TiRealtimeTranscribeCallBackReq, rawBody string) error {
+	mainUniqueID := data.GetMainUniqueID()
+	if mainUniqueID == "" {
+		return fmt.Errorf("mainUniqueId 不能为空")
+	}
+
+	sentenceID := data.GetSentenceID()
+	if sentenceID == "" {
+		return fmt.Errorf("sentenceId 不能为空")
+	}
+
+	row := model.TiRealtimeTranscribeCallBackRaw{
+		MainUniqueID:           mainUniqueID,
+		UniqueID:               strings.TrimSpace(data.UniqueID),
+		SentenceID:             sentenceID,
+		SentenceIndex:          &data.SentenceIndex,
+		SentenceBeginTimestamp: &data.SentenceBeginTimestamp,
+		MonitorSide:            &data.MonitorSide,
+		Finish:                 &data.Finish,
+		EnterpriseID:           &data.EnterpriseID,
+		Cno:                    strings.TrimSpace(data.Cno),
+		Text:                   strings.TrimSpace(data.Text),
+		BeginTime:              &data.BeginTime,
+		EndTime:                &data.EndTime,
+		SentenceType:           strings.TrimSpace(data.SentenceType),
+		RawBody:                strings.TrimSpace(rawBody),
+	}
+
+	if err := s.repo.CreateTiRealtimeTranscribeCallBackRaw(ctx, row); err != nil {
+		return fmt.Errorf("保存实时转写回调数据失败: %w", err)
+	}
+
 	return nil
 }
 

@@ -285,7 +285,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
-// TiRealtimeTranscribeCallBack 接收天润实时转写回调并回显参数
+// TiRealtimeTranscribeCallBack 接收天润实时转写回调并落库
 func (c TaskCallController) TiRealtimeTranscribeCallBack(ctx *gin.Context) {
 	body, err := io.ReadAll(ctx.Request.Body)
 	if err != nil {
@@ -293,25 +293,24 @@ func (c TaskCallController) TiRealtimeTranscribeCallBack(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "读取请求体失败"))
 		return
 	}
-
+	ctx.Request.Body = io.NopCloser(bytes.NewBuffer(body))
 	rawBody := string(body)
 	logger.Infof(ctx, "Received TiRealtimeTranscribeCallBack payload: %s", rawBody)
 
-	resp := map[string]interface{}{
-		"headers":  ctx.Request.Header,
-		"query":    ctx.Request.URL.Query(),
-		"raw_body": rawBody,
+	var callbackData req.TiRealtimeTranscribeCallBackReq
+	if err := json.Unmarshal(body, &callbackData); err != nil {
+		logger.Errorf(ctx, "Parse TiRealtimeTranscribeCallBackReq error: %v, body: %s", err, rawBody)
+		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeBadRequest, "解析实时转写回调数据失败"))
+		return
 	}
 
-	trimmedBody := strings.TrimSpace(rawBody)
-	if trimmedBody != "" {
-		var parsedBody interface{}
-		if err := json.Unmarshal(body, &parsedBody); err == nil {
-			resp["json_body"] = parsedBody
-		}
+	if err := service.GetTaskCallService().TiRealtimeTranscribeCallBackHandle(ctx.Request.Context(), callbackData, rawBody); err != nil {
+		logger.Errorf(ctx, "TiRealtimeTranscribeCallBack handle error: mainUniqueId=%s sentenceId=%s err=%v", callbackData.GetMainUniqueID(), callbackData.GetSentenceID(), err)
+		ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理实时转写回调数据失败"))
+		return
 	}
 
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
 // GetIncomingCallNumberTrunkByMainID 按 mainId 查询来电回调中继号

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type TaskCallLossCdrDetailsQuery struct {
@@ -40,6 +41,7 @@ type TaskCallRepository interface {
 	UpdateTaskCall(ctx context.Context, mainId string, data map[string]interface{}) (int64, error)
 	CreateIncomingCallBackRaw(ctx context.Context, data model.IncomingCallCallbackRaw) error
 	CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error
+	CreateTiRealtimeTranscribeCallBackRaw(ctx context.Context, data model.TiRealtimeTranscribeCallBackRaw) error
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	//nolint:lll
@@ -141,6 +143,29 @@ func (t *taskCallRepository) CreateIncomingCallBackRaw(ctx context.Context, data
 
 func (t *taskCallRepository) CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error {
 	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+func (t *taskCallRepository) CreateTiRealtimeTranscribeCallBackRaw(ctx context.Context, data model.TiRealtimeTranscribeCallBackRaw) error {
+	return t.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns: []clause.Column{
+			{Name: "main_unique_id"},
+			{Name: "sentence_id"},
+		},
+		DoUpdates: clause.AssignmentColumns([]string{
+			"unique_id",
+			"sentence_index",
+			"sentence_begin_timestamp",
+			"monitor_side",
+			"finish",
+			"enterprise_id",
+			"cno",
+			"text",
+			"begin_time",
+			"end_time",
+			"sentence_type",
+			"raw_body",
+		}),
+	}).Create(&data).Error
 }
 
 func (t *taskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error) {
