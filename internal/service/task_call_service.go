@@ -45,7 +45,7 @@ type TaskCallService interface {
 
 const (
 	callLossAlertChatID   = "oc_30cc64453d161104afa90b69ed62b90a"
-	callLostAlertMinCount = 5
+	callLostAlertMinCount = 10
 )
 
 var (
