@@ -276,14 +276,14 @@ func (t *taskCallRepository) FindTaskCallLossCdrDetailIDs(ctx context.Context, q
 	return ids, nil
 }
 
+//nolint:mnd
 func (t *taskCallRepository) BatchUpdateTaskCallLossCdrSeatIDByIDs(ctx context.Context, ids []uint64, seatID, seatName string) (int64, error) {
 	seatID = strings.TrimSpace(seatID)
 	seatName = strings.TrimSpace(seatName)
 	if len(ids) == 0 || seatID == "" {
 		return 0, nil
 	}
-
-	updates := map[string]any{"seat_id": seatID, "seat_name": seatName}
+	updates := map[string]any{"seat_id": seatID, "seat_name": seatName, "handle_status": 2}
 	result := t.db.WithContext(ctx).
 		Model(&model.TaskCallLossCdrDetail{}).
 		Where("id IN ?", ids).
