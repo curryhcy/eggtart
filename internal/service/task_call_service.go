@@ -1615,8 +1615,8 @@ func (s *taskCallJobService) initRepo() {
 func (s *taskCallJobService) Start() {
 	s.initRepo()
 
-	// 每10分钟执行一次
-	s.ticker = time.NewTicker(10 * time.Minute) //nolint:mnd
+	// 每20分钟执行一次
+	s.ticker = time.NewTicker(20 * time.Minute) //nolint:mnd
 
 	go func() {
 		for {
