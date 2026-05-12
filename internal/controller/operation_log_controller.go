@@ -142,6 +142,8 @@ func (c *OperationLogController) ListByTicket(ctx *gin.Context) {
 }
 
 // ListTicketLogs 查询工单完整日志（包含工单、反馈、记录的所有操作）
+const logTypeAll = "all"
+
 // @Summary 查询工单完整日志
 // @Description 根据工单ID查询该工单的所有相关操作日志，包括工单操作、反馈、记录等
 // @Tags 操作日志
@@ -160,7 +162,7 @@ func (c *OperationLogController) ListTicketLogs(ctx *gin.Context) {
 
 	// 设置默认值
 	if req.LogType == "" {
-		req.LogType = "all"
+		req.LogType = logTypeAll
 	}
 
 	items, err := c.logService.GetTicketLogsByType(ctx, req.TicketID, req.LogType)

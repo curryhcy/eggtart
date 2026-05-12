@@ -44,3 +44,4 @@ redis_data/
 app
 
 /test_local
+configs/config.yaml

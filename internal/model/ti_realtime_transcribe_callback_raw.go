@@ -6,7 +6,8 @@ import "time"
 type TiRealtimeTranscribeCallBackRaw struct {
 	ID uint64 `json:"id" gorm:"primaryKey;autoIncrement;comment:主键id"`
 
-	MainUniqueID           string `json:"main_unique_id" gorm:"column:main_unique_id;type:varchar(128);not null;index:idx_main_unique_id;index:idx_main_begin_ts,priority:1;index:idx_enterprise_main,priority:2;uniqueIndex:uk_main_sentence,priority:1;comment:主通话ID"`
+	//nolint:lll
+	MainUniqueID string `json:"main_unique_id" gorm:"column:main_unique_id;type:varchar(128);not null;index:idx_main_unique_id;index:idx_main_begin_ts,priority:1;index:idx_enterprise_main,priority:2;uniqueIndex:uk_main_sentence,priority:1;comment:主通话ID"`
 	UniqueID               string `json:"unique_id" gorm:"column:unique_id;type:varchar(128);index:idx_unique_id;comment:从通话ID"`
 	SentenceID             string `json:"sentence_id" gorm:"column:sentence_id;type:varchar(64);not null;uniqueIndex:uk_main_sentence,priority:2;comment:句子唯一ID"`
 	SentenceIndex          *int   `json:"sentence_index" gorm:"column:sentence_index;type:int;comment:句子序号"`

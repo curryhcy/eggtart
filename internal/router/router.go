@@ -10,6 +10,7 @@ import (
 )
 
 // SetupRouter 初始化路由
+//nolint:maintidx // 路由集中注册，豁免可维护性指数扫描
 func SetupRouter() *gin.Engine {
 	r := gin.New()
 	r.Use(gin.Recovery())

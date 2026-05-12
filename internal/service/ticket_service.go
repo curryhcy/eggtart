@@ -295,7 +295,8 @@ func (s *ticketService) notifyAutoDispatchByRule(ctx context.Context, ticket *mo
 			return
 		}
 		title := fmt.Sprintf("新工单待处理：%s", ticket.TicketNo)
-		content := fmt.Sprintf("规则[%s]命中，工单号:%s，投诉电话:%s，请尽快处理。", rule.RuleName, ticket.TicketNo, ticket.ComplaintPhone)
+		content := fmt.Sprintf("规则[%s]命中，工单ID:%d，工单号:%s，投诉电话:%s，请尽快处理。\n详情链接：https://eggtart.tianjinzhaofa.cn/ticket-detail?ticket_id=%d&ticket_no=%s",
+			rule.RuleName, ticket.ID, ticket.TicketNo, ticket.ComplaintPhone, ticket.ID, ticket.TicketNo)
 		_, err = s.internalMessageService.MockBroadcast(ctx, operatorID, dto.InternalMessageMockBroadcastReq{
 			Title:         title,
 			Content:       content,
