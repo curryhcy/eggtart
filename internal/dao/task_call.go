@@ -603,7 +603,6 @@ func (t *taskCallRepository) CountInboundByPhone(ctx context.Context, phone stri
 	return int(count), nil
 }
 
-//nolint:all
 func (t *taskCallRepository) CountUnansweredWithFirstCallByTimeRange(ctx context.Context, startTime, endTime time.Time) (int64, error) {
 	var count int64
 	err := t.db.WithContext(ctx).

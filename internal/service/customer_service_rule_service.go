@@ -32,6 +32,7 @@ type CustomerServiceRuleService interface {
 type customerServiceRuleService struct {
 	repo     dao.CustomerServiceRuleRepository
 	roleRepo dao.RoleRepository
+	userRepo dao.UserRepository
 	once     sync.Once
 }
 
@@ -51,8 +52,10 @@ func GetCustomerServiceRuleService() CustomerServiceRuleService {
 
 func (s *customerServiceRuleService) getRepo() dao.CustomerServiceRuleRepository {
 	s.once.Do(func() {
-		s.repo = dao.NewCustomerServiceRuleRepository(database.GetDB())
-		s.roleRepo = dao.NewRoleRepository(database.GetDB())
+		db := database.GetDB()
+		s.repo = dao.NewCustomerServiceRuleRepository(db)
+		s.roleRepo = dao.NewRoleRepository(db)
+		s.userRepo = dao.NewUserRepository(db)
 	})
 	return s.repo
 }
@@ -291,6 +294,7 @@ func buildCustomerServiceRuleResp(row *model.CustomerServiceRule) *dto.CustomerS
 		UpdatedAt:         row.UpdatedAt.Format("2006-01-02 15:04:05"),
 	}
 }
+
 
 func buildCopyName(name string) string {
 	const suffix = " - 副本"

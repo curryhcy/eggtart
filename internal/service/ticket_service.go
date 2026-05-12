@@ -548,6 +548,7 @@ func parseTargetUserIDs(raw string) []uint64 {
 	return result
 }
 
+
 // CheckExist 检查工单是否存在
 func (s *ticketService) CheckExist(ctx context.Context, req dto.CheckTicketExistReq) (*dto.CheckTicketExistResp, error) {
 	s.initRepos()

@@ -70,6 +70,8 @@ func SetupRouter() *gin.Engine {
 		public.GET("/outGoingCallBack/callDetail", tiTaskCtrl.GetOutboundCallDetailFromClinkByMainID)
 		//
 		public.GET("/milktea/menu", milkTeaCtrl.ListMenu)
+		// 工单自动分单规则（免鉴权；上线前请迁回 protected）
+		// customerServiceRuleRoutes(public, customerServiceRuleCtrl)
 	}
 
 	// 受保护路由（需要认证）

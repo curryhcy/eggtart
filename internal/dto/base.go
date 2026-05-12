@@ -35,6 +35,6 @@ type PageResp[T any] struct {
 }
 
 type PageReq struct {
-	Page     int `form:"page" json:"page" binding:"required,min=1"`
-	PageSize int `form:"pageSize" json:"pageSize" binding:"required,min=1,max=100"`
+	Page     int `form:"page" json:"page" binding:"omitempty,min=1"`
+	PageSize int `form:"pageSize" json:"pageSize" binding:"omitempty,min=1,max=100"`
 }

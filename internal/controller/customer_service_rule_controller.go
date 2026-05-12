@@ -127,6 +127,10 @@ func (c *CustomerServiceRuleController) Delete(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
+	if req.ID == 1 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "默认规则不能删除"))
+		return
+	}
 	if err := c.ruleService.Delete(ctx.Request.Context(), req.ID); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeNotFound, "规则不存在"))
