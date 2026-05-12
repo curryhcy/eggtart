@@ -60,6 +60,7 @@ func SetupRouter() *gin.Engine {
 		public.GET("/qrcode/scan-status", commonCtrl.QRCodeScanStatus)
 		public.POST("/face/verify", commonCtrl.FaceVerify)
 		public.POST("/tiCallBack", tiTaskCtrl.TiCallBack)
+		public.POST("/tiRealtimeTranscribeCallBack", tiTaskCtrl.TiRealtimeTranscribeCallBack)
 		public.POST("/tiChildCallBack", tiTaskCtrl.TiChildCallBack)
 		//来电推送回调
 		public.POST("/inComingCallBack", tiTaskCtrl.InComingCallBack)

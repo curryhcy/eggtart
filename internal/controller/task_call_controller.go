@@ -285,6 +285,35 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
+// TiRealtimeTranscribeCallBack 接收天润实时转写回调并回显参数
+func (c TaskCallController) TiRealtimeTranscribeCallBack(ctx *gin.Context) {
+	body, err := io.ReadAll(ctx.Request.Body)
+	if err != nil {
+		logger.Errorf(ctx, "Failed to read realtime transcribe callback body: %v", err)
+		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "读取请求体失败"))
+		return
+	}
+
+	rawBody := string(body)
+	logger.Infof(ctx, "Received TiRealtimeTranscribeCallBack payload: %s", rawBody)
+
+	resp := map[string]interface{}{
+		"headers":  ctx.Request.Header,
+		"query":    ctx.Request.URL.Query(),
+		"raw_body": rawBody,
+	}
+
+	trimmedBody := strings.TrimSpace(rawBody)
+	if trimmedBody != "" {
+		var parsedBody interface{}
+		if err := json.Unmarshal(body, &parsedBody); err == nil {
+			resp["json_body"] = parsedBody
+		}
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetIncomingCallNumberTrunkByMainID 按 mainId 查询来电回调中继号
 func (c TaskCallController) GetIncomingCallNumberTrunkByMainID(ctx *gin.Context) {
 	mainID := strings.TrimSpace(ctx.Query("mainId"))
