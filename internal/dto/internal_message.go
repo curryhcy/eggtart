@@ -35,6 +35,14 @@ type InternalMessageMockBroadcastReq struct {
 	TargetUserIDs []uint64 `json:"targetUserIds"`
 }
 
+// InternalMessageOpenNotifyReq 开放接口：按 mainId 发送坐席通知
+type InternalMessageOpenNotifyReq struct {
+	Title       string `json:"title" binding:"required"`
+	Content     string `json:"content" binding:"required"`
+	MessageType string `json:"messageType" binding:"required"`
+	MainID      string `json:"mainId" binding:"required"`
+}
+
 // InternalMessageMockBroadcastResp mock 广播创建结果
 type InternalMessageMockBroadcastResp struct {
 	MessageID     string   `json:"messageId"`

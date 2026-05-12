@@ -166,6 +166,24 @@ func (c *InternalMessageController) MockBroadcast(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// OpenNotifyByMainID 开放接口：按 mainId 给对应坐席发送通知
+func (c *InternalMessageController) OpenNotifyByMainID(ctx *gin.Context) {
+	var req dto.InternalMessageOpenNotifyReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "InternalMessage OpenNotifyByMainID 参数错误: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	if err := c.svc.OpenNotifyByMainID(ctx.Request.Context(), req); err != nil {
+		logger.Errorf(ctx, "InternalMessage OpenNotifyByMainID 失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
 // GetBroadcastConfigs 自定义播报列表
 func (c *InternalMessageController) GetBroadcastConfigs(ctx *gin.Context) {
 	var req dto.InternalMessageBroadcastConfigListReq

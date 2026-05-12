@@ -38,6 +38,7 @@ type InternalMessageService interface {
 	Ack(ctx context.Context, userID uint64, deliveryID string) error
 	ListUserMessages(ctx context.Context, userID uint64, req dto.InternalMessageListReq) (*dto.PageResp[dto.InternalMessageListItem], error)
 	MockBroadcast(ctx context.Context, userID uint64, req dto.InternalMessageMockBroadcastReq) (*dto.InternalMessageMockBroadcastResp, error)
+	OpenNotifyByMainID(ctx context.Context, req dto.InternalMessageOpenNotifyReq) error
 	ListBroadcastConfigs(ctx context.Context, req dto.InternalMessageBroadcastConfigListReq) (*dto.PageResp[dto.InternalMessageBroadcastConfigItem], error)
 	GetBroadcastConfigByID(ctx context.Context, id uint64) (*dto.InternalMessageBroadcastConfigDetailResp, error)
 	CreateBroadcastConfig(ctx context.Context, operatorID uint64, req dto.InternalMessageBroadcastConfigUpsertReq) (*dto.InternalMessageBroadcastConfigDetailResp, error)
@@ -51,6 +52,7 @@ type internalMessageService struct {
 	repo           dao.InternalMessageRepository
 	userLoginRepo  dao.UserLoginInfoRepository
 	userRepo       dao.UserRepository
+	taskCallRepo   dao.TaskCallRepository
 	departmentRepo dao.DepartmentRepository
 	once           sync.Once
 }
@@ -73,6 +75,7 @@ func (s *internalMessageService) initRepo() {
 		s.repo = dao.NewInternalMessageRepository(db)
 		s.userLoginRepo = dao.NewUserLoginInfoRepository(db)
 		s.userRepo = dao.NewUserRepository(db)
+		s.taskCallRepo = dao.NewTaskCallRepository(db)
 		s.departmentRepo = dao.NewDepartmentRepository(db)
 	})
 }
@@ -265,6 +268,71 @@ func (s *internalMessageService) MockBroadcast(ctx context.Context, userID uint6
 		TargetUserIDs: targetUserIDs,
 		DeliveryIDs:   deliveryIDs,
 	}, nil
+}
+
+func (s *internalMessageService) OpenNotifyByMainID(ctx context.Context, req dto.InternalMessageOpenNotifyReq) error {
+	s.initRepo()
+
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		return errors.New("title 不能为空")
+	}
+	content := strings.TrimSpace(req.Content)
+	if content == "" {
+		return errors.New("content 不能为空")
+	}
+	messageType := strings.TrimSpace(req.MessageType)
+	if messageType == "" {
+		return errors.New("messageType 不能为空")
+	}
+	mainID := strings.TrimSpace(req.MainID)
+	if mainID == "" {
+		return errors.New("mainId 不能为空")
+	}
+
+	taskCall, exists, err := s.taskCallRepo.FindTaskCallByMainUniqueId(ctx, mainID)
+	if err != nil {
+		return fmt.Errorf("查询通话记录失败: %w", err)
+	}
+	if !exists || taskCall == nil {
+		return errors.New("mainId 对应通话记录不存在")
+	}
+
+	seatIDStr := strings.TrimSpace(taskCall.SeatId)
+	if seatIDStr == "" {
+		return errors.New("mainId 对应坐席为空")
+	}
+	seatID, err := strconv.ParseUint(seatIDStr, 10, 64)
+	if err != nil || seatID == 0 {
+		return fmt.Errorf("mainId 对应 seat_id 非法: %s", seatIDStr)
+	}
+
+	now := time.Now()
+	messageID := fmt.Sprintf("IM%d", now.UnixNano())
+	operatorIDStr := "0"
+	message := &model.InternalMessage{
+		MessageID:   messageID,
+		Title:       title,
+		Content:     content,
+		MessageType: messageType,
+		Priority:    1,
+		CreatedBy:   operatorIDStr,
+		UpdatedBy:   operatorIDStr,
+		IsEnabled:   1,
+	}
+
+	delivery := model.InternalMessageDelivery{
+		DeliveryID: fmt.Sprintf("D%s_1", messageID),
+		MessageID:  messageID,
+		UserID:     seatID,
+		Status:     model.InternalMessageStatusPending,
+	}
+
+	if err := s.repo.CreateMessageWithDeliveries(ctx, message, []model.InternalMessageDelivery{delivery}); err != nil {
+		return fmt.Errorf("创建坐席通知失败: %w", err)
+	}
+
+	return nil
 }
 
 func (s *internalMessageService) ListBroadcastConfigs(ctx context.Context, req dto.InternalMessageBroadcastConfigListReq) (*dto.PageResp[dto.InternalMessageBroadcastConfigItem], error) {
