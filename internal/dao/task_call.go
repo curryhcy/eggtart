@@ -609,7 +609,7 @@ func (t *taskCallRepository) CountUnansweredWithFirstCallByTimeRange(ctx context
 	err := t.db.WithContext(ctx).
 		Model(&model.TaskCall{}).
 		Where("call_start_time >= ? AND call_start_time <= ?", startTime, endTime).
-		Where("call_type = ?", 2).
+		Where("call_type = ?", 1).
 		Where("call_status = ?", 1).
 		Where("first_call_qno IS NOT NULL AND first_call_qno != ''").
 		Count(&count).Error
