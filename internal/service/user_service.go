@@ -167,6 +167,7 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 			Qnos:              user.Qnos,
 			AcceptOrderSwitch: acceptOrderSwitch,
 			SyncToMilkTea:     user.SyncToMilkTea,
+			IsTeamLeader:      user.IsTeamLeader,
 		})
 	}
 
