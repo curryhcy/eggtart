@@ -34,6 +34,19 @@ func (m *MockTaskCallRepository) CountUnansweredWithFirstCallByTimeRange(ctx con
 	return args.Get(0).(int64), args.Error(1)
 }
 
+func (m *MockTaskCallRepository) FindLatestMainIDBySeatCode(ctx context.Context, seatCode string) (string, bool, error) {
+	args := m.Called(ctx, seatCode)
+	return args.String(0), args.Bool(1), args.Error(2)
+}
+
+func (m *MockTaskCallRepository) FindTranscribeRecordsByMainID(ctx context.Context, mainID string) ([]model.TiRealtimeTranscribeCallBackRaw, error) {
+	args := m.Called(ctx, mainID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]model.TiRealtimeTranscribeCallBackRaw), args.Error(1)
+}
+
 func (m *MockTaskCallRepository) AddTaskRecordCall(ctx context.Context, data model.TiCallRecord) error {
 	args := m.Called(ctx, data)
 	return args.Error(0)
@@ -478,12 +491,15 @@ func TestTiCallHangUpHandle_TaskCallNotExists(t *testing.T) {
 	mockTaskCallRepo.On("FindTaskCallByMainUniqueId", ctx, "medias_2-1774406775.27698").
 		Return(nil, false, nil)
 
+	// 不存在时走兜底新建
+	mockTaskCallRepo.On("CreateTaskCall", ctx, mock.Anything).
+		Return(nil)
+
 	// 执行测试
 	result := service.TiCallHangUpHandle(ctx, callHangUpData)
 
-	// 验证结果 - 应该返回错误
-	assert.NotNil(t, result)
-	assert.Contains(t, result.(error).Error(), "任务通话记录不存在无法更新")
+	// 验证结果 - 应该兜底创建成功
+	assert.Nil(t, result)
 	mockTicketRecordRepo.AssertExpectations(t)
 	mockTaskCallRepo.AssertExpectations(t)
 }
