@@ -33,6 +33,8 @@ type ClinkService interface {
 	UpdateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error)
 	// 查询座席状态
 	GetAgentStatus(ctx context.Context, req *dto.ClinkAgentStatusQuery) (*dto.AgentStatusResponse, error)
+	// 查询座席电话条状态
+	GetAgentStatusDetail(ctx context.Context, cno string) (*dto.AgentStatusDetail, error)
 }
 
 type clinkService struct {
@@ -472,4 +474,28 @@ func (s *clinkService) fetchAgentStatusPageWindow(req *dto.ClinkAgentStatusQuery
 	}
 
 	return requestID, remoteTotal, allItems, nil
+}
+
+
+// GetAgentStatusDetail 查询座席电话条状态详情
+func (s *clinkService) GetAgentStatusDetail(ctx context.Context, cno string) (*dto.AgentStatusDetail, error) {
+	clinkccClient := clinkcc.GetClient()
+	resp, err := clinkccClient.AgentStatusDetail(cno)
+	if err != nil {
+		return nil, fmt.Errorf("get agent status detail from clink: %w", err)
+	}
+	
+	// 将天润返回的信息转换为内部 DTO 格式
+	result := &dto.AgentStatusDetail{
+		EnterpriseID:  resp.EnterpriseID,
+		Cno:           resp.Cno,
+		Name:          resp.Name,
+		LoginType:     resp.LoginType,
+		BindType:      resp.BindType,
+		BindTel:       resp.BindTel,
+		Status:        resp.Status,
+		StatusDetails: resp.StatusDetails,
+	}
+	
+	return result, nil
 }
