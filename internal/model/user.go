@@ -12,6 +12,7 @@ type User struct {
 	Qnos          []string `json:"qnos" gorm:"type:json;serializer:json;comment:员工组"`
 	UserPhoto     string   `json:"user_photo" gorm:"column:user_photo;type:varchar(255);comment:用户相片URL"`
 	SyncToMilkTea bool     `json:"sync_to_milk_tea" gorm:"type:tinyint(1);default:0;comment:是否已同步奶茶 0=否 1=是"`
+	IsTeamLeader  int      `json:"is_team_leader" gorm:"type:tinyint(1);default:0;comment:是否为班组长 0=否 1=是"`
 }
 
 // TableName 指定表名

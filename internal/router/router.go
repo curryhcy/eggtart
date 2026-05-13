@@ -183,6 +183,7 @@ func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
 		users.PUT("/:id", ctrl.UpdateUser)
 		users.DELETE("/:id", ctrl.DeleteUser)
 		users.GET("/:id/resetPassword", ctrl.ResetPassword)
+		users.POST("/:id/toggleTeamLeader", ctrl.ToggleTeamLeader)
 	}
 }
 

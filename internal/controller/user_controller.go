@@ -408,3 +408,36 @@ func findDepartmentSubTree(departments []dto.DepartmentResponse, departmentID ui
 	}
 	return []dto.DepartmentResponse{}
 }
+
+// ToggleTeamLeader 切换班组长状态
+// @Summary 切换班组长状态
+// @Tags 用户管理
+// @Produce json
+// @Param id path int true "用户ID"
+// @Param body body dto.ToggleTeamLeaderRequest true "请求体"
+// @Success 200 {object} dto.Response
+func (c *UserController) ToggleTeamLeader(ctx *gin.Context) {
+	userID := ctx.Param("id")
+	var req dto.ToggleTeamLeaderRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	id, err := strconv.ParseUint(userID, 10, 64)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "用户ID格式错误"))
+		return
+	}
+
+	reqCtx := ctx.Request.Context()
+	if err := c.userService.ToggleTeamLeader(reqCtx, uint(id), req.IsTeamLeader); err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse("班组长状态切换成功"))
+}

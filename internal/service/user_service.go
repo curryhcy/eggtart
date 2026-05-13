@@ -71,6 +71,8 @@ type UserService interface {
 	BatchCreate(ctx context.Context, items []dto.UserBatchImportItem) (*dto.UserBatchImportResponse, error)
 	// 从 Excel 文件批量导入创建用��
 	BatchImportFromExcel(ctx context.Context, reader io.Reader) (*dto.UserBatchImportResponse, error)
+	// 切换班组长状态
+	ToggleTeamLeader(ctx context.Context, userID uint, isTeamLeader int) error
 }
 
 type userService struct {
@@ -1462,4 +1464,38 @@ func (s *userService) BatchImportFromExcel(ctx context.Context, reader io.Reader
 	}
 
 	return s.BatchCreate(ctx, items)
+}
+
+// ToggleTeamLeader 切换班组长状态
+func (s *userService) ToggleTeamLeader(ctx context.Context, userID uint, isTeamLeader int) error {
+	// 1. 查询用户是否存在
+	user, err := s.getRepo().FindByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("用户不存在")
+	}
+
+	// 2. 更新数据库
+	if err := s.getRepo().UpdateTeamLeader(ctx, userID, isTeamLeader); err != nil {
+		return err
+	}
+
+	// 3. 同步天润系统（如果用户有 Qnos）
+	if len(user.Qnos) > 0 {
+		cno := fmt.Sprintf("%04d", userID)
+		role := 0 // 普通座席
+		if isTeamLeader == 1 {
+			role = 1 // 班组长座席
+		}
+		_, err := GetClinkService().UpdateClient(ctx, &clinkcc.CreateClientRequest{
+			Cno:  cno,
+			Role: &role,
+		})
+		if err != nil {
+			logger.ErrorfCtxf(ctx, "更新天润坐席角色失败: userID=%d, cno=%s, role=%d, err=%v", userID, cno, role, err)
+			return fmt.Errorf("更新天润坐席角色失败: %w", err)
+		}
+		logger.InfofCtxf(ctx, "成功更新天润坐席角色: userID=%d, cno=%s, role=%d", userID, cno, role)
+	}
+
+	return nil
 }

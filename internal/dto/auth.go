@@ -43,3 +43,8 @@ type UserInfo struct {
 	Roles          []model.Role       `json:"roles,omitempty"`
 	MilkteaInfo    *MilkteaInfo       `json:"milktea_info,omitempty"`
 }
+
+// ToggleTeamLeaderRequest 切换班组长状态请求
+type ToggleTeamLeaderRequest struct {
+	IsTeamLeader int `json:"is_team_leader" binding:"required"`
+}

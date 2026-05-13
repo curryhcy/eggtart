@@ -29,6 +29,7 @@ type UserRepository interface {
 	Delete(ctx context.Context, id uint) error
 	FindAllByParams(ctx context.Context, req dto.UserRequest) ([]model.User, int64, error)
 	UpdateSyncToMilkTea(ctx context.Context, id uint, syncToMilkTea bool) error
+	UpdateTeamLeader(ctx context.Context, id uint, isTeamLeader int) error
 }
 
 type userRepository struct {
@@ -156,6 +157,10 @@ func (r *userRepository) UpdateSyncToMilkTea(ctx context.Context, id uint, syncT
 	return r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Update("sync_to_milk_tea", syncToMilkTea).Error
 }
 
+// UpdateTeamLeader 更新是否为班组长
+func (r *userRepository) UpdateTeamLeader(ctx context.Context, id uint, isTeamLeader int) error {
+	return r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Update("is_team_leader", isTeamLeader).Error
+}
 func (r *userRepository) FindIDsByDepartmentIDsPaged(ctx context.Context, departmentIDs []uint, offset, limit int) ([]uint, error) {
 	ids := make([]uint, 0)
 	if len(departmentIDs) == 0 || limit <= 0 {
