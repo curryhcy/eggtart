@@ -45,8 +45,9 @@ type TaskCallService interface {
 }
 
 const (
-	callLossAlertChatID   = "oc_30cc64453d161104afa90b69ed62b90a"
-	callLostAlertMinCount = 10
+	callLossAlertChatID      = "oc_30cc64453d161104afa90b69ed62b90a"
+	callLostAlertMinCount    = 10
+	callLossAlertCooldownKey = "eggtart:call_loss:last_alert"
 )
 
 var (
@@ -1614,16 +1615,13 @@ func convertTimestampStringToTimePtr(ts string) *time.Time {
 
 // TaskCallJobService 首呼未接通监控定时任务服务
 type TaskCallJobService interface {
-	Start()
-	Stop()
+	CheckUnansweredCalls(ctx context.Context)
 }
 
 // taskCallJobService 首呼未接通监控定时任务服务实现
 type taskCallJobService struct {
-	repo     dao.TaskCallRepository
-	ticker   *time.Ticker
-	stopChan chan bool
-	once     sync.Once
+	repo dao.TaskCallRepository
+	once sync.Once
 }
 
 var (
@@ -1634,9 +1632,7 @@ var (
 // GetTaskCallJobService 获取首呼未接通监控定时任务服务实例
 func GetTaskCallJobService() TaskCallJobService {
 	taskCallJobOnce.Do(func() {
-		taskCallJobServiceInstance = &taskCallJobService{
-			stopChan: make(chan bool),
-		}
+		taskCallJobServiceInstance = &taskCallJobService{}
 	})
 	return taskCallJobServiceInstance
 }
@@ -1647,41 +1643,11 @@ func (s *taskCallJobService) initRepo() {
 	})
 }
 
-// Start 启动定时任务
-func (s *taskCallJobService) Start() {
+// CheckUnansweredCalls 检查首呼未接通数量
+func (s *taskCallJobService) CheckUnansweredCalls(ctx context.Context) {
 	s.initRepo()
 
-	// 每20分钟执行一次
-	s.ticker = time.NewTicker(20 * time.Minute) //nolint:mnd
-
-	go func() {
-		for {
-			select {
-			case <-s.ticker.C:
-				s.checkUnansweredCalls()
-			case <-s.stopChan:
-				return
-			}
-		}
-	}()
-
-	logger.Infof(nil, "首呼未接通监控定时任务已启动")
-}
-
-// Stop 停止定时任务
-func (s *taskCallJobService) Stop() {
-	if s.ticker != nil {
-		s.ticker.Stop()
-		close(s.stopChan)
-		logger.Infof(nil, "首呼未接通监控定时任务已停止")
-	}
-}
-
-// checkUnansweredCalls 检查首呼未接通数量
-func (s *taskCallJobService) checkUnansweredCalls() {
-	ctx := context.Background()
-
-	logger.Infof(nil, "开始检查蛋挞呼损")
+	logger.InfofCtxf(ctx, "开始检查蛋挞呼损")
 
 	now := time.Now()
 	oneHourAgo := now.Add(-1 * time.Hour)
@@ -1692,7 +1658,7 @@ func (s *taskCallJobService) checkUnansweredCalls() {
 		return
 	}
 
-	logger.Infof(nil, "首呼未接通数量: %d, 阈值: %d", count, callLostAlertMinCount)
+	logger.InfofCtxf(ctx, "首呼未接通数量: %d, 阈值: %d", count, callLostAlertMinCount)
 
 	if count >= callLostAlertMinCount {
 		s.sendAlert(ctx, count)
@@ -1701,6 +1667,14 @@ func (s *taskCallJobService) checkUnansweredCalls() {
 
 // sendAlert 发送飞书告警消息
 func (s *taskCallJobService) sendAlert(ctx context.Context, count int64) {
+	exists, err := database.GetRedis().Exists(ctx, callLossAlertCooldownKey).Result()
+	if err != nil {
+		logger.ErrorCtx2f(ctx, err, "检查告警冷却时间失败")
+	} else if exists > 0 {
+		logger.InfofCtxf(ctx, "30分钟内已告警过，跳过本次告警")
+		return
+	}
+
 	title := "呼损超过预警"
 	now := time.Now()
 	oneHourAgo := now.Add(-1 * time.Hour)
@@ -1722,6 +1696,9 @@ func (s *taskCallJobService) sendAlert(ctx context.Context, count int64) {
 	}
 
 	logger.Infof(nil, "首呼未接通报警已发送, 数量: %d", count)
+
+	// 设置30分钟冷却
+	database.GetRedis().Set(ctx, callLossAlertCooldownKey, "1", 30*time.Minute) //nolint:mnd
 }
 
 // sendFeishuPostMsg 发送飞书富文本消息（带@）

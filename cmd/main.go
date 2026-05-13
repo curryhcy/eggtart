@@ -72,6 +72,14 @@ func main() {
 	jobManager.Start()
 	defer jobManager.Stop()
 
+	// 启动定时任务
+	cronTask := startCronTask(cfg)
+	defer func() {
+		if cronTask != nil {
+			cronTask.Stop()
+		}
+	}()
+
 	// 初始化路由
 	r := router.SetupRouter()
 
@@ -126,4 +134,18 @@ func main() {
 		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to start server: %v", err))
 		panic(fmt.Sprintf("Server failed to start: %v", err))
 	}
+}
+
+//nolint:staticcheck
+func startCronTask(cfg *config.Config) *job.CronJob {
+	if cfg.Server.Mode == "release" {
+		cronTask := job.NewCronJob()
+		cronTask.Run()
+
+		logger.InfofCtxf(nil, "Cron job start")
+		return cronTask
+	}
+
+	logger.InfofCtxf(nil, "Cron task skipped (non-production)")
+	return nil
 }

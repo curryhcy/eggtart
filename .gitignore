@@ -44,3 +44,5 @@ redis_data/
 app
 
 /test_local
+
+.claude/settings.local.json

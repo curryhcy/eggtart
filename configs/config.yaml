@@ -31,6 +31,12 @@ redis:
   password: "REDACTED_REDIS_PASSWORD"
   db: 10
 
+cron_redis:
+  host: 10.206.154.4
+  port: 6379
+  password: "REDACTED_REDIS_PASSWORD"
+  db: 11
+
 #
 ##
 ## 数据库配置
