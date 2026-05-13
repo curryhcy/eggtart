@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha1"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/dto/req"
@@ -14,6 +15,7 @@ import (
 	"eggtart-backend/pkg/logger"
 	oss "eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -660,7 +662,7 @@ func (s *taskCallService) TiRealtimeTranscribeCallBackHandle(ctx context.Context
 
 	sentenceID := data.GetSentenceID()
 	if sentenceID == "" {
-		return fmt.Errorf("sentenceId 不能为空")
+		sentenceID = buildFallbackSentenceID(data, rawBody)
 	}
 
 	row := model.TiRealtimeTranscribeCallBackRaw{
@@ -685,6 +687,25 @@ func (s *taskCallService) TiRealtimeTranscribeCallBackHandle(ctx context.Context
 	}
 
 	return nil
+}
+
+func buildFallbackSentenceID(data req.TiRealtimeTranscribeCallBackReq, rawBody string) string {
+	base := strings.TrimSpace(rawBody)
+	if base == "" {
+		base = fmt.Sprintf("%s|%s|%d|%d|%d|%d|%s|%d",
+			strings.TrimSpace(data.MainUniqueID),
+			strings.TrimSpace(data.UniqueID),
+			data.SentenceIndex,
+			data.SentenceBeginTimestamp,
+			data.BeginTime,
+			data.EndTime,
+			strings.TrimSpace(data.Text),
+			data.MonitorSide,
+		)
+	}
+
+	sum := sha1.Sum([]byte(base))
+	return "auto_" + hex.EncodeToString(sum[:])
 }
 
 func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error {
