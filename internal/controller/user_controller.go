@@ -432,7 +432,7 @@ func (c *UserController) ToggleTeamLeader(ctx *gin.Context) {
 	}
 
 	reqCtx := ctx.Request.Context()
-	if err := c.userService.ToggleTeamLeader(reqCtx, uint(id), req.IsTeamLeader); err != nil {
+	if err := c.userService.ToggleTeamLeader(reqCtx, uint(id), *req.IsTeamLeader); err != nil {
 		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return

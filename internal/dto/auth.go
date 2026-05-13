@@ -46,5 +46,5 @@ type UserInfo struct {
 
 // ToggleTeamLeaderRequest 切换班组长状态请求
 type ToggleTeamLeaderRequest struct {
-	IsTeamLeader int `json:"is_team_leader" binding:"required"`
+	IsTeamLeader *int `json:"is_team_leader" binding:"required,oneof=0 1"`
 }
