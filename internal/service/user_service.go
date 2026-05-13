@@ -1487,8 +1487,11 @@ func (s *userService) ToggleTeamLeader(ctx context.Context, userID uint, isTeamL
 			role = 1 // 班组长座席
 		}
 		_, err := GetClinkService().UpdateClient(ctx, &clinkcc.CreateClientRequest{
-			Cno:  cno,
-			Role: &role,
+			Cno:      cno,
+			Role:     &role,
+			Name:     user.Username,
+			Password: "82a287575927febff7e71a1f330d8c75", // 固定密码, 需和天润对接
+			AreaCode: "021",
 		})
 		if err != nil {
 			logger.ErrorfCtxf(ctx, "更新天润坐席角色失败: userID=%d, cno=%s, role=%d, err=%v", userID, cno, role, err)
