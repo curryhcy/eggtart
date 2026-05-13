@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type TaskCallLossCdrDetailsQuery struct {
@@ -150,26 +149,8 @@ func (t *taskCallRepository) CreateTiChildCallBackRaw(ctx context.Context, data 
 }
 
 func (t *taskCallRepository) CreateTiRealtimeTranscribeCallBackRaw(ctx context.Context, data model.TiRealtimeTranscribeCallBackRaw) error {
-	return t.db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns: []clause.Column{
-			{Name: "main_unique_id"},
-			{Name: "sentence_id"},
-		},
-		DoUpdates: clause.AssignmentColumns([]string{
-			"unique_id",
-			"sentence_index",
-			"sentence_begin_timestamp",
-			"monitor_side",
-			"finish",
-			"enterprise_id",
-			"cno",
-			"text",
-			"begin_time",
-			"end_time",
-			"sentence_type",
-			"raw_body",
-		}),
-	}).Create(&data).Error
+	// 直接存储，不做sentenceId唯一性校验，允许重复记录
+	return t.db.WithContext(ctx).Create(&data).Error
 }
 
 func (t *taskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error) {
