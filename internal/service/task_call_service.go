@@ -42,6 +42,8 @@ type TaskCallService interface {
 	GetCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.DetailCdrIbResponse, error)
 	GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error)
 	TryAsyncCreateCallLossRecord(tiCall req.TiCallBackReq)
+	// GetRealtimeTranscribeByCno 根据 cno 查询最新通话的实时转写记录
+	GetRealtimeTranscribeByCno(ctx context.Context, cno string) (*dto.RealtimeTranscribeResp, error)
 }
 
 const (
@@ -1740,4 +1742,53 @@ func sendFeishuPostMsg(ctx context.Context, title, content string) (string, erro
 // sendUrgentPhone 发送电话加急
 func sendUrgentPhone(ctx context.Context, messageID string) error {
 	return feishu.UrgentPhoneMessageByClient(ctx, messageID, callLossAlertAtUserIDs, "user_id")
+}
+
+// GetRealtimeTranscribeByCno 根据 cno (seat_code) 查询该坐席最新通话的实时转写记录
+func (s *taskCallService) GetRealtimeTranscribeByCno(ctx context.Context, cno string) (*dto.RealtimeTranscribeResp, error) {
+	cno = strings.TrimSpace(cno)
+	if cno == "" {
+		return nil, fmt.Errorf("cno 不能为空")
+	}
+
+	mainID, found, err := s.repo.FindLatestMainIDBySeatCode(ctx, cno)
+	if err != nil {
+		return nil, fmt.Errorf("查询最新通话记录失败: %w", err)
+	}
+	if !found || mainID == "" {
+		return &dto.RealtimeTranscribeResp{
+			MainID: "",
+			List:   []dto.RealtimeTranscribeItem{},
+		}, nil
+	}
+
+	records, err := s.repo.FindTranscribeRecordsByMainID(ctx, mainID)
+	if err != nil {
+		return nil, fmt.Errorf("查询实时转写记录失败: %w", err)
+	}
+
+	items := make([]dto.RealtimeTranscribeItem, 0, len(records))
+	for _, r := range records {
+		items = append(items, dto.RealtimeTranscribeItem{
+			ID:                     r.ID,
+			MainUniqueID:           r.MainUniqueID,
+			UniqueID:               r.UniqueID,
+			SentenceID:             r.SentenceID,
+			SentenceIndex:          r.SentenceIndex,
+			SentenceBeginTimestamp: r.SentenceBeginTimestamp,
+			MonitorSide:            r.MonitorSide,
+			Finish:                 r.Finish,
+			Cno:                    r.Cno,
+			Text:                   r.Text,
+			BeginTime:              r.BeginTime,
+			EndTime:                r.EndTime,
+			SentenceType:           r.SentenceType,
+			CreatedAt:              r.CreatedAt.Format("2006-01-02 15:04:05"),
+		})
+	}
+
+	return &dto.RealtimeTranscribeResp{
+		MainID: mainID,
+		List:   items,
+	}, nil
 }

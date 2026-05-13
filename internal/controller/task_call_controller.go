@@ -375,3 +375,21 @@ func (c TaskCallController) GetOutboundCallDetailFromClinkByMainID(ctx *gin.Cont
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// GetRealtimeTranscribeByCno 根据 cno 轮询最新通话的实时转写记录
+func (c TaskCallController) GetRealtimeTranscribeByCno(ctx *gin.Context) {
+	cno := ctx.Query("cno")
+	if cno == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "cno 不能为空"))
+		return
+	}
+
+	resp, err := service.GetTaskCallService().GetRealtimeTranscribeByCno(ctx.Request.Context(), cno)
+	if err != nil {
+		logger.Errorf(ctx, "GetRealtimeTranscribeByCno 查询失败: cno=%s err=%v", cno, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询实时转写记录失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
