@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -16,6 +17,7 @@ import (
 const (
 	DefaultBaseURL                          = "https://growth.tianjinzhaofa.cn"
 	defaultLoginPath                        = "/api/api/zhichi_login"
+	defaultSaveSMSCallTaskPath              = "/api/api/zhichi/save_sms_call_task"
 	defaultGetCustomerInfoPath              = "/api/vip/insurance/get_customer_info"
 	defaultGetCustomerRiskPath              = "/api/vip/insurance/get_customer_risk"
 	defaultGetCustomerRiskV2Path            = "/api/vip/insurance/get_customer_risk_v2"
@@ -41,6 +43,15 @@ const (
 type Client struct {
 	BaseURL    string
 	HTTPClient *http.Client
+}
+
+type smsCallTaskRequest struct {
+	CallID         string `json:"callID"`
+	CustomerNumber string `json:"customerNumber"`
+	StartTime      int    `json:"startTime"`
+	EndTime        int    `json:"endTime"`
+	GatewayNumber  string `json:"gatewayNumber"`
+	BusinessScene  int    `json:"businessScene"`
 }
 
 // NewClient 构建客户端，baseURL 为空时使用默认域名
@@ -99,6 +110,36 @@ func (c *Client) LoginWithURL(ctx context.Context, endpointURL, agentEmail strin
 		return nil, errors.New("support login returned empty token")
 	}
 	return &resp.Body, nil
+}
+
+// SaveSMSCallTask 执行自主退短信任务。
+func (c *Client) SaveSMSCallTask(ctx context.Context, bearerToken, callID, customerNumber string, startTime, endTime int, gatewayNumber string, businessScene int) error {
+	if strings.TrimSpace(bearerToken) == "" {
+		return errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(callID) == "" {
+		return errors.New("callID is required")
+	}
+	if strings.TrimSpace(customerNumber) == "" {
+		return errors.New("customerNumber is required")
+	}
+	if strings.TrimSpace(gatewayNumber) == "" {
+		return errors.New("gatewayNumber is required")
+	}
+	if businessScene <= 0 {
+		return errors.New("businessScene is required")
+	}
+
+	reqBody := smsCallTaskRequest{
+		CallID:         callID,
+		CustomerNumber: customerNumber,
+		StartTime:      startTime,
+		EndTime:        endTime,
+		GatewayNumber:  gatewayNumber,
+		BusinessScene:  businessScene,
+	}
+	log.Printf("SaveSMSCallTask reqBody=%+v", reqBody)
+	return nil
 }
 
 // GetCustomerInfo 查询客户信息

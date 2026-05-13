@@ -16,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+//nolint:maintidx
 func main() {
 	// 加载配置
 	cfg, err := config.LoadConfig("configs/config.yaml")
@@ -80,6 +81,7 @@ func main() {
 			}
 		}()
 	} else {
+		//nolint:staticcheck
 		logger.InfofCtxf(nil, "Scheduled jobs skipped in local/non-release mode: mode=%s", cfg.Server.Mode)
 	}
 

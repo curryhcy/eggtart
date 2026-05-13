@@ -414,7 +414,6 @@ func findDepartmentSubTree(departments []dto.DepartmentResponse, departmentID ui
 // @Tags 用户管理
 // @Produce json
 // @Param id path int true "用户ID"
-// @Param body body dto.ToggleTeamLeaderRequest true "请求体"
 // @Success 200 {object} dto.Response
 func (c *UserController) ToggleTeamLeader(ctx *gin.Context) {
 	userID := ctx.Param("id")

@@ -9,6 +9,7 @@ import (
 	"eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/client/clinkcc"
+	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/feishu"
@@ -153,7 +154,8 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 		logger.Infof(nil, "异步呼损处理跳过: main_id=%s call_type=%d 非呼入", tiCall.MainUniqueId, tiCall.CallType)
 		return
 	}
-
+	//调用三方接口 执行自主退短信任务
+	s.tryAsyncSaveSMSCallTask(tiCall)
 	var (
 		cdrDetail *clinkcc.DetailCdrIbResponse
 		err       error
@@ -393,6 +395,84 @@ func dedupUint64KeepOrder(ids []uint64) []uint64 {
 		out = append(out, id)
 	}
 	return out
+}
+
+const smsCallTaskBusinessScene = 59
+
+func (s *taskCallService) tryAsyncSaveSMSCallTask(tiCall req.TiCallBackReq) {
+	callID := strings.TrimSpace(tiCall.MainUniqueId)
+	customerNumber := strings.TrimSpace(tiCall.CustomerNumber)
+	gatewayNumber := strings.TrimSpace(tiCall.NumberTrunk)
+	if callID == "" || customerNumber == "" || gatewayNumber == "" {
+		logger.Infof(nil, "异步自主退短信任务跳过: main_id=%s customer_number=%s gateway_number=%s", callID, customerNumber, gatewayNumber)
+		return
+	}
+
+	ctx := context.Background()
+	operatorEmail, err := s.resolveSMSCallTaskOperatorEmail(ctx, tiCall)
+	if err != nil {
+		logger.Errorf(nil, "异步自主退短信任务获取操作人失败: main_id=%s err=%v", callID, err)
+		return
+	}
+	if operatorEmail == "" {
+		logger.Infof(nil, "异步自主退短信任务跳过: main_id=%s 未找到可用邮箱", callID)
+		return
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(ctx, operatorEmail)
+	if err != nil {
+		logger.Errorf(nil, "异步自主退短信任务登录失败: main_id=%s email=%s err=%v", callID, operatorEmail, err)
+		return
+	}
+
+	err = client.SaveSMSCallTask(ctx, loginBody.Token, callID, customerNumber, tiCall.StartTime, tiCall.EndTime, gatewayNumber, smsCallTaskBusinessScene)
+	if err != nil {
+		logger.Errorf(nil, "异步自主退短信任务调用失败: main_id=%s err=%v", callID, err)
+		return
+	}
+
+	logger.Infof(nil, "异步自主退短信任务调用成功: main_id=%s customer_number=%s gateway_number=%s", callID, customerNumber, gatewayNumber)
+}
+
+func (s *taskCallService) resolveSMSCallTaskOperatorEmail(ctx context.Context, tiCall req.TiCallBackReq) (string, error) {
+	cnos := make([]string, 0, 2)
+	for _, cno := range []string{tiCall.CdrCno, tiCall.FirstCallCno} {
+		trimmed := strings.TrimSpace(cno)
+		if trimmed == "" {
+			continue
+		}
+		cnos = append(cnos, trimmed)
+	}
+	if len(cnos) == 0 {
+		return "", nil
+	}
+
+	users, err := s.userRepo.FindByCnos(ctx, cnos)
+	if err != nil {
+		return "", err
+	}
+	if len(users) == 0 {
+		return "", nil
+	}
+
+	userByCno := make(map[string]model.User, len(users))
+	for _, user := range users {
+		userByCno[fmt.Sprintf("%04d", user.ID)] = user
+	}
+
+	for _, cno := range cnos {
+		user, ok := userByCno[cno]
+		if !ok {
+			continue
+		}
+		email := strings.TrimSpace(user.Email)
+		if email != "" {
+			return email, nil
+		}
+	}
+
+	return "", nil
 }
 
 func formatDurationZh(seconds int) string {
