@@ -14,6 +14,7 @@ type Config struct {
 	Database  DatabaseConfig  `mapstructure:"database"`
 	Doris     DorisConfig     `mapstructure:"doris"`
 	Redis     RedisConfig     `mapstructure:"redis"`
+	CronRedis RedisConfig     `mapstructure:"cron_redis"`
 	Log       LogConfig       `mapstructure:"log"`
 	ClinkCC   ClinkCCConfig   `mapstructure:"clinkcc"`
 	FaceCheck FaceCheckConfig `mapstructure:"facecheck"`

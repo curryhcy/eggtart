@@ -83,3 +83,9 @@ func ErrorfCtxf(ctx context.Context, format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
 	getLoggerFromCtx(ctx).Error().Str("msg", msg).Send()
 }
+
+// ErrorCtx2f 使用 context.Context 输出 error 日志（自动附加 trace_id）
+func ErrorCtx2f(ctx context.Context, err error, format string, args ...interface{}) {
+	msg := fmt.Sprintf(format, args...)
+	getLoggerFromCtx(ctx).Err(err).Str("msg", msg).Send()
+}
