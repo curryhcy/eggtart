@@ -471,3 +471,16 @@ func buildStatNewQueueValues(req *StatNewQueueRequest) url.Values {
 	// Only encode date and cnos fields for stat_client
 	return values
 }
+
+// AgentStatusDetail 查询单个座席电话条状态
+func (c *Client) AgentStatusDetail(cno string) (*AgentStatusDetailResponse, error) {
+	var resp AgentStatusDetailResponse
+	values := url.Values{}
+	if cno != "" {
+		values.Set("cno", cno)
+	}
+	if err := c.doGetWithValues("/cc/agent_status_detail", values, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}

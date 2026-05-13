@@ -444,3 +444,21 @@ type AgentStatusItem struct {
 	PredictToCall             *int              `json:"predictToCall"`
 	QueuesMap                 map[string]string `json:"queuesMap"`
 }
+
+// AgentStatusDetailRequest 查询座席电话条状态请求
+type AgentStatusDetailRequest struct {
+	Cno string `json:"cno"` // 座席号
+}
+
+// AgentStatusDetailResponse 查询座席电话条状态响应
+type AgentStatusDetailResponse struct {
+	RequestID     string `json:"requestId"`     // 请求ID
+	EnterpriseID  int    `json:"enterpriseId"`  // 企业id
+	Cno           string `json:"cno"`           // 座席号
+	Name          string `json:"name"`          // 座席名称
+	LoginType     int    `json:"loginType"`     // 登录终端
+	BindType      int    `json:"bindType"`      // 电话类型
+	BindTel       string `json:"bindTel"`       // 绑定号码
+	Status        string `json:"status"`        // 座席状态
+	StatusDetails string `json:"statusDetails"` // 座席状态详情
+}

@@ -52,6 +52,10 @@ type TaskCallRepository interface {
 	FindLatestByCustomerPhone(ctx context.Context, customerPhone string) (*model.TaskCall, bool, error)
 	CountInboundByPhone(ctx context.Context, phone string, since time.Time) (int, error)
 	CountUnansweredWithFirstCallByTimeRange(ctx context.Context, startTime, endTime time.Time) (int64, error)
+	// FindLatestMainIDBySeatCode 根据 seat_code (cno) 查询最新通话的 main_id
+	FindLatestMainIDBySeatCode(ctx context.Context, seatCode string) (string, bool, error)
+	// FindTranscribeRecordsByMainID 根据 main_id 查询实时转写记录
+	FindTranscribeRecordsByMainID(ctx context.Context, mainID string) ([]model.TiRealtimeTranscribeCallBackRaw, error)
 }
 
 type taskCallRepository struct {
@@ -641,4 +645,40 @@ func (t *taskCallRepository) CountUnansweredWithFirstCallByTimeRange(ctx context
 		return 0, err
 	}
 	return count, nil
+}
+
+// FindLatestMainIDBySeatCode 根据 seat_code (cno) 查询最新通话的 main_id
+func (t *taskCallRepository) FindLatestMainIDBySeatCode(ctx context.Context, seatCode string) (string, bool, error) {
+	if seatCode == "" {
+		return "", false, nil
+	}
+	var data model.TaskCall
+	err := t.db.WithContext(ctx).
+		Select("main_id").
+		Where("seat_code = ?", seatCode).
+		Order("call_start_time DESC, id DESC").
+		First(&data).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	return data.MainID, true, nil
+}
+
+// FindTranscribeRecordsByMainID 根据 main_id 查询实时转写记录列表（按句子序号升序）
+func (t *taskCallRepository) FindTranscribeRecordsByMainID(ctx context.Context, mainID string) ([]model.TiRealtimeTranscribeCallBackRaw, error) {
+	if mainID == "" {
+		return nil, nil
+	}
+	var list []model.TiRealtimeTranscribeCallBackRaw
+	err := t.db.WithContext(ctx).
+		Where("main_unique_id = ?", mainID).
+		Order("sentence_begin_timestamp ASC, id ASC").
+		Find(&list).Error
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
 }

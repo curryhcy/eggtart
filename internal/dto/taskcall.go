@@ -79,3 +79,27 @@ type TaskCallLossAssignResp struct {
 	UnassignedCount int                            `json:"unassignedCount"`
 	RuleResults     []TaskCallLossAssignRuleResult `json:"ruleResults"`
 }
+
+// RealtimeTranscribeItem 实时转写单条记录
+type RealtimeTranscribeItem struct {
+	ID                     uint64 `json:"id"`
+	MainUniqueID           string `json:"mainUniqueId"`
+	UniqueID               string `json:"uniqueId"`
+	SentenceID             string `json:"sentenceId"`
+	SentenceIndex          *int   `json:"sentenceIndex"`
+	SentenceBeginTimestamp *int64 `json:"sentenceBeginTimestamp"`
+	MonitorSide            *int   `json:"monitorSide"`
+	Finish                 *int   `json:"finish"`
+	Cno                    string `json:"cno"`
+	Text                   string `json:"text"`
+	BeginTime              *int   `json:"beginTime"`
+	EndTime                *int   `json:"endTime"`
+	SentenceType           string `json:"sentenceType"`
+	CreatedAt              string `json:"createdAt"`
+}
+
+// RealtimeTranscribeResp 实时转写轮询响应
+type RealtimeTranscribeResp struct {
+	MainID string                   `json:"mainId"`
+	List   []RealtimeTranscribeItem `json:"list"`
+}

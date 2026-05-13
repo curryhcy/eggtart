@@ -27,3 +27,15 @@ type ClinkListQueuesResponse struct {
 	PageSize  int             `json:"pageSize"`
 	Total     int             `json:"total"`
 }
+
+// AgentStatusDetail 坐席电话条状态
+type AgentStatusDetail struct {
+	EnterpriseID  int    `json:"enterpriseId"`  // 企业id
+	Cno           string `json:"cno"`           // 座席号
+	Name          string `json:"name"`          // 座席名称
+	LoginType     int    `json:"loginType"`     // 登录终端：1-工具条 2-座席 3-管理员 4-接口 6-APP 9-移动SDK
+	BindType      int    `json:"bindType"`      // 电话类型：1-电话 2-IP话机 3-软电话
+	BindTel       string `json:"bindTel"`       // 绑定号码
+	Status        string `json:"status"`        // 座席状态：IDLE-空闲 PAUSE-置忙 WRAPUP-整理 CALLING-呼叫中 RINGING-响铃 BUSY-通话
+	StatusDetails string `json:"statusDetails"` // 座席状态详情：空闲、忙碌、整理、呼叫中、响铃、呼入振铃、外呼振铃、通话、呼入通话、外呼通话、自定义置忙状态
+}

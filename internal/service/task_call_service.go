@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha1"
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/dto/req"
@@ -14,6 +15,7 @@ import (
 	"eggtart-backend/pkg/logger"
 	oss "eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -42,6 +44,8 @@ type TaskCallService interface {
 	GetCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.DetailCdrIbResponse, error)
 	GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error)
 	TryAsyncCreateCallLossRecord(tiCall req.TiCallBackReq)
+	// GetRealtimeTranscribeByCno 根据 cno 查询最新通话的实时转写记录
+	GetRealtimeTranscribeByCno(ctx context.Context, cno string) (*dto.RealtimeTranscribeResp, error)
 }
 
 const (
@@ -659,7 +663,7 @@ func (s *taskCallService) TiRealtimeTranscribeCallBackHandle(ctx context.Context
 
 	sentenceID := data.GetSentenceID()
 	if sentenceID == "" {
-		return fmt.Errorf("sentenceId 不能为空")
+		sentenceID = buildFallbackSentenceID(data, rawBody)
 	}
 
 	row := model.TiRealtimeTranscribeCallBackRaw{
@@ -684,6 +688,25 @@ func (s *taskCallService) TiRealtimeTranscribeCallBackHandle(ctx context.Context
 	}
 
 	return nil
+}
+
+func buildFallbackSentenceID(data req.TiRealtimeTranscribeCallBackReq, rawBody string) string {
+	base := strings.TrimSpace(rawBody)
+	if base == "" {
+		base = fmt.Sprintf("%s|%s|%d|%d|%d|%d|%s|%d",
+			strings.TrimSpace(data.MainUniqueID),
+			strings.TrimSpace(data.UniqueID),
+			data.SentenceIndex,
+			data.SentenceBeginTimestamp,
+			data.BeginTime,
+			data.EndTime,
+			strings.TrimSpace(data.Text),
+			data.MonitorSide,
+		)
+	}
+
+	sum := sha1.Sum([]byte(base))
+	return "auto_" + hex.EncodeToString(sum[:])
 }
 
 func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error {
@@ -1717,4 +1740,53 @@ func sendFeishuPostMsg(ctx context.Context, title, content string) (string, erro
 // sendUrgentPhone 发送电话加急
 func sendUrgentPhone(ctx context.Context, messageID string) error {
 	return feishu.UrgentPhoneMessageByClient(ctx, messageID, callLossAlertAtUserIDs, "user_id")
+}
+
+// GetRealtimeTranscribeByCno 根据 cno (seat_code) 查询该坐席最新通话的实时转写记录
+func (s *taskCallService) GetRealtimeTranscribeByCno(ctx context.Context, cno string) (*dto.RealtimeTranscribeResp, error) {
+	cno = strings.TrimSpace(cno)
+	if cno == "" {
+		return nil, fmt.Errorf("cno 不能为空")
+	}
+
+	mainID, found, err := s.repo.FindLatestMainIDBySeatCode(ctx, cno)
+	if err != nil {
+		return nil, fmt.Errorf("查询最新通话记录失败: %w", err)
+	}
+	if !found || mainID == "" {
+		return &dto.RealtimeTranscribeResp{
+			MainID: "",
+			List:   []dto.RealtimeTranscribeItem{},
+		}, nil
+	}
+
+	records, err := s.repo.FindTranscribeRecordsByMainID(ctx, mainID)
+	if err != nil {
+		return nil, fmt.Errorf("查询实时转写记录失败: %w", err)
+	}
+
+	items := make([]dto.RealtimeTranscribeItem, 0, len(records))
+	for _, r := range records {
+		items = append(items, dto.RealtimeTranscribeItem{
+			ID:                     r.ID,
+			MainUniqueID:           r.MainUniqueID,
+			UniqueID:               r.UniqueID,
+			SentenceID:             r.SentenceID,
+			SentenceIndex:          r.SentenceIndex,
+			SentenceBeginTimestamp: r.SentenceBeginTimestamp,
+			MonitorSide:            r.MonitorSide,
+			Finish:                 r.Finish,
+			Cno:                    r.Cno,
+			Text:                   r.Text,
+			BeginTime:              r.BeginTime,
+			EndTime:                r.EndTime,
+			SentenceType:           r.SentenceType,
+			CreatedAt:              r.CreatedAt.Format("2006-01-02 15:04:05"),
+		})
+	}
+
+	return &dto.RealtimeTranscribeResp{
+		MainID: mainID,
+		List:   items,
+	}, nil
 }
