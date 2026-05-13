@@ -67,18 +67,21 @@ func main() {
 		// 不panic，允许服务继续启动
 	}
 
-	//启动定时任务
-	jobManager := job.NewJobManager()
-	jobManager.Start()
-	defer jobManager.Stop()
+	// 本地/非发布模式不启动任何定时任务
+	if cfg.Server.Mode == gin.ReleaseMode {
+		jobManager := job.NewJobManager()
+		jobManager.Start()
+		defer jobManager.Stop()
 
-	// 启动定时任务
-	cronTask := startCronTask(cfg)
-	defer func() {
-		if cronTask != nil {
-			cronTask.Stop()
-		}
-	}()
+		cronTask := startCronTask(cfg)
+		defer func() {
+			if cronTask != nil {
+				cronTask.Stop()
+			}
+		}()
+	} else {
+		logger.InfofCtxf(nil, "Scheduled jobs skipped in local/non-release mode: mode=%s", cfg.Server.Mode)
+	}
 
 	// 初始化路由
 	r := router.SetupRouter()
@@ -126,7 +129,7 @@ func main() {
 		cfg.Server.Port,
 	)
 
-	logger.Infof(nil, startupMsg)
+	logger.Infof(nil, "%s", startupMsg)
 	//fmt.Println(startupMsg)
 
 	// 启动服务器

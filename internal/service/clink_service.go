@@ -476,7 +476,6 @@ func (s *clinkService) fetchAgentStatusPageWindow(req *dto.ClinkAgentStatusQuery
 	return requestID, remoteTotal, allItems, nil
 }
 
-
 // GetAgentStatusDetail 查询座席电话条状态详情
 func (s *clinkService) GetAgentStatusDetail(ctx context.Context, cno string) (*dto.AgentStatusDetail, error) {
 	clinkccClient := clinkcc.GetClient()
@@ -484,18 +483,19 @@ func (s *clinkService) GetAgentStatusDetail(ctx context.Context, cno string) (*d
 	if err != nil {
 		return nil, fmt.Errorf("get agent status detail from clink: %w", err)
 	}
-	
+	detail := resp.AgentStatusDetail
+
 	// 将天润返回的信息转换为内部 DTO 格式
 	result := &dto.AgentStatusDetail{
-		EnterpriseID:  resp.EnterpriseID,
-		Cno:           resp.Cno,
-		Name:          resp.Name,
-		LoginType:     resp.LoginType,
-		BindType:      resp.BindType,
-		BindTel:       resp.BindTel,
-		Status:        resp.Status,
-		StatusDetails: resp.StatusDetails,
+		EnterpriseID:  detail.EnterpriseID,
+		Cno:           detail.Cno,
+		Name:          detail.Name,
+		LoginType:     detail.LoginType,
+		BindType:      detail.BindType,
+		BindTel:       detail.BindTel,
+		Status:        detail.Status,
+		StatusDetails: detail.StatusDetails,
 	}
-	
+
 	return result, nil
 }

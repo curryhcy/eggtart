@@ -24,7 +24,6 @@ doris:
   max_idle_conns: 5
   max_open_conns: 20
 
-
 redis:
   host: 10.206.154.4
   port: 6379
@@ -37,33 +36,43 @@ cron_redis:
   password: "REDACTED_REDIS_PASSWORD"
   db: 11
 
+# server:
+#   port: 3000
+#   mode: dev # 开发环境使用 dev 模式
 #
 ##
 ## 数据库配置
 # database:
 #  host: 127.0.0.1
-#  port: 33307
+#  port: 3306
 #  username: eggtart
 #  password: REDACTED_DB_PASSWORD
 #  dbname: eggtart
 #  max_idle_conns: 10
 #  max_open_conns: 100
 # #
-# ## Redis配置
-# redis:
-#  host: 127.0.0.1
-#  port: 6381
-#  password: "REDACTED_REDIS_PASSWORD"
-#  db: 10
 
 # doris:
 #  host: 127.0.0.1
-#  port: 29030
+#  port: 9030
 #  username: milktea
 #  password: "REDACTED_DORIS_PASSWORD"
 #  dbname: wizard
 #  max_idle_conns: 5
 #  max_open_conns: 20
+
+# ## Redis配置
+# redis:
+#  host: 127.0.0.1
+#  port: 6379
+#  password: "REDACTED_REDIS_PASSWORD"
+#  db: 10
+
+# cron_redis:
+#   host: 127.0.0.1
+#   port: 6379
+#   password: "REDACTED_REDIS_PASSWORD"
+#   db: 11
 
 # 日志配置
 log:
@@ -73,7 +82,6 @@ log:
   max_backups: 10
   max_age: 30
   compress: true
-
 
 clinkcc:
   api_url: "https://api-sh.clink.cn"

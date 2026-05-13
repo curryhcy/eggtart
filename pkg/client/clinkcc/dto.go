@@ -452,7 +452,11 @@ type AgentStatusDetailRequest struct {
 
 // AgentStatusDetailResponse 查询座席电话条状态响应
 type AgentStatusDetailResponse struct {
-	RequestID     string `json:"requestId"`     // 请求ID
+	RequestID         string                  `json:"requestId"`
+	AgentStatusDetail AgentStatusDetailDetail `json:"agentStatusDetail"`
+}
+
+type AgentStatusDetailDetail struct {
 	EnterpriseID  int    `json:"enterpriseId"`  // 企业id
 	Cno           string `json:"cno"`           // 座席号
 	Name          string `json:"name"`          // 座席名称
