@@ -129,12 +129,6 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 // 鉴权：仅 username=admin 可操作
 // 请求体 JSON：{"username":"目标登录名"}
 func (c *CommonController) EraseUserFacePhoto(ctx *gin.Context) {
-	operator := strings.TrimSpace(ctx.GetString("username"))
-	if operator != "admin" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeForbidden, "仅管理员可操作"))
-		return
-	}
-
 	var body struct {
 		Username string `json:"username" binding:"required"`
 	}
