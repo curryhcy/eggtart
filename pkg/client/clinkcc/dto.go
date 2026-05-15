@@ -125,6 +125,19 @@ type StatNewQueueRequest struct {
 
 type StatNewQueueResponse map[string]any
 
+// 座席统计
+type StatClientRequest struct {
+	Date            string   `json:"date"`
+	DateEnd         string   `json:"dateEnd,omitempty"`
+	StatisticMethod *int     `json:"statisticMethod,omitempty"`
+	Cnos            []string `json:"cnos,omitempty"`
+}
+
+type StatClientResponse struct {
+	RequestID  string           `json:"requestId"`
+	StatClient []map[string]any `json:"statClient"`
+}
+
 // 获取authToken请求参数
 type GetAuthTokenRequest struct {
 	Username string `json:"username"` // 座席用户名

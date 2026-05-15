@@ -8,6 +8,7 @@ import (
 	"eggtart-backend/pkg/logger"
 	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -15,6 +16,48 @@ import (
 
 type ClinkController struct {
 	clinkService service.ClinkService
+}
+
+// GetStatClient 座席统计并同步入库
+func (cc *ClinkController) GetStatClient(ctx *gin.Context) {
+	var req dto.ClinkStatClientRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	req.NormalizeStatisticMethod()
+	if req.StatisticMethod == nil {
+		defaultMethod := 2
+		req.StatisticMethod = &defaultMethod
+	}
+
+	req.Date = strings.TrimSpace(req.Date)
+	req.DateEnd = strings.TrimSpace(req.DateEnd)
+	if req.Date == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "date不能为空"))
+		return
+	}
+	if _, err := time.Parse("20060102", req.Date); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "date格式错误，需为yyyyMMdd"))
+		return
+	}
+	if req.DateEnd != "" {
+		if _, err := time.Parse("20060102", req.DateEnd); err != nil {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "dateEnd格式错误，需为yyyyMMdd"))
+			return
+		}
+	}
+
+	resp, err := cc.clinkService.StatClient(ctx.Request.Context(), &req)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取座席统计失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
 func NewClinkController() *ClinkController {
@@ -280,7 +323,7 @@ func (cc *ClinkController) GetAgentStatusDetail(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "座席号不能为空"))
 		return
 	}
-	
+
 	reqCtx := ctx.Request.Context()
 	resp, err := cc.clinkService.GetAgentStatusDetail(reqCtx, cno)
 	if err != nil {
@@ -288,6 +331,6 @@ func (cc *ClinkController) GetAgentStatusDetail(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取座席状态失败"))
 		return
 	}
-	
+
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }

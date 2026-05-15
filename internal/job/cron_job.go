@@ -2,6 +2,7 @@ package job
 
 import (
 	"context"
+	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
@@ -23,11 +24,13 @@ type CronJob struct {
 	dCron *dcron.Dcron
 
 	taskCallJob service.TaskCallJobService
+	clinkSvc    service.ClinkService
 }
 
 func NewCronJob() *CronJob {
 	rdb := database.GetCronRedis()
 	if rdb == nil {
+		logger.Infof(nil, "Cron job skipped: cron redis client is nil")
 		return &CronJob{}
 	}
 
@@ -39,6 +42,7 @@ func NewCronJob() *CronJob {
 		dCron: dCron,
 
 		taskCallJob: service.GetTaskCallJobService(),
+		clinkSvc:    service.GetClinkService(),
 	}
 }
 
@@ -72,11 +76,14 @@ func (j *CronJob) Stop() {
 
 func (j *CronJob) Run() {
 	if j.dCron == nil {
+		logger.InfofCtxf(j.ctx, "Cron job not started: dCron is nil")
 		return
 	}
 
 	// 定时检查呼损数量，每10分钟执行一次
 	j.addTask("taskCallLossAlert", "17 */10 * * * *", j.taskCallLossAlert)
+	// 定时同步座席统计，每10分钟执行一次
+	j.addTask("syncStatClient", "0 */10 * * * *", j.syncStatClient)
 
 	j.dCron.Start()
 }
@@ -88,4 +95,30 @@ func (j *CronJob) taskCallLossAlert() {
 	logger.InfofCtxf(ctx, "taskCallLossAlert start")
 	j.taskCallJob.CheckUnansweredCalls(ctx)
 	logger.InfofCtxf(ctx, "taskCallLossAlert end")
+}
+
+func (j *CronJob) syncStatClient() {
+	ctx, cf := context.WithTimeout(j.ctx, 9*time.Minute) //nolint:mnd
+	defer cf()
+
+	if j.clinkSvc == nil {
+		logger.ErrorfCtxf(ctx, "syncStatClient skipped: clink service is nil")
+		return
+	}
+
+	date := time.Now().Format("20060102")
+	defaultMethod := 2
+	req := &dto.ClinkStatClientRequest{
+		Date:            date,
+		DateEnd:         date,
+		StatisticMethod: &defaultMethod,
+	}
+
+	logger.InfofCtxf(ctx, "syncStatClient start, date=%s", date)
+	resp, err := j.clinkSvc.StatClient(ctx, req)
+	if err != nil {
+		logger.ErrorCtx2f(ctx, err, "syncStatClient failed")
+		return
+	}
+	logger.InfofCtxf(ctx, "syncStatClient end, count=%d", len(resp.StatClient))
 }

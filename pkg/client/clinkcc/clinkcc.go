@@ -342,6 +342,16 @@ func (c *Client) StatNewQueue(req *StatNewQueueRequest) (*StatNewQueueResponse, 
 	return &resp, nil
 }
 
+// 座席统计
+func (c *Client) StatClient(req *StatClientRequest) (*StatClientResponse, error) {
+	var resp StatClientResponse
+	reqValues := buildStatClientValues(req)
+	if err := c.doPostWithValues("/cc/stat_client", reqValues, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
 // 新增话机
 func (c *Client) CreateExten(req *CreateExtenRequest) (*CreateExtenResponse, error) {
 	var resp CreateExtenResponse
@@ -468,7 +478,26 @@ func buildStatNewQueueValues(req *StatNewQueueRequest) url.Values {
 	if req.StatisticMethod != nil {
 		values.Set("statisticMethod", strconv.Itoa(*req.StatisticMethod))
 	}
-	// Only encode date and cnos fields for stat_client
+	return values
+}
+
+func buildStatClientValues(req *StatClientRequest) url.Values {
+	values := url.Values{}
+	if req == nil {
+		return values
+	}
+	if req.Date != "" {
+		values.Set("date", req.Date)
+	}
+	if req.DateEnd != "" {
+		values.Set("dateEnd", req.DateEnd)
+	}
+	if len(req.Cnos) > 0 {
+		values.Set("cnos", strings.Join(req.Cnos, ","))
+	}
+	if req.StatisticMethod != nil {
+		values.Set("statisticMethod", strconv.Itoa(*req.StatisticMethod))
+	}
 	return values
 }
 

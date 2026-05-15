@@ -25,6 +25,8 @@ type ClinkService interface {
 	GetQueueStatus(ctx context.Context, req *dto.ClinkQueueStatusQuery) (*clinkcc.QueueStatusResponse, error)
 	// 新队列统计
 	StatNewQueue(ctx context.Context, req *dto.ClinkStatNewQueueRequest) (*dto.StatNewQueueResponse, error)
+	// 座席统计并落库
+	StatClient(ctx context.Context, req *dto.ClinkStatClientRequest) (*dto.StatClientResponse, error)
 	// 创建坐席
 	CreateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error)
 	// 创建话机
@@ -38,8 +40,10 @@ type ClinkService interface {
 }
 
 type clinkService struct {
-	once     sync.Once
-	userRepo dao.UserRepository
+	userRepoOnce       sync.Once
+	statClientRepoOnce sync.Once
+	userRepo           dao.UserRepository
+	statClientRepo     dao.StatClientRepository
 }
 
 var (
@@ -55,10 +59,17 @@ func GetClinkService() ClinkService {
 }
 
 func (s *clinkService) getUserRepo() dao.UserRepository {
-	s.once.Do(func() {
+	s.userRepoOnce.Do(func() {
 		s.userRepo = dao.NewUserRepository(database.GetDB())
 	})
 	return s.userRepo
+}
+
+func (s *clinkService) getStatClientRepo() dao.StatClientRepository {
+	s.statClientRepoOnce.Do(func() {
+		s.statClientRepo = dao.NewStatClientRepository(database.GetDB())
+	})
+	return s.statClientRepo
 }
 
 func (s *clinkService) GetAuthToken(ctx context.Context, req *dto.GetClinkAuthTokenRequest) (*dto.GetClinkAuthTokenResponse, error) {
@@ -140,6 +151,30 @@ func (s *clinkService) StatNewQueue(ctx context.Context, req *dto.ClinkStatNewQu
 		return nil, fmt.Errorf("stat clink new queue: unmarshal response: %w", err)
 	}
 	return &mapped, nil
+}
+
+func (s *clinkService) StatClient(ctx context.Context, req *dto.ClinkStatClientRequest) (*dto.StatClientResponse, error) {
+	clinkccClient := clinkcc.GetClient()
+	resp, err := clinkccClient.StatClient(&clinkcc.StatClientRequest{
+		Date:            req.Date,
+		DateEnd:         req.DateEnd,
+		Cnos:            req.Cnos,
+		StatisticMethod: req.StatisticMethod,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("stat clink client: %w", err)
+	}
+
+	if len(resp.StatClient) > 0 {
+		if _, err := s.getStatClientRepo().BatchSave(ctx, resp.StatClient); err != nil {
+			return nil, fmt.Errorf("stat clink client: save stat rows: %w", err)
+		}
+	}
+
+	return &dto.StatClientResponse{
+		RequestID:  resp.RequestID,
+		StatClient: resp.StatClient,
+	}, nil
 }
 
 func (s *clinkService) CreateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error) {
