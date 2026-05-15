@@ -51,6 +51,7 @@ type WorkbenchService interface {
 	GetCallDetailByMainID(*gin.Context, dto.WorkbenchRecordURLRequest) (*clinkcc.DetailCdrIbResponse, error)
 	CreateUpgradeTicket(*gin.Context, dto.WorkbenchUpgradeTicketRequest, *utils.Claims) (*dto.CreateTicketResp, error)
 	InboundCount(*gin.Context, string) (int, error) // 新增方法：统计手机号48小时内呼入已接通次数
+	GetInsuranceSignature(*gin.Context, map[string]any, *utils.Claims) (map[string]any, error)
 }
 
 const (
@@ -2208,4 +2209,44 @@ func (s *workbenchService) InboundCount(ctx *gin.Context, phone string) (int, er
 	now := time.Now()
 	start := now.Add(-48 * time.Hour)
 	return repo.CountInboundByPhone(ctx.Request.Context(), phone, start)
+}
+
+func (s *workbenchService) GetInsuranceSignature(ctx *gin.Context, reqBody map[string]any, claims *utils.Claims) (map[string]any, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetInsuranceSignature 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	loginBody, err := client.Login(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetInsuranceSignature third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	resp, err := client.GetInsuranceSignature(requestCtx, loginBody.Token, reqBody)
+	if err != nil {
+		logger.Errorf(ctx, "GetInsuranceSignature third-party request failed: err=%v", err)
+		return nil, err
+	}
+
+	return resp, nil
 }

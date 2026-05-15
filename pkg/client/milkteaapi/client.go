@@ -37,6 +37,7 @@ const (
 	defaultBatchCreateUserPath              = "/api/user/batch_create"
 	defaultIndexUserPath                    = "/api/user/index"
 	defaultEditUserPath                     = "/api/user/edit"
+	defaultGetInsuranceSignaturePath        = "/kf/get_insurance_signature"
 )
 
 // Client 奶茶第三方接口客户端
@@ -620,6 +621,19 @@ func (c *Client) EditUser(ctx context.Context, bearerToken string, req EditUserR
 		return nil, fmt.Errorf("edit milktea user failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp, nil
+}
+
+// GetInsuranceSignature 透传获取保险签名 (management-be-go /kf/get_insurance_signature)
+func (c *Client) GetInsuranceSignature(ctx context.Context, bearerToken string, reqBody map[string]any) (map[string]any, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+
+	var resp map[string]any
+	if err := c.doPostJSON(ctx, defaultGetInsuranceSignaturePath, bearerToken, reqBody, &resp); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 func ensureLeadingSlash(path string) string {
