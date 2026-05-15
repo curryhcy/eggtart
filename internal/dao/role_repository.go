@@ -2,7 +2,9 @@ package dao
 
 import (
 	"context"
+	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -19,6 +21,8 @@ type RoleRepository interface {
 	FindUsersByRoleCode(ctx context.Context, roleCode string) ([]model.User, error)
 	// FindUsersByRoleCodes 根据多个角色编码查询用户（去重）
 	FindUsersByRoleCodes(ctx context.Context, roleCodes []string) ([]model.User, error)
+	// FindUsersByRoleCodesPaged 根据多个角色编码分页查询用户（去重，按 users.id 升序）；keyword 非空时匹配用户名、昵称、手机号（模糊）
+	FindUsersByRoleCodesPaged(ctx context.Context, roleCodes []string, keyword string, page, pageSize int) ([]model.User, int64, error)
 }
 
 type roleRepository struct {
@@ -95,4 +99,77 @@ func (r *roleRepository) FindUsersByRoleCodes(ctx context.Context, roleCodes []s
 		Where("roles.code IN ? AND users.status = 1 AND users.is_deleted = 0 AND user_roles.is_deleted = 0 AND roles.is_deleted = 0", roleCodes).
 		Find(&users).Error
 	return users, err
+}
+
+// FindUsersByRoleCodesPaged 根据多个角色编码分页查询用户（去重，按 users.id 升序）
+func (r *roleRepository) FindUsersByRoleCodesPaged(ctx context.Context, roleCodes []string, keyword string, page, pageSize int) ([]model.User, int64, error) {
+	var none []model.User
+	if len(roleCodes) == 0 {
+		return none, 0, nil
+	}
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 10
+	}
+	if pageSize > dto.PageSizeMax {
+		pageSize = dto.PageSizeMax
+	}
+	offset := (page - 1) * pageSize
+
+	buildDistinctIDQuery := func() *gorm.DB {
+		q := r.db.WithContext(ctx).Model(&model.User{}).
+			Select("users.id").
+			Joins("JOIN user_roles ON user_roles.user_id = users.id").
+			Joins("JOIN roles ON roles.id = user_roles.role_id").
+			Where("roles.code IN ? AND users.status = 1 AND users.is_deleted = 0 AND user_roles.is_deleted = 0 AND roles.is_deleted = 0", roleCodes)
+		if pat := dispatchUserKeywordLikePattern(keyword); pat != "" {
+			q = q.Where("(users.username LIKE ? OR users.nickname LIKE ? OR users.phone LIKE ?)", pat, pat, pat)
+		}
+		return q.Group("users.id")
+	}
+
+	var total int64
+	if err := r.db.WithContext(ctx).Table("(?) as distinct_users", buildDistinctIDQuery()).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	var ids []uint
+	if err := buildDistinctIDQuery().Order("users.id ASC").Offset(offset).Limit(pageSize).Pluck("users.id", &ids).Error; err != nil {
+		return nil, 0, err
+	}
+	if len(ids) == 0 {
+		return none, total, nil
+	}
+	var users []model.User
+	if err := r.db.WithContext(ctx).Where("id IN ? AND is_deleted = ?", ids, 0).Find(&users).Error; err != nil {
+		return nil, 0, err
+	}
+	byID := make(map[uint]model.User, len(users))
+	for i := range users {
+		byID[users[i].ID] = users[i]
+	}
+	ordered := make([]model.User, 0, len(ids))
+	for _, id := range ids {
+		if u, ok := byID[id]; ok {
+			ordered = append(ordered, u)
+		}
+	}
+	return ordered, total, nil
+}
+
+// dispatchUserKeywordLikePattern 返回模糊匹配 pattern；keyword 为空或去通配后为空则返回空串（表示不按关键词过滤）
+func dispatchUserKeywordLikePattern(keyword string) string {
+	kw := strings.TrimSpace(keyword)
+	if kw == "" {
+		return ""
+	}
+	kw = strings.ReplaceAll(kw, "%", "")
+	kw = strings.ReplaceAll(kw, "_", "")
+	kw = strings.TrimSpace(kw)
+	if kw == "" {
+		return ""
+	}
+	return "%" + kw + "%"
 }

@@ -338,6 +338,7 @@ func customerServiceRuleRoutes(group *gin.RouterGroup, ctrl *controller.Customer
 		rule.GET("/detail", ctrl.Detail)
 		rule.POST("/create", ctrl.Create)
 		rule.POST("/update", ctrl.Update)
+		rule.POST("/changeStatus", ctrl.ChangeStatus)
 		rule.POST("/delete", ctrl.Delete)
 		rule.POST("/copy", ctrl.Copy)
 		rule.POST("/priority", ctrl.UpdatePriority)

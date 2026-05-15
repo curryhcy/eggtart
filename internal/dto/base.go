@@ -10,6 +10,9 @@ type Response struct {
 // SuccessCode 成功状态码
 const SuccessCode = 200
 
+// PageSizeMax 分页 pageSize 上限（与 PageReq binding、分单可选用户查询等一致）
+const PageSizeMax = 100
+
 // SuccessResponse 成功响应
 func SuccessResponse(data interface{}) Response {
 	return Response{

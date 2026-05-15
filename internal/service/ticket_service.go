@@ -23,6 +23,9 @@ import (
 	"gorm.io/gorm"
 )
 
+// ruleCondInNestedPathSlotsPerRow 嵌套路径型 in 条件：每条路径最多展开为「全路径 + 末段」两条
+const ruleCondInNestedPathSlotsPerRow = 2
+
 // TicketService 工单服务接口
 type TicketService interface {
 	Create(ctx context.Context, req dto.CreateTicketReq, operator string, operatorID uint64) (*dto.CreateTicketResp, error)
@@ -431,9 +434,51 @@ func compareIn(left any, right any, negate bool) bool {
 	return found
 }
 
+func dedupeStringsKeepOrder(in []string) []string {
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		if s == "" {
+			continue
+		}
+		if _, ok := seen[s]; ok {
+			continue
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	return out
+}
+
 func normalizeToList(v any) []string {
 	switch val := v.(type) {
 	case []any:
+		if len(val) > 0 {
+			if _, nested := val[0].([]any); nested {
+				out := make([]string, 0, len(val)*ruleCondInNestedPathSlotsPerRow)
+				for _, item := range val {
+					inner, ok := item.([]any)
+					if !ok {
+						continue
+					}
+					segs := make([]string, 0, len(inner))
+					for _, seg := range inner {
+						s := strings.TrimSpace(ruleCondToString(seg))
+						if s != "" {
+							segs = append(segs, s)
+						}
+					}
+					if len(segs) == 0 {
+						continue
+					}
+					out = append(out, strings.Join(segs, "/"))
+					if len(segs) > 1 {
+						out = append(out, segs[len(segs)-1])
+					}
+				}
+				return dedupeStringsKeepOrder(out)
+			}
+		}
 		out := make([]string, 0, len(val))
 		for _, item := range val {
 			s := strings.TrimSpace(ruleCondToString(item))

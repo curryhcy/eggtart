@@ -143,6 +143,26 @@ func (c *CustomerServiceRuleController) Delete(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
+// ChangeStatus 切换规则启用状态（0-禁用 1-启用）
+func (c *CustomerServiceRuleController) ChangeStatus(ctx *gin.Context) {
+	var req dto.CustomerServiceRuleChangeStatusReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	data, err := c.ruleService.ChangeStatus(ctx.Request.Context(), req)
+	if err != nil {
+		if strings.Contains(err.Error(), "规则不存在") {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeNotFound, "规则不存在"))
+			return
+		}
+		logger.Errorf(ctx, "CustomerServiceRule ChangeStatus failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(data))
+}
+
 // Copy 复制规则
 func (c *CustomerServiceRuleController) Copy(ctx *gin.Context) {
 	var req dto.CustomerServiceRuleCopyReq
@@ -223,13 +243,29 @@ func (c *CustomerServiceRuleController) BatchDelete(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
-// DispatchUsers 获取分单可选用户列表（角色编码：secondLineSeat、exkfgl）
+// DispatchUsers 获取分单可选用户列表（角色编码：secondLineSeat、exkfgl）；分页 page、pageSize；keyword 可选，模糊匹配用户名/昵称/手机号
 func (c *CustomerServiceRuleController) DispatchUsers(ctx *gin.Context) {
-	items, err := c.ruleService.GetDispatchUsers(ctx.Request.Context())
+	var req dto.CustomerServiceRuleDispatchUsersReq
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 10
+	}
+	items, total, err := c.ruleService.GetDispatchUsers(ctx.Request.Context(), req)
 	if err != nil {
 		logger.Errorf(ctx, "CustomerServiceRule DispatchUsers failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取用户列表失败"))
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(items))
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.PageResp[dto.UserSearchItem]{
+		List:     items,
+		Total:    total,
+		Page:     req.Page,
+		PageSize: req.PageSize,
+	}))
 }

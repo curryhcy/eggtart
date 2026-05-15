@@ -33,7 +33,14 @@ func NewCustomerServiceRuleRepository(db *gorm.DB) CustomerServiceRuleRepository
 }
 
 func (r *customerServiceRuleRepository) Create(ctx context.Context, row *model.CustomerServiceRule) error {
-	return r.db.WithContext(ctx).Create(row).Error
+	// 显式列出列，避免 GORM 省略零值（如 status=0、condition_relation=0）导致落库走列 DEFAULT（历史上 status 默认为 1）
+	return r.db.WithContext(ctx).
+		Select(
+			"rule_name", "priority", "priority_updated_at",
+			"status", "condition_relation", "conditions", "dispatch_type", "target_user_id",
+			"created_at", "updated_at", "is_deleted",
+		).
+		Create(row).Error
 }
 
 func (r *customerServiceRuleRepository) FindByID(ctx context.Context, id uint) (*model.CustomerServiceRule, error) {

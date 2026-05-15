@@ -26,7 +26,8 @@ type CustomerServiceRuleService interface {
 	BatchEnable(ctx context.Context, ids []uint) error
 	BatchDisable(ctx context.Context, ids []uint) error
 	BatchDelete(ctx context.Context, ids []uint) error
-	GetDispatchUsers(ctx context.Context) ([]dto.UserSearchItem, error)
+	GetDispatchUsers(ctx context.Context, req dto.CustomerServiceRuleDispatchUsersReq) ([]dto.UserSearchItem, int64, error)
+	ChangeStatus(ctx context.Context, req dto.CustomerServiceRuleChangeStatusReq) (*dto.CustomerServiceRuleDetailResp, error)
 }
 
 type customerServiceRuleService struct {
@@ -35,6 +36,9 @@ type customerServiceRuleService struct {
 	userRepo dao.UserRepository
 	once     sync.Once
 }
+
+// 编译期校验：接口变更时若未同步实现会无法通过编译
+var _ CustomerServiceRuleService = (*customerServiceRuleService)(nil)
 
 var (
 	customerServiceRuleServiceInstance *customerServiceRuleService
@@ -61,10 +65,13 @@ func (s *customerServiceRuleService) getRepo() dao.CustomerServiceRuleRepository
 }
 
 func (s *customerServiceRuleService) Create(ctx context.Context, req dto.CustomerServiceRuleCreateReq) (*dto.CustomerServiceRuleDetailResp, error) {
+	if req.DispatchType == 0 {
+		req.DispatchType = 1
+	}
 	if err := validateCustomerServiceRuleReq(req); err != nil {
 		return nil, err
 	}
-	status := int8(1)
+	status := int8(0) // 新建默认禁用，显式传 status 时以请求为准
 	if req.Status != nil {
 		status = *req.Status
 	}
@@ -81,15 +88,20 @@ func (s *customerServiceRuleService) Create(ctx context.Context, req dto.Custome
 		priority = maxPriority + 1
 	}
 
+	condRel := int8(0)
+	if req.ConditionRelation != nil {
+		condRel = *req.ConditionRelation
+	}
+
 	row := &model.CustomerServiceRule{
 		RuleName:          strings.TrimSpace(req.RuleName),
 		Priority:          priority,
 		PriorityUpdatedAt: time.Now(),
 		Status:            status,
-		ConditionRelation: req.ConditionRelation,
+		ConditionRelation: condRel,
 		Conditions:        req.Conditions,
 		DispatchType:      req.DispatchType,
-		TargetUserID:      strings.TrimSpace(req.TargetUserID),
+		TargetUserID:      strings.TrimSpace(string(req.TargetUserID)),
 	}
 	if err := s.getRepo().Create(ctx, row); err != nil {
 		return nil, err
@@ -101,12 +113,26 @@ func (s *customerServiceRuleService) Update(ctx context.Context, req dto.Custome
 	if req.ID == 0 {
 		return nil, fmt.Errorf("id 不能为空")
 	}
-	if err := validateCustomerServiceRuleFields(req.RuleName, req.ConditionRelation, req.DispatchType, req.Conditions); err != nil {
-		return nil, err
-	}
 
 	current, err := s.getRepo().FindByID(ctx, req.ID)
 	if err != nil {
+		return nil, err
+	}
+
+	condRel := current.ConditionRelation
+	if req.ConditionRelation != nil {
+		condRel = *req.ConditionRelation
+	}
+	dispatchType := current.DispatchType
+	if req.DispatchType != nil {
+		dispatchType = *req.DispatchType
+	}
+	conditions := req.Conditions
+	if len(conditions) == 0 {
+		conditions = current.Conditions
+	}
+
+	if err := validateCustomerServiceRuleFields(req.RuleName, condRel, dispatchType, conditions); err != nil {
 		return nil, err
 	}
 
@@ -122,6 +148,11 @@ func (s *customerServiceRuleService) Update(ctx context.Context, req dto.Custome
 		priority = current.Priority
 	}
 
+	targetUserID := current.TargetUserID
+	if ts := strings.TrimSpace(string(req.TargetUserID)); ts != "" {
+		targetUserID = ts
+	}
+
 	err = s.getRepo().UpdateByID(ctx, req.ID, map[string]any{
 		"rule_name": strings.TrimSpace(req.RuleName),
 		"priority":  priority,
@@ -132,10 +163,10 @@ func (s *customerServiceRuleService) Update(ctx context.Context, req dto.Custome
 			return current.PriorityUpdatedAt
 		}(),
 		"status":             status,
-		"condition_relation": req.ConditionRelation,
-		"conditions":         req.Conditions,
-		"dispatch_type":      req.DispatchType,
-		"target_user_id":     strings.TrimSpace(req.TargetUserID),
+		"condition_relation": condRel,
+		"conditions":         conditions,
+		"dispatch_type":      dispatchType,
+		"target_user_id":     targetUserID,
 	})
 	if err != nil {
 		return nil, err
@@ -148,7 +179,11 @@ func (s *customerServiceRuleService) GetByID(ctx context.Context, id uint) (*dto
 	if err != nil {
 		return nil, err
 	}
-	return buildCustomerServiceRuleResp(row), nil
+	resp := buildCustomerServiceRuleResp(row)
+	if err := enrichCustomerServiceRuleTargetUsers(ctx, s.userRepo, resp); err != nil {
+		return nil, err
+	}
+	return resp, nil
 }
 
 func (s *customerServiceRuleService) List(ctx context.Context, req dto.CustomerServiceRuleListReq) ([]dto.CustomerServiceRuleListItem, int64, error) {
@@ -159,6 +194,9 @@ func (s *customerServiceRuleService) List(ctx context.Context, req dto.CustomerS
 	list := make([]dto.CustomerServiceRuleListItem, 0, len(rows))
 	for i := range rows {
 		list = append(list, *buildCustomerServiceRuleResp(&rows[i]))
+	}
+	if err := enrichCustomerServiceRuleListTargetUsers(ctx, s.userRepo, list); err != nil {
+		return nil, 0, err
 	}
 	return list, total, nil
 }
@@ -186,7 +224,7 @@ func (s *customerServiceRuleService) Copy(ctx context.Context, id uint) (*dto.Cu
 		RuleName:          buildCopyName(source.RuleName),
 		Priority:          maxPriority + 1,
 		PriorityUpdatedAt: time.Now(),
-		Status:            source.Status,
+		Status:            0, // 复制后默认禁用，与新建一致
 		ConditionRelation: source.ConditionRelation,
 		Conditions:        source.Conditions,
 		DispatchType:      source.DispatchType,
@@ -232,11 +270,22 @@ func (s *customerServiceRuleService) BatchDelete(ctx context.Context, ids []uint
 	return s.getRepo().BatchSoftDelete(ctx, ids)
 }
 
-func (s *customerServiceRuleService) GetDispatchUsers(ctx context.Context) ([]dto.UserSearchItem, error) {
+func (s *customerServiceRuleService) GetDispatchUsers(ctx context.Context, req dto.CustomerServiceRuleDispatchUsersReq) ([]dto.UserSearchItem, int64, error) {
 	s.getRepo()
-	users, err := s.roleRepo.FindUsersByRoleCodes(ctx, []string{"secondLineSeat", "exkfgl"})
+	page := req.Page
+	if page <= 0 {
+		page = 1
+	}
+	pageSize := req.PageSize
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+	if pageSize > dto.PageSizeMax {
+		pageSize = dto.PageSizeMax
+	}
+	users, total, err := s.roleRepo.FindUsersByRoleCodesPaged(ctx, []string{"secondLineSeat", "exkfgl"}, strings.TrimSpace(req.Keyword), page, pageSize)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	items := make([]dto.UserSearchItem, 0, len(users))
 	for _, user := range users {
@@ -247,7 +296,20 @@ func (s *customerServiceRuleService) GetDispatchUsers(ctx context.Context) ([]dt
 			Phone:    user.Phone,
 		})
 	}
-	return items, nil
+	return items, total, nil
+}
+
+func (s *customerServiceRuleService) ChangeStatus(ctx context.Context, req dto.CustomerServiceRuleChangeStatusReq) (*dto.CustomerServiceRuleDetailResp, error) {
+	if req.ID == 0 {
+		return nil, fmt.Errorf("id 不能为空")
+	}
+	if req.Status != 0 && req.Status != 1 {
+		return nil, fmt.Errorf("status 仅支持 0/1")
+	}
+	if err := s.getRepo().UpdateByID(ctx, req.ID, map[string]any{"status": req.Status}); err != nil {
+		return nil, err
+	}
+	return s.GetByID(ctx, req.ID)
 }
 
 func validateCustomerServiceRuleFields(
@@ -277,10 +339,22 @@ func validateCustomerServiceRuleFields(
 
 func validateCustomerServiceRuleReq(req dto.CustomerServiceRuleCreateReq) error {
 	name := strings.TrimSpace(req.RuleName)
-	return validateCustomerServiceRuleFields(name, req.ConditionRelation, req.DispatchType, req.Conditions)
+	condRel := int8(0)
+	if req.ConditionRelation != nil {
+		condRel = *req.ConditionRelation
+	}
+	dispatch := req.DispatchType
+	if dispatch == 0 {
+		dispatch = 1
+	}
+	return validateCustomerServiceRuleFields(name, condRel, dispatch, req.Conditions)
 }
 
 func buildCustomerServiceRuleResp(row *model.CustomerServiceRule) *dto.CustomerServiceRuleDetailResp {
+	ids := parseTargetUserIDs(row.TargetUserID)
+	if ids == nil {
+		ids = []uint64{}
+	}
 	return &dto.CustomerServiceRuleDetailResp{
 		ID:                row.ID,
 		RuleName:          row.RuleName,
@@ -289,12 +363,109 @@ func buildCustomerServiceRuleResp(row *model.CustomerServiceRule) *dto.CustomerS
 		ConditionRelation: row.ConditionRelation,
 		Conditions:        row.Conditions,
 		DispatchType:      row.DispatchType,
-		TargetUserID:      row.TargetUserID,
+		TargetUserID:      ids,
+		TargetUserName:    nil,
 		CreatedAt:         row.CreatedAt.Format("2006-01-02 15:04:05"),
 		UpdatedAt:         row.UpdatedAt.Format("2006-01-02 15:04:05"),
 	}
 }
 
+func ruleTargetUserDisplayName(u *model.User) string {
+	if u == nil {
+		return ""
+	}
+	if n := strings.TrimSpace(u.Nickname); n != "" {
+		return n
+	}
+	return strings.TrimSpace(u.Username)
+}
+
+func dedupeUintIDsForQuery(ids []uint) []uint {
+	seen := make(map[uint]struct{}, len(ids))
+	out := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		if id == 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
+}
+
+func enrichCustomerServiceRuleTargetUsers(ctx context.Context, userRepo dao.UserRepository, resp *dto.CustomerServiceRuleDetailResp) error {
+	if len(resp.TargetUserID) == 0 {
+		resp.TargetUserName = []string{}
+		return nil
+	}
+	queryIDs := make([]uint, 0, len(resp.TargetUserID))
+	for _, id64 := range resp.TargetUserID {
+		if id64 != 0 {
+			queryIDs = append(queryIDs, uint(id64))
+		}
+	}
+	queryIDs = dedupeUintIDsForQuery(queryIDs)
+	if len(queryIDs) == 0 {
+		resp.TargetUserName = make([]string, len(resp.TargetUserID))
+		return nil
+	}
+	users, err := userRepo.FindByIDs(ctx, queryIDs)
+	if err != nil {
+		return err
+	}
+	nameBy := make(map[uint]string, len(users))
+	for i := range users {
+		u := &users[i]
+		nameBy[u.ID] = ruleTargetUserDisplayName(u)
+	}
+	names := make([]string, len(resp.TargetUserID))
+	for i, id64 := range resp.TargetUserID {
+		names[i] = nameBy[uint(id64)]
+	}
+	resp.TargetUserName = names
+	return nil
+}
+
+func enrichCustomerServiceRuleListTargetUsers(ctx context.Context, userRepo dao.UserRepository, list []dto.CustomerServiceRuleListItem) error {
+	if len(list) == 0 {
+		return nil
+	}
+	queryIDs := make([]uint, 0)
+	for i := range list {
+		for _, id64 := range list[i].TargetUserID {
+			if id64 != 0 {
+				queryIDs = append(queryIDs, uint(id64))
+			}
+		}
+	}
+	queryIDs = dedupeUintIDsForQuery(queryIDs)
+	if len(queryIDs) == 0 {
+		for i := range list {
+			list[i].TargetUserName = make([]string, len(list[i].TargetUserID))
+		}
+		return nil
+	}
+	users, err := userRepo.FindByIDs(ctx, queryIDs)
+	if err != nil {
+		return err
+	}
+	nameBy := make(map[uint]string, len(users))
+	for i := range users {
+		u := &users[i]
+		nameBy[u.ID] = ruleTargetUserDisplayName(u)
+	}
+	for i := range list {
+		names := make([]string, len(list[i].TargetUserID))
+		for j, id64 := range list[i].TargetUserID {
+			names[j] = nameBy[uint(id64)]
+		}
+		list[i].TargetUserName = names
+	}
+	return nil
+}
 
 func buildCopyName(name string) string {
 	const suffix = " - 副本"
