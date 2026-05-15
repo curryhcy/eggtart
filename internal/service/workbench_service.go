@@ -2248,5 +2248,13 @@ func (s *workbenchService) GetInsuranceSignature(ctx *gin.Context, reqBody map[s
 		return nil, err
 	}
 
+	// 提取 body 字段，避免嵌套
+	if resp != nil {
+		if body, ok := resp["body"]; ok {
+			if m, ok := body.(map[string]any); ok {
+				return m, nil
+			}
+		}
+	}
 	return resp, nil
 }
