@@ -183,7 +183,7 @@ func (c *CustomerServiceRuleController) Copy(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(data))
 }
 
-// UpdatePriority 调整优先级
+// UpdatePriority 调整优先级；若传入的 priority 与表中 id=1 默认规则当前 priority 相同，则改为全表最大 priority+1（置底）
 func (c *CustomerServiceRuleController) UpdatePriority(ctx *gin.Context) {
 	var req dto.CustomerServiceRulePriorityReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {

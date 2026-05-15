@@ -45,7 +45,11 @@ var (
 	customerServiceRuleServiceOnce     sync.Once
 )
 
-const customerServiceRuleNameMaxLen = 50
+const (
+	customerServiceRuleNameMaxLen = 50
+	// customerServiceRuleDefaultRuleID 默认规则主键
+	customerServiceRuleDefaultRuleID uint = 1
+)
 
 func GetCustomerServiceRuleService() CustomerServiceRuleService {
 	customerServiceRuleServiceOnce.Do(func() {
@@ -242,6 +246,17 @@ func (s *customerServiceRuleService) UpdatePriority(ctx context.Context, id uint
 	}
 	if priority <= 0 {
 		return fmt.Errorf("priority 必须大于 0")
+	}
+	defaultRule, err := s.getRepo().FindByID(ctx, customerServiceRuleDefaultRuleID)
+	if err != nil {
+		return err
+	}
+	if defaultRule.Priority == priority {
+		maxP, err := s.getRepo().GetMaxPriority(ctx)
+		if err != nil {
+			return err
+		}
+		priority = maxP + 1
 	}
 	return s.getRepo().UpdateByID(ctx, id, map[string]any{
 		"priority":            priority,
