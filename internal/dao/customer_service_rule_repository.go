@@ -160,7 +160,7 @@ func (r *customerServiceRuleRepository) GetMaxPriority(ctx context.Context) (int
 	if err := r.db.WithContext(ctx).Unscoped().
 		Model(&model.CustomerServiceRule{}).
 		Select("COALESCE(MAX(priority), 0) AS max_priority").
-		Where("is_deleted = 0").
+		Where("is_deleted = 0 AND id != 1").
 		Scan(&out).Error; err != nil {
 		return 0, err
 	}
