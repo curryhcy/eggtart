@@ -37,7 +37,7 @@ const (
 	defaultBatchCreateUserPath              = "/api/user/batch_create"
 	defaultIndexUserPath                    = "/api/user/index"
 	defaultEditUserPath                     = "/api/user/edit"
-	defaultGetInsuranceSignaturePath        = "/kf/get_insurance_signature"
+	defaultGetInsuranceSignaturePath        = "/api/vip/sms_send_record/kf/get_insurance_signature"
 )
 
 // Client 奶茶第三方接口客户端
