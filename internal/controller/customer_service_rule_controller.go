@@ -183,14 +183,14 @@ func (c *CustomerServiceRuleController) Copy(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(data))
 }
 
-// UpdatePriority 调整优先级；若传入的 priority 与表中 id=1 默认规则当前 priority 相同，则改为全表最大 priority+1（置底）
+// UpdatePriority 拖拽调整优先级（id+nextId 为落位后下方那条）：向后 (current,target] -1；向前 [next,current) +1；id=1 豁免
 func (c *CustomerServiceRuleController) UpdatePriority(ctx *gin.Context) {
 	var req dto.CustomerServiceRulePriorityReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
-	if err := c.ruleService.UpdatePriority(ctx.Request.Context(), req.ID, req.Priority); err != nil {
+	if err := c.ruleService.UpdatePriority(ctx.Request.Context(), req); err != nil {
 		logger.Errorf(ctx, "CustomerServiceRule UpdatePriority failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return

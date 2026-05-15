@@ -114,8 +114,9 @@ type CustomerServiceRuleCopyReq struct {
 }
 
 type CustomerServiceRulePriorityReq struct {
-	ID       uint `json:"id" binding:"required"`
-	Priority int  `json:"priority" binding:"required,min=1"`
+	ID uint `json:"id" binding:"required"`
+	// NextID 落位后紧挨在拖拽项下方的那条规则 id（拖到第 3 位则传原第 4 位那条）
+	NextID uint `json:"nextId" binding:"required"`
 }
 
 type CustomerServiceRuleBatchActionReq struct {

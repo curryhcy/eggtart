@@ -22,6 +22,10 @@ type CustomerServiceRuleRepository interface {
 	BatchUpdateStatus(ctx context.Context, ids []uint, status int8) error
 	BatchSoftDelete(ctx context.Context, ids []uint) error
 	GetMaxPriority(ctx context.Context) (int, error)
+	// DecrementPriorityBetween 将 minExclusive < priority <= maxInclusive 且 priority>1 的规则 priority-1（排除 id=1 与 excludeID）
+	DecrementPriorityBetween(ctx context.Context, minExclusive, maxInclusive int, excludeID uint, updatedAt time.Time) error
+	// IncrementPriorityRange 将 minInclusive <= priority < maxExclusive 的规则 priority+1（排除 id=1 与 excludeID）
+	IncrementPriorityRange(ctx context.Context, minInclusive, maxExclusive int, excludeID uint, updatedAt time.Time) error
 }
 
 type customerServiceRuleRepository struct {
@@ -88,7 +92,7 @@ func (r *customerServiceRuleRepository) ListByPage(ctx context.Context, req dto.
 		req.PageSize = 10
 	}
 	offset := (req.Page - 1) * req.PageSize
-	if err := db.Order("priority ASC, priority_updated_at DESC, id ASC").Offset(offset).Limit(req.PageSize).Find(&rows).Error; err != nil {
+	if err := db.Order("priority ASC, priority_updated_at DESC").Offset(offset).Limit(req.PageSize).Find(&rows).Error; err != nil {
 		return nil, 0, err
 	}
 	return rows, total, nil
@@ -165,4 +169,28 @@ func (r *customerServiceRuleRepository) GetMaxPriority(ctx context.Context) (int
 		return 0, err
 	}
 	return out.MaxPriority, nil
+}
+
+func (r *customerServiceRuleRepository) DecrementPriorityBetween(ctx context.Context, minExclusive, maxInclusive int, excludeID uint, updatedAt time.Time) error {
+	q := r.db.WithContext(ctx).Unscoped().Model(&model.CustomerServiceRule{}).
+		Where("is_deleted = 0 AND id != 1 AND priority > ? AND priority <= ? AND priority > 1", minExclusive, maxInclusive)
+	if excludeID > 0 {
+		q = q.Where("id != ?", excludeID)
+	}
+	return q.Updates(map[string]any{
+		"priority":            gorm.Expr("priority - 1"),
+		"priority_updated_at": updatedAt,
+	}).Error
+}
+
+func (r *customerServiceRuleRepository) IncrementPriorityRange(ctx context.Context, minInclusive, maxExclusive int, excludeID uint, updatedAt time.Time) error {
+	q := r.db.WithContext(ctx).Unscoped().Model(&model.CustomerServiceRule{}).
+		Where("is_deleted = 0 AND id != 1 AND priority >= ? AND priority < ?", minInclusive, maxExclusive)
+	if excludeID > 0 {
+		q = q.Where("id != ?", excludeID)
+	}
+	return q.Updates(map[string]any{
+		"priority":            gorm.Expr("priority + 1"),
+		"priority_updated_at": updatedAt,
+	}).Error
 }

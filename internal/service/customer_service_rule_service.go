@@ -22,7 +22,7 @@ type CustomerServiceRuleService interface {
 	List(ctx context.Context, req dto.CustomerServiceRuleListReq) ([]dto.CustomerServiceRuleListItem, int64, error)
 	Delete(ctx context.Context, id uint) error
 	Copy(ctx context.Context, id uint) (*dto.CustomerServiceRuleDetailResp, error)
-	UpdatePriority(ctx context.Context, id uint, priority int) error
+	UpdatePriority(ctx context.Context, req dto.CustomerServiceRulePriorityReq) error
 	BatchEnable(ctx context.Context, ids []uint) error
 	BatchDisable(ctx context.Context, ids []uint) error
 	BatchDelete(ctx context.Context, ids []uint) error
@@ -46,9 +46,8 @@ var (
 )
 
 const (
-	customerServiceRuleNameMaxLen = 50
-	// customerServiceRuleDefaultRuleID 默认规则主键
-	customerServiceRuleDefaultRuleID uint = 1
+	customerServiceRuleNameMaxLen    = 50
+	customerServiceRuleDefaultRuleID uint = 1 // 兜底规则，调整优先级时不参与 priority 加减
 )
 
 func GetCustomerServiceRuleService() CustomerServiceRuleService {
@@ -240,27 +239,57 @@ func (s *customerServiceRuleService) Copy(ctx context.Context, id uint) (*dto.Cu
 	return s.GetByID(ctx, copyRow.ID)
 }
 
-func (s *customerServiceRuleService) UpdatePriority(ctx context.Context, id uint, priority int) error {
-	if id == 0 {
+func (s *customerServiceRuleService) UpdatePriority(ctx context.Context, req dto.CustomerServiceRulePriorityReq) error {
+	if req.ID == 0 {
 		return fmt.Errorf("id 不能为空")
 	}
-	if priority <= 0 {
-		return fmt.Errorf("priority 必须大于 0")
+	if req.NextID == 0 {
+		return fmt.Errorf("nextId 不能为空")
 	}
-	defaultRule, err := s.getRepo().FindByID(ctx, customerServiceRuleDefaultRuleID)
+	if req.ID == req.NextID {
+		return fmt.Errorf("nextId 不能与 id 相同")
+	}
+	if req.ID == customerServiceRuleDefaultRuleID {
+		return fmt.Errorf("兜底规则不支持调整优先级")
+	}
+
+	current, err := s.getRepo().FindByID(ctx, req.ID)
 	if err != nil {
 		return err
 	}
-	if defaultRule.Priority == priority {
-		maxP, err := s.getRepo().GetMaxPriority(ctx)
-		if err != nil {
+	next, err := s.getRepo().FindByID(ctx, req.NextID)
+	if err != nil {
+		return err
+	}
+
+	currentPri := current.Priority
+	nextPri := next.Priority
+	if currentPri == nextPri {
+		return nil
+	}
+
+	targetPri := nextPri
+	now := time.Now()
+
+	if currentPri < nextPri {
+		// nextId 为落位后下方那条：目标槽位在 next 之上，跨多格时 target = nextPri-1（如 1 拖到 3：nextPri=4 → target=3）
+		if currentPri < nextPri-1 {
+			targetPri = nextPri - 1
+		}
+		// 向后拖：(current, target] 内 -1，当前占 targetPri
+		if err := s.getRepo().DecrementPriorityBetween(ctx, currentPri, targetPri, req.ID, now); err != nil {
 			return err
 		}
-		priority = maxP + 1
+	} else {
+		// 向前拖：区间 [nextPri, currentPri) 内 +1，当前占 nextPri
+		if err := s.getRepo().IncrementPriorityRange(ctx, targetPri, currentPri, req.ID, now); err != nil {
+			return err
+		}
 	}
-	return s.getRepo().UpdateByID(ctx, id, map[string]any{
-		"priority":            priority,
-		"priority_updated_at": time.Now(),
+
+	return s.getRepo().UpdateByID(ctx, req.ID, map[string]any{
+		"priority":            targetPri,
+		"priority_updated_at": now,
 	})
 }
 
