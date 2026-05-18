@@ -1117,6 +1117,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		// 如果存在根据data.Cno 更新 SeatId、SeatName、SeatCode、DepartCode
 		seatID := ""
 		seatName := ""
+		seatLevel := ""
 		departCode := ""
 		seatCode := strings.TrimSpace(data.Cno)
 		if seatCode != "" && s.userRepo != nil {
@@ -1131,6 +1132,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 					seatID = strconv.FormatUint(uint64(user.ID), 10)
 					departCode = strconv.FormatUint(uint64(user.DepartmentID), 10)
 					seatName = strings.TrimSpace(user.Username)
+					seatLevel = strings.TrimSpace(user.SeatLevel)
 				}
 			}
 
@@ -1146,6 +1148,9 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 			}
 			if departCode != "" {
 				updateData["depart_code"] = departCode
+			}
+			if seatLevel != "" {
+				updateData["seat_level"] = seatLevel
 			}
 
 			if len(updateData) == 0 {

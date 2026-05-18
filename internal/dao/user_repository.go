@@ -30,6 +30,7 @@ type UserRepository interface {
 	FindAllByParams(ctx context.Context, req dto.UserRequest) ([]model.User, int64, error)
 	UpdateSyncToMilkTea(ctx context.Context, id uint, syncToMilkTea bool) error
 	UpdateTeamLeader(ctx context.Context, id uint, isTeamLeader int) error
+	BatchUpdateSeatLevelsByUsername(ctx context.Context, seatLevelByUsername map[string]string) (int64, []string, error)
 }
 
 type userRepository struct {
@@ -160,6 +161,63 @@ func (r *userRepository) UpdateSyncToMilkTea(ctx context.Context, id uint, syncT
 // UpdateTeamLeader 更新是否为班组长
 func (r *userRepository) UpdateTeamLeader(ctx context.Context, id uint, isTeamLeader int) error {
 	return r.db.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Update("is_team_leader", isTeamLeader).Error
+}
+
+func (r *userRepository) BatchUpdateSeatLevelsByUsername(ctx context.Context, seatLevelByUsername map[string]string) (int64, []string, error) {
+	if len(seatLevelByUsername) == 0 {
+		return 0, nil, nil
+	}
+
+	usernames := make([]string, 0, len(seatLevelByUsername))
+	for username := range seatLevelByUsername {
+		if strings.TrimSpace(username) == "" {
+			continue
+		}
+		usernames = append(usernames, username)
+	}
+	if len(usernames) == 0 {
+		return 0, nil, nil
+	}
+
+	var existingUsers []model.User
+	if err := r.db.WithContext(ctx).
+		Model(&model.User{}).
+		Select("username").
+		Where("username IN ? AND is_deleted = ?", usernames, 0).
+		Find(&existingUsers).Error; err != nil {
+		return 0, nil, err
+	}
+
+	existingSet := make(map[string]struct{}, len(existingUsers))
+	for _, user := range existingUsers {
+		existingSet[user.Username] = struct{}{}
+	}
+
+	missing := make([]string, 0)
+	for _, username := range usernames {
+		if _, ok := existingSet[username]; !ok {
+			missing = append(missing, username)
+		}
+	}
+
+	var affected int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for username := range existingSet {
+			result := tx.Model(&model.User{}).
+				Where("username = ? AND is_deleted = ?", username, 0).
+				Update("seat_level", seatLevelByUsername[username])
+			if result.Error != nil {
+				return result.Error
+			}
+			affected += result.RowsAffected
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, nil, err
+	}
+
+	return affected, missing, nil
 }
 func (r *userRepository) FindIDsByDepartmentIDsPaged(ctx context.Context, departmentIDs []uint, offset, limit int) ([]uint, error) {
 	ids := make([]uint, 0)

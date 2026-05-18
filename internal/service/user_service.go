@@ -71,6 +71,8 @@ type UserService interface {
 	BatchCreate(ctx context.Context, items []dto.UserBatchImportItem) (*dto.UserBatchImportResponse, error)
 	// 从 Excel 文件批量导入创建用��
 	BatchImportFromExcel(ctx context.Context, reader io.Reader) (*dto.UserBatchImportResponse, error)
+	// 从 Excel 文件批量按用户名更新坐席等级
+	BatchUpdateSeatLevelFromExcel(ctx context.Context, reader io.Reader) (*dto.UserSeatLevelImportResponse, error)
 	// 切换班组长状态
 	ToggleTeamLeader(ctx context.Context, userID uint, isTeamLeader int) error
 }
@@ -161,6 +163,7 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 			Nickname:          user.Nickname,
 			Email:             user.Email,
 			Phone:             user.Phone,
+			SeatLevel:         user.SeatLevel,
 			Status:            user.Status,
 			DepartmentID:      user.DepartmentID,
 			RoleIDs:           roleIds,
@@ -756,6 +759,7 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 		Nickname:      user.Nickname,
 		Email:         user.Email,
 		Phone:         user.Phone,
+		SeatLevel:     user.SeatLevel,
 		Status:        int(user.Status),
 		DepartmentID:  user.DepartmentID,
 		Password:      currentUser.Password,
@@ -1465,6 +1469,93 @@ func (s *userService) BatchImportFromExcel(ctx context.Context, reader io.Reader
 	}
 
 	return s.BatchCreate(ctx, items)
+}
+
+type seatLevelImportRow struct {
+	RowNum    int
+	Username  string
+	SeatLevel string
+}
+
+// BatchUpdateSeatLevelFromExcel 按 Excel（两列：姓名、等级）批量更新 users.seat_level。
+//
+//nolint:all
+func (s *userService) BatchUpdateSeatLevelFromExcel(ctx context.Context, reader io.Reader) (*dto.UserSeatLevelImportResponse, error) {
+	result, err := excel.ParseImportFile(reader)
+	if err != nil {
+		return nil, fmt.Errorf("解析Excel失败: %w", err)
+	}
+
+	headers := result.Headers
+	if len(headers) < 2 {
+		return nil, fmt.Errorf("表头不正确，至少需要两列：姓名、等级")
+	}
+	if !((headers[0] == "姓名" || strings.EqualFold(headers[0], "username")) &&
+		(headers[1] == "等级" || strings.EqualFold(headers[1], "seat_level"))) {
+		return nil, fmt.Errorf("表头不一致，请使用“姓名,等级”或“username,seat_level”")
+	}
+
+	if err := excel.ValidateRowCount(result.TotalRows, 5000); err != nil {
+		return nil, err
+	}
+
+	failed := make([]dto.UserSeatLevelImportFailedItem, 0)
+	validRows := make([]seatLevelImportRow, 0, result.TotalRows)
+	seatLevelByUsername := make(map[string]string, result.TotalRows)
+	rowNumsByUsername := make(map[string][]int, result.TotalRows)
+
+	for i, row := range result.DataRows {
+		rowNum := i + 2
+		username := ""
+		seatLevel := ""
+		if len(row) >= 1 {
+			username = strings.TrimSpace(row[0])
+		}
+		if len(row) >= 2 {
+			seatLevel = strings.TrimSpace(row[1])
+		}
+
+		if username == "" {
+			failed = append(failed, dto.UserSeatLevelImportFailedItem{RowNum: rowNum, Username: username, FailedReason: "姓名不能为空"})
+			continue
+		}
+		if seatLevel == "" {
+			failed = append(failed, dto.UserSeatLevelImportFailedItem{RowNum: rowNum, Username: username, FailedReason: "等级不能为空"})
+			continue
+		}
+
+		validRows = append(validRows, seatLevelImportRow{RowNum: rowNum, Username: username, SeatLevel: seatLevel})
+		seatLevelByUsername[username] = seatLevel
+		rowNumsByUsername[username] = append(rowNumsByUsername[username], rowNum)
+	}
+
+	_, missingUsernames, err := s.getRepo().BatchUpdateSeatLevelsByUsername(ctx, seatLevelByUsername)
+	if err != nil {
+		return nil, err
+	}
+
+	missingSet := make(map[string]struct{}, len(missingUsernames))
+	for _, username := range missingUsernames {
+		missingSet[username] = struct{}{}
+		for _, rowNum := range rowNumsByUsername[username] {
+			failed = append(failed, dto.UserSeatLevelImportFailedItem{RowNum: rowNum, Username: username, FailedReason: "用户不存在或已删除"})
+		}
+	}
+
+	success := 0
+	for _, row := range validRows {
+		if _, missing := missingSet[row.Username]; missing {
+			continue
+		}
+		success++
+	}
+
+	return &dto.UserSeatLevelImportResponse{
+		Total:      result.TotalRows,
+		Success:    success,
+		Failed:     len(failed),
+		FailedList: failed,
+	}, nil
 }
 
 // ToggleTeamLeader 切换班组长状态

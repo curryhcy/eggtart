@@ -282,6 +282,31 @@ func (c *UserController) BatchImportUsers(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// BatchImportSeatLevel 批量导入坐席等级（Excel: 姓名, 等级）。
+func (c *UserController) BatchImportSeatLevel(ctx *gin.Context) {
+	file, header, err := ctx.Request.FormFile("file")
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请上传文件"))
+		return
+	}
+	defer func() { _ = file.Close() }()
+
+	const maxFileSize = 20 * 1024 * 1024
+	if header.Size > maxFileSize {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "文件大小不能超过20MB"))
+		return
+	}
+
+	resp, svcErr := c.userService.BatchUpdateSeatLevelFromExcel(ctx.Request.Context(), file)
+	if svcErr != nil {
+		logger.Errorf(ctx, "BatchImportSeatLevel error: %v", svcErr)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, svcErr.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetUsersGroupByDepartment 按部门分组查询用户
 func (c *UserController) GetUsersGroupByDepartment(ctx *gin.Context) {
 	var req dto.UserGroupByDepartmentRequest

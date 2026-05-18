@@ -89,6 +89,7 @@ type UserUpdateRequest struct {
 	Nickname          string   `json:"nickname"`
 	Email             string   `json:"email"`
 	DepartmentID      uint     `json:"department_id"`
+	SeatLevel         string   `json:"seat_level"`
 	Status            BoolInt  `json:"status"`
 	RoleIDs           []uint   `json:"role_ids"`
 	SyncToTi          *bool    `json:"sync_to_ti"` // 可选，指示是否同步到TI
@@ -105,6 +106,7 @@ type UserListItem struct {
 	Email             string   `json:"email"`
 	Cno               string   `json:"cno"`
 	Phone             string   `json:"phone"`
+	SeatLevel         string   `json:"seat_level"`
 	DepartmentID      uint     `json:"department_id"`
 	Status            int      `json:"status"`
 	RoleIDs           []uint   `json:"role_ids"`
@@ -209,4 +211,17 @@ type UserBatchImportResponse struct {
 	Success int    `json:"success"`  // 成功数
 	Failed  int    `json:"failed"`   // 失败数
 	FileURL string `json:"file_url"` // 失败详情 Excel 下载地址(有失败时返回)
+}
+
+type UserSeatLevelImportFailedItem struct {
+	RowNum       int    `json:"row_num"`
+	Username     string `json:"username"`
+	FailedReason string `json:"failed_reason"`
+}
+
+type UserSeatLevelImportResponse struct {
+	Total      int                             `json:"total"`
+	Success    int                             `json:"success"`
+	Failed     int                             `json:"failed"`
+	FailedList []UserSeatLevelImportFailedItem `json:"failed_list,omitempty"`
 }

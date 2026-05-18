@@ -17,6 +17,7 @@ type TaskCall struct {
 	SeatId      string `json:"seat_id" gorm:"type:varchar(16);comment:坐席id"`
 	SeatCode    string `json:"seat_code" gorm:"type:varchar(16);index:idx_seat_code;comment:坐席code"`
 	SeatName    string `json:"seat_name" gorm:"type:varchar(16);comment:坐席name"`
+	SeatLevel   string `json:"seat_level" gorm:"type:varchar(16);comment:坐席等级"`
 
 	ProviderCode string `json:"provider_code" gorm:"type:varchar(16);comment:呼叫系统供应商:TI天润"`
 
