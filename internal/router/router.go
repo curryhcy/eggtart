@@ -178,6 +178,7 @@ func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
 		users.POST("/byDepartment", ctrl.GetUsersByDepartment)
 		users.GET("/departments", ctrl.GetDepartmentsForUsers)
 		users.GET("/search", ctrl.Search)
+		users.POST("/export", ctrl.ExportUsers)
 		users.GET("/:id", ctrl.GetUserByID)
 		users.POST("", ctrl.CreateUser)
 		users.POST("/batch-import", ctrl.BatchImportUsers)

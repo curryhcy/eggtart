@@ -9,7 +9,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -17,12 +20,18 @@ import (
 type UserController struct {
 	userService       service.UserService
 	departmentService service.DepartmentService
+	roleService       service.RoleService
+	clinkService      service.ClinkService
 }
+
+const userExportMaxRows = 2000
 
 func NewUserController() *UserController {
 	return &UserController{
 		userService:       service.GetUserService(),
 		departmentService: service.GetDepartmentService(),
+		roleService:       service.GetRoleService(),
+		clinkService:      service.GetClinkService(),
 	}
 }
 
@@ -55,6 +64,34 @@ func (c *UserController) GetUsers(ctx *gin.Context) {
 		PageSize: pageReq.PageReq.PageSize,
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// ExportUsers 导出用户列表（按筛选条件，最多 2000 条）
+func (c *UserController) ExportUsers(ctx *gin.Context) {
+	var req dto.UserRequest
+
+	if err := ctx.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	// 导出接口固定不分页，最多导出 2000 条。
+	req.PageReq.Page = 1
+	req.PageReq.PageSize = userExportMaxRows
+
+	content, err := c.userService.ExportUsersExcel(ctx.Request.Context(), req)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "导出用户失败"))
+		return
+	}
+
+	fileName := fmt.Sprintf("users_%s.xlsx", time.Now().Format("20060102150405"))
+	escapedFileName := strings.ReplaceAll(url.QueryEscape(fileName), "+", "%20")
+	ctx.Header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	ctx.Header("Content-Disposition", "attachment; filename*=UTF-8''"+escapedFileName)
+	ctx.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", content)
 }
 
 // GetUserSimpleList 获取所有账号（简洁版：仅返回id和姓名）

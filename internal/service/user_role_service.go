@@ -13,6 +13,8 @@ type UserRoleService interface {
 	AssignRolesToUser(ctx context.Context, userID uint, roleIDs []uint) error
 	// 获取用户的所有角色
 	GetUserRoles(ctx context.Context, userID uint) ([]model.Role, error)
+	// 批量获取用户角色ID
+	GetUserRoleIDsByUserIDs(ctx context.Context, userIDs []uint) (map[uint][]uint, error)
 	// 移除用户的角色
 	RemoveRolesFromUser(ctx context.Context, userID uint, roleIDs []uint) error
 	// 移除用户的所有角色
@@ -49,6 +51,10 @@ func (s *userRoleService) AssignRolesToUser(ctx context.Context, userID uint, ro
 
 func (s *userRoleService) GetUserRoles(ctx context.Context, userID uint) ([]model.Role, error) {
 	return s.getRepo().GetUserRoles(ctx, userID)
+}
+
+func (s *userRoleService) GetUserRoleIDsByUserIDs(ctx context.Context, userIDs []uint) (map[uint][]uint, error) {
+	return s.getRepo().GetUserRoleIDsByUserIDs(ctx, userIDs)
 }
 
 func (s *userRoleService) RemoveRolesFromUser(ctx context.Context, userID uint, roleIDs []uint) error {

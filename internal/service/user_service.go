@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/xuri/excelize/v2"
 )
 
 //nolint:unused
@@ -36,15 +38,23 @@ func userByIDCacheKey(id uint) string {
 const (
 	defaultMilkTeaIndexPageSize = 1000
 	defaultMilkTeaQueryPageSize = 100
+	userExportExcelSheetName    = "Sheet1"
+	userExportDataStartRow      = 2
+	userExportQnoWidth          = 4
+	userExportTextYes           = "是"
+	userExportTextNo            = "否"
 )
 
 var (
 	milkTeaIsValidTrue = 1
+	userExportHeaders  = []string{"用户ID", "用户名", "姓名", "邮箱", "手机号", "坐席等级", "部门ID", "部门名称", "状态", "角色名称", "技能组名称", "接单开关", "同步奶茶", "是否班组长"}
 )
 
 // UserService 用户服务接口
 type UserService interface {
 	GetAll(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, int64, error)
+	GetAllForExport(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, error)
+	ExportUsersExcel(ctx context.Context, req dto.UserRequest) ([]byte, error)
 	GetSimpleList(ctx context.Context) ([]dto.UserSimpleItem, error)
 	GetUsersGroupByQno(ctx context.Context) (*dto.UserGroupByQnoResp, error)
 	GetUsersGroupByDepartment(ctx context.Context, req dto.UserGroupByDepartmentRequest) (*dto.UserGroupByDepartmentResp, error)
@@ -75,6 +85,283 @@ type UserService interface {
 	BatchUpdateSeatLevelFromExcel(ctx context.Context, reader io.Reader) (*dto.UserSeatLevelImportResponse, error)
 	// 切换班组长状态
 	ToggleTeamLeader(ctx context.Context, userID uint, isTeamLeader int) error
+}
+
+// GetAllForExport 导出专用查询（不影响列表分页查询逻辑）
+func (s *userService) GetAllForExport(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, error) {
+	if req.DepartmentID > 0 {
+		departmentIDs, err := s.collectDepartmentIDs(ctx, req.DepartmentID)
+		if err != nil {
+			return nil, err
+		}
+		req.DepartmentIDs = departmentIDs
+	}
+
+	users, _, err := s.getRepo().FindAllByParams(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	userIDs := make([]uint, 0, len(users))
+	for _, user := range users {
+		userIDs = append(userIDs, user.ID)
+	}
+
+	roleIDsByUserID, err := GetUserRoleService().GetUserRoleIDsByUserIDs(ctx, userIDs)
+	if err != nil {
+		roleIDsByUserID = map[uint][]uint{}
+	}
+
+	agentProfiles, err := s.agentProfileRepo.FindByUserIDs(ctx, userIDs)
+	if err != nil {
+		agentProfiles = []model.AgentProfile{}
+	}
+	profileMap := make(map[uint]*model.AgentProfile, len(agentProfiles))
+	for i := range agentProfiles {
+		profileMap[agentProfiles[i].UserID] = &agentProfiles[i]
+	}
+
+	userList := make([]dto.UserListItem, 0, len(users))
+	for _, user := range users {
+		roleIDs := roleIDsByUserID[user.ID]
+
+		acceptOrderSwitch := 0
+		if profile, exists := profileMap[user.ID]; exists {
+			acceptOrderSwitch = profile.AcceptOrderSwitch
+		}
+
+		userList = append(userList, dto.UserListItem{
+			ID:                user.ID,
+			Username:          user.Username,
+			Nickname:          user.Nickname,
+			Email:             user.Email,
+			Phone:             user.Phone,
+			SeatLevel:         user.SeatLevel,
+			Status:            user.Status,
+			DepartmentID:      user.DepartmentID,
+			RoleIDs:           roleIDs,
+			Qnos:              user.Qnos,
+			AcceptOrderSwitch: acceptOrderSwitch,
+			SyncToMilkTea:     user.SyncToMilkTea,
+			IsTeamLeader:      user.IsTeamLeader,
+		})
+	}
+
+	return userList, nil
+}
+
+func (s *userService) ExportUsersExcel(ctx context.Context, req dto.UserRequest) ([]byte, error) {
+	users, err := s.GetAllForExport(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	departmentNameByID, roleNameByID, queueNameByQno := s.buildExportLookupMaps(ctx, users)
+	return s.buildUsersExportExcel(users, departmentNameByID, roleNameByID, queueNameByQno)
+}
+
+func (s *userService) buildExportLookupMaps(ctx context.Context, users []dto.UserListItem) (map[uint]string, map[uint]string, map[string]string) {
+	departmentNameByID := s.getExportDepartmentNameMap(ctx)
+	roleNameByID := s.getExportRoleNameMapForUsers(ctx, users)
+	queueNameByQno := s.getExportQueueNameMapForUsers(ctx, users)
+	return departmentNameByID, roleNameByID, queueNameByQno
+}
+
+func (s *userService) getExportDepartmentNameMap(ctx context.Context) map[uint]string {
+	s.getRepo()
+	departments, err := s.departmentRepo.FindAll(ctx)
+	if err != nil {
+		return map[uint]string{}
+	}
+
+	nameByID := make(map[uint]string, len(departments))
+	for _, department := range departments {
+		nameByID[department.ID] = department.Name
+	}
+	return nameByID
+}
+
+func (s *userService) getExportRoleNameMapForUsers(ctx context.Context, users []dto.UserListItem) map[uint]string {
+	roleIDs := make(map[uint]struct{})
+	for _, user := range users {
+		for _, roleID := range user.RoleIDs {
+			roleIDs[roleID] = struct{}{}
+		}
+	}
+	if len(roleIDs) == 0 {
+		return map[uint]string{}
+	}
+
+	s.getRepo()
+	roles, err := s.roleRepo.FindAll(ctx)
+	if err != nil {
+		return map[uint]string{}
+	}
+
+	nameByID := make(map[uint]string, len(roleIDs))
+	for _, role := range roles {
+		if _, ok := roleIDs[role.ID]; !ok {
+			continue
+		}
+		nameByID[role.ID] = role.Name
+	}
+	return nameByID
+}
+
+func (s *userService) getExportQueueNameMapForUsers(ctx context.Context, users []dto.UserListItem) map[string]string {
+	hasQnos := false
+	for _, user := range users {
+		if len(user.Qnos) > 0 {
+			hasQnos = true
+			break
+		}
+	}
+	if !hasQnos {
+		return map[string]string{}
+	}
+
+	resp, err := GetClinkService().ListQueues(ctx)
+	if err != nil || resp == nil {
+		return map[string]string{}
+	}
+
+	nameByQno := make(map[string]string, len(resp.Queues))
+	for _, queue := range resp.Queues {
+		normalized := normalizeSingleQnoForExport(queue.QNo)
+		if normalized == "" {
+			continue
+		}
+		nameByQno[normalized] = queue.Name
+	}
+	return nameByQno
+}
+
+func (s *userService) buildUsersExportExcel(users []dto.UserListItem, departmentNameByID map[uint]string, roleNameByID map[uint]string, queueNameByQno map[string]string) ([]byte, error) {
+	f := excelize.NewFile()
+	defer func() { _ = f.Close() }()
+
+	for i, header := range userExportHeaders {
+		cell, _ := excelize.CoordinatesToCellName(i+1, 1)
+		if err := f.SetCellValue(userExportExcelSheetName, cell, header); err != nil {
+			return nil, fmt.Errorf("set export header cell %s: %w", cell, err)
+		}
+	}
+
+	for i, user := range users {
+		rowNum := i + userExportDataStartRow
+		roleNames := make([]string, 0, len(user.RoleIDs))
+		for _, roleID := range user.RoleIDs {
+			if roleName, ok := roleNameByID[roleID]; ok && roleName != "" {
+				roleNames = append(roleNames, roleName)
+			}
+		}
+
+		normalizedQnos := normalizeQnosForExport(user.Qnos)
+		skillGroupNames := make([]string, 0, len(normalizedQnos))
+		for _, qno := range normalizedQnos {
+			if queueName, ok := queueNameByQno[qno]; ok && queueName != "" {
+				skillGroupNames = append(skillGroupNames, queueName)
+			}
+		}
+
+		row := []any{
+			strconv.FormatUint(uint64(user.ID), 10),
+			user.Username,
+			user.Nickname,
+			user.Email,
+			user.Phone,
+			user.SeatLevel,
+			strconv.FormatUint(uint64(user.DepartmentID), 10),
+			departmentNameByID[user.DepartmentID],
+			exportUserStatusText(user.Status),
+			strings.Join(uniqueExportStrings(roleNames), ","),
+			strings.Join(uniqueExportStrings(skillGroupNames), ","),
+			exportBoolIntText(user.AcceptOrderSwitch),
+			exportBoolText(user.SyncToMilkTea),
+			exportBoolIntText(user.IsTeamLeader),
+		}
+
+		for colIdx, value := range row {
+			cell, _ := excelize.CoordinatesToCellName(colIdx+1, rowNum)
+			if err := f.SetCellValue(userExportExcelSheetName, cell, value); err != nil {
+				return nil, fmt.Errorf("set export data cell %s: %w", cell, err)
+			}
+		}
+	}
+
+	buf, err := f.WriteToBuffer()
+	if err != nil {
+		return nil, fmt.Errorf("write export workbook buffer: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+func normalizeQnosForExport(qnos []string) []string {
+	result := make([]string, 0, len(qnos))
+	for _, qno := range qnos {
+		normalized := normalizeSingleQnoForExport(qno)
+		if normalized == "" {
+			continue
+		}
+		result = append(result, normalized)
+	}
+	return uniqueExportStrings(result)
+}
+
+func normalizeSingleQnoForExport(qno string) string {
+	qno = strings.TrimSpace(qno)
+	if qno == "" {
+		return ""
+	}
+
+	if num, err := strconv.Atoi(qno); err == nil {
+		return fmt.Sprintf("%0*d", userExportQnoWidth, num)
+	}
+
+	if len(qno) >= userExportQnoWidth {
+		return qno
+	}
+	return fmt.Sprintf("%0*s", userExportQnoWidth, qno)
+}
+
+func uniqueExportStrings(values []string) []string {
+	if len(values) <= 1 {
+		return values
+	}
+	result := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		result = append(result, value)
+	}
+	return result
+}
+
+func exportUserStatusText(status int) string {
+	if status == 1 {
+		return "启用"
+	}
+	return "禁用"
+}
+
+func exportBoolIntText(value int) string {
+	if value == 1 {
+		return userExportTextYes
+	}
+	return userExportTextNo
+}
+
+func exportBoolText(value bool) string {
+	if value {
+		return userExportTextYes
+	}
+	return userExportTextNo
 }
 
 type userService struct {
