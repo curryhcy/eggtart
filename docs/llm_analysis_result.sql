@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS `t_llm_analysis_result` (
   `hit` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否命中',
   `category` varchar(64) DEFAULT NULL COMMENT '命中分类',
   `sub_type` varchar(128) DEFAULT NULL COMMENT '具体子类型',
+  `reason` text COMMENT '命中原因',
   `raw_body` longtext COMMENT '原始请求体',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`),

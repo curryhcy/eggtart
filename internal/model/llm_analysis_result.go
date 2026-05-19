@@ -14,6 +14,7 @@ type LLMAnalysisResult struct {
 	Hit                    bool   `json:"hit" gorm:"column:hit;type:tinyint(1);not null;default:0;index:idx_hit;comment:是否命中"`
 	Category               string `json:"category" gorm:"column:category;type:varchar(64);index:idx_category;comment:命中分类"`
 	SubType                string `json:"sub_type" gorm:"column:sub_type;type:varchar(128);comment:具体子类型"`
+	Reason                 string `json:"reason" gorm:"column:reason;type:text;comment:命中原因"`
 	RawBody                string `json:"raw_body" gorm:"column:raw_body;type:longtext;comment:原始请求体"`
 
 	CreatedAt time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`

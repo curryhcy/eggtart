@@ -31,6 +31,7 @@
 | llm_result.hit         | bool   | 否   | 是否命中；不传时默认为 false               |
 | llm_result.category    | string | 否   | 命中分类                                   |
 | llm_result.sub_type    | string | 否   | 具体子类型                                 |
+| llm_result.reason      | string | 否   | 命中原因                                   |
 
 ## 3. 请求示例
 
@@ -54,7 +55,8 @@ curl -X POST 'https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis' \
     "llm_result": {
       "hit": true,
       "category": "REFUND_REQUEST",
-      "sub_type": "具体子类型"
+      "sub_type": "具体子类型",
+      "reason": "用户明确表达想咨询退保或退款相关问题"
     }
   }'
 ```
@@ -71,7 +73,8 @@ curl -X POST 'https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis' \
   "llm_result": {
     "hit": false,
     "category": "",
-    "sub_type": ""
+    "sub_type": "",
+    "reason": ""
   }
 }
 ```
@@ -129,11 +132,12 @@ curl -X POST 'https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis' \
 | llm_result.hit         | hit                      | 是否命中                 |
 | llm_result.category    | category                 | 命中分类                 |
 | llm_result.sub_type    | sub_type                 | 具体子类型               |
+| llm_result.reason      | reason                   | 命中原因                 |
 | 原始请求体             | raw_body                 | 完整 JSON 原文，便于排查 |
 | 服务端生成             | created_at               | 创建时间                 |
 
 ## 6. 备注
 
 - 仅要求请求体是合法 JSON；业务字段均允许为空。
-- 如果 `llm_result` 未传，`hit` 按 false 落库，`category` 和 `sub_type` 按空字符串落库。
+- 如果 `llm_result` 未传，`hit` 按 false 落库，`category`、`sub_type` 和 `reason` 按空字符串落库。
 - 建表 SQL 见 `docs/llm_analysis_result.sql`。

@@ -24,6 +24,7 @@ type LLMAnalysisResult struct {
 	Hit      bool   `json:"hit"`
 	Category string `json:"category"`
 	SubType  string `json:"sub_type"`
+	Reason   string `json:"reason"`
 }
 
 func (r LLMAnalysisRequest) GetMainUniqueID() string {

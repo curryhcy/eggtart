@@ -826,6 +826,7 @@ func (s *taskCallService) LLMAnalysisHandle(ctx context.Context, data req.LLMAna
 		Hit:                    data.LLMResult.Hit,
 		Category:               strings.TrimSpace(data.LLMResult.Category),
 		SubType:                strings.TrimSpace(data.LLMResult.SubType),
+		Reason:                 strings.TrimSpace(data.LLMResult.Reason),
 		RawBody:                strings.TrimSpace(rawBody),
 	}
 
