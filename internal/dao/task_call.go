@@ -41,6 +41,7 @@ type TaskCallRepository interface {
 	CreateIncomingCallBackRaw(ctx context.Context, data model.IncomingCallCallbackRaw) error
 	CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error
 	CreateTiRealtimeTranscribeCallBackRaw(ctx context.Context, data model.TiRealtimeTranscribeCallBackRaw) error
+	CreateLLMAnalysisResult(ctx context.Context, data model.LLMAnalysisResult) error
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	//nolint:lll
@@ -150,6 +151,10 @@ func (t *taskCallRepository) CreateTiChildCallBackRaw(ctx context.Context, data 
 
 func (t *taskCallRepository) CreateTiRealtimeTranscribeCallBackRaw(ctx context.Context, data model.TiRealtimeTranscribeCallBackRaw) error {
 	// 直接存储，不做sentenceId唯一性校验，允许重复记录
+	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+func (t *taskCallRepository) CreateLLMAnalysisResult(ctx context.Context, data model.LLMAnalysisResult) error {
 	return t.db.WithContext(ctx).Create(&data).Error
 }
 

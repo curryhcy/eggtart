@@ -2,6 +2,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha1"
 	"eggtart-backend/internal/dao"
@@ -41,6 +42,7 @@ type TaskCallService interface {
 	InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error
 	TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error
 	TiRealtimeTranscribeCallBackHandle(ctx context.Context, data req.TiRealtimeTranscribeCallBackReq, rawBody string) error
+	LLMAnalysisHandle(ctx context.Context, data req.LLMAnalysisRequest, rawBody string) error
 	GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainId string) (*dto.IncomingCallNumberTrunkResp, error)
 	GetCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.DetailCdrIbResponse, error)
 	GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error)
@@ -53,6 +55,8 @@ const (
 	callLossAlertChatID      = "oc_30cc64453d161104afa90b69ed62b90a"
 	callLostAlertMinCount    = 10
 	callLossAlertCooldownKey = "eggtart:call_loss:last_alert"
+	llmAnalysisURL           = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis"
+	llmAnalysisTimeout       = 5 * time.Second
 )
 
 var (
@@ -765,6 +769,68 @@ func (s *taskCallService) TiRealtimeTranscribeCallBackHandle(ctx context.Context
 
 	if err := s.repo.CreateTiRealtimeTranscribeCallBackRaw(ctx, row); err != nil {
 		return fmt.Errorf("保存实时转写回调数据失败: %w", err)
+	}
+
+	analysisReq := data
+	analysisReq.SentenceID = sentenceID
+	if err := forwardRealtimeTranscribeToLLMAnalysis(ctx, analysisReq); err != nil {
+		logger.ErrorfCtxf(ctx, "转发实时转写数据到 LLM 分析服务失败，忽略错误继续返回成功: mainUniqueId=%s sentenceId=%s err=%v", mainUniqueID, sentenceID, err)
+	}
+
+	return nil
+}
+
+func forwardRealtimeTranscribeToLLMAnalysis(ctx context.Context, data req.TiRealtimeTranscribeCallBackReq) error {
+	payload, err := json.Marshal(data)
+	if err != nil {
+		return fmt.Errorf("序列化请求失败: %w", err)
+	}
+
+	reqCtx := ctx
+	cancel := func() {}
+	if _, ok := ctx.Deadline(); !ok {
+		reqCtx, cancel = context.WithTimeout(ctx, llmAnalysisTimeout)
+	}
+	defer cancel()
+
+	httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, llmAnalysisURL, bytes.NewReader(payload))
+	if err != nil {
+		return fmt.Errorf("创建请求失败: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	resp, err := http.DefaultClient.Do(httpReq)
+	if err != nil {
+		return fmt.Errorf("请求失败: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("读取响应失败: %w", err)
+	}
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("响应状态异常: status=%d body=%s", resp.StatusCode, string(body))
+	}
+
+	return nil
+}
+
+func (s *taskCallService) LLMAnalysisHandle(ctx context.Context, data req.LLMAnalysisRequest, rawBody string) error {
+	row := model.LLMAnalysisResult{
+		Cno:                    strings.TrimSpace(data.Cno),
+		SentenceBeginTimestamp: data.SentenceBeginTimestamp,
+		MonitorSide:            data.MonitorSide,
+		MainUniqueID:           data.GetMainUniqueID(),
+		Text:                   strings.TrimSpace(data.Text),
+		Hit:                    data.LLMResult.Hit,
+		Category:               strings.TrimSpace(data.LLMResult.Category),
+		SubType:                strings.TrimSpace(data.LLMResult.SubType),
+		RawBody:                strings.TrimSpace(rawBody),
+	}
+
+	if err := s.repo.CreateLLMAnalysisResult(ctx, row); err != nil {
+		return fmt.Errorf("保存 LLM 分析结果失败: %w", err)
 	}
 
 	return nil

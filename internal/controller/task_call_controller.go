@@ -313,6 +313,34 @@ func (c TaskCallController) TiRealtimeTranscribeCallBack(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
+// LLMAnalysis 接收 LLM 分析结果并落库
+func (c TaskCallController) LLMAnalysis(ctx *gin.Context) {
+	body, err := io.ReadAll(ctx.Request.Body)
+	if err != nil {
+		logger.Errorf(ctx, "Failed to read LLM analysis body: %v", err)
+		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeInternal, "读取请求体失败"))
+		return
+	}
+	ctx.Request.Body = io.NopCloser(bytes.NewBuffer(body))
+	rawBody := string(body)
+	logger.Infof(ctx, "Received LLMAnalysis payload: %s", rawBody)
+
+	var analysisData req.LLMAnalysisRequest
+	if err := json.Unmarshal(body, &analysisData); err != nil {
+		logger.Errorf(ctx, "Parse LLMAnalysisRequest error: %v, body: %s", err, rawBody)
+		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse(errno.ErrCodeBadRequest, "解析 LLM 分析结果失败"))
+		return
+	}
+
+	if err := service.GetTaskCallService().LLMAnalysisHandle(ctx.Request.Context(), analysisData, rawBody); err != nil {
+		logger.Errorf(ctx, "LLMAnalysis handle error: mainUniqueId=%s err=%v", analysisData.GetMainUniqueID(), err)
+		ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理 LLM 分析结果失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
 // GetIncomingCallNumberTrunkByMainID 按 mainId 查询来电回调中继号
 func (c TaskCallController) GetIncomingCallNumberTrunkByMainID(ctx *gin.Context) {
 	mainID := strings.TrimSpace(ctx.Query("mainId"))

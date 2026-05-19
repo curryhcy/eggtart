@@ -128,6 +128,11 @@ func (m *MockTaskCallRepository) CreateTiRealtimeTranscribeCallBackRaw(ctx conte
 	return args.Error(0)
 }
 
+func (m *MockTaskCallRepository) CreateLLMAnalysisResult(ctx context.Context, data model.LLMAnalysisResult) error {
+	args := m.Called(ctx, data)
+	return args.Error(0)
+}
+
 func (m *MockTaskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error) {
 	args := m.Called(ctx, mainID, numberTrunk)
 	return args.Get(0).(int64), args.Error(1)
