@@ -1,5 +1,7 @@
 package dto
 
+import "eggtart-backend/internal/model"
+
 // BusyResponse 当 Code == "BUSY" 时返回的结构体
 type BusyResponse struct {
 	CustomerName  string `json:"customerName"`
@@ -82,20 +84,21 @@ type TaskCallLossAssignResp struct {
 
 // RealtimeTranscribeItem 实时转写单条记录
 type RealtimeTranscribeItem struct {
-	ID                     uint64 `json:"id"`
-	MainUniqueID           string `json:"mainUniqueId"`
-	UniqueID               string `json:"uniqueId"`
-	SentenceID             string `json:"sentenceId"`
-	SentenceIndex          *int   `json:"sentenceIndex"`
-	SentenceBeginTimestamp *int64 `json:"sentenceBeginTimestamp"`
-	MonitorSide            *int   `json:"monitorSide"`
-	Finish                 *int   `json:"finish"`
-	Cno                    string `json:"cno"`
-	Text                   string `json:"text"`
-	BeginTime              *int   `json:"beginTime"`
-	EndTime                *int   `json:"endTime"`
-	SentenceType           string `json:"sentenceType"`
-	CreatedAt              string `json:"createdAt"`
+	ID                     uint64                   `json:"id"`
+	MainUniqueID           string                   `json:"mainUniqueId"`
+	UniqueID               string                   `json:"uniqueId"`
+	SentenceID             string                   `json:"sentenceId"`
+	SentenceIndex          *int                     `json:"sentenceIndex"`
+	SentenceBeginTimestamp *int64                   `json:"sentenceBeginTimestamp"`
+	MonitorSide            *int                     `json:"monitorSide"`
+	Finish                 *int                     `json:"finish"`
+	Cno                    string                   `json:"cno"`
+	Text                   string                   `json:"text"`
+	BeginTime              *int                     `json:"beginTime"`
+	EndTime                *int                     `json:"endTime"`
+	SentenceType           string                   `json:"sentenceType"`
+	CreatedAt              string                   `json:"createdAt"`
+	LLMAnalysisResult      *model.LLMAnalysisResult `json:"llmAnalysisResult"`
 }
 
 // RealtimeTranscribeResp 实时转写轮询响应

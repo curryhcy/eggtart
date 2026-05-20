@@ -57,6 +57,7 @@ const (
 	callLossAlertCooldownKey = "eggtart:call_loss:last_alert"
 	llmAnalysisURL           = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis"
 	llmAnalysisTimeout       = 5 * time.Second
+	llmUsersDictKey          = "llm_users"
 )
 
 var (
@@ -73,6 +74,7 @@ type taskCallService struct {
 	repo             dao.TaskCallRepository
 	ticketRecordRepo dao.TicketRecordRepository
 	userRepo         dao.UserRepository
+	dictRepo         dao.DictRepository
 }
 
 var (
@@ -88,6 +90,7 @@ func GetTaskCallService() TaskCallService {
 			repo:             dao.NewTaskCallRepository(database.GetDB()),
 			ticketRecordRepo: dao.NewTicketRecordRepository(database.GetDB()),
 			userRepo:         dao.NewUserRepository(database.GetDB()),
+			dictRepo:         dao.NewDictRepository(database.GetDB()),
 		}
 	})
 	return taskCallServiceInstance
@@ -771,13 +774,28 @@ func (s *taskCallService) TiRealtimeTranscribeCallBackHandle(ctx context.Context
 		return fmt.Errorf("保存实时转写回调数据失败: %w", err)
 	}
 
-	// analysisReq := data
-	// analysisReq.SentenceID = sentenceID
-	// if err := forwardRealtimeTranscribeToLLMAnalysis(ctx, analysisReq); err != nil {
-	// 	logger.ErrorfCtxf(ctx, "转发实时转写数据到 LLM 分析服务失败，忽略错误继续返回成功: mainUniqueId=%s sentenceId=%s err=%v", mainUniqueID, sentenceID, err)
-	// }
+	shouldForward, err := s.shouldForwardRealtimeTranscribeToLLMAnalysis(ctx, data.Cno)
+	if err != nil {
+		logger.ErrorfCtxf(ctx, "查询 LLM 分析用户字典失败，忽略错误继续返回成功: mainUniqueId=%s sentenceId=%s cno=%s err=%v", mainUniqueID, sentenceID, data.Cno, err)
+		return nil
+	}
+	if shouldForward {
+		analysisReq := data
+		analysisReq.SentenceID = sentenceID
+		if err := forwardRealtimeTranscribeToLLMAnalysis(ctx, analysisReq); err != nil {
+			logger.ErrorfCtxf(ctx, "转发实时转写数据到 LLM 分析服务失败，忽略错误继续返回成功: mainUniqueId=%s sentenceId=%s err=%v", mainUniqueID, sentenceID, err)
+		}
+	}
 
 	return nil
+}
+
+func (s *taskCallService) shouldForwardRealtimeTranscribeToLLMAnalysis(ctx context.Context, cno string) (bool, error) {
+	cno = strings.TrimSpace(cno)
+	if cno == "" || s.dictRepo == nil {
+		return false, nil
+	}
+	return s.dictRepo.ExistsEnabledValue(ctx, llmUsersDictKey, cno)
 }
 
 func forwardRealtimeTranscribeToLLMAnalysis(ctx context.Context, data req.TiRealtimeTranscribeCallBackReq) error {
@@ -1917,8 +1935,38 @@ func (s *taskCallService) GetRealtimeTranscribeByCno(ctx context.Context, cno st
 		return nil, fmt.Errorf("查询实时转写记录失败: %w", err)
 	}
 
+	beginTimestamps := make([]int64, 0, len(records))
+	seenBeginTimestamps := make(map[int64]struct{}, len(records))
+	for _, r := range records {
+		if r.SentenceBeginTimestamp == nil {
+			continue
+		}
+		beginTimestamp := *r.SentenceBeginTimestamp
+		if _, ok := seenBeginTimestamps[beginTimestamp]; ok {
+			continue
+		}
+		seenBeginTimestamps[beginTimestamp] = struct{}{}
+		beginTimestamps = append(beginTimestamps, beginTimestamp)
+	}
+
+	analysisResults, err := s.repo.FindLLMAnalysisResultsByMainIDAndBeginTimestamps(ctx, mainID, beginTimestamps)
+	if err != nil {
+		return nil, fmt.Errorf("查询 LLM 分析结果失败: %w", err)
+	}
+	analysisResultMap := make(map[int64]*model.LLMAnalysisResult, len(analysisResults))
+	for i := range analysisResults {
+		result := &analysisResults[i]
+		if _, exists := analysisResultMap[result.SentenceBeginTimestamp]; !exists {
+			analysisResultMap[result.SentenceBeginTimestamp] = result
+		}
+	}
+
 	items := make([]dto.RealtimeTranscribeItem, 0, len(records))
 	for _, r := range records {
+		var analysisResult *model.LLMAnalysisResult
+		if r.SentenceBeginTimestamp != nil {
+			analysisResult = analysisResultMap[*r.SentenceBeginTimestamp]
+		}
 		items = append(items, dto.RealtimeTranscribeItem{
 			ID:                     r.ID,
 			MainUniqueID:           r.MainUniqueID,
@@ -1934,6 +1982,7 @@ func (s *taskCallService) GetRealtimeTranscribeByCno(ctx context.Context, cno st
 			EndTime:                r.EndTime,
 			SentenceType:           r.SentenceType,
 			CreatedAt:              r.CreatedAt.Format("2006-01-02 15:04:05"),
+			LLMAnalysisResult:      analysisResult,
 		})
 	}
 

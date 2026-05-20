@@ -56,6 +56,8 @@ type TaskCallRepository interface {
 	FindLatestMainIDBySeatCode(ctx context.Context, seatCode string) (string, bool, error)
 	// FindTranscribeRecordsByMainID 根据 main_id 查询实时转写记录
 	FindTranscribeRecordsByMainID(ctx context.Context, mainID string) ([]model.TiRealtimeTranscribeCallBackRaw, error)
+	// FindLLMAnalysisResultsByMainIDAndBeginTimestamps 根据 main_id 和句子开始时间批量查询 LLM 分析结果
+	FindLLMAnalysisResultsByMainIDAndBeginTimestamps(ctx context.Context, mainID string, beginTimestamps []int64) ([]model.LLMAnalysisResult, error)
 }
 
 type taskCallRepository struct {
@@ -662,6 +664,22 @@ func (t *taskCallRepository) FindTranscribeRecordsByMainID(ctx context.Context, 
 	err := t.db.WithContext(ctx).
 		Where("main_unique_id = ?", mainID).
 		Order("sentence_begin_timestamp ASC, id ASC").
+		Find(&list).Error
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// FindLLMAnalysisResultsByMainIDAndBeginTimestamps 根据 main_id 和句子开始时间批量查询 LLM 分析结果
+func (t *taskCallRepository) FindLLMAnalysisResultsByMainIDAndBeginTimestamps(ctx context.Context, mainID string, beginTimestamps []int64) ([]model.LLMAnalysisResult, error) {
+	if mainID == "" || len(beginTimestamps) == 0 {
+		return nil, nil
+	}
+	var list []model.LLMAnalysisResult
+	err := t.db.WithContext(ctx).
+		Where("main_unique_id = ? AND sentence_begin_timestamp IN ?", mainID, beginTimestamps).
+		Order("sentence_begin_timestamp ASC, id DESC").
 		Find(&list).Error
 	if err != nil {
 		return nil, err

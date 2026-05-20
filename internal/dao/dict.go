@@ -44,6 +44,7 @@ type DictRepository interface {
 	GetDictType(ctx context.Context, dictKey string) (*SysDict, error)
 	ListByDictKey(ctx context.Context, dictKey string) ([]*SysDictItem, error)
 	ListByDictKeyAndGroup(ctx context.Context, dictKey, group string) ([]*SysDictItem, error)
+	ExistsEnabledValue(ctx context.Context, dictKey, value string) (bool, error)
 }
 
 // dictRepository 字典数据访问实现
@@ -111,4 +112,19 @@ func (r *dictRepository) ListByDictKeyAndGroup(ctx context.Context, dictKey, gro
 		return nil, err
 	}
 	return items, nil
+}
+
+// ExistsEnabledValue 判断启用的字典项中是否存在指定 value
+func (r *dictRepository) ExistsEnabledValue(ctx context.Context, dictKey, value string) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Model(&SysDictItem{}).
+		Where("dict_key = ?", dictKey).
+		Where("value = ?", value).
+		Where("enable = ?", 1).
+		Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
 }

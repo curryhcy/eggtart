@@ -47,6 +47,14 @@ func (m *MockTaskCallRepository) FindTranscribeRecordsByMainID(ctx context.Conte
 	return args.Get(0).([]model.TiRealtimeTranscribeCallBackRaw), args.Error(1)
 }
 
+func (m *MockTaskCallRepository) FindLLMAnalysisResultsByMainIDAndBeginTimestamps(ctx context.Context, mainID string, beginTimestamps []int64) ([]model.LLMAnalysisResult, error) {
+	args := m.Called(ctx, mainID, beginTimestamps)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]model.LLMAnalysisResult), args.Error(1)
+}
+
 func (m *MockTaskCallRepository) AddTaskRecordCall(ctx context.Context, data model.TiCallRecord) error {
 	args := m.Called(ctx, data)
 	return args.Error(0)
