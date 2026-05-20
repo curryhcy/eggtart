@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"eggtart-backend/pkg/client/milkteaapi"
 
@@ -188,4 +189,19 @@ func GetSupportLoginToken(ctx context.Context, agentEmail string) (*SupportLogin
 func GetSupportLoginTokenWithURL(ctx context.Context, endpointURL, agentEmail string) (*SupportLoginBody, error) {
 	client := milkteaapi.NewClient("", nil)
 	return client.LoginWithURL(ctx, endpointURL, agentEmail)
+}
+
+const supportLoginTokenTTL = 12 * time.Hour
+
+func supportLoginCacheKey(email string) string {
+	return "support_login_token:" + email
+}
+
+// GetCachedSupportLoginToken 带 Redis 缓存的 GetSupportLoginToken。
+// 同一个 email 在 TTL 内不会重复调用第三方登录接口。
+func GetCachedSupportLoginToken(ctx context.Context, agentEmail string) (*SupportLoginBody, error) {
+	key := supportLoginCacheKey(agentEmail)
+	return RedisGetOrLoadJSON(ctx, key, supportLoginTokenTTL, func(ctx context.Context) (*SupportLoginBody, error) {
+		return GetSupportLoginToken(ctx, agentEmail)
+	})
 }

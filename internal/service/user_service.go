@@ -491,7 +491,7 @@ func (s *userService) fillMilkTeaKefuLevel(ctx context.Context, userList []dto.U
 	}
 
 	mtClient := milkteaapi.NewClient("", nil)
-	loginBody, err := mtClient.Login(ctx, operator.Email)
+	loginBody, err := utils.GetCachedSupportLoginToken(ctx, operator.Email)
 	if err != nil {
 		return userList
 	}
@@ -850,7 +850,7 @@ func (s *userService) syncToMilkTeaWithToken(ctx context.Context, user *model.Us
 	if token != "" {
 		loginBody = &milkteaapi.SupportLoginBody{Token: token}
 	} else {
-		lb, err := mtClient.Login(ctx, operator.Email)
+		lb, err := utils.GetCachedSupportLoginToken(ctx, operator.Email)
 		if err != nil {
 			_ = s.getRepo().Delete(ctx, user.ID)
 			return fmt.Errorf("同步奶茶失败(登录): %w", err)
@@ -1160,7 +1160,7 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 	}
 
 	mtClient := milkteaapi.NewClient("", nil)
-	loginBody, err := mtClient.Login(ctx, operator.Email)
+	loginBody, err := utils.GetCachedSupportLoginToken(ctx, operator.Email)
 	if err != nil {
 		return fmt.Errorf("同步奶茶失败(登录): %w", err)
 	}
@@ -1559,8 +1559,7 @@ func (s *userService) getMilkTeaToken(ctx context.Context) string {
 	if err != nil || operator == nil || strings.TrimSpace(operator.Email) == "" {
 		return ""
 	}
-	mtClient := milkteaapi.NewClient("", nil)
-	loginBody, err := mtClient.Login(ctx, operator.Email)
+	loginBody, err := utils.GetCachedSupportLoginToken(ctx, operator.Email)
 	if err != nil {
 		return ""
 	}

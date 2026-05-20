@@ -3,7 +3,6 @@ package controller
 import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/service"
-	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
@@ -108,11 +107,10 @@ func (ac *AuthController) Login(ctx *gin.Context) {
 		DepartmentName: department.Name,
 	}
 
-	// 非阻断：主登录成功后再尝试获取第三方登录信息，失败不影响登录接口返回
+	// 非阻断：主登录成功后再尝试获取第三方登录信息（带缓存），失败不影响登录接口返回
 	email := strings.TrimSpace(user.Email)
 	if email != "" {
-		thirdClient := milkteaapi.NewClient("", nil)
-		loginBody, thirdErr := thirdClient.Login(reqCtx, email)
+		loginBody, thirdErr := utils.GetCachedSupportLoginToken(reqCtx, email)
 		if thirdErr != nil {
 			logger.Errorf(ctx, "third-party login failed: email=%s err=%v", email, thirdErr)
 		} else {
@@ -227,11 +225,10 @@ func (ac *AuthController) GetUserInfo(ctx *gin.Context) {
 		DepartmentName: department.Name,
 	}
 
-	// 非阻断：尝试获取第三方登录信息，失败不影响 /me 原返回
+	// 非阻断：尝试获取第三方登录信息（带缓存），失败不影响 /me 原返回
 	email := strings.TrimSpace(user.Email)
 	if email != "" {
-		thirdClient := milkteaapi.NewClient("", nil)
-		loginBody, thirdErr := thirdClient.Login(reqCtx, email)
+		loginBody, thirdErr := utils.GetCachedSupportLoginToken(reqCtx, email)
 		if thirdErr != nil {
 			logger.Errorf(ctx, "third-party login failed in /me: email=%s err=%v", email, thirdErr)
 		} else {

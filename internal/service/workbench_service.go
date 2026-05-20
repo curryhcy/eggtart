@@ -166,11 +166,11 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		requestCtx = ctx.Request.Context()
 	}
 
-	// 登录第三方，后续按手机号查询客户信息
+	// 登录第三方（带缓存），后续按手机号查询客户信息
 	client := milkteaapi.NewClient("", nil)
 	token := ""
 	if user != nil && strings.TrimSpace(user.Email) != "" {
-		loginBody, loginErr := client.Login(requestCtx, user.Email)
+		loginBody, loginErr := utils.GetCachedSupportLoginToken(requestCtx, user.Email)
 		if loginErr != nil {
 			logger.Errorf(ctx, "GetAllCallSummaries third-party login failed: email=%s err=%v", user.Email, loginErr)
 		} else {
@@ -319,12 +319,13 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	if email == "" {
 		return nil, errors.New("current user email is empty")
 	}
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetCustomerInfo third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 
 	// 主数据改为直接走 get_customer_info，避免字段丢失。
 	customerBody, err := client.GetCustomerInfo(requestCtx, loginBody.Token, milkteaapi.GetCustomerInfoRequest{
@@ -455,12 +456,13 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 		return nil, errors.New("current user email is empty")
 	}
 
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetPaymentOrders third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 
 	paymentsBody, err := client.FindPayments(requestCtx, loginBody.Token, milkteaapi.FindPaymentsRequest{
 		TradeNo:            tradeNo,
@@ -534,12 +536,13 @@ func (s *workbenchService) GetInsurancePolicies(ctx *gin.Context, req dto.Workbe
 		return nil, errors.New("current user email is empty")
 	}
 
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetInsurancePolicies third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 
 	insuranceBody, err := client.InsuranceIndex(requestCtx, loginBody.Token, milkteaapi.InsuranceIndexRequest{
 		TradeNo:            tradeNo,
@@ -611,12 +614,13 @@ func (s *workbenchService) GetIndustryByPhone(ctx *gin.Context, req dto.Workbenc
 		return nil, errors.New("current user email is empty")
 	}
 
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetIndustryByPhone third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 
 	body, err := client.IndustryQuery(requestCtx, loginBody.Token, phone)
 	if err != nil {
@@ -675,12 +679,13 @@ func (s *workbenchService) GetCustomerSMSRecords(ctx *gin.Context, req dto.Workb
 		return nil, errors.New("current user email is empty")
 	}
 
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetCustomerSMSRecords third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 
 	smsBody, err := client.CustomerSMSRecord(requestCtx, loginBody.Token, milkteaapi.CustomerSMSRecordRequest{
 		PhoneNumber: phone,
@@ -790,12 +795,13 @@ func (s *workbenchService) SaveInsuranceBlockUser(ctx *gin.Context, req dto.Work
 		return nil, errors.New("current user email is empty")
 	}
 
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "SaveInsuranceBlockUser third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 
 	thirdResp, err := client.InsuranceBlockUserSave(requestCtx, loginBody.Token, milkteaapi.InsuranceBlockUserSaveRequest{
 		ID:          req.ID,
@@ -1466,12 +1472,13 @@ func (s *workbenchService) GetSMSQuerySign(ctx *gin.Context, req dto.WorkbenchSM
 		return nil, errors.New("current user email is empty")
 	}
 
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetSMSQuerySign third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 
 	body, err := client.QuerySign(requestCtx, loginBody.Token, milkteaapi.QuerySignRequest{
 		ProductNo: strings.TrimSpace(req.ProductNo),
@@ -1519,12 +1526,13 @@ func (s *workbenchService) GetSMSSignOptions(ctx *gin.Context, req dto.Workbench
 		return nil, errors.New("current user email is empty")
 	}
 
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetSMSSignOptions third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 
 	items, err := client.SMSignOptions(requestCtx, loginBody.Token, milkteaapi.SMSignOptionsRequest{
 		Platform:   req.Platform,
@@ -1577,12 +1585,13 @@ func (s *workbenchService) GetSMSTemplateSelfIndex(ctx *gin.Context, req dto.Wor
 		return nil, errors.New("current user email is empty")
 	}
 
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetSMSTemplateSelfIndex third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 
 	body, err := client.SMSTemplateSelfIndex(requestCtx, loginBody.Token, milkteaapi.SMSTemplateSelfIndexRequest{
 		ApplicationScopes: req.ApplicationScopes,
@@ -1662,12 +1671,13 @@ func (s *workbenchService) GetSMSInsurancePlaceholderQuery(ctx *gin.Context, req
 		return nil, errors.New("current user email is empty")
 	}
 
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetSMSInsurancePlaceholderQuery third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 	logger.InfoJSON(ctx, "GetSMSInsurancePlaceholderQuery third-party loginBody: %+v", loginBody)
 
 	body, err := client.SMSInsurancePlaceholderQuery(requestCtx, loginBody.Token, milkteaapi.SMSInsurancePlaceholderQueryRequest{
@@ -1726,12 +1736,13 @@ func (s *workbenchService) GetSMSInsuranceSend(ctx *gin.Context, req dto.Workben
 		return nil, errors.New("current user email is empty")
 	}
 
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetSMSInsuranceSend third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 
 	params := make([]milkteaapi.SMSPlaceholderItem, 0, len(req.Params))
 	for _, p := range req.Params {
@@ -2235,12 +2246,13 @@ func (s *workbenchService) GetInsuranceSignature(ctx *gin.Context, reqBody map[s
 		return nil, errors.New("current user email is empty")
 	}
 
-	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(requestCtx, email)
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetInsuranceSignature third-party login failed: email=%s err=%v", email, err)
 		return nil, err
 	}
+
+	client := milkteaapi.NewClient("", nil)
 
 	resp, err := client.GetInsuranceSignature(requestCtx, loginBody.Token, reqBody)
 	if err != nil {

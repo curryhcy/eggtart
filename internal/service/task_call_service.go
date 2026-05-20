@@ -424,7 +424,7 @@ func (s *taskCallService) tryAsyncSaveSMSCallTask(tiCall req.TiCallBackReq) {
 	}
 
 	client := milkteaapi.NewClient("", nil)
-	loginBody, err := client.Login(ctx, operatorEmail)
+	loginBody, err := utils.GetCachedSupportLoginToken(ctx, operatorEmail)
 	if err != nil {
 		logger.Errorf(nil, "异步自主退短信任务登录失败: main_id=%s email=%s err=%v", callID, operatorEmail, err)
 		return
