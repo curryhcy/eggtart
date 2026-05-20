@@ -468,6 +468,10 @@ func (s *clinkService) getInCallAIQualityInspectionCountByCno(ctx context.Contex
 		if _, exists := countByCno[item.Cno]; exists {
 			continue
 		}
+		if item.AgentStatus != "通话" {
+			countByCno[item.Cno] = 0
+			continue
+		}
 
 		mainID, found, err := repo.FindLatestMainIDBySeatCode(ctx, item.Cno)
 		if err != nil {
