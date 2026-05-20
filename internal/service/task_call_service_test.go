@@ -141,6 +141,11 @@ func (m *MockTaskCallRepository) CreateLLMAnalysisResult(ctx context.Context, da
 	return args.Error(0)
 }
 
+func (m *MockTaskCallRepository) CountLLMAnalysisResultsByMainID(ctx context.Context, mainID string) (int64, error) {
+	args := m.Called(ctx, mainID)
+	return args.Get(0).(int64), args.Error(1)
+}
+
 func (m *MockTaskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error) {
 	args := m.Called(ctx, mainID, numberTrunk)
 	return args.Get(0).(int64), args.Error(1)

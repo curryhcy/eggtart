@@ -31,7 +31,8 @@ type AgentStatusResponse struct {
 // AgentStatusItem 座席状态详情，附带匹配到的用户信息。
 type AgentStatusItem struct {
 	clinkcc.AgentStatusItem
-	User *AgentStatusUser `json:"user,omitempty"`
+	User                           *AgentStatusUser `json:"user,omitempty"`
+	InCallAIQualityInspectionCount int64            `json:"inCallAIQualityInspectionCount"`
 }
 
 // AgentStatusUser is a sanitized user payload for agent status responses.

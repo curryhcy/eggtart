@@ -42,6 +42,7 @@ type TaskCallRepository interface {
 	CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error
 	CreateTiRealtimeTranscribeCallBackRaw(ctx context.Context, data model.TiRealtimeTranscribeCallBackRaw) error
 	CreateLLMAnalysisResult(ctx context.Context, data model.LLMAnalysisResult) error
+	CountLLMAnalysisResultsByMainID(ctx context.Context, mainID string) (int64, error)
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	//nolint:lll
@@ -158,6 +159,22 @@ func (t *taskCallRepository) CreateTiRealtimeTranscribeCallBackRaw(ctx context.C
 
 func (t *taskCallRepository) CreateLLMAnalysisResult(ctx context.Context, data model.LLMAnalysisResult) error {
 	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+// CountLLMAnalysisResultsByMainID 根据 main_id 统计 LLM 分析结果数量。
+func (t *taskCallRepository) CountLLMAnalysisResultsByMainID(ctx context.Context, mainID string) (int64, error) {
+	if mainID == "" {
+		return 0, nil
+	}
+	var count int64
+	err := t.db.WithContext(ctx).
+		Model(&model.LLMAnalysisResult{}).
+		Where("main_unique_id = ?", mainID).
+		Count(&count).Error
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 func (t *taskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error) {

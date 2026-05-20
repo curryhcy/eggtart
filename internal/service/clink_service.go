@@ -42,8 +42,10 @@ type ClinkService interface {
 type clinkService struct {
 	userRepoOnce       sync.Once
 	statClientRepoOnce sync.Once
+	taskCallRepoOnce   sync.Once
 	userRepo           dao.UserRepository
 	statClientRepo     dao.StatClientRepository
+	taskCallRepo       dao.TaskCallRepository
 }
 
 var (
@@ -70,6 +72,13 @@ func (s *clinkService) getStatClientRepo() dao.StatClientRepository {
 		s.statClientRepo = dao.NewStatClientRepository(database.GetDB())
 	})
 	return s.statClientRepo
+}
+
+func (s *clinkService) getTaskCallRepo() dao.TaskCallRepository {
+	s.taskCallRepoOnce.Do(func() {
+		s.taskCallRepo = dao.NewTaskCallRepository(database.GetDB())
+	})
+	return s.taskCallRepo
 }
 
 func (s *clinkService) GetAuthToken(ctx context.Context, req *dto.GetClinkAuthTokenRequest) (*dto.GetClinkAuthTokenResponse, error) {
@@ -418,13 +427,19 @@ func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentSt
 		userByCno[cno] = toAgentStatusUser(&users[i])
 	}
 
+	aiQualityInspectionCountByCno, err := s.getInCallAIQualityInspectionCountByCno(ctx, pageItems)
+	if err != nil {
+		return nil, err
+	}
+
 	enrichedItems := make([]dto.AgentStatusItem, 0, len(pageItems))
 	for _, item := range pageItems {
 		item.StateDurationDesc = formatStateDurationDesc(item.AgentStatus, int64(item.StateDuration))
 		item.LoginDurationDesc = formatDurationHHMMSS(int64(item.LoginDuration))
 		enrichedItems = append(enrichedItems, dto.AgentStatusItem{
-			AgentStatusItem: item,
-			User:            userByCno[item.Cno],
+			AgentStatusItem:                item,
+			User:                           userByCno[item.Cno],
+			InCallAIQualityInspectionCount: aiQualityInspectionCountByCno[item.Cno],
 		})
 	}
 
@@ -437,6 +452,39 @@ func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentSt
 		PageSize:    pageSize,
 		TotalCount:  totalCount,
 	}, nil
+}
+
+func (s *clinkService) getInCallAIQualityInspectionCountByCno(ctx context.Context, items []clinkcc.AgentStatusItem) (map[string]int64, error) {
+	countByCno := make(map[string]int64, len(items))
+	if len(items) == 0 {
+		return countByCno, nil
+	}
+
+	repo := s.getTaskCallRepo()
+	for _, item := range items {
+		if item.Cno == "" {
+			continue
+		}
+		if _, exists := countByCno[item.Cno]; exists {
+			continue
+		}
+
+		mainID, found, err := repo.FindLatestMainIDBySeatCode(ctx, item.Cno)
+		if err != nil {
+			return nil, fmt.Errorf("query latest main_id by cno %s: %w", item.Cno, err)
+		}
+		if !found {
+			countByCno[item.Cno] = 0
+			continue
+		}
+
+		count, err := repo.CountLLMAnalysisResultsByMainID(ctx, mainID)
+		if err != nil {
+			return nil, fmt.Errorf("count llm analysis results by main_id %s: %w", mainID, err)
+		}
+		countByCno[item.Cno] = count
+	}
+	return countByCno, nil
 }
 
 func formatStateDurationDesc(agentStatus string, stateDurationSeconds int64) string {
