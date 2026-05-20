@@ -26,6 +26,9 @@ import (
 // ruleCondInNestedPathSlotsPerRow 嵌套路径型 in 条件：每条路径最多展开为「全路径 + 末段」两条
 const ruleCondInNestedPathSlotsPerRow = 2
 
+// ticketDispatchFallbackRuleID 客服自动分单兜底规则 id；命中时向 secondLineSeat、exkfgl 全部用户推送分单通知
+const ticketDispatchFallbackRuleID uint = 1
+
 // TicketService 工单服务接口
 type TicketService interface {
 	Create(ctx context.Context, req dto.CreateTicketReq, operator string, operatorID uint64) (*dto.CreateTicketResp, error)
@@ -271,7 +274,8 @@ type ticketDispatchRuleCondition struct {
 }
 
 func (s *ticketService) notifyAutoDispatchByRule(ctx context.Context, ticket *model.Ticket, req dto.CreateTicketReq, operatorID uint64) {
-	if ticket == nil || s.customerServiceRuleRepo == nil || s.internalMessageService == nil {
+	s.initRepos()
+	if ticket == nil || s.customerServiceRuleRepo == nil || s.internalMessageService == nil || s.roleRepo == nil {
 		return
 	}
 	rules, err := s.customerServiceRuleRepo.ListEnabledByPriority(ctx)
@@ -292,10 +296,36 @@ func (s *ticketService) notifyAutoDispatchByRule(ctx context.Context, ticket *mo
 		if !matched {
 			continue
 		}
-		targetUserIDs := parseTargetUserIDs(rule.TargetUserID)
-		if len(targetUserIDs) == 0 {
-			logger.Errorf(nil, "分单规则命中但未配置目标用户, rule_id=%d", rule.ID)
-			return
+		var targetUserIDs []uint64
+		if rule.ID == ticketDispatchFallbackRuleID {
+			users, roleErr := s.roleRepo.FindUsersByRoleCodes(ctx, []string{"secondLineSeat", "exkfgl"})
+			if roleErr != nil {
+				logger.Errorf(nil, "兜底分单规则命中但查询角色用户失败, rule_id=%d err=%v", rule.ID, roleErr)
+				return
+			}
+			targetUserIDs = make([]uint64, 0, len(users))
+			seen := make(map[uint64]struct{}, len(users))
+			for i := range users {
+				id := uint64(users[i].ID)
+				if id == 0 {
+					continue
+				}
+				if _, ok := seen[id]; ok {
+					continue
+				}
+				seen[id] = struct{}{}
+				targetUserIDs = append(targetUserIDs, id)
+			}
+			if len(targetUserIDs) == 0 {
+				logger.Errorf(nil, "兜底分单规则命中但 secondLineSeat/exkfgl 下无可用用户, rule_id=%d", rule.ID)
+				return
+			}
+		} else {
+			targetUserIDs = parseTargetUserIDs(rule.TargetUserID)
+			if len(targetUserIDs) == 0 {
+				logger.Errorf(nil, "分单规则命中但未配置目标用户, rule_id=%d", rule.ID)
+				return
+			}
 		}
 		title := fmt.Sprintf("新工单待处理：%s", ticket.TicketNo)
 		content := fmt.Sprintf("规则[%s]命中，工单ID:%d，工单号:%s，投诉电话:%s，请尽快处理。\n详情链接：https://eggtart.tianjinzhaofa.cn/ticket-detail?ticket_id=%d&ticket_no=%s",
@@ -625,10 +655,10 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		return nil, err
 	}
 
+	catIdx, _ := s.loadTicketCategoryLabelIndexByQuery(ctx, query)
 	list := make([]dto.TicketListItem, 0, len(tickets))
 	for _, ticket := range tickets {
-		// 获取分类label
-		label1, label2 := s.getCategoryLabels(ctx, ticket.Category1, ticket.Category2)
+		label1, label2 := s.categoryLabelsFromIndex(catIdx, ticket.Category1, ticket.Category2)
 		list = append(list, dto.TicketListItem{
 			TicketID:          uint64(ticket.ID),
 			TicketNo:          ticket.TicketNo,
@@ -671,13 +701,15 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 		return "", nil, err
 	}
 
+	catIdx, _ := s.loadTicketCategoryLabelIndex(ctx, collectTicketCategoryKeys(tickets))
+
 	buf := &bytes.Buffer{}
 	writer := csv.NewWriter(buf)
 	if err := writer.Write([]string{"工单号", "业务主体", "来源", "状态", "投诉时间", "投诉电话", "一级分类", "二级分类", "处理人", "创建时间"}); err != nil {
 		return "", nil, fmt.Errorf("write csv header failed: %w", err)
 	}
 	for _, ticket := range tickets {
-		label1, label2 := s.getCategoryLabels(ctx, ticket.Category1, ticket.Category2)
+		label1, label2 := s.categoryLabelsFromIndex(catIdx, ticket.Category1, ticket.Category2)
 		if err := writer.Write([]string{
 			ticket.TicketNo,
 			ticket.BusinessType,
@@ -781,20 +813,219 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 	}
 }
 
-// getCategoryLabels 获取分类的label值
+const (
+	ticketDictKeyCategoryL1 = "serviceCategoryL1"
+	ticketDictKeyCategoryL2 = "serviceCategoryL2"
+
+	dictDataTypeInt     = "int"
+	dictDataTypeInteger = "integer"
+	dictDataTypeNumber  = "number"
+	dictDataTypeBool    = "bool"
+	dictDataTypeBoolean = "boolean"
+)
+
+// ticketCategoryLabelIndex 工单分类字典索引，仅针对本批工单出现的分类值构建 map
+type ticketCategoryLabelIndex struct {
+	l1         map[string]string
+	l2ByGroup  map[string]map[string]string
+	l1DataType string
+	l2DataType string
+}
+
+// ticketCategoryKeys 本批工单涉及的一级、二级分类 value 集合
+type ticketCategoryKeys struct {
+	l1Values map[string]struct{}
+	l2ByL1   map[string]map[string]struct{}
+}
+
+func collectTicketCategoryKeys(tickets []*model.Ticket) ticketCategoryKeys {
+	keys := ticketCategoryKeys{
+		l1Values: make(map[string]struct{}),
+		l2ByL1:   make(map[string]map[string]struct{}),
+	}
+	for _, t := range tickets {
+		if t == nil {
+			continue
+		}
+		c1 := strings.TrimSpace(t.Category1)
+		c2 := strings.TrimSpace(t.Category2)
+		if c1 == "" {
+			continue
+		}
+		keys.l1Values[c1] = struct{}{}
+		if c2 == "" {
+			continue
+		}
+		if keys.l2ByL1[c1] == nil {
+			keys.l2ByL1[c1] = make(map[string]struct{})
+		}
+		keys.l2ByL1[c1][c2] = struct{}{}
+	}
+	return keys
+}
+
+func ticketCategoryKeysFromPairs(pairs []dao.TicketCategoryPair) ticketCategoryKeys {
+	keys := ticketCategoryKeys{
+		l1Values: make(map[string]struct{}),
+		l2ByL1:   make(map[string]map[string]struct{}),
+	}
+	for i := range pairs {
+		c1 := strings.TrimSpace(pairs[i].Category1)
+		c2 := strings.TrimSpace(pairs[i].Category2)
+		if c1 == "" {
+			continue
+		}
+		keys.l1Values[c1] = struct{}{}
+		if c2 == "" {
+			continue
+		}
+		if keys.l2ByL1[c1] == nil {
+			keys.l2ByL1[c1] = make(map[string]struct{})
+		}
+		keys.l2ByL1[c1][c2] = struct{}{}
+	}
+	return keys
+}
+
+func (s *ticketService) loadTicketCategoryLabelIndexByQuery(ctx context.Context, query dao.TicketListQuery) (*ticketCategoryLabelIndex, error) {
+	pairs, err := s.ticketRepo.ListDistinctCategories(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return s.loadTicketCategoryLabelIndex(ctx, ticketCategoryKeysFromPairs(pairs))
+}
+
+func (s *ticketService) loadTicketCategoryLabelIndex(ctx context.Context, keys ticketCategoryKeys) (*ticketCategoryLabelIndex, error) {
+	idx := &ticketCategoryLabelIndex{
+		l1:        make(map[string]string),
+		l2ByGroup: make(map[string]map[string]string),
+	}
+	if len(keys.l1Values) == 0 {
+		return idx, nil
+	}
+
+	l1Type, err := s.dictRepo.GetDictType(ctx, ticketDictKeyCategoryL1)
+	if err != nil {
+		return idx, err
+	}
+	idx.l1DataType = l1Type.DataType
+	l1Items, err := s.dictRepo.ListByDictKey(ctx, ticketDictKeyCategoryL1)
+	if err != nil {
+		return idx, err
+	}
+	for _, item := range l1Items {
+		if dictItemMatchesAnyTicketValue(item.Value, keys.l1Values, idx.l1DataType, s.compareDictValue) {
+			fillDictLabelEntry(idx.l1, item.Value, item.Label, idx.l1DataType)
+		}
+	}
+
+	if len(keys.l2ByL1) == 0 {
+		return idx, nil
+	}
+	l2Type, err := s.dictRepo.GetDictType(ctx, ticketDictKeyCategoryL2)
+	if err != nil {
+		return idx, err
+	}
+	idx.l2DataType = l2Type.DataType
+	for c1, c2Values := range keys.l2ByL1 {
+		l2Items, err := s.dictRepo.ListByDictKeyAndGroup(ctx, ticketDictKeyCategoryL2, c1)
+		if err != nil {
+			return idx, err
+		}
+		groupMap := make(map[string]string)
+		for _, item := range l2Items {
+			if dictItemMatchesAnyTicketValue(item.Value, c2Values, idx.l2DataType, s.compareDictValue) {
+				fillDictLabelEntry(groupMap, item.Value, item.Label, idx.l2DataType)
+			}
+		}
+		if len(groupMap) > 0 {
+			idx.l2ByGroup[c1] = groupMap
+		}
+	}
+	return idx, nil
+}
+
+func dictItemMatchesAnyTicketValue(
+	dictValue string,
+	ticketValues map[string]struct{},
+	dataType string,
+	compare func(dictValue, compareValue, dataType string) bool,
+) bool {
+	for tv := range ticketValues {
+		if compare(dictValue, tv, dataType) {
+			return true
+		}
+	}
+	return false
+}
+
+func fillDictLabelEntry(m map[string]string, value, label, dataType string) {
+	m[value] = label
+	if isIntDictDataType(dataType) {
+		if n, err := strconv.Atoi(strings.TrimSpace(value)); err == nil {
+			m[strconv.Itoa(n)] = label
+		}
+	}
+}
+
+func isIntDictDataType(dataType string) bool {
+	switch dataType {
+	case dictDataTypeInt, dictDataTypeInteger, dictDataTypeNumber:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *ticketService) categoryLabelsFromIndex(idx *ticketCategoryLabelIndex, category1, category2 string) (string, string) {
+	if idx == nil {
+		return "", ""
+	}
+	var label1, label2 string
+	if category1 != "" {
+		label1 = s.lookupDictLabel(idx.l1, category1, idx.l1DataType)
+	}
+	if category2 != "" && category1 != "" {
+		label2 = s.lookupDictLabelInGroup(idx.l2ByGroup, category1, category2, idx.l2DataType)
+	}
+	return label1, label2
+}
+
+func (s *ticketService) lookupDictLabel(m map[string]string, value, dataType string) string {
+	if value == "" || len(m) == 0 {
+		return ""
+	}
+	if label, ok := m[value]; ok {
+		return label
+	}
+	for dictValue, label := range m {
+		if s.compareDictValue(dictValue, value, dataType) {
+			return label
+		}
+	}
+	return ""
+}
+
+func (s *ticketService) lookupDictLabelInGroup(groups map[string]map[string]string, group, value, dataType string) string {
+	if value == "" || group == "" {
+		return ""
+	}
+	gm, ok := groups[group]
+	if !ok {
+		return ""
+	}
+	return s.lookupDictLabel(gm, value, dataType)
+}
+
+// getCategoryLabels 获取单条工单的分类 label（详情等单条场景）
 func (s *ticketService) getCategoryLabels(ctx context.Context, category1, category2 string) (string, string) {
 	var label1, label2 string
-
-	// 查询一级分类label
 	if category1 != "" {
-		label1, _ = s.getDictLabelByValue(ctx, "serviceCategoryL1", category1, "")
+		label1, _ = s.getDictLabelByValue(ctx, ticketDictKeyCategoryL1, category1, "")
 	}
-
-	// 查询二级分类label
 	if category2 != "" {
-		label2, _ = s.getDictLabelByValue(ctx, "serviceCategoryL2", category2, category1)
+		label2, _ = s.getDictLabelByValue(ctx, ticketDictKeyCategoryL2, category2, category1)
 	}
-
 	return label1, label2
 }
 
@@ -830,7 +1061,7 @@ func (s *ticketService) getDictLabelByValue(ctx context.Context, dictKey, value,
 // compareDictValue 根据data_type比较字典value
 func (s *ticketService) compareDictValue(dictValue, compareValue, dataType string) bool {
 	switch dataType {
-	case "int", "integer", "number":
+	case dictDataTypeInt, dictDataTypeInteger, dictDataTypeNumber:
 		// 数字类型：将字符串转换为数字后比较
 		dv, err1 := strconv.Atoi(dictValue)
 		cv, err2 := strconv.Atoi(compareValue)
@@ -839,7 +1070,7 @@ func (s *ticketService) compareDictValue(dictValue, compareValue, dataType strin
 		}
 		// 转换失败则按字符串比较
 		return dictValue == compareValue
-	case "bool", "boolean":
+	case dictDataTypeBool, dictDataTypeBoolean:
 		// 布尔类型
 		dv, err1 := strconv.ParseBool(dictValue)
 		cv, err2 := strconv.ParseBool(compareValue)

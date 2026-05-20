@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -26,7 +27,7 @@ type CustomerServiceRuleService interface {
 	BatchEnable(ctx context.Context, ids []uint) error
 	BatchDisable(ctx context.Context, ids []uint) error
 	BatchDelete(ctx context.Context, ids []uint) error
-	GetDispatchUsers(ctx context.Context, req dto.CustomerServiceRuleDispatchUsersReq) ([]dto.UserSearchItem, int64, error)
+	GetDispatchUsers(ctx context.Context, req dto.CustomerServiceRuleDispatchUsersReq) ([]dto.DispatchDepartmentTreeNode, error)
 	ChangeStatus(ctx context.Context, req dto.CustomerServiceRuleChangeStatusReq) (*dto.CustomerServiceRuleDetailResp, error)
 }
 
@@ -34,6 +35,7 @@ type customerServiceRuleService struct {
 	repo     dao.CustomerServiceRuleRepository
 	roleRepo dao.RoleRepository
 	userRepo dao.UserRepository
+	deptRepo dao.DepartmentRepository
 	once     sync.Once
 }
 
@@ -46,7 +48,7 @@ var (
 )
 
 const (
-	customerServiceRuleNameMaxLen    = 50
+	customerServiceRuleNameMaxLen         = 50
 	customerServiceRuleDefaultRuleID uint = 1 // 兜底规则，调整优先级时不参与 priority 加减
 )
 
@@ -63,6 +65,7 @@ func (s *customerServiceRuleService) getRepo() dao.CustomerServiceRuleRepository
 		s.repo = dao.NewCustomerServiceRuleRepository(db)
 		s.roleRepo = dao.NewRoleRepository(db)
 		s.userRepo = dao.NewUserRepository(db)
+		s.deptRepo = dao.NewDepartmentRepository(db)
 	})
 	return s.repo
 }
@@ -257,13 +260,27 @@ func (s *customerServiceRuleService) UpdatePriority(ctx context.Context, req dto
 	if err != nil {
 		return err
 	}
-	next, err := s.getRepo().FindByID(ctx, req.NextID)
-	if err != nil {
-		return err
-	}
 
 	currentPri := current.Priority
-	nextPri := next.Priority
+	var nextPri int
+	if req.NextID == customerServiceRuleDefaultRuleID {
+		// 兼容：部分前端把 nextId=1 当作「拖到底部」；兜底规则 id=1 的 priority 不能作为锚点，改用非兜底规则的最大 priority
+		maxPri, err := s.getRepo().GetMaxPriority(ctx)
+		if err != nil {
+			return err
+		}
+		if currentPri >= maxPri {
+			return nil
+		}
+		// 与「下方槽位为 max+1」等价，走既有向后拖逻辑落到 maxPri
+		nextPri = maxPri + 1
+	} else {
+		next, err := s.getRepo().FindByID(ctx, req.NextID)
+		if err != nil {
+			return err
+		}
+		nextPri = next.Priority
+	}
 	if currentPri == nextPri {
 		return nil
 	}
@@ -314,33 +331,112 @@ func (s *customerServiceRuleService) BatchDelete(ctx context.Context, ids []uint
 	return s.getRepo().BatchSoftDelete(ctx, ids)
 }
 
-func (s *customerServiceRuleService) GetDispatchUsers(ctx context.Context, req dto.CustomerServiceRuleDispatchUsersReq) ([]dto.UserSearchItem, int64, error) {
+func (s *customerServiceRuleService) GetDispatchUsers(ctx context.Context, req dto.CustomerServiceRuleDispatchUsersReq) ([]dto.DispatchDepartmentTreeNode, error) {
 	s.getRepo()
-	page := req.Page
-	if page <= 0 {
-		page = 1
-	}
-	pageSize := req.PageSize
-	if pageSize <= 0 {
-		pageSize = 10
-	}
-	if pageSize > dto.PageSizeMax {
-		pageSize = dto.PageSizeMax
-	}
-	users, total, err := s.roleRepo.FindUsersByRoleCodesPaged(ctx, []string{"secondLineSeat", "exkfgl"}, strings.TrimSpace(req.Keyword), page, pageSize)
+	users, err := s.roleRepo.FindUsersByRoleCodesWithKeyword(ctx, []string{"secondLineSeat", "exkfgl"}, strings.TrimSpace(req.Keyword))
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-	items := make([]dto.UserSearchItem, 0, len(users))
-	for _, user := range users {
-		items = append(items, dto.UserSearchItem{
-			ID:       user.ID,
-			Username: user.Username,
-			Nickname: user.Nickname,
-			Phone:    user.Phone,
+	depts, err := s.deptRepo.FindAll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	deptIDSet := make(map[uint]struct{}, len(depts))
+	for i := range depts {
+		deptIDSet[depts[i].ID] = struct{}{}
+	}
+	usersByDept := make(map[uint][]dto.UserSearchItem)
+	for _, u := range users {
+		item := dto.UserSearchItem{
+			ID:       u.ID,
+			Username: u.Username,
+			Nickname: u.Nickname,
+			Phone:    u.Phone,
+		}
+		did := u.DepartmentID
+		if did != 0 {
+			if _, ok := deptIDSet[did]; !ok {
+				did = 0
+			}
+		}
+		usersByDept[did] = append(usersByDept[did], item)
+	}
+	relevant := dispatchRelevantDeptIDs(depts, usersByDept)
+	return buildDispatchDepartmentTree(depts, usersByDept, relevant), nil
+}
+
+// dispatchRelevantDeptIDs 仅包含「secondLineSeat / exkfgl 下有人的部门」及其上级部门 id，用于裁剪整棵树
+func dispatchRelevantDeptIDs(depts []model.Department, usersByDept map[uint][]dto.UserSearchItem) map[uint]struct{} {
+	parentOf := make(map[uint]uint, len(depts))
+	for i := range depts {
+		d := depts[i]
+		parentOf[d.ID] = d.ParentID
+	}
+	relevant := make(map[uint]struct{})
+	for id, list := range usersByDept {
+		if id == 0 || len(list) == 0 {
+			continue
+		}
+		cur := id
+		for step := 0; step < 1000 && cur != 0; step++ {
+			relevant[cur] = struct{}{}
+			p, ok := parentOf[cur]
+			if !ok {
+				break
+			}
+			cur = p
+		}
+	}
+	return relevant
+}
+
+func buildDispatchDepartmentTree(depts []model.Department, usersByDept map[uint][]dto.UserSearchItem, relevant map[uint]struct{}) []dto.DispatchDepartmentTreeNode {
+	childrenByParent := make(map[uint][]model.Department)
+	for i := range depts {
+		d := depts[i]
+		childrenByParent[d.ParentID] = append(childrenByParent[d.ParentID], d)
+	}
+	for pid := range childrenByParent {
+		list := childrenByParent[pid]
+		sort.Slice(list, func(i, j int) bool {
+			if list[i].Name != list[j].Name {
+				return list[i].Name < list[j].Name
+			}
+			return list[i].ID < list[j].ID
+		})
+		childrenByParent[pid] = list
+	}
+	var walk func(uint) []dto.DispatchDepartmentTreeNode
+	walk = func(parentID uint) []dto.DispatchDepartmentTreeNode {
+		list := childrenByParent[parentID]
+		out := make([]dto.DispatchDepartmentTreeNode, 0, len(list))
+		for _, d := range list {
+			if _, ok := relevant[d.ID]; !ok {
+				continue
+			}
+			u := usersByDept[d.ID]
+			if u == nil {
+				u = []dto.UserSearchItem{}
+			}
+			out = append(out, dto.DispatchDepartmentTreeNode{
+				ID:       d.ID,
+				Name:     d.Name,
+				Children: walk(d.ID),
+				Users:    u,
+			})
+		}
+		return out
+	}
+	roots := walk(0)
+	if u := usersByDept[0]; len(u) > 0 {
+		roots = append(roots, dto.DispatchDepartmentTreeNode{
+			ID:       0,
+			Name:     "未分配部门",
+			Children: []dto.DispatchDepartmentTreeNode{},
+			Users:    u,
 		})
 	}
-	return items, total, nil
+	return roots
 }
 
 func (s *customerServiceRuleService) ChangeStatus(ctx context.Context, req dto.CustomerServiceRuleChangeStatusReq) (*dto.CustomerServiceRuleDetailResp, error) {
@@ -441,6 +537,10 @@ func dedupeUintIDsForQuery(ids []uint) []uint {
 }
 
 func enrichCustomerServiceRuleTargetUsers(ctx context.Context, userRepo dao.UserRepository, resp *dto.CustomerServiceRuleDetailResp) error {
+	if resp.ID == customerServiceRuleDefaultRuleID {
+		resp.TargetUserName = []string{"所有人"}
+		return nil
+	}
 	if len(resp.TargetUserID) == 0 {
 		resp.TargetUserName = []string{}
 		return nil
@@ -490,6 +590,11 @@ func enrichCustomerServiceRuleListTargetUsers(ctx context.Context, userRepo dao.
 		for i := range list {
 			list[i].TargetUserName = make([]string, len(list[i].TargetUserID))
 		}
+		for i := range list {
+			if list[i].ID == customerServiceRuleDefaultRuleID {
+				list[i].TargetUserName = []string{"所有人"}
+			}
+		}
 		return nil
 	}
 	users, err := userRepo.FindByIDs(ctx, queryIDs)
@@ -507,6 +612,11 @@ func enrichCustomerServiceRuleListTargetUsers(ctx context.Context, userRepo dao.
 			names[j] = nameBy[uint(id64)]
 		}
 		list[i].TargetUserName = names
+	}
+	for i := range list {
+		if list[i].ID == customerServiceRuleDefaultRuleID {
+			list[i].TargetUserName = []string{"所有人"}
+		}
 	}
 	return nil
 }

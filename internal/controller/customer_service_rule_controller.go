@@ -243,29 +243,18 @@ func (c *CustomerServiceRuleController) BatchDelete(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
-// DispatchUsers 获取分单可选用户列表（角色编码：secondLineSeat、exkfgl）；分页 page、pageSize；keyword 可选，模糊匹配用户名/昵称/手机号
+// DispatchUsers 获取分单可选用户（角色编码：secondLineSeat、exkfgl），按部门树返回；keyword 可选，模糊匹配用户名/昵称/手机号
 func (c *CustomerServiceRuleController) DispatchUsers(ctx *gin.Context) {
 	var req dto.CustomerServiceRuleDispatchUsersReq
 	if err := ctx.ShouldBindQuery(&req); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
-	if req.Page <= 0 {
-		req.Page = 1
-	}
-	if req.PageSize <= 0 {
-		req.PageSize = 10
-	}
-	items, total, err := c.ruleService.GetDispatchUsers(ctx.Request.Context(), req)
+	tree, err := c.ruleService.GetDispatchUsers(ctx.Request.Context(), req)
 	if err != nil {
 		logger.Errorf(ctx, "CustomerServiceRule DispatchUsers failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取用户列表失败"))
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.PageResp[dto.UserSearchItem]{
-		List:     items,
-		Total:    total,
-		Page:     req.Page,
-		PageSize: req.PageSize,
-	}))
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(tree))
 }

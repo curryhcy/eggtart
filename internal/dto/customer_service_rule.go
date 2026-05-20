@@ -77,10 +77,17 @@ type CustomerServiceRuleListReq struct {
 	Status   *int8  `form:"status" json:"status"`
 }
 
-// CustomerServiceRuleDispatchUsersReq 分单可选用户列表（角色 secondLineSeat、exkfgl）分页查询
+// CustomerServiceRuleDispatchUsersReq 分单可选用户树（角色 secondLineSeat、exkfgl）；keyword 可选，模糊匹配用户名/昵称/手机号
 type CustomerServiceRuleDispatchUsersReq struct {
-	PageReq
 	Keyword string `form:"keyword" json:"keyword"`
+}
+
+// DispatchDepartmentTreeNode 部门树节点，users 为直接挂在该部门下的可选用户
+type DispatchDepartmentTreeNode struct {
+	ID       uint                         `json:"id"`
+	Name     string                       `json:"name"`
+	Children []DispatchDepartmentTreeNode `json:"children"`
+	Users    []UserSearchItem             `json:"users"`
 }
 
 type CustomerServiceRuleDetailResp struct {

@@ -17,6 +17,8 @@ type TicketRepository interface {
 	FindByComplaintPhone(ctx context.Context, phone string) (*model.Ticket, error)
 	FindByPolicyholderPhone(ctx context.Context, phone string) (*model.Ticket, error)
 	List(ctx context.Context, req TicketListQuery) ([]*model.Ticket, int64, error)
+	// ListDistinctCategories 在列表相同筛选条件下 SQL 去重 category_1/category_2；Page>0 且 PageSize>0 时仅统计当前页
+	ListDistinctCategories(ctx context.Context, req TicketListQuery) ([]TicketCategoryPair, error)
 	UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error
 	Assign(ctx context.Context, ticket *model.Ticket, assigneeID uint64, assigneeName string, updatedBy uint) error
 	Suspend(ctx context.Context, ticket *model.Ticket, suspendType model.SuspendType, reason string, updatedBy uint) error
@@ -52,6 +54,12 @@ type TicketListQuery struct {
 	PolicyholderName   string
 	BusinessType       string // 新增：业务主体
 	Source             int    // 新增：工单来源
+}
+
+// TicketCategoryPair 工单列表筛选结果中出现的一级、二级分类 value 组合（SQL DISTINCT）
+type TicketCategoryPair struct {
+	Category1 string `gorm:"column:category_1"`
+	Category2 string `gorm:"column:category_2"`
 }
 
 // ticketRepository 工单数据访问实现
@@ -122,13 +130,7 @@ func (r *ticketRepository) FindByPolicyholderPhone(ctx context.Context, phone st
 	return &ticket, nil
 }
 
-// List 查询工单列表
-func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*model.Ticket, int64, error) {
-	var tickets []*model.Ticket
-	var total int64
-
-	db := r.db.WithContext(ctx).Model(&model.Ticket{})
-
+func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQuery) *gorm.DB {
 	if req.TicketNo != "" {
 		db = db.Where("ticket_no = ?", req.TicketNo)
 	}
@@ -138,7 +140,6 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	if req.ComplaintTime != "" {
 		db = db.Where("complaint_time = ?", req.ComplaintTime)
 	}
-	// 优先使用状态数组查询
 	if len(req.StatusList) > 0 {
 		db = db.Where("status IN ?", req.StatusList)
 	} else if req.Status > 0 {
@@ -171,29 +172,54 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	if req.UpdatedAtEndTime != nil {
 		db = db.Where("updated_at <= ?", req.UpdatedAtEndTime)
 	}
-	// 投保人手机号查询
 	if req.PolicyholderPhone != "" {
 		db = db.Where("policyholder_phone = ?", req.PolicyholderPhone)
 	}
-	// 投保人姓名查询
 	if req.PolicyholderName != "" {
 		db = db.Where("policyholder_name = ?", req.PolicyholderName)
 	}
-	// 综合查询：投保人手机号/投诉电话/投保人姓名
 	if req.Keyword != "" {
 		db = db.Where("policyholder_phone = ? OR complaint_phone = ? OR policyholder_name = ?",
 			req.Keyword, req.Keyword, req.Keyword)
 	}
-	// 业务主体查询
 	if req.BusinessType != "" {
 		db = db.Where("business_type = ?", req.BusinessType)
 	}
-	// 工单来源查询
 	if len(req.SourceList) > 0 {
 		db = db.Where("source IN ?", req.SourceList)
 	} else if req.Source > 0 {
 		db = db.Where("source = ?", req.Source)
 	}
+	return db
+}
+
+// ListDistinctCategories 在列表相同筛选条件下用 SQL 去重分类；带分页时仅统计当前页
+func (r *ticketRepository) ListDistinctCategories(ctx context.Context, req TicketListQuery) ([]TicketCategoryPair, error) {
+	sub := r.applyTicketListFilters(r.db.WithContext(ctx).Model(&model.Ticket{}), req).
+		Select("category_1", "category_2").
+		Where("category_1 <> '' AND category_1 IS NOT NULL").
+		Order("created_at DESC")
+	if req.Page > 0 && req.PageSize > 0 {
+		offset := (req.Page - 1) * req.PageSize
+		sub = sub.Offset(offset).Limit(req.PageSize)
+	}
+	var pairs []TicketCategoryPair
+	err := r.db.WithContext(ctx).
+		Table("(?) AS ticket_categories", sub).
+		Select("DISTINCT category_1, category_2").
+		Find(&pairs).Error
+	if err != nil {
+		return nil, err
+	}
+	return pairs, nil
+}
+
+// List 查询工单列表
+func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*model.Ticket, int64, error) {
+	var tickets []*model.Ticket
+	var total int64
+
+	db := r.applyTicketListFilters(r.db.WithContext(ctx).Model(&model.Ticket{}), req)
 
 	err := db.Count(&total).Error
 	if err != nil {

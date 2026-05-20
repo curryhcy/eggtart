@@ -23,6 +23,8 @@ type RoleRepository interface {
 	FindUsersByRoleCodes(ctx context.Context, roleCodes []string) ([]model.User, error)
 	// FindUsersByRoleCodesPaged 根据多个角色编码分页查询用户（去重，按 users.id 升序）；keyword 非空时匹配用户名、昵称、手机号（模糊）
 	FindUsersByRoleCodesPaged(ctx context.Context, roleCodes []string, keyword string, page, pageSize int) ([]model.User, int64, error)
+	// FindUsersByRoleCodesWithKeyword 同分页接口过滤语义，返回全部匹配用户（去重，按 users.id 升序）
+	FindUsersByRoleCodesWithKeyword(ctx context.Context, roleCodes []string, keyword string) ([]model.User, error)
 }
 
 type roleRepository struct {
@@ -101,6 +103,18 @@ func (r *roleRepository) FindUsersByRoleCodes(ctx context.Context, roleCodes []s
 	return users, err
 }
 
+func (r *roleRepository) distinctDispatchUserIDsQuery(ctx context.Context, roleCodes []string, keyword string) *gorm.DB {
+	q := r.db.WithContext(ctx).Model(&model.User{}).
+		Select("users.id").
+		Joins("JOIN user_roles ON user_roles.user_id = users.id").
+		Joins("JOIN roles ON roles.id = user_roles.role_id").
+		Where("roles.code IN ? AND users.status = 1 AND users.is_deleted = 0 AND user_roles.is_deleted = 0 AND roles.is_deleted = 0", roleCodes)
+	if pat := dispatchUserKeywordLikePattern(keyword); pat != "" {
+		q = q.Where("(users.username LIKE ? OR users.nickname LIKE ? OR users.phone LIKE ?)", pat, pat, pat)
+	}
+	return q.Group("users.id")
+}
+
 // FindUsersByRoleCodesPaged 根据多个角色编码分页查询用户（去重，按 users.id 升序）
 func (r *roleRepository) FindUsersByRoleCodesPaged(ctx context.Context, roleCodes []string, keyword string, page, pageSize int) ([]model.User, int64, error) {
 	var none []model.User
@@ -118,25 +132,13 @@ func (r *roleRepository) FindUsersByRoleCodesPaged(ctx context.Context, roleCode
 	}
 	offset := (page - 1) * pageSize
 
-	buildDistinctIDQuery := func() *gorm.DB {
-		q := r.db.WithContext(ctx).Model(&model.User{}).
-			Select("users.id").
-			Joins("JOIN user_roles ON user_roles.user_id = users.id").
-			Joins("JOIN roles ON roles.id = user_roles.role_id").
-			Where("roles.code IN ? AND users.status = 1 AND users.is_deleted = 0 AND user_roles.is_deleted = 0 AND roles.is_deleted = 0", roleCodes)
-		if pat := dispatchUserKeywordLikePattern(keyword); pat != "" {
-			q = q.Where("(users.username LIKE ? OR users.nickname LIKE ? OR users.phone LIKE ?)", pat, pat, pat)
-		}
-		return q.Group("users.id")
-	}
-
 	var total int64
-	if err := r.db.WithContext(ctx).Table("(?) as distinct_users", buildDistinctIDQuery()).Count(&total).Error; err != nil {
+	if err := r.db.WithContext(ctx).Table("(?) as distinct_users", r.distinctDispatchUserIDsQuery(ctx, roleCodes, keyword)).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
 	var ids []uint
-	if err := buildDistinctIDQuery().Order("users.id ASC").Offset(offset).Limit(pageSize).Pluck("users.id", &ids).Error; err != nil {
+	if err := r.distinctDispatchUserIDsQuery(ctx, roleCodes, keyword).Order("users.id ASC").Offset(offset).Limit(pageSize).Pluck("users.id", &ids).Error; err != nil {
 		return nil, 0, err
 	}
 	if len(ids) == 0 {
@@ -157,6 +159,35 @@ func (r *roleRepository) FindUsersByRoleCodesPaged(ctx context.Context, roleCode
 		}
 	}
 	return ordered, total, nil
+}
+
+func (r *roleRepository) FindUsersByRoleCodesWithKeyword(ctx context.Context, roleCodes []string, keyword string) ([]model.User, error) {
+	var none []model.User
+	if len(roleCodes) == 0 {
+		return none, nil
+	}
+	var ids []uint
+	if err := r.distinctDispatchUserIDsQuery(ctx, roleCodes, keyword).Order("users.id ASC").Pluck("users.id", &ids).Error; err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return none, nil
+	}
+	var users []model.User
+	if err := r.db.WithContext(ctx).Where("id IN ? AND is_deleted = ?", ids, 0).Find(&users).Error; err != nil {
+		return nil, err
+	}
+	byID := make(map[uint]model.User, len(users))
+	for i := range users {
+		byID[users[i].ID] = users[i]
+	}
+	ordered := make([]model.User, 0, len(ids))
+	for _, id := range ids {
+		if u, ok := byID[id]; ok {
+			ordered = append(ordered, u)
+		}
+	}
+	return ordered, nil
 }
 
 // dispatchUserKeywordLikePattern 返回模糊匹配 pattern；keyword 为空或去通配后为空则返回空串（表示不按关键词过滤）
