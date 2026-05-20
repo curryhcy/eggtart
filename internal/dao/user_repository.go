@@ -139,6 +139,9 @@ func (r *userRepository) FindAllByParams(ctx context.Context, req dto.UserReques
 	if req.Email != "" {
 		query = query.Where("email LIKE ?", "%"+req.Email+"%")
 	}
+	if req.SeatLevel != "" {
+		query = query.Where("seat_level = ?", req.SeatLevel)
+	}
 	if len(req.DepartmentIDs) > 0 {
 		query = query.Where("department_id IN ?", req.DepartmentIDs)
 	} else if req.DepartmentID > 0 {

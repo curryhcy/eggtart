@@ -60,6 +60,7 @@ type UserRequest struct {
 	Name          string  `form:"name" json:"name"`
 	Nickname      string  `form:"nickname" json:"nickname"`
 	Email         string  `form:"email" json:"email"`
+	SeatLevel     string  `form:"seat_level" json:"seat_level"`
 	DepartmentID  uint    `form:"department_id" json:"department_id"`
 	DepartmentIDs []uint  `form:"-" json:"-"`
 }
