@@ -835,6 +835,11 @@ func forwardRealtimeTranscribeToLLMAnalysis(ctx context.Context, data req.TiReal
 }
 
 func (s *taskCallService) LLMAnalysisHandle(ctx context.Context, data req.LLMAnalysisRequest, rawBody string) error {
+	var extra *string
+	if extraValue := strings.TrimSpace(string(data.LLMResult.Extra)); extraValue != "" {
+		extra = &extraValue
+	}
+
 	row := model.LLMAnalysisResult{
 		Cno:                    strings.TrimSpace(data.Cno),
 		SentenceBeginTimestamp: data.SentenceBeginTimestamp,
@@ -845,6 +850,7 @@ func (s *taskCallService) LLMAnalysisHandle(ctx context.Context, data req.LLMAna
 		Category:               strings.TrimSpace(data.LLMResult.Category),
 		SubType:                strings.TrimSpace(data.LLMResult.SubType),
 		Reason:                 strings.TrimSpace(data.LLMResult.Reason),
+		Extra:                  extra,
 		RawBody:                strings.TrimSpace(rawBody),
 	}
 

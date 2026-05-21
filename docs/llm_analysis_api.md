@@ -32,6 +32,7 @@
 | llm_result.category    | string | 否   | 命中分类                                   |
 | llm_result.sub_type    | string | 否   | 具体子类型                                 |
 | llm_result.reason      | string | 否   | 命中原因                                   |
+| llm_result.extra       | object | 否   | 扩展字段，原样按 JSON 落库                 |
 
 ## 3. 请求示例
 
@@ -56,7 +57,11 @@ curl -X POST 'https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis' \
       "hit": true,
       "category": "REFUND_REQUEST",
       "sub_type": "具体子类型",
-      "reason": "用户明确表达想咨询退保或退款相关问题"
+      "reason": "用户明确表达想咨询退保或退款相关问题",
+      "extra": {
+        "source": "llm",
+        "trace_id": "trace_001"
+      }
     }
   }'
 ```
@@ -133,6 +138,7 @@ curl -X POST 'https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis' \
 | llm_result.category    | category                 | 命中分类                 |
 | llm_result.sub_type    | sub_type                 | 具体子类型               |
 | llm_result.reason      | reason                   | 命中原因                 |
+| llm_result.extra       | extra                    | 扩展字段 JSON            |
 | 原始请求体             | raw_body                 | 完整 JSON 原文，便于排查 |
 | 服务端生成             | created_at               | 创建时间                 |
 

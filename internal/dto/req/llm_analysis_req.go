@@ -1,6 +1,9 @@
 package req
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // LLMAnalysisRequest 接收 LLM 分析结果请求
 type LLMAnalysisRequest struct {
@@ -21,10 +24,11 @@ type LLMAnalysisRequest struct {
 }
 
 type LLMAnalysisResult struct {
-	Hit      bool   `json:"hit"`
-	Category string `json:"category"`
-	SubType  string `json:"sub_type"`
-	Reason   string `json:"reason"`
+	Hit      bool            `json:"hit"`
+	Category string          `json:"category"`
+	SubType  string          `json:"sub_type"`
+	Reason   string          `json:"reason"`
+	Extra    json.RawMessage `json:"extra"`
 }
 
 func (r LLMAnalysisRequest) GetMainUniqueID() string {
