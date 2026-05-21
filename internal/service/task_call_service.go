@@ -47,6 +47,7 @@ type TaskCallService interface {
 	GetCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.DetailCdrIbResponse, error)
 	GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error)
 	TryAsyncCreateCallLossRecord(tiCall req.TiCallBackReq)
+	TryAsyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq)
 	// GetRealtimeTranscribeByCno 根据 cno 查询最新通话的实时转写记录
 	GetRealtimeTranscribeByCno(ctx context.Context, cno string) (*dto.RealtimeTranscribeResp, error)
 }
@@ -118,6 +119,43 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 func (s *taskCallService) TryAsyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 
 	go s.asyncCreateCallLossRecord(tiCall)
+}
+
+func (s *taskCallService) TryAsyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq) {
+	if !isValidPhone(hangupReq.CustomerNumber) {
+		logger.Infof(nil, "异步更新用户风险标签跳过: customer_phone=%s 不是有效的手机号", hangupReq.CustomerNumber)
+		return
+	}
+
+	go s.asyncUpdateUserRiskTag(hangupReq)
+}
+
+func (s *taskCallService) asyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq) {
+	client := milkteaapi.NewClient("", nil)
+
+	resp, err := client.MarkUserRiskTag(context.Background(), milkteaapi.MarkUserRiskTagRequest{
+		CallBackType:   milkteaapi.MarkUserRiskTagCallBackTypeCall,
+		NumberTrunk:    strings.TrimSpace(hangupReq.NumberTrunk),
+		CustomerNumber: strings.TrimSpace(hangupReq.CustomerNumber),
+		MainUniqueID:   strings.TrimSpace(hangupReq.MainUniqueId),
+	})
+	if err != nil {
+		logger.Errorf(nil, "异步更新用户风险标签失败: customer_phone=%s err=%v", hangupReq.CustomerNumber, err)
+		return
+	}
+	logger.Infof(nil, "异步更新用户风险标签成功: customer_phone=%s code=%d message=%s", hangupReq.CustomerNumber, resp.Code, resp.Message)
+}
+
+func isValidPhone(phone string) bool {
+	if phone == "" {
+		return false
+	}
+
+	// 去除可能的空格和特殊字符
+	phone = strings.TrimSpace(phone)
+	matched, _ := regexp.MatchString(`^1[3-9]\d{9}$`, phone)
+
+	return matched
 }
 
 //nolint:all

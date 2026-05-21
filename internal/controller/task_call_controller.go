@@ -260,6 +260,8 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		duration := time.Since(start)
 		logger.Infof(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
 
+		service.GetTaskCallService().TryAsyncUpdateUserRiskTag(hangUpData)
+
 	default: // 话单推送
 		var billData req.TiCallBackReq
 		if err := json.Unmarshal(body, &billData); err != nil {
