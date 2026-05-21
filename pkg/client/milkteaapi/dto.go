@@ -494,3 +494,22 @@ type BatchCreateUserResponse struct {
 	Message string              `json:"message"`
 	Data    BatchCreateUserData `json:"data"`
 }
+
+const (
+	// MarkUserRiskTagCallBackTypeCall 通话挂机/话单回调
+	MarkUserRiskTagCallBackTypeCall string = "1"
+)
+
+// MarkUserRiskTagRequest 标记用户风险标签请求（多场景复用）
+type MarkUserRiskTagRequest struct {
+	CallBackType   string `json:"call_back_type"`
+	NumberTrunk    string `json:"cdr_number_trunk,omitempty"`
+	CustomerNumber string `json:"cdr_customer_number,omitempty"`
+	MainUniqueID   string `json:"cdr_main_unique_id,omitempty"`
+}
+
+// MarkUserRiskTagResponse 标记用户风险标签响应
+type MarkUserRiskTagResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}

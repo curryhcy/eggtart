@@ -38,6 +38,7 @@ const (
 	defaultIndexUserPath                    = "/api/user/index"
 	defaultEditUserPath                     = "/api/user/edit"
 	defaultGetInsuranceSignaturePath        = "/api/vip/sms_send_record/kf/get_insurance_signature"
+	defaultMarkUserRiskTagPath              = "/api/api/eggtart/mark_user_risk_tag"
 )
 
 // Client 奶茶第三方接口客户端
@@ -634,6 +635,18 @@ func (c *Client) GetInsuranceSignature(ctx context.Context, bearerToken string, 
 		return nil, err
 	}
 	return resp, nil
+}
+
+func (c *Client) MarkUserRiskTag(ctx context.Context, req MarkUserRiskTagRequest) (*MarkUserRiskTagResponse, error) {
+	var resp MarkUserRiskTagResponse
+	if err := c.doPostJSON(ctx, defaultMarkUserRiskTagPath, "", req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("mark user risk tag failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+
+	return &resp, nil
 }
 
 func ensureLeadingSlash(path string) string {
