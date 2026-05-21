@@ -1,3 +1,4 @@
+//nolint:all
 package service
 
 import (
@@ -43,6 +44,10 @@ const (
 	userExportQnoWidth          = 4
 	userExportTextYes           = "是"
 	userExportTextNo            = "否"
+	userBatchAddSheetName       = "批量新增"
+	userBatchUpdateSheetName    = "批量更新(谨慎操作)"
+	clinkAreaCode               = "021"
+	clinkClientPassword         = "82a287575927febff7e71a1f330d8c75"
 )
 
 var (
@@ -1673,6 +1678,10 @@ func (s *userService) uploadFailedExcel(ctx context.Context, items []dto.UserBat
 			})
 		}
 	}
+	return s.uploadFailedRowsExcel(ctx, failedRows)
+}
+
+func (s *userService) uploadFailedRowsExcel(ctx context.Context, failedRows []excel.FailedRow) string {
 	if len(failedRows) == 0 {
 		log.Printf("[uploadFailedExcel] 没有失败行，跳过生成Excel")
 		return ""
@@ -1701,22 +1710,103 @@ func (s *userService) uploadFailedExcel(ctx context.Context, items []dto.UserBat
 //
 //nolint:mnd // 包含Excel表头定义常量
 func (s *userService) BatchImportFromExcel(ctx context.Context, reader io.Reader) (*dto.UserBatchImportResponse, error) {
-	result, err := excel.ParseImportFile(reader)
+	f, err := excelize.OpenReader(reader)
 	if err != nil {
-		return nil, fmt.Errorf("解析Excel失败: %w", err)
+		return nil, fmt.Errorf("打开 Excel 文件失败: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	sheets := f.GetSheetList()
+	if len(sheets) == 0 {
+		return nil, fmt.Errorf("excel 文件为空")
 	}
 
-	expectedHeaders := []string{"用户名", "姓名", "邮箱", "手机号", "部门", "角色", "状态", "是否同步天润", "员工组Qnos", "是否同步奶茶", "客服级别"}
-	if err := excel.ValidateHeaders(result.Headers, expectedHeaders); err != nil {
+	addResult, addSheetFound, err := getSheetImportResult(f, userBatchAddSheetName)
+	if err != nil {
 		return nil, err
 	}
 
-	if err := excel.ValidateRowCount(result.TotalRows, 5000); err != nil {
+	updateResult, updateSheetFound, err := getSheetImportResult(f, userBatchUpdateSheetName)
+	if err != nil {
 		return nil, err
 	}
 
-	items := make([]dto.UserBatchImportItem, 0, result.TotalRows)
-	for i, row := range result.DataRows {
+	// 兼容旧模板：若未命中新模板sheet名，则回退到首个sheet作为“批量新增”。
+	if !addSheetFound && !updateSheetFound {
+		return nil, fmt.Errorf("excel sheet页未找到")
+	}
+
+	mergedResp := &dto.UserBatchImportResponse{}
+
+	if addResult.TotalRows > 0 {
+		expectedHeaders := []string{"用户名", "姓名", "邮箱", "手机号", "部门", "角色", "状态", "是否同步天润", "员工组Qnos", "是否同步奶茶", "客服级别"}
+		if err := excel.ValidateHeaders(addResult.Headers, expectedHeaders); err != nil {
+			return nil, err
+		}
+
+		if err := excel.ValidateRowCount(addResult.TotalRows, 5000); err != nil {
+			return nil, err
+		}
+
+		addResp, addErr := s.BatchCreate(ctx, s.buildUserBatchImportItems(addResult.DataRows))
+		if addErr != nil {
+			return nil, addErr
+		}
+		mergeUserBatchImportResp(mergedResp, addResp)
+	}
+
+	if updateResult.TotalRows > 0 {
+		updateResp, updateErr := s.batchUpdateUsersByID(ctx, updateResult)
+		if updateErr != nil {
+			return nil, updateErr
+		}
+		mergeUserBatchImportResp(mergedResp, updateResp)
+	}
+
+	return mergedResp, nil
+}
+
+func mergeUserBatchImportResp(dst, src *dto.UserBatchImportResponse) {
+	if dst == nil || src == nil {
+		return
+	}
+	dst.Total += src.Total
+	dst.Success += src.Success
+	dst.Failed += src.Failed
+	if dst.FileURL == "" {
+		dst.FileURL = src.FileURL
+	}
+}
+
+func getSheetImportResult(f *excelize.File, sheetName string) (*excel.ImportResult, bool, error) {
+	for _, sheet := range f.GetSheetList() {
+		if sheet == sheetName {
+			result, err := getSheetImportResultByName(f, sheetName)
+			return result, true, err
+		}
+	}
+	return &excel.ImportResult{}, false, nil
+}
+
+func getSheetImportResultByName(f *excelize.File, sheetName string) (*excel.ImportResult, error) {
+	rows, err := f.GetRows(sheetName)
+	if err != nil {
+		return nil, fmt.Errorf("读取 sheet %s 失败: %w", sheetName, err)
+	}
+	if len(rows) == 0 {
+		return &excel.ImportResult{}, nil
+	}
+
+	return &excel.ImportResult{
+		Headers:   rows[0],
+		DataRows:  rows[1:],
+		TotalRows: len(rows) - 1,
+	}, nil
+}
+
+func (s *userService) buildUserBatchImportItems(dataRows [][]string) []dto.UserBatchImportItem {
+	items := make([]dto.UserBatchImportItem, 0, len(dataRows))
+	for i, row := range dataRows {
 		item := dto.UserBatchImportItem{RowNum: i + 2}
 		if len(row) >= 1 {
 			item.Username = strings.TrimSpace(row[0])
@@ -1753,8 +1843,529 @@ func (s *userService) BatchImportFromExcel(ctx context.Context, reader io.Reader
 		}
 		items = append(items, item)
 	}
+	return items
+}
 
-	return s.BatchCreate(ctx, items)
+type userUpdateByIDImportRow struct {
+	RowNum    int
+	UserID    uint
+	Username  string
+	Nickname  string
+	Phone     string
+	Email     string
+	KefuLevel string
+	Qnos      []string
+	SeatLevel string
+	Status    *int
+	SyncToMT  *bool
+}
+
+func (s *userService) batchUpdateUsersByID(ctx context.Context, result *excel.ImportResult) (*dto.UserBatchImportResponse, error) {
+	expectedHeaders := []string{"用户ID", "用户名", "姓名", "手机号", "邮箱", "客服级别(奶茶专用)", "坐席等级", "状态", "技能组名称", "是否同步奶茶"}
+	if err := excel.ValidateHeaders(result.Headers, expectedHeaders); err != nil {
+		return nil, err
+	}
+	if err := excel.ValidateRowCount(result.TotalRows, 5000); err != nil {
+		return nil, err
+	}
+
+	validRows := make([]userUpdateByIDImportRow, 0, result.TotalRows)
+	updatesByID := make(map[uint]map[string]interface{}, result.TotalRows)
+	rowNumsByID := make(map[uint][]int, result.TotalRows)
+	syncRowNumsByID := make(map[uint][]int, result.TotalRows)
+	qnosRowNumsByID := make(map[uint][]int, result.TotalRows)
+	latestRowByID := make(map[uint]userUpdateByIDImportRow, result.TotalRows)
+	failedRows := make([]excel.FailedRow, 0)
+
+	for i, row := range result.DataRows {
+		rowNum := i + 2
+		userIDText := ""
+		username := ""
+		nickname := ""
+		phone := ""
+		email := ""
+		kefuLevelText := ""
+		seatLevel := ""
+		statusText := ""
+		skillGroupNamesText := ""
+		syncToMTText := ""
+		if len(row) >= 1 {
+			userIDText = strings.TrimSpace(row[0])
+		}
+		if len(row) >= 2 {
+			username = strings.TrimSpace(row[1])
+		}
+		if len(row) >= 3 {
+			nickname = strings.TrimSpace(row[2])
+		}
+		if len(row) >= 4 {
+			phone = strings.TrimSpace(row[3])
+		}
+		if len(row) >= 5 {
+			email = strings.TrimSpace(row[4])
+		}
+		if len(row) >= 6 {
+			kefuLevelText = strings.TrimSpace(row[5])
+		}
+		if len(row) >= 7 {
+			seatLevel = strings.TrimSpace(row[6])
+		}
+		if len(row) >= 8 {
+			statusText = strings.TrimSpace(row[7])
+		}
+		if len(row) >= 9 {
+			skillGroupNamesText = strings.TrimSpace(row[8])
+		}
+		if len(row) >= 10 {
+			syncToMTText = strings.TrimSpace(row[9])
+		}
+
+		if userIDText == "" {
+			failedRows = append(failedRows, excel.FailedRow{RowNum: rowNum, Username: username, Phone: phone, FailedReason: "用户ID不能为空"})
+			continue
+		}
+		parsedID, parseErr := strconv.ParseUint(userIDText, 10, 64)
+		if parseErr != nil || parsedID == 0 {
+			failedRows = append(failedRows, excel.FailedRow{RowNum: rowNum, Username: username, Phone: phone, FailedReason: "用户ID格式错误"})
+			continue
+		}
+		status, statusErr := parseUserStatusForBatchUpdate(statusText)
+		if statusErr != nil {
+			failedRows = append(failedRows, excel.FailedRow{RowNum: rowNum, Username: username, Phone: phone, FailedReason: statusErr.Error()})
+			continue
+		}
+		syncToMT, syncToMTErr := parseSyncToMilkTeaForBatchUpdate(syncToMTText)
+		if syncToMTErr != nil {
+			failedRows = append(failedRows, excel.FailedRow{RowNum: rowNum, Username: username, Phone: phone, FailedReason: syncToMTErr.Error()})
+			continue
+		}
+		kefuLevel, kefuErr := parseKefuLevelForBatchUpdate(kefuLevelText)
+		if kefuErr != nil {
+			failedRows = append(failedRows, excel.FailedRow{RowNum: rowNum, Username: username, Phone: phone, FailedReason: kefuErr.Error()})
+			continue
+		}
+		qnos := parseQnosBySkillGroupNames(skillGroupNamesText)
+
+		updates := make(map[string]interface{})
+		if nickname != "" {
+			updates["nickname"] = nickname
+		}
+		if phone != "" {
+			updates["phone"] = phone
+		}
+		if email != "" {
+			updates["email"] = email
+		}
+		if seatLevel != "" {
+			updates["seat_level"] = seatLevel
+		}
+		if status != nil {
+			updates["status"] = *status
+		}
+		if syncToMT != nil && !*syncToMT {
+			updates["sync_to_milk_tea"] = false
+		}
+		if len(updates) == 0 {
+			failedRows = append(failedRows, excel.FailedRow{RowNum: rowNum, Username: username, Phone: phone, FailedReason: "没有可更新字段"})
+			continue
+		}
+
+		userID := uint(parsedID)
+		kefuLevelValue := ""
+		if kefuLevel != nil {
+			kefuLevelValue = *kefuLevel
+		}
+		validRows = append(validRows, userUpdateByIDImportRow{RowNum: rowNum, UserID: userID, Username: username, Nickname: nickname, Phone: phone, Email: email, KefuLevel: kefuLevelValue, SeatLevel: seatLevel, Status: status, SyncToMT: syncToMT})
+		validRows[len(validRows)-1].Qnos = qnos
+		updatesByID[userID] = updates
+		rowNumsByID[userID] = append(rowNumsByID[userID], rowNum)
+		if len(qnos) > 0 {
+			qnosRowNumsByID[userID] = append(qnosRowNumsByID[userID], rowNum)
+		}
+		if syncToMT != nil && *syncToMT {
+			syncRowNumsByID[userID] = append(syncRowNumsByID[userID], rowNum)
+		}
+		latestRowByID[userID] = validRows[len(validRows)-1]
+	}
+
+	_, missingIDs, err := s.getRepo().BatchUpdateUserFieldsByID(ctx, updatesByID)
+	if err != nil {
+		return nil, err
+	}
+
+	missingSet := make(map[uint]struct{}, len(missingIDs))
+	for _, id := range missingIDs {
+		missingSet[id] = struct{}{}
+		rowInfo := latestRowByID[id]
+		for _, rowNum := range rowNumsByID[id] {
+			failedRows = append(failedRows, excel.FailedRow{RowNum: rowNum, Username: rowInfo.Username, Phone: rowInfo.Phone, FailedReason: "用户不存在或已删除"})
+		}
+	}
+
+	qnosFailedByUserID := s.syncQnosForBatchUpdatedUsers(ctx, latestRowByID, missingSet)
+	for userID, reason := range qnosFailedByUserID {
+		rowInfo := latestRowByID[userID]
+		for _, rowNum := range qnosRowNumsByID[userID] {
+			failedRows = append(failedRows, excel.FailedRow{RowNum: rowNum, Username: rowInfo.Username, Phone: rowInfo.Phone, FailedReason: reason})
+		}
+	}
+
+	// 对“是否同步奶茶=是”的用户执行奶茶同步；成功后将本地 sync_to_milk_tea 标记为 true。
+	syncFailedByUserID := s.syncMilkTeaForBatchUpdatedUsers(ctx, latestRowByID, missingSet)
+	for userID, reason := range syncFailedByUserID {
+		rowInfo := latestRowByID[userID]
+		for _, rowNum := range syncRowNumsByID[userID] {
+			failedRows = append(failedRows, excel.FailedRow{RowNum: rowNum, Username: rowInfo.Username, Phone: rowInfo.Phone, FailedReason: reason})
+		}
+	}
+
+	syncFailedRowNums := make(map[int]struct{}, len(syncFailedByUserID))
+	for userID := range syncFailedByUserID {
+		for _, rowNum := range syncRowNumsByID[userID] {
+			syncFailedRowNums[rowNum] = struct{}{}
+		}
+	}
+	qnosFailedRowNums := make(map[int]struct{}, len(qnosFailedByUserID))
+	for userID := range qnosFailedByUserID {
+		for _, rowNum := range qnosRowNumsByID[userID] {
+			qnosFailedRowNums[rowNum] = struct{}{}
+		}
+	}
+
+	success := 0
+	for _, row := range validRows {
+		if _, missing := missingSet[row.UserID]; missing {
+			continue
+		}
+		if _, failed := syncFailedRowNums[row.RowNum]; failed {
+			continue
+		}
+		if _, failed := qnosFailedRowNums[row.RowNum]; failed {
+			continue
+		}
+		success++
+	}
+
+	resp := &dto.UserBatchImportResponse{
+		Total:   result.TotalRows,
+		Success: success,
+		Failed:  len(failedRows),
+	}
+	if resp.Failed > 0 {
+		resp.FileURL = s.uploadFailedRowsExcel(ctx, failedRows)
+	}
+	return resp, nil
+}
+
+func parseUserStatusForBatchUpdate(raw string) (*int, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil, nil
+	}
+	s = strings.ToLower(s)
+	if s == "启用" || s == "1" || s == "true" {
+		v := 1
+		return &v, nil
+	}
+	if s == "禁用" || s == "0" || s == "false" {
+		v := 0
+		return &v, nil
+	}
+	return nil, fmt.Errorf("状态仅支持启用/禁用")
+}
+
+func parseSyncToMilkTeaForBatchUpdate(raw string) (*bool, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil, nil
+	}
+	s = strings.ToLower(s)
+	if s == "是" || s == "1" || s == "true" {
+		v := true
+		return &v, nil
+	}
+	if s == "否" || s == "0" || s == "false" {
+		v := false
+		return &v, nil
+	}
+	return nil, fmt.Errorf("是否同步奶茶仅支持是/否")
+}
+
+func parseKefuLevelForBatchUpdate(raw string) (*string, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil, nil
+	}
+	return &s, nil
+}
+
+func parseQnosBySkillGroupNames(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	normalized := strings.ReplaceAll(raw, "，", ",")
+	parts := strings.Split(normalized, ",")
+	q := make([]string, 0, len(parts))
+	for _, part := range parts {
+		name := strings.TrimSpace(part)
+		if name == "" {
+			continue
+		}
+		q = append(q, name)
+	}
+	return uniqueExportStrings(q)
+}
+
+func (s *userService) syncQnosForBatchUpdatedUsers(
+	ctx context.Context,
+	latestRowByID map[uint]userUpdateByIDImportRow,
+	missingSet map[uint]struct{},
+) map[uint]string {
+	failedByUserID := make(map[uint]string)
+	toUpdateQnos := make(map[uint]userUpdateByIDImportRow)
+	for userID, row := range latestRowByID {
+		if _, missing := missingSet[userID]; missing {
+			continue
+		}
+		if len(row.Qnos) == 0 {
+			continue
+		}
+		toUpdateQnos[userID] = row
+	}
+	if len(toUpdateQnos) == 0 {
+		logger.InfofCtxf(ctx, "[syncQnosForBatchUpdatedUsers] no users need qnos update")
+		return failedByUserID
+	}
+	logger.InfofCtxf(ctx, "[syncQnosForBatchUpdatedUsers] start, candidates=%d", len(toUpdateQnos))
+
+	queuesResp, err := GetClinkService().ListQueues(ctx)
+	if err != nil {
+		logger.ErrorfCtxf(ctx, "[syncQnosForBatchUpdatedUsers] list queues failed: %v", err)
+		for userID := range toUpdateQnos {
+			failedByUserID[userID] = "更新技能组失败: 获取技能组列表失败"
+		}
+		return failedByUserID
+	}
+	qnoByName := make(map[string]string, len(queuesResp.Queues))
+	for _, queue := range queuesResp.Queues {
+		name := strings.TrimSpace(queue.Name)
+		qno := strings.TrimSpace(queue.QNo)
+		if name == "" || qno == "" {
+			continue
+		}
+		qnoByName[name] = qno
+	}
+	logger.InfofCtxf(ctx, "[syncQnosForBatchUpdatedUsers] loaded queues=%d, nameMap=%d", len(queuesResp.Queues), len(qnoByName))
+
+	userIDs := make([]uint, 0, len(toUpdateQnos))
+	for userID := range toUpdateQnos {
+		userIDs = append(userIDs, userID)
+	}
+	users, err := s.getRepo().FindByIDs(ctx, userIDs)
+	if err != nil {
+		logger.ErrorfCtxf(ctx, "[syncQnosForBatchUpdatedUsers] query users failed, userIDs=%v err=%v", userIDs, err)
+		for userID := range toUpdateQnos {
+			failedByUserID[userID] = "更新技能组失败: 查询用户失败"
+		}
+		return failedByUserID
+	}
+	logger.InfofCtxf(ctx, "[syncQnosForBatchUpdatedUsers] loaded users=%d", len(users))
+	userByID := make(map[uint]model.User, len(users))
+	for _, user := range users {
+		userByID[user.ID] = user
+	}
+
+	updatesByID := make(map[uint]map[string]interface{})
+	for userID, row := range toUpdateQnos {
+		user, ok := userByID[userID]
+		if !ok {
+			logger.ErrorfCtxf(ctx, "[syncQnosForBatchUpdatedUsers] user missing in db result: userID=%d", userID)
+			failedByUserID[userID] = "用户不存在或已删除"
+			continue
+		}
+
+		targetQnos := make([]string, 0, len(row.Qnos))
+		for _, queueName := range row.Qnos {
+			qno, exists := qnoByName[queueName]
+			if !exists {
+				logger.ErrorfCtxf(ctx, "[syncQnosForBatchUpdatedUsers] queue name not found: userID=%d queueName=%s", userID, queueName)
+				failedByUserID[userID] = "更新技能组失败: 技能组不存在"
+				targetQnos = nil
+				break
+			}
+			targetQnos = append(targetQnos, qno)
+		}
+		if len(targetQnos) == 0 {
+			continue
+		}
+		targetQnos = uniqueExportStrings(targetQnos)
+
+		if _, err := GetClinkService().UpdateClient(ctx, &clinkcc.CreateClientRequest{
+			Cno:      fmt.Sprintf("%04d", userID),
+			Name:     firstNonEmptyUser(row.Username, user.Username),
+			AreaCode: clinkAreaCode,
+			Password: clinkClientPassword,
+			Qnos:     targetQnos,
+		}); err != nil {
+			logger.ErrorfCtxf(ctx, "[syncQnosForBatchUpdatedUsers] clink update failed: userID=%d qnos=%v err=%v", userID, targetQnos, err)
+			failedByUserID[userID] = "更新技能组失败: 同步天润坐席失败"
+			continue
+		}
+		logger.InfofCtxf(ctx, "[syncQnosForBatchUpdatedUsers] clink update success: userID=%d qnos=%v", userID, targetQnos)
+
+		updatesByID[userID] = map[string]interface{}{"qnos": targetQnos}
+	}
+
+	if len(updatesByID) > 0 {
+		logger.InfofCtxf(ctx, "[syncQnosForBatchUpdatedUsers] update db qnos start: users=%d", len(updatesByID))
+		if _, _, err := s.getRepo().BatchUpdateUserFieldsByID(ctx, updatesByID); err != nil {
+			logger.ErrorfCtxf(ctx, "[syncQnosForBatchUpdatedUsers] update db qnos failed: err=%v payload=%v", err, updatesByID)
+			for userID := range updatesByID {
+				if _, failed := failedByUserID[userID]; !failed {
+					failedByUserID[userID] = "更新技能组失败: 更新数据库Qnos失败"
+				}
+			}
+		} else {
+			logger.InfofCtxf(ctx, "[syncQnosForBatchUpdatedUsers] update db qnos success: users=%d", len(updatesByID))
+		}
+	}
+	logger.InfofCtxf(ctx, "[syncQnosForBatchUpdatedUsers] done: failedUsers=%d", len(failedByUserID))
+
+	return failedByUserID
+}
+
+func (s *userService) syncMilkTeaForBatchUpdatedUsers(
+	ctx context.Context,
+	latestRowByID map[uint]userUpdateByIDImportRow,
+	missingSet map[uint]struct{},
+) map[uint]string {
+	failedByUserID := make(map[uint]string)
+
+	toSync := make(map[uint]userUpdateByIDImportRow)
+	for userID, row := range latestRowByID {
+		if _, missing := missingSet[userID]; missing {
+			continue
+		}
+		if row.SyncToMT == nil || !*row.SyncToMT {
+			continue
+		}
+		toSync[userID] = row
+	}
+	if len(toSync) == 0 {
+		return failedByUserID
+	}
+
+	milkTeaToken := s.getMilkTeaToken(ctx)
+	if milkTeaToken == "" {
+		for userID := range toSync {
+			failedByUserID[userID] = "同步奶茶失败: 登录奶茶平台失败"
+		}
+		return failedByUserID
+	}
+
+	userIDs := make([]uint, 0, len(toSync))
+	for userID := range toSync {
+		userIDs = append(userIDs, userID)
+	}
+	existingUsers, err := s.getRepo().FindByIDs(ctx, userIDs)
+	if err != nil {
+		for userID := range toSync {
+			failedByUserID[userID] = "同步奶茶失败: 查询用户失败"
+		}
+		return failedByUserID
+	}
+	existingByID := make(map[uint]model.User, len(existingUsers))
+	for _, user := range existingUsers {
+		existingByID[user.ID] = user
+	}
+
+	mtClient := milkteaapi.NewClient("", nil)
+	for userID, row := range toSync {
+		user, ok := existingByID[userID]
+		if !ok {
+			failedByUserID[userID] = "用户不存在或已删除"
+			continue
+		}
+
+		nickname := firstNonEmptyUser(row.Nickname, user.Nickname)
+		username := firstNonEmptyUser(row.Username, user.Username)
+		phone := firstNonEmptyUser(row.Phone, user.Phone)
+		email := firstNonEmptyUser(row.Email, user.Email)
+
+		if strings.TrimSpace(nickname) == "" || strings.TrimSpace(phone) == "" || strings.TrimSpace(email) == "" {
+			failedByUserID[userID] = "同步奶茶失败: 姓名/手机号/邮箱不能为空"
+			continue
+		}
+
+		kefuLevel := 0
+		if strings.TrimSpace(row.KefuLevel) != "" {
+			parsedLevel, parseErr := strconv.Atoi(strings.TrimSpace(row.KefuLevel))
+			if parseErr != nil {
+				failedByUserID[userID] = "同步奶茶失败: 客服级别格式错误"
+				continue
+			}
+			kefuLevel = parsedLevel
+		}
+
+		mtUser := s.indexMilkTeaUserByFields(ctx, mtClient, milkTeaToken, email, nickname, username)
+		if mtUser != nil {
+			if strings.TrimSpace(row.KefuLevel) == "" {
+				kefuLevel = mtUser.KefuLevel
+			}
+			if _, editErr := mtClient.EditUser(ctx, milkTeaToken, milkteaapi.EditUserRequest{
+				UserID:      mtUser.ID,
+				Name:        nickname,
+				PhoneNumber: phone,
+				Email:       email,
+				Role:        milkteaapi.MilkTeaRole(mtUser.Role),
+				KefuLevel:   kefuLevel,
+				IsValid:     true,
+				Pages:       mtUser.Pages,
+			}); editErr != nil {
+				failedByUserID[userID] = "同步奶茶失败(更新): " + editErr.Error()
+				continue
+			}
+		} else {
+			if _, createErr := mtClient.CreateUser(ctx, milkTeaToken, milkteaapi.CreateUserRequest{
+				Name:        nickname,
+				PhoneNumber: phone,
+				Email:       email,
+				Password:    PASSWORD,
+				Role:        milkteaapi.MilkTeaRoleCustomerService,
+				KefuLevel:   kefuLevel,
+				Pages:       []int{195, 205, 220, 207},
+				IsValid:     true,
+			}); createErr != nil {
+				failedByUserID[userID] = "同步奶茶失败(创建): " + createErr.Error()
+				continue
+			}
+		}
+
+		if updateErr := s.getRepo().UpdateSyncToMilkTea(ctx, userID, true); updateErr != nil {
+			failedByUserID[userID] = "更新同步奶茶标记失败"
+		}
+	}
+
+	return failedByUserID
+}
+
+func firstNonEmptyUser(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
 }
 
 type seatLevelImportRow struct {

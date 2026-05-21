@@ -4,6 +4,7 @@ import (
 	"context"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ type UserRepository interface {
 	UpdateSyncToMilkTea(ctx context.Context, id uint, syncToMilkTea bool) error
 	UpdateTeamLeader(ctx context.Context, id uint, isTeamLeader int) error
 	BatchUpdateSeatLevelsByUsername(ctx context.Context, seatLevelByUsername map[string]string) (int64, []string, error)
+	BatchUpdateUserFieldsByID(ctx context.Context, updatesByID map[uint]map[string]interface{}) (int64, []uint, error)
 }
 
 type userRepository struct {
@@ -222,6 +224,111 @@ func (r *userRepository) BatchUpdateSeatLevelsByUsername(ctx context.Context, se
 
 	return affected, missing, nil
 }
+
+func (r *userRepository) BatchUpdateUserFieldsByID(ctx context.Context, updatesByID map[uint]map[string]interface{}) (int64, []uint, error) {
+	if len(updatesByID) == 0 {
+		return 0, nil, nil
+	}
+
+	ids := make([]uint, 0, len(updatesByID))
+	for id, updates := range updatesByID {
+		if id == 0 || len(updates) == 0 {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return 0, nil, nil
+	}
+
+	var existingUsers []model.User
+	if err := r.db.WithContext(ctx).
+		Model(&model.User{}).
+		Select("id").
+		Where("id IN ? AND is_deleted = ?", ids, 0).
+		Find(&existingUsers).Error; err != nil {
+		return 0, nil, err
+	}
+
+	existingSet := make(map[uint]struct{}, len(existingUsers))
+	for _, user := range existingUsers {
+		existingSet[user.ID] = struct{}{}
+	}
+
+	missing := make([]uint, 0)
+	for _, id := range ids {
+		if _, ok := existingSet[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+
+	var affected int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for id := range existingSet {
+			updates := updatesByID[id]
+			if len(updates) == 0 {
+				continue
+			}
+			normalizedUpdates, normalizeErr := normalizeUserUpdateFields(updates)
+			if normalizeErr != nil {
+				return normalizeErr
+			}
+			result := tx.Model(&model.User{}).
+				Where("id = ? AND is_deleted = ?", id, 0).
+				Updates(normalizedUpdates)
+			if result.Error != nil {
+				return result.Error
+			}
+			affected += result.RowsAffected
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, nil, err
+	}
+
+	return affected, missing, nil
+}
+
+func normalizeUserUpdateFields(updates map[string]interface{}) (map[string]interface{}, error) {
+	normalized := make(map[string]interface{}, len(updates))
+	for key, value := range updates {
+		if key != "qnos" {
+			normalized[key] = value
+			continue
+		}
+
+		switch q := value.(type) {
+		case []string:
+			bytes, err := json.Marshal(q)
+			if err != nil {
+				return nil, err
+			}
+			normalized[key] = string(bytes)
+		case []interface{}:
+			items := make([]string, 0, len(q))
+			for _, item := range q {
+				text, ok := item.(string)
+				if !ok {
+					continue
+				}
+				if strings.TrimSpace(text) == "" {
+					continue
+				}
+				items = append(items, strings.TrimSpace(text))
+			}
+			bytes, err := json.Marshal(items)
+			if err != nil {
+				return nil, err
+			}
+			normalized[key] = string(bytes)
+		default:
+			normalized[key] = value
+		}
+	}
+	return normalized, nil
+}
+
 func (r *userRepository) FindIDsByDepartmentIDsPaged(ctx context.Context, departmentIDs []uint, offset, limit int) ([]uint, error) {
 	ids := make([]uint, 0)
 	if len(departmentIDs) == 0 || limit <= 0 {
