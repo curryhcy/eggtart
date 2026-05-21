@@ -683,6 +683,42 @@ func (c *WorkbenchController) GetSMSInsuranceSend(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetSMSSendExist POST /api/v1/workbench/smsSendExist
+// 请求体: {"phone_number":"136...","template_id":244}
+func (c *WorkbenchController) GetSMSSendExist(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchSMSSendExistRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "GetSMSSendExist 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "请求参数错误"))
+		return
+	}
+	req.PhoneNumber = strings.TrimSpace(req.PhoneNumber)
+	if req.PhoneNumber == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "phone_number 不能为空"))
+		return
+	}
+	if req.TemplateID <= 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "template_id 不能为空"))
+		return
+	}
+
+	resp, err := c.service.GetSMSSendExist(ctx, req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetSMSSendExist service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询短信发送状态失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // SaveCallPhoneAssociation POST /api/v1/workbench/callPhoneAssociation
 // 请求体: {"mainId":"可选","incomingPhone":"...","providedPhone":"..."}
 func (c *WorkbenchController) SaveCallPhoneAssociation(ctx *gin.Context) {

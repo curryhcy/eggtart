@@ -322,6 +322,18 @@ type WorkbenchSMSInsuranceSendResponse struct {
 	Message string `json:"message"`
 }
 
+// WorkbenchSMSSendExistRequest 查询短信是否已发送请求
+type WorkbenchSMSSendExistRequest struct {
+	PhoneNumber string `json:"phone_number"`
+	TemplateID  int64  `json:"template_id"`
+}
+
+// WorkbenchSMSSendExistResponse 查询短信是否已发送响应
+type WorkbenchSMSSendExistResponse struct {
+	SentIn10Min bool `json:"sent_in_10_min"`
+	SentIn1Day  bool `json:"sent_in_1_day"`
+}
+
 // WorkbenchCallPhoneAssociationSaveRequest 保存通话手机号关联请求
 // mainId 可选：传则优先使用；不传则按 incomingPhone 反查最新通话 mainId
 type WorkbenchCallPhoneAssociationSaveRequest struct {

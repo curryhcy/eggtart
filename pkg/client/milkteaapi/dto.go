@@ -383,6 +383,25 @@ type SMSInsuranceSendResponse struct {
 	Message string `json:"message"`
 }
 
+// SMSSendExistRequest 查询短信是否已发送请求
+type SMSSendExistRequest struct {
+	PhoneNumber string `json:"phone_number"`
+	TemplateID  int64  `json:"template_id"`
+}
+
+// SMSSendExistResponse 查询短信是否已发送响应
+type SMSSendExistResponse struct {
+	Code    int              `json:"code"`
+	Message string           `json:"message"`
+	Body    SMSSendExistBody `json:"body"`
+}
+
+// SMSSendExistBody 查询短信是否已发送响应体
+type SMSSendExistBody struct {
+	SentIn10Min bool `json:"sent_in_10_min"`
+	SentIn1Day  bool `json:"sent_in_1_day"`
+}
+
 // MilkTeaRole 奶茶用户角色枚举
 type MilkTeaRole string
 

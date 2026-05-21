@@ -44,6 +44,7 @@ type WorkbenchService interface {
 	GetSMSTemplateSelfIndex(*gin.Context, dto.WorkbenchSMSTemplateSelfIndexRequest, *utils.Claims) (*dto.WorkbenchSMSTemplateSelfIndexResponse, error)
 	GetSMSInsurancePlaceholderQuery(*gin.Context, dto.WorkbenchSMSPlaceholderQueryRequest, *utils.Claims) (*dto.WorkbenchSMSPlaceholderQueryResponse, error)
 	GetSMSInsuranceSend(*gin.Context, dto.WorkbenchSMSInsuranceSendRequest, *utils.Claims) (*dto.WorkbenchSMSInsuranceSendResponse, error)
+	GetSMSSendExist(*gin.Context, dto.WorkbenchSMSSendExistRequest, *utils.Claims) (*dto.WorkbenchSMSSendExistResponse, error)
 	SaveCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationSaveRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationSaveResponse, error)
 	QueryCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationQueryRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryResponse, error)
 	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
@@ -1766,6 +1767,61 @@ func (s *workbenchService) GetSMSInsuranceSend(ctx *gin.Context, req dto.Workben
 		return &dto.WorkbenchSMSInsuranceSendResponse{Code: 0, Message: "操作成功"}, nil
 	}
 	return &dto.WorkbenchSMSInsuranceSendResponse{Code: sendResp.Code, Message: sendResp.Message}, nil
+}
+
+func (s *workbenchService) GetSMSSendExist(ctx *gin.Context, req dto.WorkbenchSMSSendExistRequest, claims *utils.Claims) (*dto.WorkbenchSMSSendExistResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+	if strings.TrimSpace(req.PhoneNumber) == "" {
+		return nil, errors.New("phone_number is required")
+	}
+	if req.TemplateID <= 0 {
+		return nil, errors.New("template_id is required")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetSMSSendExist 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetSMSSendExist third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	body, err := client.SMSSendExist(requestCtx, loginBody.Token, milkteaapi.SMSSendExistRequest{
+		PhoneNumber: strings.TrimSpace(req.PhoneNumber),
+		TemplateID:  req.TemplateID,
+	})
+	if err != nil {
+		logger.Errorf(ctx, "GetSMSSendExist third-party query failed: template_id=%d phone=%s err=%v", req.TemplateID, req.PhoneNumber, err)
+		return nil, err
+	}
+
+	resp := &dto.WorkbenchSMSSendExistResponse{}
+	if body == nil {
+		return resp, nil
+	}
+	resp.SentIn10Min = body.SentIn10Min
+	resp.SentIn1Day = body.SentIn1Day
+	return resp, nil
 }
 
 func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.WorkbenchUpgradeTicketRequest, claims *utils.Claims) (*dto.CreateTicketResp, error) {

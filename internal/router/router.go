@@ -271,6 +271,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/smsTemplateSelf", ctrl.GetSMSTemplateSelfIndex)
 		workbench.POST("/smsInsurancePlaceholderQuery", ctrl.GetSMSInsurancePlaceholderQuery)
 		workbench.POST("/smsInsuranceSend", ctrl.GetSMSInsuranceSend)
+		workbench.POST("/smsSendExist", ctrl.GetSMSSendExist)
 		workbench.POST("/callPhoneAssociation", ctrl.SaveCallPhoneAssociation)
 		workbench.POST("/callPhoneAssociation/query", ctrl.QueryCallPhoneAssociation)
 		workbench.POST("/inboundCount", ctrl.InboundCount)

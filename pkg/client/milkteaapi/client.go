@@ -33,6 +33,7 @@ const (
 	defaultRequestTimeout                   = 8 * time.Second
 	defaultSMSInsurancePlaceholderQueryPath = "/api/vip/sms_send_record/kf/insurance_placeholder_query"
 	defaultSMSInsuranceSendPath             = "/api/vip/sms_send_record/kf/insurance_sms_send"
+	defaultSMSSendExistPath                 = "/api/vip/sms_send_record/kf/query_sms_send_exist"
 	defaultCreateUserPath                   = "/api/user/create"
 	defaultBatchCreateUserPath              = "/api/user/batch_create"
 	defaultIndexUserPath                    = "/api/user/index"
@@ -453,6 +454,28 @@ func (c *Client) SMSInsuranceSend(ctx context.Context, bearerToken string, req S
 		return nil, fmt.Errorf("sms insurance send failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp, nil
+}
+
+// SMSSendExist 查询短信是否在10分钟/1天内发送过
+func (c *Client) SMSSendExist(ctx context.Context, bearerToken string, req SMSSendExistRequest) (*SMSSendExistBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(req.PhoneNumber) == "" {
+		return nil, errors.New("phone_number is required")
+	}
+	if req.TemplateID <= 0 {
+		return nil, errors.New("template_id is required")
+	}
+
+	var resp SMSSendExistResponse
+	if err := c.doPostJSON(ctx, defaultSMSSendExistPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("sms send exist query failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
 }
 
 func (c *Client) doPostJSON(ctx context.Context, pathOrURL, bearerToken string, reqBody any, respObj any) error {
