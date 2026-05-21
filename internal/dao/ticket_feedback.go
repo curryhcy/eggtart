@@ -11,6 +11,7 @@ import (
 type TicketFeedbackFirstLineRepository interface {
 	Create(ctx context.Context, feedback *model.TicketFeedbackFirstLine) error
 	ListByTicketID(ctx context.Context, ticketID uint64) ([]*model.TicketFeedbackFirstLine, error)
+	FindLatestByMainID(ctx context.Context, mainID string) (*model.TicketFeedbackFirstLine, error)
 }
 
 // TicketFeedbackTextRepository 其他来源反馈内容数据访问接口
@@ -45,6 +46,24 @@ func (r *ticketFeedbackFirstLineRepository) ListByTicketID(ctx context.Context, 
 		return nil, err
 	}
 	return feedbacks, nil
+}
+
+func (r *ticketFeedbackFirstLineRepository) FindLatestByMainID(ctx context.Context, mainID string) (*model.TicketFeedbackFirstLine, error) {
+	if mainID == "" {
+		return nil, nil //nolint:nilnil
+	}
+	var row model.TicketFeedbackFirstLine
+	err := r.db.WithContext(ctx).
+		Where("main_id = ?", mainID).
+		Order("id DESC").
+		First(&row).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil //nolint:nilnil
+		}
+		return nil, err
+	}
+	return &row, nil
 }
 
 // ticketFeedbackTextRepository 其他来源反馈内容数据访问实现
