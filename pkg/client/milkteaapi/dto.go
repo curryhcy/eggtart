@@ -505,9 +505,12 @@ const (
 // MarkUserRiskTagRequest 标记用户风险标签请求（多场景复用）
 type MarkUserRiskTagRequest struct {
 	CallBackType   string `json:"call_back_type"`
-	NumberTrunk    string `json:"cdr_number_trunk,omitempty"`
-	CustomerNumber string `json:"cdr_customer_number,omitempty"`
-	MainUniqueID   string `json:"cdr_main_unique_id,omitempty"`
+	NumberTrunk    string `json:"number_trunk,omitempty"`
+	CustomerNumber string `json:"customer_number,omitempty"`
+
+	//remark
+	MainUniqueID string `json:"main_unique_id,omitempty"`
+	CallType     string `json:"call_type,omitempty"`
 }
 
 // MarkUserRiskTagResponse 标记用户风险标签响应

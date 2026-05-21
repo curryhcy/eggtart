@@ -151,7 +151,12 @@ func (s *taskCallService) asyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq) 
 
 func (s *taskCallService) asyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq) {
 	templateID := strings.TrimSpace(summaryReq.TemplateID)
-	if !strings.EqualFold(templateID, summaryTemplateIDOfficial) && !strings.EqualFold(templateID, summaryTemplateIDMedia) {
+	var calltype string
+	if strings.EqualFold(templateID, summaryTemplateIDOfficial) {
+		calltype = "官方来电"
+	} else if strings.EqualFold(templateID, summaryTemplateIDMedia) {
+		calltype = "媒体来电"
+	} else {
 		return
 	}
 
@@ -189,6 +194,7 @@ func (s *taskCallService) asyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskC
 	s.markUserRiskTag(milkteaapi.MarkUserRiskTagRequest{
 		CallBackType:   milkteaapi.MarkUserRiskTagCallBackTypeServiceSummary,
 		CustomerNumber: targetPhone,
+		CallType:       calltype,
 	})
 }
 
