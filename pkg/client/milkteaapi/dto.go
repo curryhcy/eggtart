@@ -498,6 +498,8 @@ type BatchCreateUserResponse struct {
 const (
 	// MarkUserRiskTagCallBackTypeCall 通话挂机/话单回调
 	MarkUserRiskTagCallBackTypeCall string = "1"
+	// MarkUserRiskTagCallBackTypeServiceSummary 服务总结提交触发
+	MarkUserRiskTagCallBackTypeServiceSummary string = "2"
 )
 
 // MarkUserRiskTagRequest 标记用户风险标签请求（多场景复用）

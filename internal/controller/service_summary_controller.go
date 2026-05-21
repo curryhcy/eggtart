@@ -508,6 +508,7 @@ func (c *ServiceSummaryController) SaveTaskCallServiceSummary(ctx *gin.Context) 
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
+	service.GetTaskCallService().TryAsyncMarkUserRiskTagBySummary(req)
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 

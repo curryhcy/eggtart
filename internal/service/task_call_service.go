@@ -48,17 +48,20 @@ type TaskCallService interface {
 	GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error)
 	TryAsyncCreateCallLossRecord(tiCall req.TiCallBackReq)
 	TryAsyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq)
+	TryAsyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq)
 	// GetRealtimeTranscribeByCno 根据 cno 查询最新通话的实时转写记录
 	GetRealtimeTranscribeByCno(ctx context.Context, cno string) (*dto.RealtimeTranscribeResp, error)
 }
 
 const (
-	callLossAlertChatID      = "oc_30cc64453d161104afa90b69ed62b90a"
-	callLostAlertMinCount    = 10
-	callLossAlertCooldownKey = "eggtart:call_loss:last_alert"
-	llmAnalysisURL           = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis"
-	llmAnalysisTimeout       = 5 * time.Second
-	llmUsersDictKey          = "llm_users"
+	callLossAlertChatID       = "oc_30cc64453d161104afa90b69ed62b90a"
+	callLostAlertMinCount     = 10
+	callLossAlertCooldownKey  = "eggtart:call_loss:last_alert"
+	llmAnalysisURL            = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis"
+	llmAnalysisTimeout        = 5 * time.Second
+	llmUsersDictKey           = "llm_users"
+	summaryTemplateIDOfficial = "T6NJNBZ7S"
+	summaryTemplateIDMedia    = "T6UFZCZUL"
 )
 
 var (
@@ -72,10 +75,13 @@ var (
 )
 
 type taskCallService struct {
-	repo             dao.TaskCallRepository
-	ticketRecordRepo dao.TicketRecordRepository
-	userRepo         dao.UserRepository
-	dictRepo         dao.DictRepository
+	repo                   dao.TaskCallRepository
+	ticketRecordRepo       dao.TicketRecordRepository
+	userRepo               dao.UserRepository
+	dictRepo               dao.DictRepository
+	associationRepo        dao.CallPhoneAssociationRepository
+	ticketFeedbackLineRepo dao.TicketFeedbackFirstLineRepository
+	ticketRepo             dao.TicketRepository
 }
 
 var (
@@ -88,10 +94,13 @@ const callbackUpdateDelay = 1000 * time.Millisecond
 func GetTaskCallService() TaskCallService {
 	taskCallOnce.Do(func() {
 		taskCallServiceInstance = &taskCallService{
-			repo:             dao.NewTaskCallRepository(database.GetDB()),
-			ticketRecordRepo: dao.NewTicketRecordRepository(database.GetDB()),
-			userRepo:         dao.NewUserRepository(database.GetDB()),
-			dictRepo:         dao.NewDictRepository(database.GetDB()),
+			repo:                   dao.NewTaskCallRepository(database.GetDB()),
+			ticketRecordRepo:       dao.NewTicketRecordRepository(database.GetDB()),
+			userRepo:               dao.NewUserRepository(database.GetDB()),
+			dictRepo:               dao.NewDictRepository(database.GetDB()),
+			associationRepo:        dao.NewCallPhoneAssociationRepository(database.GetDB()),
+			ticketFeedbackLineRepo: dao.NewTicketFeedbackFirstLineRepository(database.GetDB()),
+			ticketRepo:             dao.NewTicketRepository(database.GetDB()),
 		}
 	})
 	return taskCallServiceInstance
@@ -122,28 +131,80 @@ func (s *taskCallService) TryAsyncCreateCallLossRecord(tiCall req.TiCallBackReq)
 }
 
 func (s *taskCallService) TryAsyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq) {
-	if !isValidPhone(hangupReq.CustomerNumber) {
-		logger.Infof(nil, "异步更新用户风险标签跳过: customer_phone=%s 不是有效的手机号", hangupReq.CustomerNumber)
-		return
-	}
 
 	go s.asyncUpdateUserRiskTag(hangupReq)
 }
 
-func (s *taskCallService) asyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq) {
-	client := milkteaapi.NewClient("", nil)
+func (s *taskCallService) TryAsyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq) {
 
-	resp, err := client.MarkUserRiskTag(context.Background(), milkteaapi.MarkUserRiskTagRequest{
+	go s.asyncMarkUserRiskTagBySummary(summaryReq)
+}
+
+func (s *taskCallService) asyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq) {
+	s.markUserRiskTag(milkteaapi.MarkUserRiskTagRequest{
 		CallBackType:   milkteaapi.MarkUserRiskTagCallBackTypeCall,
 		NumberTrunk:    strings.TrimSpace(hangupReq.NumberTrunk),
 		CustomerNumber: strings.TrimSpace(hangupReq.CustomerNumber),
 		MainUniqueID:   strings.TrimSpace(hangupReq.MainUniqueId),
 	})
-	if err != nil {
-		logger.Errorf(nil, "异步更新用户风险标签失败: customer_phone=%s err=%v", hangupReq.CustomerNumber, err)
+}
+
+func (s *taskCallService) asyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq) {
+	templateID := strings.TrimSpace(summaryReq.TemplateID)
+	if !strings.EqualFold(templateID, summaryTemplateIDOfficial) && !strings.EqualFold(templateID, summaryTemplateIDMedia) {
 		return
 	}
-	logger.Infof(nil, "异步更新用户风险标签成功: customer_phone=%s code=%d message=%s", hangupReq.CustomerNumber, resp.Code, resp.Message)
+
+	mainID := strings.TrimSpace(summaryReq.MainID)
+	taskCall, exists, _ := s.repo.FindTaskCallByMainUniqueId(context.Background(), mainID)
+	if !exists || taskCall == nil {
+		logger.Infof(nil, "异步标记用户风险标签跳过: main_id=%s 任务通话记录不存在", mainID)
+		return
+	}
+
+	incomingPhone := strings.TrimSpace(taskCall.CustomerPhone)
+	targetPhone := incomingPhone
+	if s.associationRepo != nil {
+		if row, _ := s.associationRepo.FindLatestActiveByMainID(context.Background(), mainID); row != nil {
+			relatedPhone := strings.TrimSpace(row.ProvidedPhone)
+			if isValidPhone(relatedPhone) {
+				targetPhone = relatedPhone
+			}
+		}
+	}
+
+	// 优先级：关联手机号 > 投保绑定手机号 > 来电手机号
+	if targetPhone == incomingPhone && s.ticketFeedbackLineRepo != nil && s.ticketRepo != nil {
+		firstLine, _ := s.ticketFeedbackLineRepo.FindLatestByMainID(context.Background(), mainID)
+		if firstLine != nil && firstLine.TicketID > 0 {
+			if ticket, _ := s.ticketRepo.FindByID(context.Background(), firstLine.TicketID); ticket != nil {
+				policyholderPhone := strings.TrimSpace(ticket.PolicyholderPhone)
+				if isValidPhone(policyholderPhone) {
+					targetPhone = policyholderPhone
+				}
+			}
+		}
+	}
+
+	s.markUserRiskTag(milkteaapi.MarkUserRiskTagRequest{
+		CallBackType:   milkteaapi.MarkUserRiskTagCallBackTypeServiceSummary,
+		CustomerNumber: targetPhone,
+	})
+}
+
+func (s *taskCallService) markUserRiskTag(reqBody milkteaapi.MarkUserRiskTagRequest) {
+	if !isValidPhone(reqBody.CustomerNumber) {
+		logger.Infof(nil, "异步标记用户风险标签跳过: customer_phone=%s 不是有效的手机号", reqBody.CustomerNumber)
+		return
+	}
+	client := milkteaapi.NewClient("", nil)
+
+	resp, err := client.MarkUserRiskTag(context.Background(), reqBody)
+	if err != nil {
+		logger.Errorf(nil, "异步请求风险标记失败: customer_phone=%s err=%v", reqBody.CustomerNumber, err)
+		return
+	}
+	logger.Infof(nil, "异步请求风险标记成功: customer_phone=%s code=%d message=%s", reqBody.CustomerNumber, resp.Code, resp.Message)
 }
 
 func isValidPhone(phone string) bool {
