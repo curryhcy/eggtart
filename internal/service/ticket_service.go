@@ -673,7 +673,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		users, err := s.userRepo.FindByIDs(ctx, creatorIDs)
 		if err == nil {
 			for _, u := range users {
-				creatorNameMap[u.ID] = u.Username
+				creatorNameMap[u.ID] = u.Nickname
 			}
 		}
 	}
