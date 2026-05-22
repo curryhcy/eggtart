@@ -195,6 +195,7 @@ func (s *taskCallService) asyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskC
 		CallBackType:   milkteaapi.MarkUserRiskTagCallBackTypeServiceSummary,
 		CustomerNumber: targetPhone,
 		CallType:       calltype,
+		MainUniqueID:   mainID,
 	})
 }
 
