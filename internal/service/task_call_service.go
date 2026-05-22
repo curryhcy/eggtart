@@ -879,18 +879,18 @@ func (s *taskCallService) TiRealtimeTranscribeCallBackHandle(ctx context.Context
 		return fmt.Errorf("保存实时转写回调数据失败: %w", err)
 	}
 
-	shouldForward, err := s.shouldForwardRealtimeTranscribeToLLMAnalysis(ctx, data.Cno)
-	if err != nil {
-		logger.ErrorfCtxf(ctx, "查询 LLM 分析用户字典失败，忽略错误继续返回成功: mainUniqueId=%s sentenceId=%s cno=%s err=%v", mainUniqueID, sentenceID, data.Cno, err)
-		return nil
+	//shouldForward, err := s.shouldForwardRealtimeTranscribeToLLMAnalysis(ctx, data.Cno)
+	//if err != nil {
+	//	logger.ErrorfCtxf(ctx, "查询 LLM 分析用户字典失败，忽略错误继续返回成功: mainUniqueId=%s sentenceId=%s cno=%s err=%v", mainUniqueID, sentenceID, data.Cno, err)
+	//	return nil
+	//}
+	//if shouldForward {
+	analysisReq := data
+	analysisReq.SentenceID = sentenceID
+	if err := forwardRealtimeTranscribeToLLMAnalysis(ctx, analysisReq); err != nil {
+		logger.ErrorfCtxf(ctx, "转发实时转写数据到 LLM 分析服务失败，忽略错误继续返回成功: mainUniqueId=%s sentenceId=%s err=%v", mainUniqueID, sentenceID, err)
 	}
-	if shouldForward {
-		analysisReq := data
-		analysisReq.SentenceID = sentenceID
-		if err := forwardRealtimeTranscribeToLLMAnalysis(ctx, analysisReq); err != nil {
-			logger.ErrorfCtxf(ctx, "转发实时转写数据到 LLM 分析服务失败，忽略错误继续返回成功: mainUniqueId=%s sentenceId=%s err=%v", mainUniqueID, sentenceID, err)
-		}
-	}
+	//}
 
 	return nil
 }
