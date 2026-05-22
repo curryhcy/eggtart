@@ -15,6 +15,7 @@ import (
 	"eggtart-backend/pkg/logger"
 	cos "eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -25,6 +26,7 @@ import (
 	"time"
 
 	"github.com/xuri/excelize/v2"
+	"gorm.io/gorm"
 )
 
 //nolint:unused
@@ -776,6 +778,10 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 	if existingUser != nil {
 		return fmt.Errorf("用户名已存在")
 	}
+	existingEmailUser, _ := s.getRepo().FindByEmail(ctx, strings.TrimSpace(req.Email))
+	if existingEmailUser != nil {
+		return fmt.Errorf("邮箱已存在")
+	}
 	password := PASSWORD
 	if req.Password != "" {
 		password = req.Password
@@ -1045,11 +1051,23 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 	if err != nil {
 		return err
 	}
+
+	newEmail := strings.TrimSpace(user.Email)
+	currentEmail := strings.TrimSpace(currentUser.Email)
+	if newEmail != "" && newEmail != currentEmail {
+		existingEmailUser, findErr := s.getRepo().FindByEmail(ctx, newEmail)
+		if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return findErr
+		}
+		if existingEmailUser != nil && existingEmailUser.ID != user.ID {
+			return fmt.Errorf("邮箱已存在")
+		}
+	}
 	// 更新用户信息
 	updatedUser := &model.User{
 		Username:      user.Username,
 		Nickname:      user.Nickname,
-		Email:         user.Email,
+		Email:         newEmail,
 		Phone:         user.Phone,
 		SeatLevel:     user.SeatLevel,
 		Status:        int(user.Status),
