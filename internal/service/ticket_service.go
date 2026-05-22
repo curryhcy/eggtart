@@ -656,6 +656,28 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 	}
 
 	catIdx, _ := s.loadTicketCategoryLabelIndexByQuery(ctx, query)
+
+	// 批量查询创建人姓名
+	creatorIDSet := make(map[uint]struct{})
+	for _, ticket := range tickets {
+		if ticket.CreatedBy > 0 {
+			creatorIDSet[ticket.CreatedBy] = struct{}{}
+		}
+	}
+	creatorNameMap := make(map[uint]string)
+	if len(creatorIDSet) > 0 {
+		creatorIDs := make([]uint, 0, len(creatorIDSet))
+		for id := range creatorIDSet {
+			creatorIDs = append(creatorIDs, id)
+		}
+		users, err := s.userRepo.FindByIDs(ctx, creatorIDs)
+		if err == nil {
+			for _, u := range users {
+				creatorNameMap[u.ID] = u.Username
+			}
+		}
+	}
+
 	list := make([]dto.TicketListItem, 0, len(tickets))
 	for _, ticket := range tickets {
 		label1, label2 := s.categoryLabelsFromIndex(catIdx, ticket.Category1, ticket.Category2)
@@ -678,6 +700,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 			AssigneeID:        ticket.AssigneeID,
 			AssigneeName:      ticket.AssigneeName,
 			CreatedBy:         strconv.Itoa(int(ticket.CreatedBy)),
+			CreatorName:       creatorNameMap[ticket.CreatedBy],
 			CreatedAt:         dto.FormatTime(&ticket.CreatedAt),
 			UpdatedAt:         dto.FormatTime(&ticket.UpdatedAt),
 		})

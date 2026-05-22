@@ -130,6 +130,7 @@ type TicketListItem struct {
 	AssigneeID        uint64 `json:"assigneeId"`
 	AssigneeName      string `json:"assigneeName"`
 	CreatedBy         string `json:"createdBy"`
+	CreatorName       string `json:"creatorName"`
 	CreatedAt         string `json:"createdAt"`
 	UpdatedAt         string `json:"updatedAt"`
 }
