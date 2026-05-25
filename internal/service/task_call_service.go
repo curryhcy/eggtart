@@ -964,7 +964,105 @@ func (s *taskCallService) LLMAnalysisHandle(ctx context.Context, data req.LLMAna
 		return fmt.Errorf("保存 LLM 分析结果失败: %w", err)
 	}
 
+	s.publishLLMAnalysisToSeat(ctx, data, rawBody)
+
 	return nil
+}
+
+func (s *taskCallService) publishLLMAnalysisToSeat(ctx context.Context, data req.LLMAnalysisRequest, rawBody string) {
+	mainID := data.GetMainUniqueID()
+	if mainID == "" {
+		logger.Infof(nil, "LLM 分析流式推送跳过: mainUniqueId 为空")
+		return
+	}
+
+	taskCall, exists, err := s.repo.FindTaskCallByMainUniqueId(ctx, mainID)
+	if err != nil {
+		logger.Errorf(nil, "LLM 分析流式推送查询通话失败: main_id=%s err=%v", mainID, err)
+		return
+	}
+	if !exists || taskCall == nil {
+		logger.Infof(nil, "LLM 分析流式推送跳过: main_id=%s 通话记录不存在", mainID)
+		return
+	}
+
+	userID := s.resolveTaskCallSeatUserID(ctx, taskCall)
+	if userID == 0 {
+		logger.Infof(nil, "LLM 分析流式推送跳过: main_id=%s 未找到坐席用户", mainID)
+		return
+	}
+
+	payload := map[string]any{
+		"mainUniqueId":           mainID,
+		"cno":                    strings.TrimSpace(data.Cno),
+		"sentenceBeginTimestamp": data.SentenceBeginTimestamp,
+		"monitorSide":            data.MonitorSide,
+		"sentenceIndex":          data.SentenceIndex,
+		"sentenceId":             strings.TrimSpace(data.SentenceID),
+		"finish":                 data.Finish,
+		"enterpriseId":           data.EnterpriseID,
+		"text":                   strings.TrimSpace(data.Text),
+		"beginTime":              data.BeginTime,
+		"endTime":                data.EndTime,
+		"sentenceType":           strings.TrimSpace(data.SentenceType),
+		"uniqueId":               strings.TrimSpace(data.UniqueID),
+		"llmResult":              data.LLMResult,
+		"targetUserId":           userID,
+		"taskCallSeatId":         strings.TrimSpace(taskCall.SeatId),
+		"taskCallSeatCode":       strings.TrimSpace(taskCall.SeatCode),
+		"taskCallCdrCno":         strings.TrimSpace(taskCall.CdrCno),
+		"taskCallFirstCallCno":   strings.TrimSpace(taskCall.FirstCallCno),
+		"rawBody":                strings.TrimSpace(rawBody),
+	}
+
+	count := GetNotificationStreamHub().PublishToUser(userID, "llm_analysis", payload)
+	logger.Infof(nil, "LLM 分析流式推送完成: main_id=%s user_id=%d connections=%d", mainID, userID, count)
+}
+
+func (s *taskCallService) resolveTaskCallSeatUserID(ctx context.Context, taskCall *model.TaskCall) uint64 {
+	if taskCall == nil {
+		return 0
+	}
+
+	if seatID := strings.TrimSpace(taskCall.SeatId); seatID != "" {
+		if parsed, err := strconv.ParseUint(seatID, 10, 64); err == nil && parsed > 0 {
+			return parsed
+		}
+	}
+
+	cnos := make([]string, 0, 3)
+	for _, cno := range []string{taskCall.SeatCode, taskCall.CdrCno, taskCall.FirstCallCno} {
+		trimmed := strings.TrimSpace(cno)
+		if trimmed != "" {
+			cnos = append(cnos, trimmed)
+		}
+	}
+	if len(cnos) == 0 || s.userRepo == nil {
+		return 0
+	}
+
+	users, err := s.userRepo.FindByCnos(ctx, cnos)
+	if err != nil {
+		logger.Errorf(nil, "LLM 分析流式推送按 cno 查询用户失败: cnos=%v err=%v", cnos, err)
+		return 0
+	}
+	if len(users) == 0 {
+		return 0
+	}
+
+	userIDByCno := make(map[string]uint64, len(users)*2)
+	for _, user := range users {
+		userID := uint64(user.ID)
+		userIDByCno[strconv.FormatUint(userID, 10)] = userID
+		userIDByCno[fmt.Sprintf("%04d", user.ID)] = userID
+	}
+	for _, cno := range cnos {
+		if userID := userIDByCno[strings.TrimSpace(cno)]; userID > 0 {
+			return userID
+		}
+	}
+
+	return uint64(users[0].ID)
 }
 
 func buildFallbackSentenceID(data req.TiRealtimeTranscribeCallBackReq, rawBody string) string {
