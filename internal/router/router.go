@@ -435,6 +435,7 @@ func agentProfileRoutes(group *gin.RouterGroup, ctrl *controller.AgentProfileCon
 func internalMessageRoutes(group *gin.RouterGroup, ctrl *controller.InternalMessageController) {
 	im := group.Group("/internalMessage")
 	{
+		im.GET("/stream", ctrl.Stream)
 		im.POST("/poll", ctrl.Poll)
 		im.GET("/messages", ctrl.ListMessages)
 		im.POST("/ack", ctrl.Ack)

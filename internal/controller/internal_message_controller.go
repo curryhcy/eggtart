@@ -17,6 +17,10 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	internalMessageStreamPushInterval = 5 * time.Second
+)
+
 // InternalMessageController 站内信轮询控制器
 type InternalMessageController struct {
 	svc               service.InternalMessageService
@@ -87,6 +91,52 @@ func (c *InternalMessageController) Poll(ctx *gin.Context) {
 		responseCost.Milliseconds(),
 		len(resp.Items),
 	)
+}
+
+// Stream 登录后建立的站内信流式通知连接。
+func (c *InternalMessageController) Stream(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	flusher, ok := ctx.Writer.(http.Flusher)
+	if !ok {
+		ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "当前连接不支持流式传输"))
+		return
+	}
+
+	ctx.Writer.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	ctx.Writer.Header().Set("Cache-Control", "no-cache")
+	ctx.Writer.Header().Set("Connection", "keep-alive")
+	ctx.Writer.Header().Set("X-Accel-Buffering", "no")
+	ctx.Status(http.StatusOK)
+
+	ctx.SSEvent("connected", dto.SuccessResponse(gin.H{
+		"online":     true,
+		"serverTime": time.Now().Format("2006-01-02 15:04:05"),
+	}))
+	flusher.Flush()
+
+	streamCtx := ctx.Request.Context()
+	pushTicker := time.NewTicker(internalMessageStreamPushInterval)
+	defer pushTicker.Stop()
+
+	for {
+		select {
+		case <-streamCtx.Done():
+			logger.Infof(ctx, "InternalMessage Stream closed: user_id=%d", claims.UserID)
+			return
+		case <-pushTicker.C:
+			ctx.SSEvent("message", dto.SuccessResponse(gin.H{
+				"online":     true,
+				"serverTime": time.Now().Format("2006-01-02 15:04:05"),
+			}))
+			flusher.Flush()
+		}
+	}
 }
 
 // Ack 播报确认
