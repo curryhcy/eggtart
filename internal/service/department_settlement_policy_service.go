@@ -6,6 +6,7 @@ import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/logger"
 	"encoding/json"
 	"fmt"
 	"sync"
@@ -33,8 +34,9 @@ type DepartmentSettlementPolicyService interface {
 }
 
 type departmentSettlementPolicyService struct {
-	repo dao.DepartmentSettlementPolicyRepository
-	once sync.Once
+	repo           dao.DepartmentSettlementPolicyRepository
+	departmentRepo dao.DepartmentRepository
+	once           sync.Once
 }
 
 var (
@@ -52,13 +54,23 @@ func GetDepartmentSettlementPolicyService() DepartmentSettlementPolicyService {
 func (s *departmentSettlementPolicyService) getRepo() dao.DepartmentSettlementPolicyRepository {
 	s.once.Do(func() {
 		s.repo = dao.NewDepartmentSettlementPolicyRepository(database.GetDB())
+		s.departmentRepo = dao.NewDepartmentRepository(database.GetDB())
 	})
 	return s.repo
 }
 
+func (s *departmentSettlementPolicyService) getDepartmentRepo() dao.DepartmentRepository {
+	s.getRepo()
+	return s.departmentRepo
+}
+
 func (s *departmentSettlementPolicyService) Create(ctx context.Context, req dto.DepartmentSettlementPolicyCreateRequest) (*dto.DepartmentSettlementPolicyItem, error) {
-	if !json.Valid(req.PolicyJSON) {
-		return nil, fmt.Errorf("policy_json必须是有效JSON")
+	if len(req.DepartmentIDs) == 0 {
+		return nil, fmt.Errorf("department_ids不能为空")
+	}
+	departmentIDsJSON, err := encodeDepartmentIDs(req.DepartmentIDs)
+	if err != nil {
+		return nil, err
 	}
 
 	start, end, err := parseEffectiveDateRange(req.EffectiveStart, req.EffectiveEnd)
@@ -66,7 +78,7 @@ func (s *departmentSettlementPolicyService) Create(ctx context.Context, req dto.
 		return nil, err
 	}
 
-	maxVersion, err := s.getRepo().GetMaxVersionByDepartmentID(ctx, req.DepartmentID)
+	maxVersion, err := s.getRepo().GetMaxVersion(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -78,10 +90,13 @@ func (s *departmentSettlementPolicyService) Create(ctx context.Context, req dto.
 
 	now := time.Now()
 	policy := &model.DepartmentSettlementPolicy{
-		DepartmentID:   req.DepartmentID,
-		PolicyName:     req.PolicyName,
+		DepartmentIDs:  departmentIDsJSON,
+		SupplierName:   req.SupplierName,
 		SettlementMode: req.SettlementMode,
-		PolicyJSON:     string(req.PolicyJSON),
+		MonthlySalary:  req.MonthlySalary,
+		DailySalary:    req.DailySalary,
+		HourlySalary:   req.HourlySalary,
+		SupplierJSON:   string(req.SupplierJSON),
 		EffectiveStart: start,
 		EffectiveEnd:   end,
 		Status:         status,
@@ -102,16 +117,19 @@ func (s *departmentSettlementPolicyService) Create(ctx context.Context, req dto.
 	}
 
 	after := string(mustJSON(policy))
-	_ = s.getRepo().CreateLog(ctx, &model.DepartmentSettlementPolicyLog{
-		PolicyID:     policy.ID,
-		DepartmentID: policy.DepartmentID,
-		OpType:       logOpTypeCreate,
-		AfterJSON:    &after,
-		ChangeReason: req.ChangeReason,
-		OperatorID:   req.OperatorID,
-		OperatorName: req.OperatorName,
-		OperatedAt:   time.Now(),
-	})
+	if err := s.getRepo().CreateLog(ctx, &model.DepartmentSettlementPolicyLog{
+		SettlementID:  policy.ID,
+		DepartmentIDs: departmentIDsJSON,
+		OpType:        logOpTypeCreate,
+		AfterJSON:     &after,
+		ChangeReason:  req.ChangeReason,
+		OperatorID:    req.OperatorID,
+		OperatorName:  req.OperatorName,
+		OperatedAt:    time.Now(),
+	}); err != nil {
+		logger.ErrorfCtxf(ctx, "create settlement policy log failed: settlement_id=%d err=%v", policy.ID, err)
+		return nil, fmt.Errorf("创建结算策略日志失败: %w", err)
+	}
 
 	return toDepartmentSettlementPolicyItem(policy), nil
 }
@@ -121,11 +139,17 @@ func (s *departmentSettlementPolicyService) GetByID(ctx context.Context, id uint
 	if err != nil {
 		return nil, err
 	}
-	return toDepartmentSettlementPolicyItem(policy), nil
+	item := toDepartmentSettlementPolicyItem(policy)
+	if item == nil {
+		return nil, fmt.Errorf("结算策略不存在")
+	}
+	items := []dto.DepartmentSettlementPolicyItem{*item}
+	s.fillDepartmentNames(ctx, items)
+	return &items[0], nil
 }
 
 func (s *departmentSettlementPolicyService) List(ctx context.Context, req dto.DepartmentSettlementPolicyListRequest) (*dto.PageResp[dto.DepartmentSettlementPolicyItem], error) {
-	list, total, err := s.getRepo().List(ctx, req.DepartmentID, req.Status, req.Page, req.PageSize)
+	list, total, err := s.getRepo().List(ctx, req.DepartmentIDs, req.Status, req.Page, req.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -134,6 +158,7 @@ func (s *departmentSettlementPolicyService) List(ctx context.Context, req dto.De
 	for i := range list {
 		items = append(items, *toDepartmentSettlementPolicyItem(&list[i]))
 	}
+	s.fillDepartmentNames(ctx, items)
 
 	page := req.Page
 	if page <= 0 {
@@ -152,9 +177,62 @@ func (s *departmentSettlementPolicyService) List(ctx context.Context, req dto.De
 	}, nil
 }
 
+func (s *departmentSettlementPolicyService) fillDepartmentNames(ctx context.Context, items []dto.DepartmentSettlementPolicyItem) {
+	if len(items) == 0 {
+		return
+	}
+
+	ids := make([]uint, 0)
+	seen := make(map[uint]struct{})
+	for i := range items {
+		for _, id := range items[i].DepartmentIDs {
+			if id == 0 {
+				continue
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+
+	departments, err := s.getDepartmentRepo().FindByIDs(ctx, ids)
+	if err != nil {
+		logger.ErrorfCtxf(ctx, "batch query departments failed: %v", err)
+		return
+	}
+
+	nameByID := make(map[uint]string, len(departments))
+	for _, department := range departments {
+		nameByID[department.ID] = department.Name
+	}
+
+	for i := range items {
+		names := make([]string, 0, len(items[i].DepartmentIDs))
+		for _, id := range items[i].DepartmentIDs {
+			if name, ok := nameByID[id]; ok && name != "" {
+				names = append(names, name)
+			}
+		}
+		items[i].DepartmentNames = names
+	}
+}
+
 func (s *departmentSettlementPolicyService) Update(ctx context.Context, id uint, req dto.DepartmentSettlementPolicyUpdateRequest) (*dto.DepartmentSettlementPolicyItem, error) {
-	if !json.Valid(req.PolicyJSON) {
-		return nil, fmt.Errorf("policy_json必须是有效JSON")
+	if len(req.DepartmentIDs) == 0 {
+		return nil, fmt.Errorf("department_ids不能为空")
+	}
+	departmentIDsJSON, err := encodeDepartmentIDs(req.DepartmentIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	if !json.Valid(req.SupplierJSON) {
+		return nil, fmt.Errorf("supplier_json必须是有效JSON")
 	}
 
 	start, end, err := parseEffectiveDateRange(req.EffectiveStart, req.EffectiveEnd)
@@ -174,9 +252,13 @@ func (s *departmentSettlementPolicyService) Update(ctx context.Context, id uint,
 		status = *req.Status
 	}
 
-	policy.PolicyName = req.PolicyName
+	policy.DepartmentIDs = departmentIDsJSON
+	policy.SupplierName = req.SupplierName
 	policy.SettlementMode = req.SettlementMode
-	policy.PolicyJSON = string(req.PolicyJSON)
+	policy.MonthlySalary = req.MonthlySalary
+	policy.DailySalary = req.DailySalary
+	policy.HourlySalary = req.HourlySalary
+	policy.SupplierJSON = string(req.SupplierJSON)
 	policy.EffectiveStart = start
 	policy.EffectiveEnd = end
 	policy.Status = status
@@ -189,17 +271,20 @@ func (s *departmentSettlementPolicyService) Update(ctx context.Context, id uint,
 	}
 
 	after := string(mustJSON(policy))
-	_ = s.getRepo().CreateLog(ctx, &model.DepartmentSettlementPolicyLog{
-		PolicyID:     policy.ID,
-		DepartmentID: policy.DepartmentID,
-		OpType:       logOpTypeUpdate,
-		BeforeJSON:   &before,
-		AfterJSON:    &after,
-		ChangeReason: req.ChangeReason,
-		OperatorID:   req.OperatorID,
-		OperatorName: req.OperatorName,
-		OperatedAt:   time.Now(),
-	})
+	if err := s.getRepo().CreateLog(ctx, &model.DepartmentSettlementPolicyLog{
+		SettlementID:  policy.ID,
+		DepartmentIDs: departmentIDsJSON,
+		OpType:        logOpTypeUpdate,
+		BeforeJSON:    &before,
+		AfterJSON:     &after,
+		ChangeReason:  req.ChangeReason,
+		OperatorID:    req.OperatorID,
+		OperatorName:  req.OperatorName,
+		OperatedAt:    time.Now(),
+	}); err != nil {
+		logger.ErrorfCtxf(ctx, "update settlement policy log failed: settlement_id=%d err=%v", policy.ID, err)
+		return nil, fmt.Errorf("更新结算策略日志失败: %w", err)
+	}
 
 	return toDepartmentSettlementPolicyItem(policy), nil
 }
@@ -211,19 +296,23 @@ func (s *departmentSettlementPolicyService) Delete(ctx context.Context, id uint,
 	}
 
 	before := string(mustJSON(policy))
+	departmentIDsJSON := policy.DepartmentIDs
 	if err := s.getRepo().Delete(ctx, id); err != nil {
 		return err
 	}
 
-	_ = s.getRepo().CreateLog(ctx, &model.DepartmentSettlementPolicyLog{
-		PolicyID:     policy.ID,
-		DepartmentID: policy.DepartmentID,
-		OpType:       logOpTypeDelete,
-		BeforeJSON:   &before,
-		OperatorID:   operatorID,
-		OperatorName: operatorName,
-		OperatedAt:   time.Now(),
-	})
+	if err := s.getRepo().CreateLog(ctx, &model.DepartmentSettlementPolicyLog{
+		SettlementID:  policy.ID,
+		DepartmentIDs: departmentIDsJSON,
+		OpType:        logOpTypeDelete,
+		BeforeJSON:    &before,
+		OperatorID:    operatorID,
+		OperatorName:  operatorName,
+		OperatedAt:    time.Now(),
+	}); err != nil {
+		logger.ErrorfCtxf(ctx, "delete settlement policy log failed: settlement_id=%d err=%v", policy.ID, err)
+		return fmt.Errorf("删除结算策略日志失败: %w", err)
+	}
 	return nil
 }
 
@@ -280,10 +369,12 @@ func toDepartmentSettlementPolicyItem(policy *model.DepartmentSettlementPolicy) 
 	}
 	item := &dto.DepartmentSettlementPolicyItem{
 		ID:             policy.ID,
-		DepartmentID:   policy.DepartmentID,
-		PolicyName:     policy.PolicyName,
+		SupplierName:   policy.SupplierName,
 		SettlementMode: policy.SettlementMode,
-		PolicyJSON:     json.RawMessage(policy.PolicyJSON),
+		MonthlySalary:  policy.MonthlySalary,
+		DailySalary:    policy.DailySalary,
+		HourlySalary:   policy.HourlySalary,
+		SupplierJSON:   json.RawMessage(policy.SupplierJSON),
 		EffectiveStart: policy.EffectiveStart.Format(dateLayout),
 		Status:         policy.Status,
 		VersionNo:      policy.VersionNo,
@@ -295,6 +386,11 @@ func toDepartmentSettlementPolicyItem(policy *model.DepartmentSettlementPolicy) 
 		CreatedAt:      policy.CreatedAt.Format(dateTimeLayout),
 		UpdatedAt:      policy.UpdatedAt.Format(dateTimeLayout),
 	}
+	departmentIDs, err := decodeDepartmentIDs(policy.DepartmentIDs)
+	if err != nil {
+		departmentIDs = []uint{}
+	}
+	item.DepartmentIDs = departmentIDs
 	if policy.EffectiveEnd != nil {
 		item.EffectiveEnd = policy.EffectiveEnd.Format(dateLayout)
 	}
@@ -306,15 +402,15 @@ func toDepartmentSettlementPolicyLogItem(log *model.DepartmentSettlementPolicyLo
 		return nil
 	}
 	item := &dto.DepartmentSettlementPolicyLogItem{
-		ID:           log.ID,
-		PolicyID:     log.PolicyID,
-		DepartmentID: log.DepartmentID,
-		OpType:       log.OpType,
-		ChangeReason: log.ChangeReason,
-		OperatorID:   log.OperatorID,
-		OperatorName: log.OperatorName,
-		TraceID:      log.TraceID,
-		OperatedAt:   log.OperatedAt.Format(dateTimeLayout),
+		ID:            log.ID,
+		SettlementID:  log.SettlementID,
+		DepartmentIDs: []uint{},
+		OpType:        log.OpType,
+		ChangeReason:  log.ChangeReason,
+		OperatorID:    log.OperatorID,
+		OperatorName:  log.OperatorName,
+		TraceID:       log.TraceID,
+		OperatedAt:    log.OperatedAt.Format(dateTimeLayout),
 	}
 	if log.BeforeJSON != nil {
 		item.BeforeJSON = json.RawMessage(*log.BeforeJSON)
@@ -322,10 +418,51 @@ func toDepartmentSettlementPolicyLogItem(log *model.DepartmentSettlementPolicyLo
 	if log.AfterJSON != nil {
 		item.AfterJSON = json.RawMessage(*log.AfterJSON)
 	}
+	departmentIDs, err := decodeDepartmentIDs(log.DepartmentIDs)
+	if err == nil {
+		item.DepartmentIDs = departmentIDs
+	}
 	return item
 }
 
 func mustJSON(v any) []byte {
 	b, _ := json.Marshal(v)
 	return b
+}
+
+func encodeDepartmentIDs(ids []uint) (string, error) {
+	if len(ids) == 0 {
+		return "", fmt.Errorf("department_ids不能为空")
+	}
+	dedup := make([]uint, 0, len(ids))
+	seen := make(map[uint]struct{}, len(ids))
+	for _, id := range ids {
+		if id == 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		dedup = append(dedup, id)
+	}
+	if len(dedup) == 0 {
+		return "", fmt.Errorf("department_ids不能为空")
+	}
+	b, err := json.Marshal(dedup)
+	if err != nil {
+		return "", fmt.Errorf("department_ids格式错误")
+	}
+	return string(b), nil
+}
+
+func decodeDepartmentIDs(raw string) ([]uint, error) {
+	if raw == "" {
+		return []uint{}, nil
+	}
+	var ids []uint
+	if err := json.Unmarshal([]byte(raw), &ids); err != nil {
+		return nil, fmt.Errorf("department_ids数据损坏")
+	}
+	return ids, nil
 }

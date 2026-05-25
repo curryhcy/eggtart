@@ -3,6 +3,7 @@ package dao
 import (
 	"context"
 	"eggtart-backend/internal/model"
+	"encoding/json"
 	"time"
 
 	"gorm.io/gorm"
@@ -11,10 +12,10 @@ import (
 type DepartmentSettlementPolicyRepository interface {
 	Create(ctx context.Context, policy *model.DepartmentSettlementPolicy) error
 	FindByID(ctx context.Context, id uint) (*model.DepartmentSettlementPolicy, error)
-	List(ctx context.Context, departmentID uint, status *int, page, pageSize int) ([]model.DepartmentSettlementPolicy, int64, error)
+	List(ctx context.Context, departmentIDs []uint, status *int, page, pageSize int) ([]model.DepartmentSettlementPolicy, int64, error)
 	Update(ctx context.Context, policy *model.DepartmentSettlementPolicy) error
 	Delete(ctx context.Context, id uint) error
-	GetMaxVersionByDepartmentID(ctx context.Context, departmentID uint) (int, error)
+	GetMaxVersion(ctx context.Context) (int, error)
 	CreateLog(ctx context.Context, log *model.DepartmentSettlementPolicyLog) error
 	ListLogsByPolicyID(ctx context.Context, policyID uint, page, pageSize int) ([]model.DepartmentSettlementPolicyLog, int64, error)
 }
@@ -40,15 +41,19 @@ func (r *departmentSettlementPolicyRepository) FindByID(ctx context.Context, id 
 	return &policy, nil
 }
 
-func (r *departmentSettlementPolicyRepository) List(ctx context.Context, departmentID uint, status *int, page, pageSize int) ([]model.DepartmentSettlementPolicy, int64, error) {
+func (r *departmentSettlementPolicyRepository) List(ctx context.Context, departmentIDs []uint, status *int, page, pageSize int) ([]model.DepartmentSettlementPolicy, int64, error) {
 	var (
 		list  []model.DepartmentSettlementPolicy
 		total int64
 	)
 
 	db := r.db.WithContext(ctx).Model(&model.DepartmentSettlementPolicy{}).Where("is_deleted = ?", 0)
-	if departmentID > 0 {
-		db = db.Where("department_id = ?", departmentID)
+	if len(departmentIDs) > 0 {
+		departmentIDsJSON, err := json.Marshal(departmentIDs)
+		if err != nil {
+			return nil, 0, err
+		}
+		db = db.Where("JSON_OVERLAPS(department_ids, CAST(? AS JSON))", string(departmentIDsJSON))
 	}
 	if status != nil {
 		db = db.Where("status = ?", *status)
@@ -81,11 +86,11 @@ func (r *departmentSettlementPolicyRepository) Delete(ctx context.Context, id ui
 	}).Error
 }
 
-func (r *departmentSettlementPolicyRepository) GetMaxVersionByDepartmentID(ctx context.Context, departmentID uint) (int, error) {
+func (r *departmentSettlementPolicyRepository) GetMaxVersion(ctx context.Context) (int, error) {
 	var maxVersion int
 	err := r.db.WithContext(ctx).
 		Model(&model.DepartmentSettlementPolicy{}).
-		Where("department_id = ? AND is_deleted = ?", departmentID, 0).
+		Where("is_deleted = ?", 0).
 		Select("COALESCE(MAX(version_no), 0)").
 		Scan(&maxVersion).Error
 	return maxVersion, err
@@ -102,7 +107,7 @@ func (r *departmentSettlementPolicyRepository) ListLogsByPolicyID(ctx context.Co
 	)
 
 	db := r.db.WithContext(ctx).Model(&model.DepartmentSettlementPolicyLog{}).
-		Where("policy_id = ? AND is_deleted = ?", policyID, 0)
+		Where("settlement_id = ? AND is_deleted = ?", policyID, 0)
 
 	if err := db.Count(&total).Error; err != nil {
 		return nil, 0, err

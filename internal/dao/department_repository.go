@@ -12,6 +12,7 @@ type DepartmentRepository interface {
 	Create(ctx context.Context, department *model.Department) error
 	FindAll(ctx context.Context) ([]model.Department, error)
 	FindByID(ctx context.Context, id uint) (*model.Department, error)
+	FindByIDs(ctx context.Context, ids []uint) ([]model.Department, error)
 	Update(ctx context.Context, department *model.Department) error
 	Delete(ctx context.Context, id uint) error
 }
@@ -41,6 +42,15 @@ func (r *departmentRepository) FindByID(ctx context.Context, id uint) (*model.De
 		return nil, err
 	}
 	return &department, nil
+}
+
+func (r *departmentRepository) FindByIDs(ctx context.Context, ids []uint) ([]model.Department, error) {
+	departments := make([]model.Department, 0)
+	if len(ids) == 0 {
+		return departments, nil
+	}
+	err := r.db.WithContext(ctx).Where("id IN ? AND is_deleted = ?", ids, 0).Find(&departments).Error
+	return departments, err
 }
 
 func (r *departmentRepository) Update(ctx context.Context, department *model.Department) error {
