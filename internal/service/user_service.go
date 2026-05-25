@@ -1307,7 +1307,7 @@ func (s *userService) FindPermissionsByUserID(ctx context.Context, userID uint) 
 	if err != nil {
 		return nil, err
 	}
-	// 2.根据角色查找权限, 判断是否有子权限,如果有则递归查找
+	// 2.根据角色查找权限，只返回角色实际分配的权限
 	var allPermissions []model.Permission
 	permissionMap := make(map[uint]model.Permission)
 	fetchPermissions := func(roleID uint) error {
@@ -1319,17 +1319,6 @@ func (s *userService) FindPermissionsByUserID(ctx context.Context, userID uint) 
 			if _, exists := permissionMap[perm.ID]; !exists {
 				permissionMap[perm.ID] = perm
 				allPermissions = append(allPermissions, perm)
-				// 递归查找子权限
-				childPerms, err := GetRolePermissionService().GetPermissionsByParentID(ctx, perm.ID)
-				if err != nil {
-					return err
-				}
-				for _, childPerm := range childPerms {
-					if _, exists := permissionMap[childPerm.ID]; !exists {
-						permissionMap[childPerm.ID] = childPerm
-						allPermissions = append(allPermissions, childPerm)
-					}
-				}
 			}
 		}
 		return nil
