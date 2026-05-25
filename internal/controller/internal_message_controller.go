@@ -17,6 +17,8 @@ import (
 	"gorm.io/gorm"
 )
 
+const internalMessageStreamPushInterval = 5 * time.Second
+
 // InternalMessageController 站内信轮询控制器
 type InternalMessageController struct {
 	svc               service.InternalMessageService
@@ -117,6 +119,9 @@ func (c *InternalMessageController) Stream(ctx *gin.Context) {
 	flusher.Flush()
 
 	streamCtx := ctx.Request.Context()
+	pushTicker := time.NewTicker(internalMessageStreamPushInterval)
+	defer pushTicker.Stop()
+
 	events, unsubscribe := service.GetNotificationStreamHub().Subscribe(uint64(claims.UserID))
 	defer unsubscribe()
 
@@ -126,7 +131,18 @@ func (c *InternalMessageController) Stream(ctx *gin.Context) {
 			logger.Infof(ctx, "InternalMessage Stream closed: user_id=%d", claims.UserID)
 			return
 		case event := <-events:
-			ctx.SSEvent("message", dto.SuccessResponse(event))
+			ctx.SSEvent(event.Type, dto.SuccessResponse(gin.H{
+				"type":      event.Type,
+				"data":      event.Data,
+				"createdAt": event.CreatedAt,
+			}))
+			flusher.Flush()
+		case <-pushTicker.C:
+			ctx.SSEvent("heartbeat", dto.SuccessResponse(gin.H{
+				"type":       "heartbeat",
+				"online":     true,
+				"serverTime": time.Now().Format("2006-01-02 15:04:05"),
+			}))
 			flusher.Flush()
 		}
 	}
