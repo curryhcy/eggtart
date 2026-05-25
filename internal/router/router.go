@@ -46,6 +46,7 @@ func SetupRouter() *gin.Engine {
 	dictCtrl := controller.NewDictController()
 	operationLogCtrl := controller.NewOperationLogController()
 	agentProfileCtrl := controller.NewAgentProfileController()
+	departmentSettlementPolicyCtrl := controller.NewDepartmentSettlementPolicyController()
 	commonCtrl := controller.NewCommonController()
 	internalMessageCtrl := controller.NewInternalMessageController()
 	customerServiceRuleCtrl := controller.NewCustomerServiceRuleController()
@@ -144,9 +145,24 @@ func SetupRouter() *gin.Engine {
 
 		// 工单自动分单规则
 		customerServiceRuleRoutes(protected, customerServiceRuleCtrl)
+
+		// 部门结算策略
+		departmentSettlementPolicyRoutes(protected, departmentSettlementPolicyCtrl)
 	}
 
 	return r
+}
+
+func departmentSettlementPolicyRoutes(group *gin.RouterGroup, ctrl *controller.DepartmentSettlementPolicyController) {
+	policy := group.Group("/departmentSettlementPolicy")
+	{
+		policy.GET("", ctrl.List)
+		policy.GET("/:id", ctrl.Detail)
+		policy.POST("", ctrl.Create)
+		policy.PUT("/:id", ctrl.Update)
+		policy.DELETE("/:id", ctrl.Delete)
+		policy.GET("/:id/logs", ctrl.ListLogs)
+	}
 }
 
 func tiTaskCtrlRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCallController) {
