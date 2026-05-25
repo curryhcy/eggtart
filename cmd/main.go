@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"eggtart-backend/internal/job"
 	"eggtart-backend/internal/router"
+	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/client/clinkcc"
 	"eggtart-backend/pkg/config"
 	"eggtart-backend/pkg/database"
@@ -49,6 +51,7 @@ func main() {
 		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to connect to redis: %v", err))
 		// 注意：这里不 panic，让应用继续启动
 	} else {
+		service.GetNotificationStreamHub().StartRedisBridge(context.Background())
 		defer database.CloseRedis() //nolint:errcheck
 	}
 
