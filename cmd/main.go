@@ -93,7 +93,7 @@ func main() {
 		Addr:         fmt.Sprintf(":%d", cfg.Server.Port),
 		Handler:      r,
 		ReadTimeout:  30 * time.Second,  //nolint:mnd
-		WriteTimeout: 30 * time.Second,  //nolint:mnd
+		WriteTimeout: 0,                 // SSE streams must outlive the default 30s write deadline.
 		IdleTimeout:  120 * time.Second, //nolint:mnd
 	}
 
