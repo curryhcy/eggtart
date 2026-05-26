@@ -1862,6 +1862,7 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 				UpgradeReason: strings.TrimSpace(req.UpgradeReason),
 				SeatName:      claims.Username,
 				SeatID:        strconv.Itoa(int(claims.UserID)),
+				Remark:        strings.TrimSpace(req.Remark),
 			}
 			if err := GetTicketService().AppendFeedback(requestCtx, appendReq, claims.Username, uint64(claims.UserID)); err != nil {
 				return nil, err

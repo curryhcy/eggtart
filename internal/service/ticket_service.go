@@ -193,6 +193,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			RelatedPolicy: req.RelatedPolicy,
 			SeatName:      req.SeatName,
 			SeatID:        req.SeatID,
+			Remark:        req.Remark,
 		}
 		if err := s.feedbackFirstLineRepo.Create(ctx, feedback); err != nil {
 			logger.Errorf(nil, "创建反馈内容失败: %v", err)
@@ -1441,6 +1442,7 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 			RelatedPolicy: req.RelatedPolicy,
 			SeatName:      req.SeatName,
 			SeatID:        req.SeatID,
+			Remark:        req.Remark,
 		}
 		if err := s.feedbackFirstLineRepo.Create(ctx, feedback); err != nil {
 			return err

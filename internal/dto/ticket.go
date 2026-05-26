@@ -241,6 +241,7 @@ type AppendFeedbackReq struct {
 	RelatedPolicy string `json:"relatedPolicy"`
 	SeatName      string `json:"seatName"`
 	SeatID        string `json:"seatId"`
+	Remark        string `json:"remark"`
 
 	// 其他来源字段
 	FeedbackContent string `json:"feedbackContent"`

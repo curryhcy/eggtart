@@ -29,6 +29,9 @@ type TicketFeedbackFirstLine struct {
 	// 坐席信息
 	SeatName string `json:"seat_name" gorm:"type:varchar(64);not null;comment:接线坐席"`
 	SeatID   string `json:"seat_id" gorm:"type:varchar(32);comment:坐席ID"`
+
+	// 备注
+	Remark string `json:"remark" gorm:"type:text;comment:自定义备注"`
 }
 
 // TableName 指定表名
