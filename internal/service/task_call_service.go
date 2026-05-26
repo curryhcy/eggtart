@@ -227,35 +227,35 @@ func (s *taskCallService) asyncCreateTaskCallSubsidiary(tiCall req.TiCallBackReq
 		return
 	}
 
-	mainID, err := strconv.ParseUint(strings.TrimSpace(tiCall.MainUniqueId), 10, 64)
-	if err != nil || mainID == 0 {
-		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id=%s 非法", tiCall.MainUniqueId)
+	mainID := strings.TrimSpace(tiCall.MainUniqueId)
+	if mainID == "" {
+		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id为空")
 		return
 	}
 
 	phone := strings.TrimSpace(tiCall.CustomerNumber)
 	if !isValidPhone(phone) {
-		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id=%d customer_phone=%s 非法", mainID, phone)
+		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id=%s customer_phone=%s 非法", mainID, phone)
 		return
 	}
 
 	client := milkteaapi.NewClient("", nil)
 	resp, err := client.LatestUserRiskTag(context.Background(), latestUserRiskTagToken, phone)
 	if err != nil {
-		logger.Errorf(nil, "异步保存通话标签附属表失败: main_id=%d customer_phone=%s 请求三方失败 err=%v", mainID, phone, err)
+		logger.Errorf(nil, "异步保存通话标签附属表失败: main_id=%s customer_phone=%s 请求三方失败 err=%v", mainID, phone, err)
 		return
 	}
 
 	// 仅在三方成功返回且有有效标签信息时入库。
 	if resp == nil || resp.Code != 0 || resp.Body == nil {
-		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id=%d customer_phone=%s 三方响应不满足入库条件", mainID, phone)
+		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id=%s customer_phone=%s 三方响应不满足入库条件", mainID, phone)
 		return
 	}
 
 	tagCode := strings.TrimSpace(resp.Body.TagCode)
 	tagName := strings.TrimSpace(resp.Body.TagName)
 	if tagCode == "" || tagName == "" {
-		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id=%d customer_phone=%s 标签信息为空", mainID, phone)
+		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id=%s customer_phone=%s 标签信息为空", mainID, phone)
 		return
 	}
 
@@ -268,11 +268,11 @@ func (s *taskCallService) asyncCreateTaskCallSubsidiary(tiCall req.TiCallBackReq
 		IsDeleted:     0,
 	}
 	if err := s.subsidiaryRepo.Create(context.Background(), row); err != nil {
-		logger.Errorf(nil, "异步保存通话标签附属表失败: main_id=%d customer_phone=%s err=%v", mainID, phone, err)
+		logger.Errorf(nil, "异步保存通话标签附属表失败: main_id=%s customer_phone=%s err=%v", mainID, phone, err)
 		return
 	}
 
-	logger.Infof(nil, "异步保存通话标签附属表成功: main_id=%d customer_phone=%s tag_code=%s", mainID, phone, tagCode)
+	logger.Infof(nil, "异步保存通话标签附属表成功: main_id=%s customer_phone=%s tag_code=%s", mainID, phone, tagCode)
 }
 
 func isValidPhone(phone string) bool {

@@ -160,14 +160,14 @@ func (h *NotificationStreamHub) consumeRedisBridge(ctx context.Context) error {
 	defer pubsub.Close() //nolint:errcheck
 
 	if _, err := pubsub.Receive(ctx); err != nil {
-		return err
+		return fmt.Errorf("subscribe redis topic failed: %w", err)
 	}
 	logger.Infof(nil, "notification stream redis bridge started: topic=%s origin_id=%s", notificationStreamRedisTopic, h.redisOriginID)
 
 	for {
 		msg, err := pubsub.ReceiveMessage(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("receive redis message failed: %w", err)
 		}
 
 		var payload notificationStreamRedisMessage
