@@ -25,6 +25,11 @@ func NewTaskCallController() *TaskCallController {
 	return &TaskCallController{}
 }
 
+const (
+	callBackTypeHangUpOutbound = "1" // 外呼挂机推送
+	callBackTypeHangUpGeneral  = "2" // 挂机推送（含风险标签异步更新）
+)
+
 func (c TaskCallController) AddTaskCall(ctx *gin.Context) {
 	logger.Infof(ctx, "AddTaskRecordCall start")
 	var callRecordData model.TiCallRecord
@@ -222,7 +227,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 
 	// 根据 call_back_type 进行不同的处理
 	switch base.CallBackType {
-	case "1": // 外呼挂机推送
+	case callBackTypeHangUpOutbound: // 外呼挂机推送
 		var hangUpData req.TiCallHangUpReq
 		if err := json.Unmarshal(body, &hangUpData); err != nil {
 			logger.Errorf(ctx, "Parse TiCallHangUpReq error: %v, body: %s", err, string(body))
@@ -241,7 +246,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 
 		duration := time.Since(start)
 		logger.Infof(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
-	case "2":
+	case callBackTypeHangUpGeneral:
 		var hangUpData req.TiCallHangUpReq
 		if err := json.Unmarshal(body, &hangUpData); err != nil {
 			logger.Errorf(ctx, "Parse TiCallHangUpReq error: %v, body: %s", err, string(body))

@@ -238,6 +238,32 @@ type GetCustomerRiskV2Body struct {
 	TagName string `json:"tagName"`
 }
 
+// LatestUserRiskTagRequest 最新用户风险标签查询请求。
+type LatestUserRiskTagRequest struct {
+	Phone string `json:"phone"`
+}
+
+// LatestUserRiskTagResponse 最新用户风险标签查询响应。
+type LatestUserRiskTagResponse struct {
+	Code    int                    `json:"code"`
+	Message string                 `json:"message"`
+	Body    *LatestUserRiskTagBody `json:"body"`
+}
+
+// LatestUserRiskTagBody 最新用户风险标签详情。
+type LatestUserRiskTagBody struct {
+	ID        int64  `json:"id"`
+	UserID    string `json:"user_id"`
+	Phone     string `json:"phone"`
+	TagLevel  string `json:"tag_level"`
+	TagCode   string `json:"tag_code"`
+	TagName   string `json:"tag_name"`
+	TagSource string `json:"tag_source"`
+	Remark    string `json:"remark"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
+}
+
 // IndustryQueryResponse 行业信息查询响应
 type IndustryQueryResponse struct {
 	Code    int               `json:"code"`

@@ -62,6 +62,7 @@ const (
 	llmUsersDictKey           = "llm_users"
 	summaryTemplateIDOfficial = "T6NJNBZ7S"
 	summaryTemplateIDMedia    = "T6UFZCZUL"
+	latestUserRiskTagToken    = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MjkwOSwidXNlcm5hbWUiOiLlpKfljY4iLCJ2YWxpZF91bnRpbCI6MTc3OTc5NjIxMiwiaXAiOiIxMTYuMjM3LjcwLjk1IiwiZXhwIjoxNzc5Nzk2MjEyLCJpc3MiOiJOYWlDaGEifQ.Q4TP6Xil8YOlw3ZyM5OfXggBbwJ8BWwqGAhKPtHO4Ek"
 )
 
 var (
@@ -84,6 +85,7 @@ type taskCallService struct {
 	associationRepo        dao.CallPhoneAssociationRepository
 	ticketFeedbackLineRepo dao.TicketFeedbackFirstLineRepository
 	ticketRepo             dao.TicketRepository
+	subsidiaryRepo         dao.TaskCallSubsidiaryRepository
 }
 
 var (
@@ -103,6 +105,7 @@ func GetTaskCallService() TaskCallService {
 			associationRepo:        dao.NewCallPhoneAssociationRepository(database.GetDB()),
 			ticketFeedbackLineRepo: dao.NewTicketFeedbackFirstLineRepository(database.GetDB()),
 			ticketRepo:             dao.NewTicketRepository(database.GetDB()),
+			subsidiaryRepo:         dao.NewTaskCallSubsidiaryRepository(database.GetDB()),
 		}
 	})
 	return taskCallServiceInstance
@@ -130,6 +133,8 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 func (s *taskCallService) TryAsyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 
 	go s.asyncCreateCallLossRecord(tiCall)
+
+	go s.asyncCreateTaskCallSubsidiary(tiCall)
 }
 
 func (s *taskCallService) TryAsyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq) {
@@ -214,6 +219,60 @@ func (s *taskCallService) markUserRiskTag(reqBody milkteaapi.MarkUserRiskTagRequ
 		return
 	}
 	logger.Infof(nil, "异步请求风险标记成功: customer_phone=%s code=%d message=%s", reqBody.CustomerNumber, resp.Code, resp.Message)
+}
+
+func (s *taskCallService) asyncCreateTaskCallSubsidiary(tiCall req.TiCallBackReq) {
+	if s.subsidiaryRepo == nil {
+		logger.Infof(nil, "异步保存通话标签附属表跳过: repository 未初始化")
+		return
+	}
+
+	mainID, err := strconv.ParseUint(strings.TrimSpace(tiCall.MainUniqueId), 10, 64)
+	if err != nil || mainID == 0 {
+		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id=%s 非法", tiCall.MainUniqueId)
+		return
+	}
+
+	phone := strings.TrimSpace(tiCall.CustomerNumber)
+	if !isValidPhone(phone) {
+		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id=%d customer_phone=%s 非法", mainID, phone)
+		return
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	resp, err := client.LatestUserRiskTag(context.Background(), latestUserRiskTagToken, phone)
+	if err != nil {
+		logger.Errorf(nil, "异步保存通话标签附属表失败: main_id=%d customer_phone=%s 请求三方失败 err=%v", mainID, phone, err)
+		return
+	}
+
+	// 仅在三方成功返回且有有效标签信息时入库。
+	if resp == nil || resp.Code != 0 || resp.Body == nil {
+		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id=%d customer_phone=%s 三方响应不满足入库条件", mainID, phone)
+		return
+	}
+
+	tagCode := strings.TrimSpace(resp.Body.TagCode)
+	tagName := strings.TrimSpace(resp.Body.TagName)
+	if tagCode == "" || tagName == "" {
+		logger.Infof(nil, "异步保存通话标签附属表跳过: main_id=%d customer_phone=%s 标签信息为空", mainID, phone)
+		return
+	}
+
+	row := &model.TaskCallSubsidiary{
+		MainID:        mainID,
+		CustomerPhone: phone,
+		TagCode:       tagCode,
+		TagLevel:      strings.TrimSpace(resp.Body.TagLevel),
+		TagName:       tagName,
+		IsDeleted:     0,
+	}
+	if err := s.subsidiaryRepo.Create(context.Background(), row); err != nil {
+		logger.Errorf(nil, "异步保存通话标签附属表失败: main_id=%d customer_phone=%s err=%v", mainID, phone, err)
+		return
+	}
+
+	logger.Infof(nil, "异步保存通话标签附属表成功: main_id=%d customer_phone=%s tag_code=%s", mainID, phone, tagCode)
 }
 
 func isValidPhone(phone string) bool {
@@ -1314,14 +1373,14 @@ func (s *taskCallService) createHangUpTaskCall(ctx context.Context, data req.TiC
 		CalleeDisplayNumber: strings.TrimSpace(calleeDisplay),
 		//DisplayNumberType:   displayNumberType,
 		QueueNumber: strings.TrimSpace(data.Queue),
-		Remark:      "兜底新建测试",
+		Remark:      "兜底新建",
 	}
 
 	if err := s.repo.CreateTaskCall(ctx, taskCall); err != nil {
 		return fmt.Errorf("兜底新建测试 创建任务通话记录失败: %w", err)
 	}
 
-	logger.Infof(nil, "兜底新建测试 挂机回调兜底创建任务通话记录成功: main_id=%s", mainID)
+	logger.Infof(nil, "兜底新建 挂机回调兜底创建任务通话记录成功: main_id=%s", mainID)
 	return nil
 }
 

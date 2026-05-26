@@ -40,6 +40,7 @@ const (
 	defaultEditUserPath                     = "/api/user/edit"
 	defaultGetInsuranceSignaturePath        = "/api/vip/sms_send_record/kf/get_insurance_signature"
 	defaultMarkUserRiskTagPath              = "/api/api/eggtart/mark_user_risk_tag"
+	defaultLatestUserRiskTagPath            = "/api/api/zhichi/latest_user_risk_tag"
 )
 
 // Client 奶茶第三方接口客户端
@@ -667,6 +668,27 @@ func (c *Client) MarkUserRiskTag(ctx context.Context, req MarkUserRiskTagRequest
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("mark user risk tag failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+
+	return &resp, nil
+}
+
+// LatestUserRiskTag 查询手机号最新风险标签。
+func (c *Client) LatestUserRiskTag(ctx context.Context, bearerToken, phone string) (*LatestUserRiskTagResponse, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	phone = strings.TrimSpace(phone)
+	if phone == "" {
+		return nil, errors.New("phone is required")
+	}
+
+	var resp LatestUserRiskTagResponse
+	if err := c.doPostJSON(ctx, defaultLatestUserRiskTagPath, bearerToken, LatestUserRiskTagRequest{Phone: phone}, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("latest user risk tag failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 
 	return &resp, nil
