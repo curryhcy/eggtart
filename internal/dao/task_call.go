@@ -45,6 +45,7 @@ type TaskCallRepository interface {
 	CountLLMAnalysisResultsByMainID(ctx context.Context, mainID string) (int64, error)
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
+	FindCallsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCall, error)
 	//nolint:lll
 	FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhone(ctx context.Context, phone string, page, pageSize int) ([]model.TaskCall, int64, error)
@@ -418,6 +419,24 @@ func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPho
 	}
 
 	return list, total, nil
+}
+
+func (t *taskCallRepository) FindCallsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCall, error) {
+	if len(mainIDs) == 0 {
+		return []model.TaskCall{}, nil
+	}
+
+	var list []model.TaskCall
+	err := t.db.WithContext(ctx).
+		Table("t_task_call tc").
+		Select("tc.*, COALESCE(NULLIF(u.nickname, ''), tc.seat_name) AS seat_name").
+		Joins("LEFT JOIN users u ON u.id = CAST(tc.seat_id AS UNSIGNED) AND u.is_deleted = 0").
+		Where("tc.main_id IN ?", mainIDs).
+		Find(&list).Error
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
 }
 
 // FindCallsForCallDataPage 为通话数据页提供独立分页查询。

@@ -32,6 +32,9 @@ import (
 type WorkbenchService interface {
 	GetCustomerInfo(*gin.Context, dto.WorkbenchCustomerInfoQuery, *utils.Claims) (*dto.CustomerInfo, error)
 	GetAllCallSummaries(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
+	AddCallFavorite(*gin.Context, dto.WorkbenchCallFavoriteAddRequest, *utils.Claims) error
+	RemoveCallFavorite(*gin.Context, dto.WorkbenchCallFavoriteRemoveRequest, *utils.Claims) error
+	GetCallFavoriteList(*gin.Context, dto.WorkbenchCallFavoriteListQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
 	GetCallDataPage(*gin.Context, dto.WorkbenchCallDataPageRequest, *utils.Claims) ([]dto.WorkbenchCallDataItem, int64, error)
 	ExportCallDataPage(*gin.Context, dto.WorkbenchCallDataPageRequest, *utils.Claims) (string, []byte, error)
 	GetPaymentOrders(*gin.Context, dto.WorkbenchFindPaymentsRequest, *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error)
@@ -61,10 +64,11 @@ const (
 )
 
 type workbenchService struct {
-	repo            dao.TaskCallRepository
-	associationRepo dao.CallPhoneAssociationRepository
-	ticketRepo      dao.TicketRepository
-	once            sync.Once
+	repo             dao.TaskCallRepository
+	associationRepo  dao.CallPhoneAssociationRepository
+	callFavoriteRepo dao.WorkbenchCallFavoriteRepository
+	ticketRepo       dao.TicketRepository
+	once             sync.Once
 }
 
 var (
@@ -87,6 +91,7 @@ func (s *workbenchService) getRepo() dao.TaskCallRepository {
 		db := database.GetDB()
 		s.repo = dao.NewTaskCallRepository(db)
 		s.associationRepo = dao.NewCallPhoneAssociationRepository(db)
+		s.callFavoriteRepo = dao.NewWorkbenchCallFavoriteRepository(db)
 		s.ticketRepo = dao.NewTicketRepository(db)
 	})
 	return s.repo
@@ -100,6 +105,14 @@ func (s *workbenchService) getAssociationRepo() dao.CallPhoneAssociationReposito
 	return s.associationRepo
 }
 
+func (s *workbenchService) getCallFavoriteRepo() dao.WorkbenchCallFavoriteRepository {
+	if s.callFavoriteRepo != nil {
+		return s.callFavoriteRepo
+	}
+	s.getRepo()
+	return s.callFavoriteRepo
+}
+
 func parseTimePtr(layout, val string) *time.Time {
 	if val == "" {
 		return nil
@@ -108,6 +121,45 @@ func parseTimePtr(layout, val string) *time.Time {
 		return &t
 	}
 	return nil
+}
+
+func buildWorkbenchCallSummary(c model.TaskCall, customerName string, isFavorite bool) dto.WorkbenchCallSummary {
+	trunk := c.TrunkNumber + "（中继号码）"
+	queueNo := strings.TrimSpace(c.QueueNumber)
+	skill := "-技能组"
+	if queueNo != "" {
+		skill = queueNo + "技能组"
+	}
+	agent := strings.TrimSpace(c.SeatName)
+	if agent == "" {
+		agent = "-"
+	}
+	queueWait := "-秒"
+	if c.WaitQueueDuration != 0 {
+		queueWait = strconv.Itoa(c.WaitQueueDuration) + "秒"
+	}
+	location := c.CustomerProvince + c.CustomerCity
+	statusName := enum.CallStatus(c.CallStatus).String()
+	callTypeName := enum.CallType(c.CallType).String()
+
+	return dto.WorkbenchCallSummary{
+		MainID:         c.MainID,
+		CallID:         c.CallID,
+		TrunkNumber:    trunk,
+		SkillGroup:     skill,
+		AgentName:      agent,
+		QueueWait:      queueWait,
+		CallStatus:     c.CallStatus,
+		CallType:       c.CallType,
+		CallTypeName:   callTypeName,
+		CallStatusName: statusName,
+		CustomerName:   customerName,
+		CustomerPhone:  c.CustomerPhone,
+		CallTime:       humanizeCallTime(c.CallStartTime),
+		RealCallTime:   dto.FormatTime(c.CallStartTime),
+		CustomerArea:   location,
+		IsFavorite:     isFavorite,
+	}
 }
 
 //nolint:maintidx
@@ -220,6 +272,22 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	}
 	_ = wg.Wait()
 
+	favoriteSet := map[string]struct{}{}
+	mainIDs := make([]string, 0, len(calls))
+	for _, c := range calls {
+		if strings.TrimSpace(c.MainID) != "" {
+			mainIDs = append(mainIDs, c.MainID)
+		}
+	}
+	if len(mainIDs) > 0 {
+		set, favoriteErr := s.getCallFavoriteRepo().FindActiveMainIDSet(requestCtx, userID, mainIDs)
+		if favoriteErr != nil {
+			logger.Errorf(ctx, "GetAllCallSummaries query call favorites failed: user_id=%d err=%v", userID, favoriteErr)
+		} else {
+			favoriteSet = set
+		}
+	}
+
 	// 异步写入customer_name到t_task_call
 	repo = s.getRepo()
 	for _, c := range calls {
@@ -246,20 +314,6 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	}
 
 	for i, c := range calls {
-		trunk := c.TrunkNumber + "（中继号码）"
-		queueNo := strings.TrimSpace(c.QueueNumber)
-		skill := "-技能组"
-		if queueNo != "" {
-			skill = queueNo + "技能组"
-		}
-		agent := strings.TrimSpace(c.SeatName)
-		if agent == "" {
-			agent = "-"
-		}
-		queueWait := "-秒"
-		if c.WaitQueueDuration != 0 {
-			queueWait = strconv.Itoa(c.WaitQueueDuration) + "秒"
-		}
 		customerNames := enum.StringUnknown
 		phone := strings.TrimSpace(c.CustomerPhone)
 		if phone != "" {
@@ -269,26 +323,102 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 				}
 			}
 		}
-		location := c.CustomerProvince + c.CustomerCity
-		statusName := enum.CallStatus(c.CallStatus).String()
-		callTypeName := enum.CallType(c.CallType).String()
-		summaries[i] = dto.WorkbenchCallSummary{
-			MainID:         c.MainID,
-			CallID:         c.CallID,
-			TrunkNumber:    trunk,
-			SkillGroup:     skill,
-			AgentName:      agent,
-			QueueWait:      queueWait,
-			CallStatus:     c.CallStatus,
-			CallType:       c.CallType,
-			CallTypeName:   callTypeName,
-			CallStatusName: statusName,
-			CustomerName:   customerNames,
-			CustomerPhone:  c.CustomerPhone,
-			CallTime:       humanizeCallTime(c.CallStartTime),
-			RealCallTime:   dto.FormatTime(c.CallStartTime),
-			CustomerArea:   location,
+		_, isFavorite := favoriteSet[c.MainID]
+		summaries[i] = buildWorkbenchCallSummary(c, customerNames, isFavorite)
+	}
+
+	return summaries, total, nil
+}
+
+func (s *workbenchService) AddCallFavorite(ctx *gin.Context, req dto.WorkbenchCallFavoriteAddRequest, claims *utils.Claims) error {
+	if claims == nil {
+		return errors.New("claims is nil")
+	}
+	mainID := strings.TrimSpace(req.MainID)
+	if mainID == "" {
+		return errors.New("mainId 不能为空")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	// 收藏前校验 mainId 存在，避免脏收藏数据。
+	_, found, err := s.getRepo().FindTaskCallByMainUniqueId(requestCtx, mainID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return errors.New("通话记录不存在")
+	}
+
+	return s.getCallFavoriteRepo().CreateOrRestore(requestCtx, &model.WorkbenchCallFavorite{
+		UserID: claims.UserID,
+		MainID: mainID,
+	})
+}
+
+func (s *workbenchService) RemoveCallFavorite(ctx *gin.Context, req dto.WorkbenchCallFavoriteRemoveRequest, claims *utils.Claims) error {
+	if claims == nil {
+		return errors.New("claims is nil")
+	}
+	mainID := strings.TrimSpace(req.MainID)
+	if mainID == "" {
+		return errors.New("mainId 不能为空")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	_, err := s.getCallFavoriteRepo().SoftDelete(requestCtx, claims.UserID, mainID)
+	return err
+}
+
+func (s *workbenchService) GetCallFavoriteList(ctx *gin.Context, q dto.WorkbenchCallFavoriteListQuery, claims *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error) {
+	if claims == nil {
+		return nil, 0, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	mainIDs, total, err := s.getCallFavoriteRepo().FindActiveMainIDsByUser(requestCtx, claims.UserID, q.Page, q.PageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(mainIDs) == 0 || total == 0 {
+		return []dto.WorkbenchCallSummary{}, 0, nil
+	}
+
+	calls, err := s.getRepo().FindCallsByMainIDs(requestCtx, mainIDs)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(calls) == 0 {
+		return []dto.WorkbenchCallSummary{}, total, nil
+	}
+
+	callMap := make(map[string]model.TaskCall, len(calls))
+	for _, c := range calls {
+		callMap[c.MainID] = c
+	}
+
+	summaries := make([]dto.WorkbenchCallSummary, 0, len(mainIDs))
+	for _, mainID := range mainIDs {
+		c, ok := callMap[mainID]
+		if !ok {
+			continue
 		}
+		name := c.CustomerName
+		if strings.TrimSpace(name) == "" {
+			name = enum.StringUnknown
+		}
+		summaries = append(summaries, buildWorkbenchCallSummary(c, name, true))
 	}
 
 	return summaries, total, nil

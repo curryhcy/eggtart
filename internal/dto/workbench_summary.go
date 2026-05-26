@@ -16,6 +16,7 @@ type WorkbenchCallSummary struct {
 	CustomerPhone  string `json:"customerPhone"`  // 客户手机号
 	CallTime       string `json:"callTime"`       // 通话时间展示，例如 "2天前 11:45" 或 "2026-03-02 11:45"
 	RealCallTime   string `json:"realCallTime"`   // 通话时间
+	IsFavorite     bool   `json:"isFavorite"`     // 当前用户是否已收藏
 
 	CustomerArea string `json:"customerArea"` // 地区
 	//IvrValue      string `json:"ivrValue"`      // IVR

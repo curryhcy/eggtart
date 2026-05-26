@@ -50,6 +50,33 @@ type WorkbenchCallQuery struct {
 	EndTime       string `form:"endTime" json:"endTime"`       // 格式: 2006-01-02 15:04:05
 }
 
+// WorkbenchCallFavoriteAddRequest 收藏通话请求
+type WorkbenchCallFavoriteAddRequest struct {
+	MainID string `json:"mainId"`
+}
+
+// WorkbenchCallFavoriteRemoveRequest 取消收藏请求
+type WorkbenchCallFavoriteRemoveRequest struct {
+	MainID string `json:"mainId"`
+}
+
+const (
+	WorkbenchCallFavoriteTypeAdd    = 1
+	WorkbenchCallFavoriteTypeRemove = 2
+)
+
+// WorkbenchCallFavoriteOperateRequest 收藏操作请求
+// type: 1=收藏, 2=取消收藏
+type WorkbenchCallFavoriteOperateRequest struct {
+	MainID string `json:"mainId"`
+	Type   int    `json:"type"`
+}
+
+// WorkbenchCallFavoriteListQuery 收藏列表分页查询
+type WorkbenchCallFavoriteListQuery struct {
+	PageReq
+}
+
 // WorkbenchCallItem 前端展示的通话记录项
 type WorkbenchCallItem struct {
 	model.TaskCall

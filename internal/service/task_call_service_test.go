@@ -19,8 +19,11 @@ type MockTaskCallRepository struct {
 }
 
 func (m *MockTaskCallRepository) FindCallsByPhonesWithMainID(ctx context.Context, phones []string, mainID string, page, pageSize int) ([]model.TaskCall, int64, error) {
-	//TODO implement me
-	panic("implement me")
+	args := m.Called(ctx, phones, mainID, page, pageSize)
+	if args.Get(0) == nil {
+		return nil, args.Get(1).(int64), args.Error(2)
+	}
+	return args.Get(0).([]model.TaskCall), args.Get(1).(int64), args.Error(2)
 }
 
 // todo 临时
@@ -169,6 +172,14 @@ func (m *MockTaskCallRepository) FindCallsByPhone(ctx context.Context, phone str
 func (m *MockTaskCallRepository) FindCallsByPhones(ctx context.Context, phones []string, page, pageSize int) ([]model.TaskCall, int64, error) {
 	args := m.Called(ctx, phones, page, pageSize)
 	return args.Get(0).([]model.TaskCall), args.Get(1).(int64), args.Error(2)
+}
+
+func (m *MockTaskCallRepository) FindCallsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCall, error) {
+	args := m.Called(ctx, mainIDs)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]model.TaskCall), args.Error(1)
 }
 
 func (m *MockTaskCallRepository) FindLatestByCustomerPhone(ctx context.Context, customerPhone string) (*model.TaskCall, bool, error) {

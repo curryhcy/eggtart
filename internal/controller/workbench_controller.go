@@ -96,6 +96,91 @@ func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// OperateCallFavorite POST /api/v1/workbench/callFavorite/operate
+// 请求体: {"mainId":"xxx","type":1} type: 1=收藏, 2=取消收藏
+func (c *WorkbenchController) OperateCallFavorite(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchCallFavoriteOperateRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "OperateCallFavorite 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	req.MainID = strings.TrimSpace(req.MainID)
+	if req.MainID == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "mainId 不能为空"))
+		return
+	}
+	if req.Type != dto.WorkbenchCallFavoriteTypeAdd && req.Type != dto.WorkbenchCallFavoriteTypeRemove {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "type 仅支持 1(收藏) 或 2(取消收藏)"))
+		return
+	}
+
+	switch req.Type {
+	case dto.WorkbenchCallFavoriteTypeAdd:
+		if err := c.service.AddCallFavorite(ctx, dto.WorkbenchCallFavoriteAddRequest{MainID: req.MainID}, claims); err != nil {
+			logger.Errorf(ctx, "OperateCallFavorite add service failed: %v", err)
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+			return
+		}
+	case dto.WorkbenchCallFavoriteTypeRemove:
+		if err := c.service.RemoveCallFavorite(ctx, dto.WorkbenchCallFavoriteRemoveRequest{MainID: req.MainID}, claims); err != nil {
+			logger.Errorf(ctx, "OperateCallFavorite remove service failed: %v", err)
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "取消收藏失败"))
+			return
+		}
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+// GetCallFavoriteList POST /api/v1/workbench/callFavorite/list
+func (c *WorkbenchController) GetCallFavoriteList(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var q dto.WorkbenchCallFavoriteListQuery
+	if err := ctx.ShouldBindJSON(&q); err != nil {
+		if err2 := ctx.ShouldBindQuery(&q); err2 != nil {
+			logger.Errorf(ctx, "GetCallFavoriteList 参数解析失败: %v", err2)
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+			return
+		}
+	}
+	if q.Page <= 0 {
+		q.Page = 1
+	}
+	if q.PageSize <= 0 {
+		q.PageSize = 20
+	}
+
+	list, total, err := c.service.GetCallFavoriteList(ctx, q, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallFavoriteList service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询收藏列表失败"))
+		return
+	}
+
+	resp := dto.PageResp[dto.WorkbenchCallSummary]{
+		List:     list,
+		Total:    total,
+		Page:     q.Page,
+		PageSize: q.PageSize,
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetCallDataPage POST /api/v1/workbench/callDataPage
 func (c *WorkbenchController) GetCallDataPage(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
