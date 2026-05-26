@@ -16,6 +16,8 @@ const (
 	AYangUserID    = "595"
 	ShuYingUserID  = "785"
 	LiuSuUserID    = "746"
+	ChenQiErUserID = "947"
+	WanNingUserID  = "877"
 )
 
 var (

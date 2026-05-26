@@ -67,10 +67,12 @@ const (
 var (
 	callLossAlertAtUserIDs = []string{
 		feishu.GuZuoYouUserID,
-		feishu.XiaoYangUserID,
+		//feishu.XiaoYangUserID,
 		feishu.AYangUserID,
-		feishu.ShuYingUserID,
-		feishu.LiuSuUserID,
+		//feishu.ShuYingUserID,
+		//feishu.LiuSuUserID,
+		feishu.ChenQiErUserID,
+		feishu.WanNingUserID,
 	}
 )
 
