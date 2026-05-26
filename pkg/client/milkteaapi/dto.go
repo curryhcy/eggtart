@@ -54,17 +54,20 @@ type GetCustomerInfoBody struct {
 
 // CustomerInfo 客户信息
 type CustomerInfo struct {
-	InsuredName       string `json:"insured_name"`
-	CustomerName      string `json:"customer_name"`
-	CustomerPhoneMask string `json:"customer_phone_mask_number"`
-	CustomerPhone     string `json:"customer_phone_number"`
-	CustomerAge       int    `json:"customer_age"`
-	CustomerLevel     string `json:"customer_level"`
-	CustomerIsBlack   bool   `json:"customer_is_black"`
-	CustomerSex       string `json:"customer_sex"`
-	HasKnowledgeOrder bool   `json:"has_knowledge_order"`
-	PhoneLocation     string `json:"phone_location"`
-	IDCardLocation    string `json:"id_card_location"`
+	InsuredName         string `json:"insured_name"`
+	CustomerName        string `json:"customer_name"`
+	CustomerPhoneMask   string `json:"customer_phone_mask_number"`
+	CustomerPhone       string `json:"customer_phone_number"`
+	TotalPayAmount      int64  `json:"total_pay_amount"`
+	TotalRefundAmount   int64  `json:"total_refund_amount"`
+	LastPaySequenceTime string `json:"last_pay_sequence_time"`
+	CustomerAge         int    `json:"customer_age"`
+	CustomerLevel       string `json:"customer_level"`
+	CustomerIsBlack     bool   `json:"customer_is_black"`
+	CustomerSex         string `json:"customer_sex"`
+	HasKnowledgeOrder   bool   `json:"has_knowledge_order"`
+	PhoneLocation       string `json:"phone_location"`
+	IDCardLocation      string `json:"id_card_location"`
 }
 
 // GetComplaintIndexRequest 投诉查询请求

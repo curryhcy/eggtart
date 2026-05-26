@@ -404,20 +404,23 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 	}
 
 	resp := &dto.CustomerInfo{
-		InsuredName:       first.InsuredName,
-		CustomerName:      firstNonEmpty(first.CustomerName, first.InsuredName),
-		CustomerPhone:     customerPhone,
-		CustomerAge:       first.CustomerAge,
-		CustomerLevel:     customerLevel,
-		TagCode:           tagCode,
-		TagName:           tagName,
-		CustomerIsBlack:   first.CustomerIsBlack,
-		CustomerSex:       first.CustomerSex,
-		HasKnowledgeOrder: first.HasKnowledgeOrder,
-		PhoneLocation:     first.PhoneLocation,
-		IDCardLocation:    first.IDCardLocation,
-		IndustryInfo:      industryInfo,
-		ComplaintInfo:     complaintInfo,
+		InsuredName:         first.InsuredName,
+		CustomerName:        firstNonEmpty(first.CustomerName, first.InsuredName),
+		CustomerPhone:       customerPhone,
+		TotalPayAmount:      first.TotalPayAmount,
+		TotalRefundAmount:   first.TotalRefundAmount,
+		LastPaySequenceTime: strings.TrimSpace(first.LastPaySequenceTime),
+		CustomerAge:         first.CustomerAge,
+		CustomerLevel:       customerLevel,
+		TagCode:             tagCode,
+		TagName:             tagName,
+		CustomerIsBlack:     first.CustomerIsBlack,
+		CustomerSex:         first.CustomerSex,
+		HasKnowledgeOrder:   first.HasKnowledgeOrder,
+		PhoneLocation:       first.PhoneLocation,
+		IDCardLocation:      first.IDCardLocation,
+		IndustryInfo:        industryInfo,
+		ComplaintInfo:       complaintInfo,
 	}
 	return resp, nil
 }

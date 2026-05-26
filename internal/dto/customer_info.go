@@ -2,20 +2,23 @@ package dto
 
 // CustomerInfo 返回给前端的客户信息结构（临时写死）
 type CustomerInfo struct {
-	InsuredName       string         `json:"insuredName"`
-	CustomerName      string         `json:"customerName"`
-	CustomerPhone     string         `json:"customerPhone"`
-	CustomerAge       int            `json:"customerAge"`
-	CustomerLevel     string         `json:"customerLevel"`
-	TagCode           string         `json:"tagCode"`
-	TagName           string         `json:"tagName"`
-	CustomerIsBlack   bool           `json:"customerIsBlack"`
-	CustomerSex       string         `json:"customerSex"`
-	HasKnowledgeOrder bool           `json:"hasKnowledgeOrder"`
-	PhoneLocation     string         `json:"phoneLocation"`
-	IDCardLocation    string         `json:"idCardLocation"`
-	IndustryInfo      *IndustryInfo  `json:"industryInfo,omitempty"`
-	ComplaintInfo     *ComplaintInfo `json:"complaintInfo,omitempty"`
+	InsuredName         string         `json:"insuredName"`
+	CustomerName        string         `json:"customerName"`
+	CustomerPhone       string         `json:"customerPhone"`
+	TotalPayAmount      int64          `json:"totalPayAmount"`
+	TotalRefundAmount   int64          `json:"totalRefundAmount"`
+	LastPaySequenceTime string         `json:"lastPaySequenceTime"`
+	CustomerAge         int            `json:"customerAge"`
+	CustomerLevel       string         `json:"customerLevel"`
+	TagCode             string         `json:"tagCode"`
+	TagName             string         `json:"tagName"`
+	CustomerIsBlack     bool           `json:"customerIsBlack"`
+	CustomerSex         string         `json:"customerSex"`
+	HasKnowledgeOrder   bool           `json:"hasKnowledgeOrder"`
+	PhoneLocation       string         `json:"phoneLocation"`
+	IDCardLocation      string         `json:"idCardLocation"`
+	IndustryInfo        *IndustryInfo  `json:"industryInfo,omitempty"`
+	ComplaintInfo       *ComplaintInfo `json:"complaintInfo,omitempty"`
 }
 
 // IndustryInfo 行业信息
