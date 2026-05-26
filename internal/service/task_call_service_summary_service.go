@@ -98,7 +98,9 @@ func (s *taskCallServiceSummaryService) SaveTaskCallServiceSummary(ctx context.C
 	if err := s.repo.CreateWithValues(ctx, row, values); err != nil {
 		return nil, err
 	}
-	return s.GetLatestTaskCallServiceSummaryByMainID(ctx, mainID)
+	// 异步保单手机号绑定，不影响当前保存流程
+	GetTaskCallService().TryAsyncBindPolicyPhoneBySummary(req, operator)
+	return s.buildDetailResp(ctx, row, values)
 }
 
 func (s *taskCallServiceSummaryService) GetLatestTaskCallServiceSummaryByMainID(ctx context.Context, mainID string) (*dto.TaskCallServiceSummaryDetailResp, error) {
@@ -115,7 +117,10 @@ func (s *taskCallServiceSummaryService) GetLatestTaskCallServiceSummaryByMainID(
 	if err != nil {
 		return nil, err
 	}
+	return s.buildDetailResp(ctx, row, values)
+}
 
+func (s *taskCallServiceSummaryService) buildDetailResp(ctx context.Context, row *model.TaskCallServiceSummary, values []model.TaskCallServiceSummaryValue) (*dto.TaskCallServiceSummaryDetailResp, error) {
 	fieldNameMap, _ := s.loadFieldNameMap(ctx, values)
 	resp := &dto.TaskCallServiceSummaryDetailResp{
 		SummaryID:  row.SummaryID,

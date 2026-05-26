@@ -674,17 +674,14 @@ func (c *Client) MarkUserRiskTag(ctx context.Context, req MarkUserRiskTagRequest
 }
 
 // LatestUserRiskTag 查询手机号最新风险标签。
-func (c *Client) LatestUserRiskTag(ctx context.Context, bearerToken, phone string) (*LatestUserRiskTagResponse, error) {
-	if strings.TrimSpace(bearerToken) == "" {
-		return nil, errors.New("bearer token is required")
-	}
+func (c *Client) LatestUserRiskTag(ctx context.Context, phone string) (*LatestUserRiskTagResponse, error) {
 	phone = strings.TrimSpace(phone)
 	if phone == "" {
 		return nil, errors.New("phone is required")
 	}
 
 	var resp LatestUserRiskTagResponse
-	if err := c.doPostJSON(ctx, defaultLatestUserRiskTagPath, bearerToken, LatestUserRiskTagRequest{Phone: phone}, &resp); err != nil {
+	if err := c.doPostJSON(ctx, defaultLatestUserRiskTagPath, "", LatestUserRiskTagRequest{Phone: phone}, &resp); err != nil {
 		return nil, err
 	}
 	if resp.Code != 0 {

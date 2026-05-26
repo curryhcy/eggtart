@@ -51,6 +51,8 @@ type TaskCallService interface {
 	TryAsyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq)
 	// GetRealtimeTranscribeByCno 根据 cno 查询最新通话的实时转写记录
 	GetRealtimeTranscribeByCno(ctx context.Context, cno string) (*dto.RealtimeTranscribeResp, error)
+	// 异步保单手机号绑定
+	TryAsyncBindPolicyPhoneBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq, operator string)
 }
 
 const (
@@ -62,7 +64,6 @@ const (
 	llmUsersDictKey           = "llm_users"
 	summaryTemplateIDOfficial = "T6NJNBZ7S"
 	summaryTemplateIDMedia    = "T6UFZCZUL"
-	latestUserRiskTagToken    = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MjkwOSwidXNlcm5hbWUiOiLlpKfljY4iLCJ2YWxpZF91bnRpbCI6MTc3OTc5NjIxMiwiaXAiOiIxMTYuMjM3LjcwLjk1IiwiZXhwIjoxNzc5Nzk2MjEyLCJpc3MiOiJOYWlDaGEifQ.Q4TP6Xil8YOlw3ZyM5OfXggBbwJ8BWwqGAhKPtHO4Ek"
 )
 
 var (
@@ -109,6 +110,63 @@ func GetTaskCallService() TaskCallService {
 		}
 	})
 	return taskCallServiceInstance
+}
+
+// TryAsyncBindPolicyPhoneBySummary 异步保单手机号绑定逻辑
+func (s *taskCallService) TryAsyncBindPolicyPhoneBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq, operator string) {
+	go s.asyncBindPolicyPhoneBySummary(summaryReq, operator)
+}
+
+func (s *taskCallService) asyncBindPolicyPhoneBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq, operator string) {
+	mainID := strings.TrimSpace(summaryReq.MainID)
+	if mainID == "" || s.associationRepo == nil || s.repo == nil {
+		return
+	}
+	for _, v := range summaryReq.Values {
+		fieldID := strings.TrimSpace(v.FieldID)
+		if fieldID != "FV886HAMG" {
+			continue
+		}
+		fieldValue := ""
+		switch val := v.FieldValue.(type) {
+		case string:
+			fieldValue = strings.TrimSpace(val)
+		case float64:
+			fieldValue = strconv.FormatFloat(val, 'f', 0, 64)
+		case int:
+			fieldValue = strconv.Itoa(val)
+		default:
+			if b, err := json.Marshal(val); err == nil {
+				fieldValue = strings.Trim(string(b), "\"")
+			}
+		}
+		if !isValidPhone(fieldValue) {
+			continue
+		}
+		// 仅按 mainID 判断是否已存在有效关联
+		exist, _ := s.associationRepo.FindLatestActiveByMainID(context.Background(), mainID)
+		if exist != nil {
+			continue
+		}
+		// 查询主通话 customerPhone
+		taskCall, exists, _ := s.repo.FindTaskCallByMainUniqueId(context.Background(), mainID)
+		if !exists || taskCall == nil {
+			continue
+		}
+		customerPhone := strings.TrimSpace(taskCall.CustomerPhone)
+		if customerPhone == "" || customerPhone == fieldValue {
+			continue
+		}
+		// 插入关联
+		row := &model.CallPhoneAssociation{
+			MainID:        mainID,
+			IncomingPhone: customerPhone,
+			ProvidedPhone: fieldValue,
+			CreatedBy:     operator,
+			UpdatedBy:     operator,
+		}
+		_ = s.associationRepo.Create(context.Background(), row)
+	}
 }
 
 // TiCallBackHandle 处理回调
@@ -240,7 +298,7 @@ func (s *taskCallService) asyncCreateTaskCallSubsidiary(tiCall req.TiCallBackReq
 	}
 
 	client := milkteaapi.NewClient("", nil)
-	resp, err := client.LatestUserRiskTag(context.Background(), latestUserRiskTagToken, phone)
+	resp, err := client.LatestUserRiskTag(context.Background(), phone)
 	if err != nil {
 		logger.Errorf(nil, "异步保存通话标签附属表失败: main_id=%s customer_phone=%s 请求三方失败 err=%v", mainID, phone, err)
 		return
