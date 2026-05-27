@@ -56,6 +56,7 @@ type WorkbenchService interface {
 	GetCallDetailByMainID(*gin.Context, dto.WorkbenchRecordURLRequest) (*clinkcc.DetailCdrIbResponse, error)
 	CreateUpgradeTicket(*gin.Context, dto.WorkbenchUpgradeTicketRequest, *utils.Claims) (*dto.CreateTicketResp, error)
 	InboundCount(*gin.Context, string) (int, error) // 新增方法：统计手机号48小时内呼入已接通次数
+	GetLatestPendingMainID(*gin.Context, *utils.Claims) (string, bool, error)
 	GetInsuranceSignature(*gin.Context, map[string]any, *utils.Claims) (map[string]any, error)
 	InitSessionWithPaymentOrders(*gin.Context, dto.WorkbenchSessionInitRequest, *utils.Claims) (map[string]any, error)
 }
@@ -65,6 +66,7 @@ const (
 	FILENAME            = "DanTaskCall"
 	sessionInitURL      = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/session/init"
 	sessionInitPageSize = 50
+	sessionInitTimeout  = 30 * time.Second
 )
 
 type workbenchService struct {
@@ -685,12 +687,16 @@ func (s *workbenchService) InitSessionWithPaymentOrders(ctx *gin.Context, req dt
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
 
-	httpClient := &http.Client{Timeout: 30 * time.Second}
+	httpClient := &http.Client{Timeout: sessionInitTimeout}
 	httpResp, err := httpClient.Do(httpReq)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("session init http request failed: %w", err)
 	}
-	defer httpResp.Body.Close()
+	defer func() {
+		if closeErr := httpResp.Body.Close(); closeErr != nil {
+			logger.Errorf(ctx, "InitSessionWithPaymentOrders close response body failed: %v", closeErr)
+		}
+	}()
 
 	respBody, err := io.ReadAll(httpResp.Body)
 	if err != nil {
@@ -2485,6 +2491,20 @@ func (s *workbenchService) InboundCount(ctx *gin.Context, phone string) (int, er
 	now := time.Now()
 	start := now.Add(-48 * time.Hour)
 	return repo.CountInboundByPhone(ctx.Request.Context(), phone, start)
+}
+
+func (s *workbenchService) GetLatestPendingMainID(ctx *gin.Context, claims *utils.Claims) (string, bool, error) {
+	if claims == nil {
+		return "", false, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	since := time.Now().Add(-5 * time.Minute)
+	return s.getRepo().FindLatestPendingMainIDBySeatID(requestCtx, claims.UserID, since)
 }
 
 func (s *workbenchService) GetInsuranceSignature(ctx *gin.Context, reqBody map[string]any, claims *utils.Claims) (map[string]any, error) {

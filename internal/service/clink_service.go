@@ -37,6 +37,8 @@ type ClinkService interface {
 	GetAgentStatus(ctx context.Context, req *dto.ClinkAgentStatusQuery) (*dto.AgentStatusResponse, error)
 	// 查询座席电话条状态
 	GetAgentStatusDetail(ctx context.Context, cno string) (*dto.AgentStatusDetail, error)
+	// 查询外呼记录列表
+	ListCdrOb(ctx context.Context, req *dto.ClinkListCdrObRequest) (*dto.ClinkListCdrObResponse, error)
 }
 
 type clinkService struct {
@@ -585,4 +587,27 @@ func (s *clinkService) GetAgentStatusDetail(ctx context.Context, cno string) (*d
 	}
 
 	return result, nil
+}
+
+func (s *clinkService) ListCdrOb(ctx context.Context, req *dto.ClinkListCdrObRequest) (*dto.ClinkListCdrObResponse, error) {
+	if req == nil {
+		return nil, fmt.Errorf("list cdr ob: request is nil")
+	}
+	clinkccClient := clinkcc.GetClient()
+	resp, err := clinkccClient.ListCdrOb(&clinkcc.ListCdrObRequest{
+		StartTime:    &req.StartTime,
+		StartTimeEnd: &req.StartTimeEnd,
+		Cnos:         req.Cnos,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list clink cdr ob: %w", err)
+	}
+	return &dto.ClinkListCdrObResponse{
+		RequestID:  resp.RequestID,
+		PageNumber: resp.PageNumber,
+		PageSize:   resp.PageSize,
+		TotalCount: resp.TotalCount,
+		ScrollID:   resp.ScrollID,
+		CdrOb:      resp.CdrOb,
+	}, nil
 }

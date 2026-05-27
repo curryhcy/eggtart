@@ -254,6 +254,7 @@ func clinkRoutes(group *gin.RouterGroup, ctrl *controller.ClinkController) {
 		clinkcc.POST("/statClient", ctrl.GetStatClient)
 		clinkcc.POST("/agentStatus", ctrl.GetAgentStatus)
 		clinkcc.GET("/agentStatusDetail", ctrl.GetAgentStatusDetail)
+		clinkcc.GET("/listCdrOb", ctrl.ListCdrOb)
 	}
 }
 
@@ -294,6 +295,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/callPhoneAssociation", ctrl.SaveCallPhoneAssociation)
 		workbench.POST("/callPhoneAssociation/query", ctrl.QueryCallPhoneAssociation)
 		workbench.POST("/inboundCount", ctrl.InboundCount)
+		workbench.POST("/latestPendingMainId", ctrl.GetLatestPendingMainID)
 		workbench.POST("/insuranceSignature", ctrl.GetInsuranceSignature)
 	}
 }

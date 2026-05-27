@@ -52,6 +52,7 @@ type TaskCallRepository interface {
 	FindCallsByPhones(ctx context.Context, phones []string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhonesWithMainID(ctx context.Context, phones []string, mainID string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindLatestByCustomerPhone(ctx context.Context, customerPhone string) (*model.TaskCall, bool, error)
+	FindLatestPendingMainIDBySeatID(ctx context.Context, seatID uint, since time.Time) (string, bool, error)
 	CountInboundByPhone(ctx context.Context, phone string, since time.Time) (int, error)
 	CountUnansweredWithFirstCallByTimeRange(ctx context.Context, startTime, endTime time.Time) (int64, error)
 	// FindLatestMainIDBySeatCode 根据 seat_code (cno) 查询最新通话的 main_id
@@ -641,6 +642,27 @@ func (t *taskCallRepository) FindLatestByCustomerPhone(ctx context.Context, cust
 		return nil, false, err
 	}
 	return &data, true, nil
+}
+
+func (t *taskCallRepository) FindLatestPendingMainIDBySeatID(ctx context.Context, seatID uint, since time.Time) (string, bool, error) {
+	if seatID == 0 {
+		return "", false, nil
+	}
+
+	var data model.TaskCall
+	err := t.db.WithContext(ctx).
+		Select("main_id").
+		Where("seat_id = ? AND call_status = ? AND created_at >= ?", seatID, 0, since).
+		Order("created_at DESC, id DESC").
+		First(&data).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+
+	return strings.TrimSpace(data.MainID), strings.TrimSpace(data.MainID) != "", nil
 }
 
 // CountInboundByPhone 统计手机号48小时内呼入已接通次数

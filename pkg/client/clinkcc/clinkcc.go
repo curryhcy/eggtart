@@ -501,6 +501,23 @@ func buildStatClientValues(req *StatClientRequest) url.Values {
 	return values
 }
 
+func buildListCdrObValues(req *ListCdrObRequest) url.Values {
+	values := url.Values{}
+	if req == nil {
+		return values
+	}
+	if req.StartTime != nil {
+		values.Set("startTime", strconv.FormatInt(*req.StartTime, 10))
+	}
+	if req.StartTimeEnd != nil {
+		values.Set("startTimeEnd", strconv.FormatInt(*req.StartTimeEnd, 10))
+	}
+	if len(req.Cnos) > 0 {
+		values.Set("cnos", strings.Join(req.Cnos, ","))
+	}
+	return values
+}
+
 // AgentStatusDetail 查询单个座席电话条状态
 func (c *Client) AgentStatusDetail(cno string) (*AgentStatusDetailResponse, error) {
 	var resp AgentStatusDetailResponse
@@ -509,6 +526,16 @@ func (c *Client) AgentStatusDetail(cno string) (*AgentStatusDetailResponse, erro
 		values.Set("cno", cno)
 	}
 	if err := c.doGetWithValues("/cc/agent_status_detail", values, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// ListCdrOb 查询外呼记录列表
+func (c *Client) ListCdrOb(req *ListCdrObRequest) (*ListCdrObResponse, error) {
+	var resp ListCdrObResponse
+	values := buildListCdrObValues(req)
+	if err := c.doGetWithValues("/cc/list_cdr_ob", values, &resp); err != nil {
 		return nil, err
 	}
 	return &resp, nil

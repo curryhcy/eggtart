@@ -479,3 +479,20 @@ type AgentStatusDetailDetail struct {
 	Status        string `json:"status"`        // 座席状态
 	StatusDetails string `json:"statusDetails"` // 座席状态详情
 }
+
+// ListCdrObRequest 外呼记录列表请求
+type ListCdrObRequest struct {
+	StartTime    *int64   `json:"startTime,omitempty"`
+	StartTimeEnd *int64   `json:"startTimeEnd,omitempty"`
+	Cnos         []string `json:"cnos,omitempty"`
+}
+
+// ListCdrObResponse 外呼记录列表响应
+type ListCdrObResponse struct {
+	RequestID  string           `json:"requestId"`
+	PageNumber int              `json:"pageNumber"`
+	PageSize   int              `json:"pageSize"`
+	TotalCount int              `json:"totalCount"`
+	ScrollID   string           `json:"scrollId"`
+	CdrOb      []map[string]any `json:"cdrOb"`
+}

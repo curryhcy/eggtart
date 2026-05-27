@@ -113,6 +113,11 @@ type WorkbenchSessionInitRequest struct {
 	CustomerNumber string `json:"customerNumber"`
 }
 
+// WorkbenchLatestPendingMainIDRequest 最近5分钟待处理通话查询请求
+type WorkbenchLatestPendingMainIDRequest struct {
+	CustomerNumber string `json:"customerNumber"`
+}
+
 // WorkbenchInsuranceIndexRequest 查询保单参数
 type WorkbenchInsuranceIndexRequest struct {
 	TradeNo            string  `json:"trade_no"`

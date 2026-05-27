@@ -8,6 +8,7 @@ import (
 	"eggtart-backend/pkg/logger"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -284,6 +285,73 @@ func (cc *ClinkController) GetStatNewQueue(ctx *gin.Context) {
 		all.TelAnsweredRate = math.Round(rate*100) / 100
 	}
 	resp.AllStatNewQueue = all
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// ListCdrOb 查询外呼记录列表
+// GET /api/v1/clinkcc/listCdrOb?startTime=1708398399&startTimeEnd=1708398999&cnos=0001,0002
+func (cc *ClinkController) ListCdrOb(ctx *gin.Context) {
+	now := time.Now()
+	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location()).Unix()
+	end := now.Unix()
+
+	if raw := strings.TrimSpace(ctx.Query("startTime")); raw != "" {
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "startTime 参数错误"))
+			return
+		}
+		start = v
+	}
+	if raw := strings.TrimSpace(ctx.Query("startTimeEnd")); raw != "" {
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "startTimeEnd 参数错误"))
+			return
+		}
+		end = v
+	}
+	if end < start {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "startTimeEnd 不能小于 startTime"))
+		return
+	}
+	if time.Unix(end, 0).After(time.Unix(start, 0).AddDate(0, 1, 0)) {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "开始时间和结束时间跨度不能超过一个月"))
+		return
+	}
+
+	cnosRaw := make([]string, 0)
+	if q := strings.TrimSpace(ctx.Query("cnos")); q != "" {
+		cnosRaw = append(cnosRaw, strings.Split(q, ",")...)
+	}
+	for _, item := range ctx.QueryArray("cnos") {
+		cnosRaw = append(cnosRaw, strings.Split(item, ",")...)
+	}
+	cnos := make([]string, 0, len(cnosRaw))
+	seen := make(map[string]struct{}, len(cnosRaw))
+	for _, cno := range cnosRaw {
+		cno = strings.TrimSpace(cno)
+		if cno == "" {
+			continue
+		}
+		if _, ok := seen[cno]; ok {
+			continue
+		}
+		seen[cno] = struct{}{}
+		cnos = append(cnos, cno)
+	}
+
+	resp, err := cc.clinkService.ListCdrOb(ctx.Request.Context(), &dto.ClinkListCdrObRequest{
+		StartTime:    start,
+		StartTimeEnd: end,
+		Cnos:         cnos,
+	})
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询外呼记录失败"))
+		return
+	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }

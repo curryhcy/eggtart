@@ -190,6 +190,11 @@ func (m *MockTaskCallRepository) FindLatestByCustomerPhone(ctx context.Context, 
 	return args.Get(0).(*model.TaskCall), args.Bool(1), args.Error(2)
 }
 
+func (m *MockTaskCallRepository) FindLatestPendingMainIDBySeatID(ctx context.Context, seatID uint, since time.Time) (string, bool, error) {
+	args := m.Called(ctx, seatID, since)
+	return args.String(0), args.Bool(1), args.Error(2)
+}
+
 // MockTicketRecordRepository 工单记录Repository的mock
 type MockTicketRecordRepository struct {
 	mock.Mock

@@ -39,3 +39,20 @@ type AgentStatusDetail struct {
 	Status        string `json:"status"`        // 座席状态：IDLE-空闲 PAUSE-置忙 WRAPUP-整理 CALLING-呼叫中 RINGING-响铃 BUSY-通话
 	StatusDetails string `json:"statusDetails"` // 座席状态详情：空闲、忙碌、整理、呼叫中、响铃、呼入振铃、外呼振铃、通话、呼入通话、外呼通话、自定义置忙状态
 }
+
+// ClinkListCdrObRequest 外呼记录列表查询参数
+type ClinkListCdrObRequest struct {
+	StartTime    int64    `json:"startTime"`
+	StartTimeEnd int64    `json:"startTimeEnd"`
+	Cnos         []string `json:"cnos"`
+}
+
+// ClinkListCdrObResponse 外呼记录列表响应
+type ClinkListCdrObResponse struct {
+	RequestID  string           `json:"requestId"`
+	PageNumber int              `json:"pageNumber"`
+	PageSize   int              `json:"pageSize"`
+	TotalCount int              `json:"totalCount"`
+	ScrollID   string           `json:"scrollId"`
+	CdrOb      []map[string]any `json:"cdrOb"`
+}

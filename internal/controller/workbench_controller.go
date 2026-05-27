@@ -932,6 +932,57 @@ func (c *WorkbenchController) InboundCount(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(gin.H{"count": count}))
 }
 
+// GetLatestPendingMainID POST /api/v1/workbench/latestPendingMainId
+func (c *WorkbenchController) GetLatestPendingMainID(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchLatestPendingMainIDRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "GetLatestPendingMainID 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	req.CustomerNumber = strings.TrimSpace(req.CustomerNumber)
+	if req.CustomerNumber == "" {
+		logger.Errorf(ctx, "GetLatestPendingMainID 参数校验失败: customerNumber 为空 user_id=%d", claims.UserID)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "customerNumber 不能为空"))
+		return
+	}
+
+	logger.Infof(ctx, "GetLatestPendingMainID start: user_id=%d customer_number=%s", claims.UserID, req.CustomerNumber)
+
+	mainID, found, err := c.service.GetLatestPendingMainID(ctx, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetLatestPendingMainID service failed: user_id=%d err=%v", claims.UserID, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询最新通话失败"))
+		return
+	}
+	if !found {
+		logger.Infof(ctx, "GetLatestPendingMainID not found: user_id=%d", claims.UserID)
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(gin.H{"mainId": "", "sessionInit": nil}))
+		return
+	}
+	logger.Infof(ctx, "GetLatestPendingMainID found: user_id=%d main_id=%s", claims.UserID, mainID)
+
+	sessionResp, err := c.service.InitSessionWithPaymentOrders(ctx, dto.WorkbenchSessionInitRequest{
+		MainUniqueID:   mainID,
+		CustomerNumber: req.CustomerNumber,
+	}, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetLatestPendingMainID session init failed: user_id=%d main_id=%s err=%v", claims.UserID, mainID, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "初始化会话失败"))
+		return
+	}
+	logger.Infof(ctx, "GetLatestPendingMainID success: user_id=%d main_id=%s", claims.UserID, mainID)
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(gin.H{"mainId": mainID, "sessionInit": sessionResp}))
+}
+
 // GetInsuranceSignature POST /api/v1/workbench/insuranceSignature
 func (c *WorkbenchController) GetInsuranceSignature(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
