@@ -107,6 +107,12 @@ type WorkbenchFindPaymentsResponse struct {
 	PageSize int              `json:"pageSize"`
 }
 
+// WorkbenchSessionInitRequest 初始化会话请求
+type WorkbenchSessionInitRequest struct {
+	MainUniqueID   string `json:"mainUniqueId"`
+	CustomerNumber string `json:"customerNumber"`
+}
+
 // WorkbenchInsuranceIndexRequest 查询保单参数
 type WorkbenchInsuranceIndexRequest struct {
 	TradeNo            string  `json:"trade_no"`

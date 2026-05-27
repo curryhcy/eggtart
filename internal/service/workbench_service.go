@@ -14,6 +14,7 @@ import (
 	"eggtart-backend/pkg/logger"
 	oss "eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -56,11 +57,14 @@ type WorkbenchService interface {
 	CreateUpgradeTicket(*gin.Context, dto.WorkbenchUpgradeTicketRequest, *utils.Claims) (*dto.CreateTicketResp, error)
 	InboundCount(*gin.Context, string) (int, error) // 新增方法：统计手机号48小时内呼入已接通次数
 	GetInsuranceSignature(*gin.Context, map[string]any, *utils.Claims) (map[string]any, error)
+	InitSessionWithPaymentOrders(*gin.Context, dto.WorkbenchSessionInitRequest, *utils.Claims) (map[string]any, error)
 }
 
 const (
-	UNKNOW   = "unknow"
-	FILENAME = "DanTaskCall"
+	UNKNOW              = "unknow"
+	FILENAME            = "DanTaskCall"
+	sessionInitURL      = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/session/init"
+	sessionInitPageSize = 50
 )
 
 type workbenchService struct {
@@ -633,6 +637,77 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 		Total:    total,
 		Page:     page,
 		PageSize: pageSize,
+	}
+	return resp, nil
+}
+
+func (s *workbenchService) InitSessionWithPaymentOrders(ctx *gin.Context, req dto.WorkbenchSessionInitRequest, claims *utils.Claims) (map[string]any, error) {
+	mainUniqueID := strings.TrimSpace(req.MainUniqueID)
+	customerNumber := strings.TrimSpace(req.CustomerNumber)
+	if mainUniqueID == "" {
+		return nil, errors.New("mainUniqueId is required")
+	}
+	if customerNumber == "" {
+		return nil, errors.New("customerNumber is required")
+	}
+
+	paymentsResp, err := s.GetPaymentOrders(ctx, dto.WorkbenchFindPaymentsRequest{
+		TradeNo:  customerNumber,
+		Current:  1,
+		PageSize: sessionInitPageSize,
+	}, claims)
+	if err != nil {
+		return nil, err
+	}
+
+	list := []map[string]any{}
+	if paymentsResp != nil && paymentsResp.List != nil {
+		list = paymentsResp.List
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	payload, err := json.Marshal(map[string]any{
+		"mainUniqueId": mainUniqueID,
+		"list":         list,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	httpReq, err := http.NewRequestWithContext(requestCtx, http.MethodPost, sessionInitURL, bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "application/json")
+
+	httpClient := &http.Client{Timeout: 30 * time.Second}
+	httpResp, err := httpClient.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer httpResp.Body.Close()
+
+	respBody, err := io.ReadAll(httpResp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if httpResp.StatusCode < http.StatusOK || httpResp.StatusCode >= http.StatusMultipleChoices {
+		return nil, fmt.Errorf("session init failed: status=%d body=%s", httpResp.StatusCode, string(respBody))
+	}
+
+	var resp map[string]any
+	if len(respBody) > 0 {
+		if err := json.Unmarshal(respBody, &resp); err != nil {
+			return nil, err
+		}
+	}
+	if resp == nil {
+		resp = map[string]any{}
 	}
 	return resp, nil
 }

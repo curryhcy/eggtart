@@ -328,6 +328,42 @@ func (c *WorkbenchController) GetPaymentOrders(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// InitSessionWithPaymentOrders POST /api/v1/workbench/session/init
+func (c *WorkbenchController) InitSessionWithPaymentOrders(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchSessionInitRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "InitSessionWithPaymentOrders 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	req.MainUniqueID = strings.TrimSpace(req.MainUniqueID)
+	req.CustomerNumber = strings.TrimSpace(req.CustomerNumber)
+	if req.MainUniqueID == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "mainUniqueId 不能为空"))
+		return
+	}
+	if req.CustomerNumber == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "customerNumber 不能为空"))
+		return
+	}
+
+	resp, err := c.service.InitSessionWithPaymentOrders(ctx, req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "InitSessionWithPaymentOrders service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "初始化会话失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetInsurancePolicies POST /api/v1/workbench/insurancePolicies
 func (c *WorkbenchController) GetInsurancePolicies(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)
