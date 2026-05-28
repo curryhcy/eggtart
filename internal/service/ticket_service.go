@@ -1155,6 +1155,9 @@ func (s *ticketService) DetailByMainID(ctx context.Context, req dto.TicketDetail
 
 	ticket, err := s.ticketRepo.FindByID(ctx, feedback.TicketID)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, gorm.ErrRecordNotFound
+		}
 		return nil, err
 	}
 	return s.buildTicketDetail(ctx, ticket)

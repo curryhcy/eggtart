@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"eggtart-backend/pkg/errno"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // TicketController 工单控制器
@@ -158,6 +160,10 @@ func (c *TicketController) DetailByMainID(ctx *gin.Context) {
 
 	resp, err := c.ticketService.DetailByMainID(ctx, req)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+			return
+		}
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
