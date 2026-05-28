@@ -140,6 +140,11 @@ type TicketDetailReq struct {
 	TicketID uint64 `form:"ticketId" binding:"required"`
 }
 
+// TicketDetailByMainIDReq 根据主通话ID查询工单详情请求
+type TicketDetailByMainIDReq struct {
+	MainID string `form:"mainId"`
+}
+
 // TicketDetailResp 工单详情响应
 type TicketDetailResp struct {
 	TicketID          uint64               `json:"ticketId"`

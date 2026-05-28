@@ -141,6 +141,30 @@ func (c *TicketController) Detail(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// DetailByMainID 根据主通话ID查询工单详情
+func (c *TicketController) DetailByMainID(ctx *gin.Context) {
+	var req dto.TicketDetailByMainIDReq
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+	if req.MainID == "" {
+		req.MainID = ctx.Query("main_id")
+	}
+	if req.MainID == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "mainId不能为空"))
+		return
+	}
+
+	resp, err := c.ticketService.DetailByMainID(ctx, req)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // Update 修改工单
 func (c *TicketController) Update(ctx *gin.Context) {
 	var req dto.UpdateTicketReq

@@ -343,6 +343,7 @@ func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
 		ticket.GET("/list", ctrl.List)
 		ticket.GET("/list/export", ctrl.Export)
 		ticket.GET("/detail", ctrl.Detail)
+		ticket.GET("/detailByMainID", ctrl.DetailByMainID)
 		ticket.POST("/update", ctrl.Update)
 		ticket.POST("/close", ctrl.Close)
 		ticket.POST("/suspend", ctrl.Suspend)

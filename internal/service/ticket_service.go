@@ -33,6 +33,7 @@ type TicketService interface {
 	List(ctx context.Context, req dto.TicketListReq, userID uint, username string) (*dto.TicketListResp, error)
 	ExportList(ctx context.Context, req dto.TicketListReq, userID uint, username string) (string, []byte, error)
 	Detail(ctx context.Context, req dto.TicketDetailReq) (*dto.TicketDetailResp, error)
+	DetailByMainID(ctx context.Context, req dto.TicketDetailByMainIDReq) (*dto.TicketDetailResp, error)
 	Update(ctx context.Context, req dto.UpdateTicketReq, operator string, operatorID uint64) error
 	Close(ctx context.Context, req dto.CloseTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
 	Suspend(ctx context.Context, req dto.SuspendTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
@@ -550,7 +551,6 @@ func parseTargetUserIDs(raw string) []uint64 {
 	}
 	return result
 }
-
 
 // CheckExist 检查工单是否存在
 func (s *ticketService) CheckExist(ctx context.Context, req dto.CheckTicketExistReq) (*dto.CheckTicketExistResp, error) {
@@ -1140,7 +1140,32 @@ func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*d
 	if err != nil {
 		return nil, err
 	}
+	return s.buildTicketDetail(ctx, ticket)
+}
 
+// DetailByMainID 根据主通话ID查询工单详情
+func (s *ticketService) DetailByMainID(ctx context.Context, req dto.TicketDetailByMainIDReq) (*dto.TicketDetailResp, error) {
+	s.initRepos()
+
+	feedback, err := s.feedbackFirstLineRepo.FindLatestByMainID(ctx, req.MainID)
+	if err != nil {
+		return nil, err
+	}
+	if feedback == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+
+	ticket, err := s.ticketRepo.FindByID(ctx, feedback.TicketID)
+	if err != nil {
+		return nil, err
+	}
+	return s.buildTicketDetail(ctx, ticket)
+}
+
+// buildTicketDetail 组装工单详情响应
+//
+//nolint:maintidx
+func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Ticket) (*dto.TicketDetailResp, error) {
 	// 查询反馈内容
 	var feedbackList []dto.TicketFeedbackItem
 	var feedbackContent string
