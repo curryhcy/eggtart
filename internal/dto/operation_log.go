@@ -72,14 +72,11 @@ type OperationLogDetailResp struct {
 type TicketLogListReq struct {
 	TicketID uint64 `form:"ticketId" binding:"required"` // 工单ID
 	LogType  string `form:"logType"`                     // 日志类型：all-全部, ticket-工单操作, feedback-反馈, record-记录
-	Page     int    `form:"page"`                        // 页码
-	PageSize int    `form:"pageSize"`                    // 每页数量
 }
 
 // TicketLogListResp 工单日志列表响应
 type TicketLogListResp struct {
-	List  []TicketLogItem `json:"list"`
-	Total int64           `json:"total"`
+	List []TicketLogItem `json:"list"`
 }
 
 // TicketLogItem 工单日志项（用于前端展示）

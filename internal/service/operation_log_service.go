@@ -146,21 +146,6 @@ func (s *OperationLogService) ListWithDTO(ctx context.Context, module model.LogM
 	return items, total, nil
 }
 
-// ListTicketLogs 查询工单相关操作日志（含反馈间接查询，带分页）
-func (s *OperationLogService) ListTicketLogs(ctx context.Context, ticketID uint64, page, pageSize int) ([]dto.OperationLogItem, int64, error) {
-	logs, total, err := s.dao.ListByTicketLogs(ctx, ticketID, page, pageSize)
-	if err != nil {
-		return nil, 0, err
-	}
-
-	items := make([]dto.OperationLogItem, 0, len(logs))
-	for _, log := range logs {
-		items = append(items, s.convertToDTO(log))
-	}
-
-	return items, total, nil
-}
-
 // GetDetail 获取日志详情
 func (s *OperationLogService) GetDetail(ctx context.Context, logID uint64) (*dto.OperationLogDetailResp, error) {
 	log, err := s.dao.GetByID(ctx, logID)
