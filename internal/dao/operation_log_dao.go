@@ -235,6 +235,60 @@ func (d *OperationLogDAO) GetTicketLogsByModules(ctx context.Context, ticketID u
 	return allLogs, nil
 }
 
+// ListByTicketLogs 查询工单相关的操作日志（含反馈间接查询，带分页）
+// ticket_feedback/ticket_record 模块写入日志时：
+//   - biz_id 存的是子记录（反馈/记录）自身的主键 ID
+//   - biz_no 存的是工单 ID（GetBizNo 返回 TicketID）
+// 所以反馈/记录日志直接用 biz_no = ticketID 查询即可。
+func (d *OperationLogDAO) ListByTicketLogs(ctx context.Context, ticketID uint64, page, pageSize int) ([]*model.OperationLog, int64, error) {
+	ticketIDStr := fmt.Sprintf("%d", ticketID)
+
+	// 1. 查工单本身的操作日志：module = 'ticket' AND biz_id = ticketID
+	var ticketLogs []*model.OperationLog
+	err := d.db.WithContext(ctx).
+		Where("module = ? AND biz_id = ?", model.LogModuleTicket, ticketIDStr).
+		Find(&ticketLogs).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// 2. 查反馈日志：module = 'ticket_feedback' AND biz_no = ticketID
+	var feedbackLogs []*model.OperationLog
+	err = d.db.WithContext(ctx).
+		Where("module = ? AND biz_no = ?", model.LogModuleTicketFeedback, ticketIDStr).
+		Find(&feedbackLogs).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// 3. 查工单记录日志：module = 'ticket_record' AND biz_no = ticketID
+	var recordLogs []*model.OperationLog
+	err = d.db.WithContext(ctx).
+		Where("module = ? AND biz_no = ?", model.LogModuleTicketRecord, ticketIDStr).
+		Find(&recordLogs).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// 4. 合并后按时间倒序排序，再做分页
+	allLogs := append(append(ticketLogs, feedbackLogs...), recordLogs...)
+	sort.Slice(allLogs, func(i, j int) bool {
+		return allLogs[i].CreatedAt.After(allLogs[j].CreatedAt)
+	})
+
+	total := int64(len(allLogs))
+	start := (page - 1) * pageSize
+	if start >= len(allLogs) {
+		return []*model.OperationLog{}, total, nil
+	}
+	end := start + pageSize
+	if end > len(allLogs) {
+		end = len(allLogs)
+	}
+
+	return allLogs[start:end], total, nil
+}
+
 // getLogsByBizIDs 根据业务ID列表查询操作日志
 func (d *OperationLogDAO) getLogsByBizIDs(ctx context.Context, module model.LogModule, ids []uint64) ([]*model.OperationLog, error) {
 	if len(ids) == 0 {

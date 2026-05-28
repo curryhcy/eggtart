@@ -164,16 +164,37 @@ func (c *OperationLogController) ListTicketLogs(ctx *gin.Context) {
 	if req.LogType == "" {
 		req.LogType = logTypeAll
 	}
+	if req.Page <= 0 {
+		req.Page = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 10
+	}
 
-	items, err := c.logService.GetTicketLogsByType(ctx, req.TicketID, req.LogType)
+	// ticket_feedback/ticket_record 模块的 biz_id 存的是子记录自身的主键 ID，不是工单 ID，
+	// 需要先通过工单 ID 查对应表拿到记录 ID，再用这些 ID 查日志。
+	items, total, err := c.logService.ListTicketLogs(ctx, req.TicketID, req.Page, req.PageSize)
 	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
 
+	// 根据 logType 过滤
+	var filteredItems []dto.OperationLogItem
+	if req.LogType == logTypeAll {
+		filteredItems = items
+	} else {
+		filteredItems = make([]dto.OperationLogItem, 0)
+		for _, item := range items {
+			if item.Module == req.LogType {
+				filteredItems = append(filteredItems, item)
+			}
+		}
+	}
+
 	// 转换为前端展示格式
-	logItems := make([]dto.TicketLogItem, 0, len(items))
-	for _, item := range items {
+	logItems := make([]dto.TicketLogItem, 0, len(filteredItems))
+	for _, item := range filteredItems {
 		logItems = append(logItems, dto.TicketLogItem{
 			LogID:         item.LogID,
 			OperatorName:  item.OperatorName,
@@ -184,6 +205,7 @@ func (c *OperationLogController) ListTicketLogs(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.TicketLogListResp{
-		List: logItems,
+		List:  logItems,
+		Total: total,
 	}))
 }
