@@ -18,6 +18,8 @@ const (
 	LiuSuUserID    = "746"
 	ChenQiErUserID = "947"
 	WanNingUserID  = "877"
+	DaWeiUserID    = "324"
+	XinDiUserID    = "598"
 )
 
 var (

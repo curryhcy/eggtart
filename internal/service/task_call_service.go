@@ -75,6 +75,8 @@ var (
 		//feishu.LiuSuUserID,
 		feishu.ChenQiErUserID,
 		feishu.WanNingUserID,
+		feishu.DaWeiUserID,
+		feishu.XinDiUserID,
 	}
 )
 
