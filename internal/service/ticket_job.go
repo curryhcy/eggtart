@@ -152,18 +152,18 @@ func (s *ticketJobService) assignTicketByRule(ctx context.Context, ticket *model
 	}
 
 	originalTicket := *ticket
-	assignCtx := gormplugin.WithBeforeData(ctx, &originalTicket)
-	if err := s.ticketRepo.Assign(assignCtx, ticket, assigneeID, assigneeName, 0); err != nil {
+	ticket.AssigneeID = assigneeID
+	ticket.AssigneeName = assigneeName
+	ticket.Status = model.TicketStatusPending
+	ticket.UpdatedBy = 0
+	if ticket.FirstAssignTime == nil {
+		now := time.Now()
+		ticket.FirstAssignTime = &now
+	}
+	updateCtx := gormplugin.WithBeforeData(ctx, &originalTicket)
+	if err := s.ticketRepo.Update(updateCtx, ticket); err != nil {
 		logger.Errorf(nil, "[分单任务] 分配工单失败, ticket_id=%d assignee_id=%d err=%v",
 			ticket.ID, assigneeID, err)
-		return
-	}
-
-	ticketAfterAssign := *ticket
-	ticket.Status = model.TicketStatusPending
-	updateCtx := gormplugin.WithBeforeData(ctx, &ticketAfterAssign)
-	if err := s.ticketRepo.Update(updateCtx, ticket); err != nil {
-		logger.Errorf(nil, "[分单任务] 更新工单状态失败, ticket_id=%d err=%v", ticket.ID, err)
 		return
 	}
 

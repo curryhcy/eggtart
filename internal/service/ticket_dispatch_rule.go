@@ -148,6 +148,9 @@ func SendTicketDispatchNotification(
 		TargetUserIDs: targetUserIDs,
 	})
 	if err != nil {
-		logger.Errorf(nil, "发送分单站内信失败, rule_name=%s ticket_id=%d err=%v", ruleName, ticket.ID, err)
+		logger.Errorf(nil, "发送分单站内信失败, rule_name=%s ticket_id=%d target_user_ids=%v err=%v",
+			ruleName, ticket.ID, targetUserIDs, err)
+		return
 	}
+	logger.Infof(nil, "发送分单站内信成功, rule_name=%s ticket_id=%d target_user_ids=%v", ruleName, ticket.ID, targetUserIDs)
 }

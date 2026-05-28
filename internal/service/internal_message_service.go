@@ -206,16 +206,23 @@ func (s *internalMessageService) ListUserMessages(ctx context.Context, userID ui
 
 func (s *internalMessageService) MockBroadcast(ctx context.Context, userID uint64, req dto.InternalMessageMockBroadcastReq) (*dto.InternalMessageMockBroadcastResp, error) {
 	s.initRepo()
-	if userID == 0 {
-		return nil, errors.New("userID is required")
-	}
 
 	targetUserIDs := dedupeUint64(req.TargetUserIDs)
-	if len(targetUserIDs) == 0 {
-		targetUserIDs = listOnlineUserIDs(ctx)
-	}
-	if len(targetUserIDs) == 0 {
-		targetUserIDs = []uint64{userID}
+	var operatorIDStr string
+	switch {
+	case userID == 0 && len(targetUserIDs) == 0:
+		return nil, errors.New("userID is required when target users are empty")
+	case userID == 0:
+		// 系统自动派单等场景：已指定接收人时可不传操作人
+		operatorIDStr = "0"
+	default:
+		operatorIDStr = strconv.FormatUint(userID, 10)
+		if len(targetUserIDs) == 0 {
+			targetUserIDs = listOnlineUserIDs(ctx)
+		}
+		if len(targetUserIDs) == 0 {
+			targetUserIDs = []uint64{userID}
+		}
 	}
 
 	title := strings.TrimSpace(req.Title)
@@ -233,7 +240,6 @@ func (s *internalMessageService) MockBroadcast(ctx context.Context, userID uint6
 
 	now := time.Now()
 	messageID := fmt.Sprintf("IM%d", now.UnixNano())
-	operatorIDStr := strconv.FormatUint(userID, 10)
 	message := &model.InternalMessage{
 		MessageID:   messageID,
 		Title:       title,
