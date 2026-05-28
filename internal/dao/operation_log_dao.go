@@ -236,11 +236,14 @@ func (d *OperationLogDAO) GetTicketLogsByModules(ctx context.Context, ticketID u
 }
 
 // ListByTicketLogs 查询工单相关的操作日志（含反馈间接查询，带分页）
-// ticket_feedback 模块的 biz_id 存的是反馈记录自身的主键 ID，不是 ticket_id，
-// 所以需要按模块分开查：工单日志直接用 ticket_id 查，反馈日志先查出反馈记录 ID 再查日志。
+// ticket_feedback/ticket_record 模块写入日志时：
+//   - biz_id 存的是子记录（反馈/记录）自身的主键 ID
+//   - biz_no 存的是工单 ID（GetBizNo 返回 TicketID）
+// 所以反馈/记录日志直接用 biz_no = ticketID 查询即可。
 func (d *OperationLogDAO) ListByTicketLogs(ctx context.Context, ticketID uint64, page, pageSize int) ([]*model.OperationLog, int64, error) {
-	// 1. 查工单本身的操作日志
 	ticketIDStr := fmt.Sprintf("%d", ticketID)
+
+	// 1. 查工单本身的操作日志：module = 'ticket' AND biz_id = ticketID
 	var ticketLogs []*model.OperationLog
 	err := d.db.WithContext(ctx).
 		Where("module = ? AND biz_id = ?", model.LogModuleTicket, ticketIDStr).
@@ -249,49 +252,31 @@ func (d *OperationLogDAO) ListByTicketLogs(ctx context.Context, ticketID uint64,
 		return nil, 0, err
 	}
 
-	// 2. 查一线反馈记录的操作日志
+	// 2. 查反馈日志：module = 'ticket_feedback' AND biz_no = ticketID
 	var feedbackLogs []*model.OperationLog
-	var feedbackFirstLineIDs []uint64
-	err = d.db.WithContext(ctx).Table("t_ticket_feedback_firstline").
-		Select("id").
-		Where("ticket_id = ?", ticketID).
-		Pluck("id", &feedbackFirstLineIDs).Error
-	if err == nil && len(feedbackFirstLineIDs) > 0 {
-		logs, _ := d.getLogsByBizIDs(ctx, model.LogModuleTicketFeedback, feedbackFirstLineIDs)
-		feedbackLogs = append(feedbackLogs, logs...)
+	err = d.db.WithContext(ctx).
+		Where("module = ? AND biz_no = ?", model.LogModuleTicketFeedback, ticketIDStr).
+		Find(&feedbackLogs).Error
+	if err != nil {
+		return nil, 0, err
 	}
 
-	// 3. 查文本反馈记录的操作日志
-	var feedbackTextIDs []uint64
-	err = d.db.WithContext(ctx).Table("t_ticket_feedback_text").
-		Select("id").
-		Where("ticket_id = ?", ticketID).
-		Pluck("id", &feedbackTextIDs).Error
-	if err == nil && len(feedbackTextIDs) > 0 {
-		logs, _ := d.getLogsByBizIDs(ctx, model.LogModuleTicketFeedback, feedbackTextIDs)
-		feedbackLogs = append(feedbackLogs, logs...)
-	}
-
-	// 4. 查工单记录的操作日志
+	// 3. 查工单记录日志：module = 'ticket_record' AND biz_no = ticketID
 	var recordLogs []*model.OperationLog
-	var recordIDs []uint64
-	err = d.db.WithContext(ctx).Table("t_ticket_record").
-		Select("id").
-		Where("ticket_id = ?", ticketID).
-		Pluck("id", &recordIDs).Error
-	if err == nil && len(recordIDs) > 0 {
-		logs, _ := d.getLogsByBizIDs(ctx, model.LogModuleTicketRecord, recordIDs)
-		recordLogs = append(recordLogs, logs...)
+	err = d.db.WithContext(ctx).
+		Where("module = ? AND biz_no = ?", model.LogModuleTicketRecord, ticketIDStr).
+		Find(&recordLogs).Error
+	if err != nil {
+		return nil, 0, err
 	}
 
-	// 5. 合并后按时间倒序排序，再做分页
+	// 4. 合并后按时间倒序排序，再做分页
 	allLogs := append(append(ticketLogs, feedbackLogs...), recordLogs...)
 	sort.Slice(allLogs, func(i, j int) bool {
 		return allLogs[i].CreatedAt.After(allLogs[j].CreatedAt)
 	})
 
 	total := int64(len(allLogs))
-	// 分页截断
 	start := (page - 1) * pageSize
 	if start >= len(allLogs) {
 		return []*model.OperationLog{}, total, nil
