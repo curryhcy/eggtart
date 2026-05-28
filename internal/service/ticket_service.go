@@ -1131,8 +1131,6 @@ func (s *ticketService) canViewAllTickets(ctx context.Context, userID uint) bool
 }
 
 // Detail 工单详情
-//
-//nolint:maintidx
 func (s *ticketService) Detail(ctx context.Context, req dto.TicketDetailReq) (*dto.TicketDetailResp, error) {
 	s.initRepos()
 
@@ -1163,8 +1161,6 @@ func (s *ticketService) DetailByMainID(ctx context.Context, req dto.TicketDetail
 }
 
 // buildTicketDetail 组装工单详情响应
-//
-//nolint:maintidx
 func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Ticket) (*dto.TicketDetailResp, error) {
 	// 查询反馈内容
 	var feedbackList []dto.TicketFeedbackItem
