@@ -242,8 +242,7 @@ func setupTestService() (*taskCallService, *MockTaskCallRepository, *MockTicketR
 	mockTicketRecordRepo := new(MockTicketRecordRepository)
 
 	service := &taskCallService{
-		repo:             mockTaskCallRepo,
-		ticketRecordRepo: mockTicketRecordRepo,
+		repo: mockTaskCallRepo,
 	}
 
 	return service, mockTaskCallRepo, mockTicketRecordRepo

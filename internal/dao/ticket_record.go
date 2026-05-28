@@ -15,6 +15,8 @@ type TicketRecordRepository interface {
 	Delete(ctx context.Context, id uint64) error
 	FindByID(ctx context.Context, id uint64) (*model.TicketRecord, error)
 	ListByTicketID(ctx context.Context, ticketID uint64) ([]*model.TicketRecord, error)
+	// LastByTicketIDs 批量查询每个工单最新一条记录（按 id 最大）
+	LastByTicketIDs(ctx context.Context, ticketIDs []uint64) (map[uint64]*model.TicketRecord, error)
 	// UpdateCallID 根据ID更新工单记录的call_id
 	UpdateCallID(ctx context.Context, id uint64, callID string) error
 }
@@ -65,6 +67,36 @@ func (r *ticketRecordRepository) ListByTicketID(ctx context.Context, ticketID ui
 		return nil, err
 	}
 	return records, nil
+}
+
+// LastByTicketIDs 批量查询每个工单最新一条记录（按 id 最大）
+func (r *ticketRecordRepository) LastByTicketIDs(ctx context.Context, ticketIDs []uint64) (map[uint64]*model.TicketRecord, error) {
+	out := make(map[uint64]*model.TicketRecord, len(ticketIDs))
+	if len(ticketIDs) == 0 {
+		return out, nil
+	}
+	var records []model.TicketRecord
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT *
+		FROM (
+			SELECT
+				r.*,
+				ROW_NUMBER() OVER (
+					PARTITION BY ticket_id
+					ORDER BY id DESC
+				) AS rn
+			FROM t_ticket_record r
+			WHERE ticket_id IN ?
+		) t
+		WHERE rn = 1
+	`, ticketIDs).Scan(&records).Error
+	if err != nil {
+		return nil, err
+	}
+	for i := range records {
+		out[records[i].TicketID] = &records[i]
+	}
+	return out, nil
 }
 
 // UpdateCallID 根据ID更新工单记录的call_id
