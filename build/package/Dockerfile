@@ -47,6 +47,7 @@ RUN echo "https://mirrors.aliyun.com/alpine/v3.18/main/" > /etc/apk/repositories
         tzdata \
         bash \
         curl \
+        ffmpeg \
         && rm -rf /var/cache/apk/*
 
 # Set timezone

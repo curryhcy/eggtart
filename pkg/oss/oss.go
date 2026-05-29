@@ -136,6 +136,41 @@ func getDefaultExt(fileType string) string {
 	}
 }
 
+// UploadFileFromBytes 从字节数组上传文件到COS（支持自定义 header 信息）
+func (c *Client) UploadFileFromBytes(ctx context.Context, data []byte, header *multipart.FileHeader, fileType, bizType string, bizID uint64) (string, string, error) {
+	if c == nil {
+		return "", "", fmt.Errorf("COS客户端未初始化")
+	}
+
+	client, err := c.newCOSClient()
+	if err != nil {
+		return "", "", err
+	}
+
+	now := time.Now()
+	ext := filepath.Ext(header.Filename)
+	if ext == "" {
+		ext = getDefaultExt(fileType)
+	}
+
+	var fileName string
+	if bizID > 0 {
+		fileName = fmt.Sprintf("%d_%d%s", bizID, now.UnixMilli(), ext)
+	} else {
+		fileName = fmt.Sprintf("%d%s", now.UnixMilli(), ext)
+	}
+	objectKey := fmt.Sprintf("%s/%s/%d/%02d/%02d/%s", fileType, bizType, now.Year(), now.Month(), now.Day(), fileName)
+
+	_, err = client.Object.Put(ctx, objectKey, bytes.NewReader(data), nil)
+	if err != nil {
+		return "", "", fmt.Errorf("上传文件到COS失败: %w", err)
+	}
+
+	fileURL := fmt.Sprintf("%s/%s", c.bucketURL, objectKey)
+	logger.Infof(nil, "文件上传成功: %s", objectKey)
+	return fileURL, header.Filename, nil
+}
+
 // UploadRecording 上传录音文件（已废弃，请使用 UploadFile）
 // 参数:
 //   - file: 上传的文件

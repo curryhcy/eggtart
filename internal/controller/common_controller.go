@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -101,6 +102,14 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 		return
 	}
 
+	// 读取文件内容，检测 AMR 格式并转换为 MP3
+	fileBytes, err := io.ReadAll(io.LimitReader(file, maxFileSize))
+	if err != nil {
+		logger.Errorf(nil, "读取上传文件失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "读取文件失败"))
+		return
+	}
+
 	// 上传到COS
 	client := cos.GetClient()
 	if client == nil {
@@ -110,7 +119,7 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 	}
 
 	reqCtx := ctx.Request.Context()
-	fileURL, fileName, err := client.UploadFile(reqCtx, file, header, fileType, bizType, bizID)
+	fileURL, fileName, fileSize, err := c.uploadFile(reqCtx, client, fileBytes, header, fileType, bizType, bizID)
 	if err != nil {
 		logger.Errorf(nil, "上传文件失败: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "上传文件失败"))
@@ -121,8 +130,41 @@ func (c *CommonController) UploadFile(ctx *gin.Context) {
 		FileURL:  fileURL,
 		FileName: fileName,
 		FileType: fileType,
-		FileSize: header.Size,
+		FileSize: fileSize,
 	}))
+}
+
+// uploadFile 上传文件，如果是 AMR 格式则自动转换为 MP3
+func (c *CommonController) uploadFile(
+	reqCtx context.Context,
+	client *cos.Client,
+	fileBytes []byte,
+	header *multipart.FileHeader,
+	fileType, bizType string,
+	bizID uint64,
+) (string, string, int64, error) {
+	// 检测浏览器不支持的音频格式并转换为 MP3
+	if utils.NeedsAudioConversion(header.Filename) {
+		mp3Bytes, convErr := utils.ConvertAudioToMp3(fileBytes)
+		if convErr == nil && len(mp3Bytes) > 0 {
+			fileBytes = mp3Bytes
+			// 替换文件扩展名为 .mp3
+			oldName := header.Filename
+			ext := filepath.Ext(oldName)
+			newName := oldName[:len(oldName)-len(ext)] + ".mp3"
+			header.Filename = newName
+			logger.InfofCtxf(reqCtx, "音频文件已转换为MP3: %s -> %s (原%d字节, 转换后%d字节)", oldName, newName, len(fileBytes), len(mp3Bytes))
+		} else {
+			logger.ErrorfCtxf(reqCtx, "音频转MP3失败: %v", convErr)
+		}
+	}
+
+	fileURL, fileName, err := client.UploadFileFromBytes(reqCtx, fileBytes, header, fileType, bizType, bizID)
+	if err != nil {
+		return "", "", 0, err
+	}
+
+	return fileURL, fileName, int64(len(fileBytes)), nil
 }
 
 // EraseUserFacePhoto 管理员抹除指定用户的人脸底图
