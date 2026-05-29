@@ -465,3 +465,14 @@ type WorkbenchCallDataItem struct {
 	RecordingPlayURL    string `json:"recordingPlayUrl"`
 	MainID              string `json:"mainId"`
 }
+
+// WorkbenchInboundCountRequest 进线次数统计请求
+type WorkbenchInboundCountRequest struct {
+	Phone     string `json:"phone" binding:"required"`
+	StartTime string `json:"startTime"` // 格式: 2006-01-02 15:04:05，不传默认一个月前
+}
+
+// WorkbenchInboundCountResponse 进线次数统计响应
+type WorkbenchInboundCountResponse struct {
+	Count int64 `json:"count"`
+}

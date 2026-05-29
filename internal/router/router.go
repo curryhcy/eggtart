@@ -294,6 +294,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/callPhoneAssociation", ctrl.SaveCallPhoneAssociation)
 		workbench.POST("/callPhoneAssociation/query", ctrl.QueryCallPhoneAssociation)
 		workbench.POST("/inboundCount", ctrl.InboundCount)
+		workbench.POST("/inboundCount/detail", ctrl.CountInboundCalls)
 		workbench.POST("/latestPendingMainId", ctrl.GetLatestPendingMainID)
 		workbench.POST("/insuranceSignature", ctrl.GetInsuranceSignature)
 	}

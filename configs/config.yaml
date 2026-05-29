@@ -15,6 +15,17 @@ database:
   max_idle_conns: 10
   max_open_conns: 100
 
+conf_db:
+  host: biz-ro1.mysql.butnoice.com
+  port: 3306
+  username: milktea
+  password: "REDACTED_CONF_DB_PASSWORD"
+  dbname: conf
+  max_idle_conns: 5
+  max_open_conns: 100
+  conn_max_lifetime: "10m"
+  conn_max_idle_time: "1m"
+
 doris:
   host: 10.206.172.10
   port: 9030

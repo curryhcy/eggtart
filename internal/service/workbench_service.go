@@ -56,6 +56,7 @@ type WorkbenchService interface {
 	GetCallDetailByMainID(*gin.Context, dto.WorkbenchRecordURLRequest) (*clinkcc.DetailCdrIbResponse, error)
 	CreateUpgradeTicket(*gin.Context, dto.WorkbenchUpgradeTicketRequest, *utils.Claims) (*dto.CreateTicketResp, error)
 	InboundCount(*gin.Context, string) (int, error) // 新增方法：统计手机号48小时内呼入已接通次数
+	CountInboundCalls(*gin.Context, dto.WorkbenchInboundCountRequest) (*dto.WorkbenchInboundCountResponse, error)
 	GetLatestPendingMainID(*gin.Context, *utils.Claims) (string, bool, error)
 	GetInsuranceSignature(*gin.Context, map[string]any, *utils.Claims) (map[string]any, error)
 	InitSessionWithPaymentOrders(*gin.Context, dto.WorkbenchSessionInitRequest, *utils.Claims) (map[string]any, error)
@@ -74,6 +75,7 @@ type workbenchService struct {
 	associationRepo  dao.CallPhoneAssociationRepository
 	callFavoriteRepo dao.WorkbenchCallFavoriteRepository
 	ticketRepo       dao.TicketRepository
+	zhichiRepo       dao.ZhiChiMainCallRecordRepository
 	once             sync.Once
 }
 
@@ -99,6 +101,10 @@ func (s *workbenchService) getRepo() dao.TaskCallRepository {
 		s.associationRepo = dao.NewCallPhoneAssociationRepository(db)
 		s.callFavoriteRepo = dao.NewWorkbenchCallFavoriteRepository(db)
 		s.ticketRepo = dao.NewTicketRepository(db)
+		confDB := database.GetConfDB()
+		if confDB != nil {
+			s.zhichiRepo = dao.NewZhiChiMainCallRecordRepository(confDB)
+		}
 	})
 	return s.repo
 }
@@ -117,6 +123,14 @@ func (s *workbenchService) getCallFavoriteRepo() dao.WorkbenchCallFavoriteReposi
 	}
 	s.getRepo()
 	return s.callFavoriteRepo
+}
+
+func (s *workbenchService) getZhichiRepo() dao.ZhiChiMainCallRecordRepository {
+	if s.zhichiRepo != nil {
+		return s.zhichiRepo
+	}
+	s.getRepo()
+	return s.zhichiRepo
 }
 
 func parseTimePtr(layout, val string) *time.Time {
@@ -2491,6 +2505,54 @@ func (s *workbenchService) InboundCount(ctx *gin.Context, phone string) (int, er
 	now := time.Now()
 	start := now.Add(-48 * time.Hour)
 	return repo.CountInboundByPhone(ctx.Request.Context(), phone, start)
+}
+
+// CountInboundCalls 统计手机号在指定时间段内的进线次数（智齿+蛋挞）
+func (s *workbenchService) CountInboundCalls(ctx *gin.Context, req dto.WorkbenchInboundCountRequest) (*dto.WorkbenchInboundCountResponse, error) {
+	phone := strings.TrimSpace(req.Phone)
+	if phone == "" {
+		return nil, errors.New("phone 不能为空")
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	var startTime time.Time
+	var err error
+	if strings.TrimSpace(req.StartTime) != "" {
+		startTime, err = time.ParseInLocation("2006-01-02 15:04:05", strings.TrimSpace(req.StartTime), loc)
+		if err != nil {
+			return nil, errors.New("startTime 时间格式错误，请使用 2006-01-02 15:04:05 格式")
+		}
+	} else {
+		startTime = time.Now().In(loc).AddDate(0, -1, 0)
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	s.getZhichiRepo()
+	// 智齿数据库查询（毫秒时间戳）
+	var zhichiInboundCallCount int64
+	if s.zhichiRepo != nil {
+		zhichiInboundCallCount, err = s.zhichiRepo.CountInboundByPhone(requestCtx, phone, startTime.UnixMilli())
+		if err != nil {
+			logger.Errorf(ctx, "CountInboundCalls query zhichi inbound calls error: phone=%s err=%v", phone, err)
+			zhichiInboundCallCount = 0
+		}
+	}
+	s.getRepo()
+	// 蛋挞数据库查询
+	var eggtartInboundCallCount int64
+	eggtartInboundCallCount, err = s.repo.CountInboundByPhoneAndTime(requestCtx, phone, startTime)
+	if err != nil {
+		logger.Errorf(ctx, "CountInboundCalls query eggtart inbound calls error: phone=%s err=%v", phone, err)
+		eggtartInboundCallCount = 0
+	}
+
+	return &dto.WorkbenchInboundCountResponse{
+		Count: zhichiInboundCallCount + eggtartInboundCallCount,
+	}, nil
 }
 
 func (s *workbenchService) GetLatestPendingMainID(ctx *gin.Context, claims *utils.Claims) (string, bool, error) {

@@ -932,6 +932,21 @@ func (c *WorkbenchController) InboundCount(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(gin.H{"count": count}))
 }
 
+// CountInboundCalls 统计手机号在指定时间段内的进线次数（智齿+蛋挞）
+func (c *WorkbenchController) CountInboundCalls(ctx *gin.Context) {
+	var req dto.WorkbenchInboundCountRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	resp, err := c.service.CountInboundCalls(ctx, req)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetLatestPendingMainID POST /api/v1/workbench/latestPendingMainId
 func (c *WorkbenchController) GetLatestPendingMainID(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)

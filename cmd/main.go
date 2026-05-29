@@ -46,6 +46,12 @@ func main() {
 		defer database.CloseDorisDB() //nolint:errcheck
 	}
 
+	if err := database.InitConfDB(cfg); err != nil {
+		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to connect to conf_db: %v", err))
+	} else {
+		defer database.CloseConfDB() //nolint:errcheck
+	}
+
 	// 初始化 Redis
 	if err := database.InitRedis(cfg); err != nil {
 		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to connect to redis: %v", err))

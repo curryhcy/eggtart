@@ -12,6 +12,7 @@ type Config struct {
 	Server    ServerConfig    `mapstructure:"server"`
 	JWT       JWTConfig       `mapstructure:"jwt"`
 	Database  DatabaseConfig  `mapstructure:"database"`
+	ConfDB    ConfDBConfig    `mapstructure:"conf_db"`
 	Doris     DorisConfig     `mapstructure:"doris"`
 	Redis     RedisConfig     `mapstructure:"redis"`
 	CronRedis RedisConfig     `mapstructure:"cron_redis"`
@@ -38,6 +39,18 @@ type DatabaseConfig struct {
 	DBName       string `mapstructure:"dbname"`
 	MaxIdleConns int    `mapstructure:"max_idle_conns"`
 	MaxOpenConns int    `mapstructure:"max_open_conns"`
+}
+
+type ConfDBConfig struct {
+	Host            string `mapstructure:"host"`
+	Port            int    `mapstructure:"port"`
+	Username        string `mapstructure:"username"`
+	Password        string `mapstructure:"password"`
+	DBName          string `mapstructure:"dbname"`
+	MaxIdleConns    int    `mapstructure:"max_idle_conns"`
+	MaxOpenConns    int    `mapstructure:"max_open_conns"`
+	ConnMaxLifetime string `mapstructure:"conn_max_lifetime"`
+	ConnMaxIdleTime string `mapstructure:"conn_max_idle_time"`
 }
 
 type DorisConfig struct {

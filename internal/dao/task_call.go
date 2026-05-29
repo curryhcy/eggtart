@@ -54,6 +54,7 @@ type TaskCallRepository interface {
 	FindLatestByCustomerPhone(ctx context.Context, customerPhone string) (*model.TaskCall, bool, error)
 	FindLatestPendingMainIDBySeatID(ctx context.Context, seatID uint, since time.Time) (string, bool, error)
 	CountInboundByPhone(ctx context.Context, phone string, since time.Time) (int, error)
+	CountInboundByPhoneAndTime(ctx context.Context, phone string, startTime time.Time) (int64, error)
 	CountUnansweredWithFirstCallByTimeRange(ctx context.Context, startTime, endTime time.Time) (int64, error)
 	// FindLatestMainIDBySeatCode 根据 seat_code (cno) 查询最新通话的 main_id
 	FindLatestMainIDBySeatCode(ctx context.Context, seatCode string) (string, bool, error)
@@ -676,6 +677,18 @@ func (t *taskCallRepository) CountInboundByPhone(ctx context.Context, phone stri
 		return 0, err
 	}
 	return int(count), nil
+}
+
+// CountInboundByPhoneAndTime 统计手机号在指定时间之后的呼入次数
+func (t *taskCallRepository) CountInboundByPhoneAndTime(ctx context.Context, phone string, startTime time.Time) (int64, error) {
+	var count int64
+	err := t.db.WithContext(ctx).
+		Table("t_task_call").
+		Where("customer_phone = ?", phone).
+		Where("call_type = ?", 1).
+		Where("call_start_time >= ?", startTime).
+		Count(&count).Error
+	return count, err
 }
 
 func (t *taskCallRepository) CountUnansweredWithFirstCallByTimeRange(ctx context.Context, startTime, endTime time.Time) (int64, error) {

@@ -32,6 +32,11 @@ func (m *MockTaskCallRepository) CountInboundByPhone(ctx context.Context, phone 
 	return args.Int(0), args.Error(1)
 }
 
+func (m *MockTaskCallRepository) CountInboundByPhoneAndTime(ctx context.Context, phone string, startTime time.Time) (int64, error) {
+	args := m.Called(ctx, phone, startTime)
+	return args.Get(0).(int64), args.Error(1)
+}
+
 func (m *MockTaskCallRepository) CountUnansweredWithFirstCallByTimeRange(ctx context.Context, startTime time.Time, endTime time.Time) (int64, error) {
 	args := m.Called(ctx, startTime, endTime)
 	return args.Get(0).(int64), args.Error(1)
