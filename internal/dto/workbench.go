@@ -195,9 +195,12 @@ type WorkbenchCustomerInfoQuery struct {
 
 // WorkbenchCustomerSMSRecordRequest 查询短信记录参数
 type WorkbenchCustomerSMSRecordRequest struct {
-	PhoneNumber string `json:"phone_number"`
-	Page        int    `json:"page"`
-	PageSize    int    `json:"page_size"`
+	PhoneNumber      string `json:"phone_number"`
+	Page             int    `json:"page"`
+	PageSize         int    `json:"page_size"`
+	SmsType          string `json:"sms_type"`          // 短信类型：notify-通知类, marketing-营销类, verify_code-验证码, flash-闪信
+	SendStatus       *int   `json:"send_status"`       // 发送状态：0-提交失败，1-提交成功，2-发送成功，3-发送失败
+	BrokerageCompany string `json:"brokerage_company"` // 经纪公司，调奶茶得传上
 }
 
 // WorkbenchCustomerSMSRecordItem 单条短信记录

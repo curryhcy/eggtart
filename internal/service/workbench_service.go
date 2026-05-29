@@ -917,9 +917,12 @@ func (s *workbenchService) GetCustomerSMSRecords(ctx *gin.Context, req dto.Workb
 	client := milkteaapi.NewClient("", nil)
 
 	smsBody, err := client.CustomerSMSRecord(requestCtx, loginBody.Token, milkteaapi.CustomerSMSRecordRequest{
-		PhoneNumber: phone,
-		Page:        req.Page,
-		PageSize:    req.PageSize,
+		PhoneNumber:      phone,
+		Page:             req.Page,
+		PageSize:         req.PageSize,
+		SmsType:          req.SmsType,
+		SendStatus:       req.SendStatus,
+		BrokerageCompany: req.BrokerageCompany,
 	})
 	if err != nil {
 		logger.Errorf(ctx, "GetCustomerSMSRecords customer sms record failed: phone=%s err=%v", phone, err)

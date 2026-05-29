@@ -144,9 +144,12 @@ type InsuranceIndexBody struct {
 
 // CustomerSMSRecordRequest 查询客户短信记录请求
 type CustomerSMSRecordRequest struct {
-	PhoneNumber string `json:"phone_number"`
-	Page        int    `json:"page"`
-	PageSize    int    `json:"page_size"`
+	PhoneNumber      string `json:"phone_number"`
+	Page             int    `json:"page"`
+	PageSize         int    `json:"page_size"`
+	SmsType          string `json:"sms_type"`
+	SendStatus       *int   `json:"send_status"`
+	BrokerageCompany string `json:"brokerage_company"`
 }
 
 // CustomerSMSRecordResponse 查询客户短信记录响应
