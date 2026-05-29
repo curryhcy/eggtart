@@ -1,6 +1,7 @@
 package database
 
 import (
+	"eggtart-backend/pkg/logger"
 	"fmt"
 	"log"
 	"time"
@@ -33,7 +34,9 @@ func InitConfDB(cfg *config.Config) error {
 	}
 
 	var err2 error
-	confDB, err2 = gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	confDB, err2 = gorm.Open(mysql.Open(dsn), &gorm.Config{
+		Logger: logger.NewGormLogger(cfg),
+	})
 	if err2 != nil {
 		return fmt.Errorf("failed to connect to conf_db: %w", err2)
 	}
