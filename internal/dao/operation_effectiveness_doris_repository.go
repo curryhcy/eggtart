@@ -84,12 +84,12 @@ func getComplaintMetricQueryParts(metricType string) (metricExpr, havingExpr, or
 			"SUM(remain_amount) > 0",
 			"metric_value DESC, user_email ASC", nil
 	case "save_efficiency":
-		return "CASE WHEN SUM(operate_amount) > 0 THEN SUM(close_remain_amount) / SUM(operate_amount) ELSE 0 END",
+		return "CASE WHEN SUM(operate_amount) > 0 THEN SUM(remain_amount) / SUM(operate_amount) ELSE 0 END",
 			"SUM(operate_amount) > 0",
 			"metric_value DESC, user_email ASC", nil
 	case "regret_rate":
-		return "CASE WHEN SUM(remain_amount) > 0 THEN SUM(regret_refund_amount) / SUM(remain_amount) ELSE 0 END",
-			"SUM(remain_amount) > 0",
+		return "CASE WHEN SUM(close_remain_amount) > 0 THEN SUM(regret_refund_amount) / SUM(close_remain_amount) ELSE 0 END",
+			"SUM(close_remain_amount) > 0",
 			"metric_value ASC, user_email ASC", nil
 	case "inbound":
 		return "SUM(call_num)",
