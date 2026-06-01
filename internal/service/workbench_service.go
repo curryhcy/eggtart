@@ -621,6 +621,7 @@ func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchF
 	paymentsBody, err := client.FindPayments(requestCtx, loginBody.Token, milkteaapi.FindPaymentsRequest{
 		TradeNo:            tradeNo,
 		PolicyholderIDCard: req.PolicyholderIDCard,
+		CyclePaymentID:     req.CyclePaymentID,
 		Current:            req.Current,
 		PageSize:           req.PageSize,
 		Total:              req.Total,

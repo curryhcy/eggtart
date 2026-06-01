@@ -100,6 +100,7 @@ type ComplaintInfoBody struct {
 type FindPaymentsRequest struct {
 	TradeNo            string  `json:"trade_no"`
 	PolicyholderIDCard *string `json:"policyholder_id_card"`
+	CyclePaymentID     int64   `json:"cycle_payment_id"`
 	Current            int     `json:"current"`
 	PageSize           int     `json:"pageSize"`
 	Total              int     `json:"total"`

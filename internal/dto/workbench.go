@@ -97,6 +97,7 @@ type WorkbenchFindPaymentsRequest struct {
 	Page               int     `json:"page"`
 	PageSize           int     `json:"pageSize"`
 	Total              int     `json:"total"`
+	CyclePaymentID     int64   `json:"cycle_payment_id"`
 }
 
 // WorkbenchFindPaymentsResponse 查询订单返回体（映射后的分页结构）
