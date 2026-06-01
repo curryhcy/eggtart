@@ -167,7 +167,14 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 	// 如果指定了处理人，设置处理人信息并设置状态为待处理
 	if req.AssigneeID != 0 {
 		ticket.AssigneeID = req.AssigneeID
-		ticket.AssigneeName = operator
+		// 查询处理人姓名
+		assignee, err := s.userRepo.FindByID(ctx, uint(req.AssigneeID))
+		if err == nil && assignee != nil {
+			ticket.AssigneeName = assignee.Nickname
+			if ticket.AssigneeName == "" {
+				ticket.AssigneeName = assignee.Username
+			}
+		}
 		ticket.Status = model.TicketStatusPending
 	} else {
 		// 未指定处理人，设置状态为待分配
