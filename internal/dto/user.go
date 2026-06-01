@@ -63,12 +63,14 @@ type UserRequest struct {
 	SeatLevel     string  `form:"seat_level" json:"seat_level"`
 	DepartmentID  uint    `form:"department_id" json:"department_id"`
 	DepartmentIDs []uint  `form:"-" json:"-"`
+	UserIDCard    string  `form:"user_id_card" json:"user_id_card"`
 }
 
 type UserCreateRequest struct {
 	Username          string   `json:"username" binding:"required"`
 	Password          string   `json:"password"`
 	Phone             string   `json:"phone" binding:"required"`
+	UserIDCard        string   `json:"user_id_card"`
 	Nickname          string   `json:"nickname" binding:"required"`
 	Email             string   `json:"email" binding:"required,email"`
 	DepartmentID      uint     `json:"department_Id" binding:"required"`
@@ -87,6 +89,7 @@ type UserUpdateRequest struct {
 	Username          string   `json:"username"`
 	Password          string   `json:"password"`
 	Phone             string   `json:"phone"`
+	UserIDCard        string   `json:"user_id_card"`
 	Nickname          string   `json:"nickname"`
 	Email             string   `json:"email"`
 	DepartmentID      uint     `json:"department_id"`
@@ -107,6 +110,7 @@ type UserListItem struct {
 	Email             string   `json:"email"`
 	Cno               string   `json:"cno"`
 	Phone             string   `json:"phone"`
+	UserIDCard        string   `json:"user_id_card"`
 	SeatLevel         string   `json:"seat_level"`
 	DepartmentID      uint     `json:"department_id"`
 	Status            int      `json:"status"`
@@ -204,6 +208,7 @@ type UserBatchImportItem struct {
 	SyncToMilkTea string // 同步奶茶
 	KefuLevel     string // 客服级别
 	FailedReason  string // 失败原因
+	UserIDCard    string // 身份证号（可选）
 }
 
 // UserBatchImportResponse 批量导入响应

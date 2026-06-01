@@ -54,7 +54,7 @@ const (
 
 var (
 	milkTeaIsValidTrue = 1
-	userExportHeaders  = []string{"用户ID", "用户名", "姓名", "邮箱", "手机号", "坐席等级", "部门ID", "部门名称", "状态", "角色名称", "技能组名称", "接单开关", "同步奶茶", "是否班组长"}
+	userExportHeaders  = []string{"用户ID", "用户名", "姓名", "邮箱", "手机号", "身份证号", "坐席等级", "部门ID", "部门名称", "状态", "角色名称", "技能组名称", "接单开关", "同步奶茶", "是否班组长"}
 )
 
 // UserService 用户服务接口
@@ -143,6 +143,7 @@ func (s *userService) GetAllForExport(ctx context.Context, req dto.UserRequest) 
 			Nickname:          user.Nickname,
 			Email:             user.Email,
 			Phone:             user.Phone,
+			UserIDCard:        user.UserIDCard,
 			SeatLevel:         user.SeatLevel,
 			Status:            user.Status,
 			DepartmentID:      user.DepartmentID,
@@ -277,6 +278,7 @@ func (s *userService) buildUsersExportExcel(users []dto.UserListItem, department
 			user.Nickname,
 			user.Email,
 			user.Phone,
+			user.UserIDCard,
 			user.SeatLevel,
 			strconv.FormatUint(uint64(user.DepartmentID), 10),
 			departmentNameByID[user.DepartmentID],
@@ -457,6 +459,7 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 			Nickname:          user.Nickname,
 			Email:             user.Email,
 			Phone:             user.Phone,
+			UserIDCard:        user.UserIDCard,
 			SeatLevel:         user.SeatLevel,
 			Status:            user.Status,
 			DepartmentID:      user.DepartmentID,
@@ -772,6 +775,17 @@ func (s *userService) FindByUsername(ctx context.Context, username string) (*mod
 	return s.getRepo().FindByUsername(ctx, username)
 }
 
+func validateUserIDCard(idCard string) error {
+	ok, msg := utils.CheckIDCard(idCard)
+	if ok {
+		return nil
+	}
+	if msg == "" {
+		msg = "身份证号不合法"
+	}
+	return errors.New(msg)
+}
+
 // Create 创建用户
 func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) error {
 	existingUser, _ := s.FindByUsername(ctx, req.Username)
@@ -781,6 +795,9 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 	existingEmailUser, _ := s.getRepo().FindByEmail(ctx, strings.TrimSpace(req.Email))
 	if existingEmailUser != nil {
 		return fmt.Errorf("邮箱已存在")
+	}
+	if err := validateUserIDCard(req.UserIDCard); err != nil {
+		return err
 	}
 	password := PASSWORD
 	if req.Password != "" {
@@ -796,6 +813,7 @@ func (s *userService) Create(ctx context.Context, req dto.UserCreateRequest) err
 		Nickname:      req.Nickname,
 		Email:         req.Email,
 		Phone:         req.Phone,
+		UserIDCard:    strings.TrimSpace(req.UserIDCard),
 		Status:        int(req.Status),
 		DepartmentID:  req.DepartmentID,
 		Qnos:          req.Qnos,
@@ -974,6 +992,7 @@ func (s *userService) createBatchItem(ctx context.Context, req dto.UserCreateReq
 		Nickname:      req.Nickname,
 		Email:         req.Email,
 		Phone:         req.Phone,
+		UserIDCard:    strings.TrimSpace(req.UserIDCard),
 		Status:        int(req.Status),
 		DepartmentID:  req.DepartmentID,
 		Qnos:          req.Qnos,
@@ -1063,12 +1082,16 @@ func (s *userService) Update(ctx context.Context, user dto.UserUpdateRequest) er
 			return fmt.Errorf("邮箱已存在")
 		}
 	}
+	if err := validateUserIDCard(user.UserIDCard); err != nil {
+		return err
+	}
 	// 更新用户信息
 	updatedUser := &model.User{
 		Username:      user.Username,
 		Nickname:      user.Nickname,
 		Email:         newEmail,
 		Phone:         user.Phone,
+		UserIDCard:    strings.TrimSpace(user.UserIDCard),
 		SeatLevel:     user.SeatLevel,
 		Status:        int(user.Status),
 		DepartmentID:  user.DepartmentID,
@@ -1612,6 +1635,12 @@ func (s *userService) buildCreateReq(item *dto.UserBatchImportItem, deptMap, rol
 	if item.Email == "" {
 		return dto.UserCreateRequest{}, "邮箱为空"
 	}
+	if ok, msg := utils.CheckIDCard(item.UserIDCard); !ok {
+		if msg == "" {
+			msg = "身份证号不合法"
+		}
+		return dto.UserCreateRequest{}, msg
+	}
 
 	deptID, ok := deptMap[item.Department]
 	if !ok {
@@ -1661,6 +1690,7 @@ func (s *userService) buildCreateReq(item *dto.UserBatchImportItem, deptMap, rol
 	return dto.UserCreateRequest{
 		Username:      item.Username,
 		Phone:         item.Phone,
+		UserIDCard:    strings.TrimSpace(item.UserIDCard),
 		Nickname:      item.Nickname,
 		Email:         item.Email,
 		DepartmentID:  deptID,
@@ -1746,7 +1776,7 @@ func (s *userService) BatchImportFromExcel(ctx context.Context, reader io.Reader
 	mergedResp := &dto.UserBatchImportResponse{}
 
 	if addResult.TotalRows > 0 {
-		expectedHeaders := []string{"用户名", "姓名", "邮箱", "手机号", "部门", "角色", "状态", "是否同步天润", "员工组Qnos", "是否同步奶茶", "客服级别"}
+		expectedHeaders := []string{"用户名", "姓名", "身份证号", "邮箱", "手机号", "部门", "角色", "状态", "是否同步天润", "员工组Qnos", "是否同步奶茶", "客服级别"}
 		if err := excel.ValidateHeaders(addResult.Headers, expectedHeaders); err != nil {
 			return nil, err
 		}
@@ -1822,31 +1852,34 @@ func (s *userService) buildUserBatchImportItems(dataRows [][]string) []dto.UserB
 			item.Nickname = strings.TrimSpace(row[1])
 		}
 		if len(row) >= 3 {
-			item.Email = strings.TrimSpace(row[2])
+			item.UserIDCard = strings.TrimSpace(row[2])
 		}
 		if len(row) >= 4 {
-			item.Phone = strings.TrimSpace(row[3])
+			item.Email = strings.TrimSpace(row[3])
 		}
 		if len(row) >= 5 {
-			item.Department = strings.TrimSpace(row[4])
+			item.Phone = strings.TrimSpace(row[4])
 		}
 		if len(row) >= 6 {
-			item.Roles = strings.TrimSpace(row[5])
+			item.Department = strings.TrimSpace(row[5])
 		}
 		if len(row) >= 7 {
-			item.Status = strings.TrimSpace(row[6])
+			item.Roles = strings.TrimSpace(row[6])
 		}
 		if len(row) >= 8 {
-			item.SyncToTi = strings.TrimSpace(row[7])
+			item.Status = strings.TrimSpace(row[7])
 		}
 		if len(row) >= 9 {
-			item.Qnos = strings.TrimSpace(row[8])
+			item.SyncToTi = strings.TrimSpace(row[8])
 		}
 		if len(row) >= 10 {
-			item.SyncToMilkTea = strings.TrimSpace(row[9])
+			item.Qnos = strings.TrimSpace(row[9])
 		}
 		if len(row) >= 11 {
-			item.KefuLevel = strings.TrimSpace(row[10])
+			item.SyncToMilkTea = strings.TrimSpace(row[10])
+		}
+		if len(row) >= 12 {
+			item.KefuLevel = strings.TrimSpace(row[11])
 		}
 		items = append(items, item)
 	}

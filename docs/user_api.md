@@ -15,6 +15,7 @@
 | username | string | 是 | 用户名 |
 | password | string | 否 | 密码，不传则使用默认密码 |
 | phone | string | 是 | 手机号 |
+| user_id_card | string | 否 | 用户身份证号 |
 | nickname | string | 是 | 姓名 |
 | email | string | 是 | 邮箱 |
 | department_id | uint | 是 | 部门ID |
@@ -32,6 +33,7 @@
 {
   "username": "zhangsan",
   "phone": "13800138001",
+  "user_id_card": "110101199001011234",
   "nickname": "张三",
   "email": "zhangsan@example.com",
   "department_id": 1,
@@ -128,6 +130,7 @@
 | I | 员工组Qnos | 否 | 天润员工组队列编号，多个用英文逗号分隔（同步天润时必填） |
 | J | 是否同步奶茶 | 否 | 是/否/1/0/true/false |
 | K | 客服级别 | 否 | 数字，同步奶茶时必填 |
+| L | 身份证号 | 否 | 15位或18位，填写时校验格式与18位校验位 |
 
 ### 请求示例
 

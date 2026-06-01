@@ -152,6 +152,9 @@ func (r *userRepository) FindAllByParams(ctx context.Context, req dto.UserReques
 	if req.Email != "" {
 		query = query.Where("email LIKE ?", "%"+req.Email+"%")
 	}
+	if req.UserIDCard != "" {
+		query = query.Where("user_id_card = ?", req.UserIDCard)
+	}
 	if req.SeatLevel != "" {
 		query = query.Where("seat_level = ?", req.SeatLevel)
 	}
