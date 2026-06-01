@@ -145,6 +145,12 @@ type TicketDetailByMainIDReq struct {
 	MainID string `form:"mainId"`
 }
 
+// TicketFeedbackContentItem 催单反馈项
+type TicketFeedbackContentItem struct {
+	Content   string `json:"content"`
+	CreatedAt string `json:"createdAt"`
+}
+
 // TicketDetailResp 工单详情响应
 type TicketDetailResp struct {
 	TicketID          uint64               `json:"ticketId"`
@@ -181,6 +187,7 @@ type TicketDetailResp struct {
 	UpdatedAt         string               `json:"updatedAt"`
 	FeedbackList      []TicketFeedbackItem `json:"feedbackList"`
 	FeedbackContent   string               `json:"feedbackContent"`
+	FeedbackContents  []TicketFeedbackContentItem `json:"feedbackContents,omitempty"` // 多条催单内容，仅 Source!=1 且有多条时返回
 }
 
 // TicketFeedbackItem 工单反馈项
@@ -206,6 +213,12 @@ type UpdateTicketReq struct {
 	Category1    string `json:"category1"`
 	Category2    string `json:"category2"`
 	Remark       string `json:"remark"`
+}
+
+// UrgeTicketReq 催单请求
+type UrgeTicketReq struct {
+	TicketID uint64 `json:"ticketId" binding:"required"`
+	Content  string `json:"content" binding:"required"`
 }
 
 // CloseTicketReq 关闭工单请求
@@ -285,4 +298,17 @@ func FormatTime(t *time.Time) string {
 		return ""
 	}
 	return t.Format("2006-01-02 15:04:05")
+}
+
+// EggtartTicketReplyReq eggtart 工单回复请求，调用 milktea 系统
+type EggtartTicketReplyReq struct {
+	TicketID  string `json:"ticketId" binding:"required"`
+	Content   string `json:"content" binding:"required"`
+	AgentName string `json:"agentName"`
+	ReplyTime string `json:"replyTime"`
+}
+
+// EggtartTicketReplyResp eggtart 工单回复响应
+type EggtartTicketReplyResp struct {
+	TicketID string `json:"ticketId"`
 }

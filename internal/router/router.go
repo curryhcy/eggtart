@@ -352,11 +352,13 @@ func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
 		ticket.POST("/unsuspend", ctrl.Unsuspend)
 		ticket.POST("/resume", ctrl.Resume)
 		ticket.POST("/appendFeedback", ctrl.AppendFeedback)
+		ticket.POST("/urge", ctrl.Urge)
 
 		// 分配管理
 		ticket.POST("/assign", ctrl.Assign)
 		ticket.POST("/batchAssign", ctrl.BatchAssign)
 		ticket.POST("/transfer", ctrl.Transfer)
+		ticket.POST("/eggtartReply", ctrl.EggtartTicketReply)
 	}
 }
 

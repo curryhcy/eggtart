@@ -569,3 +569,17 @@ type MarkUserRiskTagResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 }
+
+// EggtartTicketReplyRequest eggtart 工单回复请求（调奶茶系统）
+type EggtartTicketReplyRequest struct {
+	TicketID  string `json:"ticketId"`
+	Content   string `json:"content"`
+	AgentName string `json:"agentName"`
+	ReplyTime string `json:"replyTime"`
+}
+
+// EggtartTicketReplyResponse eggtart 工单回复响应
+type EggtartTicketReplyResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}

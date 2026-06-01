@@ -41,6 +41,7 @@ const (
 	defaultGetInsuranceSignaturePath        = "/api/vip/sms_send_record/kf/get_insurance_signature"
 	defaultMarkUserRiskTagPath              = "/api/api/eggtart/mark_user_risk_tag"
 	defaultLatestUserRiskTagPath            = "/api/api/zhichi/latest_user_risk_tag"
+	defaultEggtartTicketReplyPath           = "/api/api/eggtart/ticket/reply"
 )
 
 // Client 奶茶第三方接口客户端
@@ -688,6 +689,18 @@ func (c *Client) LatestUserRiskTag(ctx context.Context, phone string) (*LatestUs
 		return nil, fmt.Errorf("latest user risk tag failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 
+	return &resp, nil
+}
+
+// EggtartTicketReply 工单回复，调奶茶系统推送微信/飞书。
+func (c *Client) EggtartTicketReply(ctx context.Context, req EggtartTicketReplyRequest) (*EggtartTicketReplyResponse, error) {
+	var resp EggtartTicketReplyResponse
+	if err := c.doPostJSON(ctx, defaultEggtartTicketReplyPath, "", req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("eggtart ticket reply failed: code=%d message=%s", resp.Code, resp.Message)
+	}
 	return &resp, nil
 }
 

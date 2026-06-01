@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"eggtart-backend/pkg/client/milkteaapi"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -40,9 +41,11 @@ type TicketService interface {
 	Unsuspend(ctx context.Context, req dto.UnsuspendTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
 	Resume(ctx context.Context, req dto.ResumeTicketReq, operator string, operatorID uint64) error
 	AppendFeedback(ctx context.Context, req dto.AppendFeedbackReq, operator string, operatorID uint64) error
+	Urge(ctx context.Context, req dto.UrgeTicketReq, operator string, operatorID uint64) error
 	Assign(ctx context.Context, req dto.AssignTicketReq, operator string, operatorID uint64) error
 	BatchAssign(ctx context.Context, req dto.BatchAssignTicketReq, operator string, operatorID uint64) (*dto.BatchAssignTicketResp, error)
 	Transfer(ctx context.Context, req dto.TransferTicketReq, operator string, operatorID uint64) error
+	EggtartTicketReply(ctx context.Context, req dto.EggtartTicketReplyReq) (*dto.EggtartTicketReplyResp, error)
 }
 
 // ticketService 工单服务实现
@@ -1165,63 +1168,7 @@ func (s *ticketService) DetailByMainID(ctx context.Context, req dto.TicketDetail
 
 // buildTicketDetail 组装工单详情响应
 func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Ticket) (*dto.TicketDetailResp, error) {
-	// 查询反馈内容
-	var feedbackList []dto.TicketFeedbackItem
-	var feedbackContent string
-	if ticket.Source == model.TicketSourceFirstLine {
-		feedbacks, err := s.feedbackFirstLineRepo.ListByTicketID(ctx, uint64(ticket.ID))
-		if err == nil {
-			for _, f := range feedbacks {
-				relatedPolicys := []string{}
-				if f.RelatedPolicy != "" {
-					relatedPolicys = strings.Split(f.RelatedPolicy, ",")
-				}
-
-				// 根据 MainID 查询服务总结信息
-				remark := ""
-				serviceTemplateName := ""
-				if f.MainID != "" {
-					summary, err := s.summaryRepo.FindLatestByMainID(ctx, f.MainID)
-					if err == nil && summary != nil {
-						// 使用服务总结表中的备注
-						if summary.Remark != "" {
-							remark = summary.Remark
-						}
-						// 查询模板名称
-						if summary.TemplateID != "" {
-							template, err := s.templateRepo.FindByTemplateID(ctx, summary.TemplateID)
-							if err == nil && template != nil {
-								serviceTemplateName = template.TemplateName
-							}
-						}
-					}
-				}
-
-				feedbackList = append(feedbackList, dto.TicketFeedbackItem{
-					FeedbackID:          uint64(f.ID),
-					MainID:              f.MainID,
-					CallTime:            dto.FormatTime(f.CallTime),
-					CallPhone:           f.CallPhone,
-					UpgradeReason:       f.UpgradeReason,
-					RelatedPolicy:       relatedPolicys,
-					Remark:              remark,
-					ServiceTemplateName: serviceTemplateName,
-					SeatName:            f.SeatName,
-					CreatedBy:           strconv.Itoa(int(f.CreatedBy)),
-					CreatedAt:           dto.FormatTime(&f.CreatedAt),
-				})
-			}
-		}
-	} else {
-		feedbacks, err := s.feedbackTextRepo.ListByTicketID(ctx, uint64(ticket.ID))
-		if err == nil && len(feedbacks) > 0 {
-			for _, f := range feedbacks {
-				feedbackContent += f.Content + "\n"
-			}
-		}
-	}
-
-	// 获取分类label
+	feedbackList, feedbackContent, feedbackContents := s.buildFeedback(ctx, ticket)
 	label1, label2 := s.getCategoryLabels(ctx, ticket.Category1, ticket.Category2)
 
 	return &dto.TicketDetailResp{
@@ -1258,7 +1205,101 @@ func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Tic
 		UpdatedAt:         dto.FormatTime(&ticket.UpdatedAt),
 		FeedbackList:      feedbackList,
 		FeedbackContent:   feedbackContent,
+		FeedbackContents:  feedbackContents,
 	}, nil
+}
+
+// buildFeedback 根据工单来源查询反馈内容。
+// 一线升级：返回 feedbackList，feedbackContent/feedbackContents 为空。
+// 其他来源：返回 feedbackContent（单条）或 feedbackContents（多条）。
+func (s *ticketService) buildFeedback(ctx context.Context, ticket *model.Ticket) ([]dto.TicketFeedbackItem, string, []dto.TicketFeedbackContentItem) {
+	if ticket.Source == model.TicketSourceFirstLine {
+		return s.buildFirstLineFeedback(ctx, uint64(ticket.ID)), "", nil
+	}
+	fb, fcs := s.buildTextFeedback(ctx, uint64(ticket.ID))
+	return nil, fb, fcs
+}
+
+// buildFirstLineFeedback 构建一线升级反馈列表。
+func (s *ticketService) buildFirstLineFeedback(ctx context.Context, ticketID uint64) []dto.TicketFeedbackItem {
+	feedbacks, err := s.feedbackFirstLineRepo.ListByTicketID(ctx, ticketID)
+	if err != nil {
+		return nil
+	}
+
+	result := make([]dto.TicketFeedbackItem, 0, len(feedbacks))
+	for _, f := range feedbacks {
+		result = append(result, s.buildFirstLineFeedbackItem(ctx, f))
+	}
+	return result
+}
+
+// buildFirstLineFeedbackItem 构建单条一线升级反馈。
+func (s *ticketService) buildFirstLineFeedbackItem(ctx context.Context, f *model.TicketFeedbackFirstLine) dto.TicketFeedbackItem {
+	var relatedPolicys []string
+	if f.RelatedPolicy != "" {
+		relatedPolicys = strings.Split(f.RelatedPolicy, ",")
+	}
+
+	remark, serviceTemplateName := s.querySummaryInfo(ctx, f.MainID)
+
+	return dto.TicketFeedbackItem{
+		FeedbackID:          uint64(f.ID),
+		MainID:              f.MainID,
+		CallTime:            dto.FormatTime(f.CallTime),
+		CallPhone:           f.CallPhone,
+		UpgradeReason:       f.UpgradeReason,
+		RelatedPolicy:       relatedPolicys,
+		Remark:              remark,
+		ServiceTemplateName: serviceTemplateName,
+		SeatName:            f.SeatName,
+		CreatedBy:           strconv.Itoa(int(f.CreatedBy)),
+		CreatedAt:           dto.FormatTime(&f.CreatedAt),
+	}
+}
+
+// querySummaryInfo 根据 MainID 查询服务总结备注和模板名称。
+func (s *ticketService) querySummaryInfo(ctx context.Context, mainID string) (string, string) {
+	if mainID == "" {
+		return "", ""
+	}
+
+	summary, err := s.summaryRepo.FindLatestByMainID(ctx, mainID)
+	if err != nil || summary == nil {
+		return "", ""
+	}
+
+	remark := summary.Remark
+	serviceTemplateName := ""
+	if summary.TemplateID != "" {
+		template, err := s.templateRepo.FindByTemplateID(ctx, summary.TemplateID)
+		if err == nil && template != nil {
+			serviceTemplateName = template.TemplateName
+		}
+	}
+	return remark, serviceTemplateName
+}
+
+// buildTextFeedback 构建其他来源反馈内容。
+// 一条时返回 feedbackContent，多条时返回 feedbackContents 数组。
+func (s *ticketService) buildTextFeedback(ctx context.Context, ticketID uint64) (string, []dto.TicketFeedbackContentItem) {
+	feedbacks, err := s.feedbackTextRepo.ListByTicketID(ctx, ticketID)
+	if err != nil || len(feedbacks) == 0 {
+		return "", nil
+	}
+
+	contents := make([]dto.TicketFeedbackContentItem, 0, len(feedbacks))
+	for _, f := range feedbacks {
+		contents = append(contents, dto.TicketFeedbackContentItem{
+			Content:   f.Content,
+			CreatedAt: dto.FormatTime(&f.CreatedAt),
+		})
+	}
+
+	if len(contents) == 1 {
+		return contents[0].Content, nil
+	}
+	return "", contents
 }
 
 // getCreateTypeName 获取创建方式名称
@@ -1474,6 +1515,36 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 	return nil
 }
 
+// Urge 催单：在 TicketFeedbackText 中新增一条反馈内容
+func (s *ticketService) Urge(ctx context.Context, req dto.UrgeTicketReq, operator string, operatorID uint64) error {
+	s.initRepos()
+
+	ticket, err := s.ticketRepo.FindByID(ctx, req.TicketID)
+	if err != nil {
+		return err
+	}
+
+	if ticket.IsClosed() {
+		return errors.New("已关闭工单不能催单")
+	}
+
+	feedback := &model.TicketFeedbackText{
+		AuditModel: model.AuditModel{
+			CreatedBy: uint(operatorID),
+			UpdatedBy: uint(operatorID),
+		},
+		TicketID: uint64(ticket.ID),
+		Content:  req.Content,
+	}
+	if err := s.feedbackTextRepo.Create(ctx, feedback); err != nil {
+		return err
+	}
+
+	// 操作日志通过GORM钩子自动记录
+
+	return nil
+}
+
 // Assign 分配工单
 func (s *ticketService) Assign(ctx context.Context, req dto.AssignTicketReq, operator string, operatorID uint64) error {
 	s.initRepos()
@@ -1576,6 +1647,24 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 	// 操作日志通过 GORM 钩子自动记录
 
 	return nil
+}
+
+// EggtartTicketReply 工单回复，调用 milktea 系统推送微信/飞书。
+func (s *ticketService) EggtartTicketReply(ctx context.Context, req dto.EggtartTicketReplyReq) (*dto.EggtartTicketReplyResp, error) {
+	client := milkteaapi.NewClient("", nil)
+	_, err := client.EggtartTicketReply(ctx, milkteaapi.EggtartTicketReplyRequest{
+		TicketID:  req.TicketID,
+		Content:   req.Content,
+		AgentName: req.AgentName,
+		ReplyTime: req.ReplyTime,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("eggtart ticket reply to milktea failed: %w", err)
+	}
+
+	return &dto.EggtartTicketReplyResp{
+		TicketID: req.TicketID,
+	}, nil
 }
 
 // GenerateTicketRecordNo 生成工单记录编号

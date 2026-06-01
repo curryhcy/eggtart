@@ -32,6 +32,12 @@ const (
 	TicketSourceSystem TicketSource = 2
 	// TicketSourceManual 手动创建
 	TicketSourceManual TicketSource = 3
+	// TicketSourceRefunder 调单
+	TicketSourceRefunder TicketSource = 4
+	// TicketSourceRobot 机器人
+	TicketSourceRobot TicketSource = 5
+	// TicketSourceRefundException 退款异常
+	TicketSourceRefundException TicketSource = 6
 )
 
 // TicketCreateType 工单创建方式
@@ -167,6 +173,12 @@ func (s TicketSource) GetSourceName() string {
 		return "系统自动创建"
 	case TicketSourceManual:
 		return "手动创建"
+	case TicketSourceRefunder:
+		return "调单"
+	case TicketSourceRobot:
+		return "机器人"
+	case TicketSourceRefundException:
+		return "退款异常"
 	default:
 		return StringUnknown
 	}

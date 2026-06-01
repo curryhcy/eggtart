@@ -312,6 +312,28 @@ func (c *TicketController) AppendFeedback(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
+// Urge 催单
+func (c *TicketController) Urge(ctx *gin.Context) {
+	var req dto.UrgeTicketReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+
+	operator := ctx.GetString("username")
+	operatorID := uint64(ctx.GetUint("user_id"))
+
+	logCtx := c.buildLogContext(ctx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
+
+	if err := c.ticketService.Urge(contextWithLog, req, operator, operatorID); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
 // Assign 分配工单
 func (c *TicketController) Assign(ctx *gin.Context) {
 	var req dto.AssignTicketReq
@@ -380,4 +402,21 @@ func (c *TicketController) Transfer(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+// EggtartTicketReply eggtart 工单回复，调用 milktea 系统推送微信/飞书。
+func (c *TicketController) EggtartTicketReply(ctx *gin.Context) {
+	var req dto.EggtartTicketReplyReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+
+	resp, err := c.ticketService.EggtartTicketReply(ctx.Request.Context(), req)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
