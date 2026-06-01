@@ -1660,7 +1660,7 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 func (s *ticketService) EggtartTicketReply(ctx context.Context, req dto.EggtartTicketReplyReq) (*dto.EggtartTicketReplyResp, error) {
 	client := milkteaapi.NewClient("", nil)
 	_, err := client.EggtartTicketReply(ctx, milkteaapi.EggtartTicketReplyRequest{
-		TicketID:  req.TicketID,
+		TicketID:  strconv.FormatInt(req.TicketID, 10),
 		Content:   req.Content,
 		AgentName: req.AgentName,
 		ReplyTime: req.ReplyTime,

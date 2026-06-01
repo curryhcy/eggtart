@@ -153,40 +153,40 @@ type TicketFeedbackContentItem struct {
 
 // TicketDetailResp 工单详情响应
 type TicketDetailResp struct {
-	TicketID          uint64               `json:"ticketId"`
-	TicketNo          string               `json:"ticketNo"`
-	BusinessType      string               `json:"businessType"`
-	Source            int                  `json:"source"`
-	SourceName        string               `json:"sourceName"`
-	CreateType        int                  `json:"createType"`
-	CreateTypeName    string               `json:"createTypeName"`
-	Status            int                  `json:"status"`
-	StatusName        string               `json:"statusName"`
-	ComplaintTime     string               `json:"complaintTime"`
-	ComplaintPhone    string               `json:"complaintPhone"`
-	PolicyholderPhone string               `json:"policyholderPhone"`
-	PolicyholderName  string               `json:"policyholderName"`
-	Category1         string               `json:"category1"`
-	CategoryLabel1    string               `json:"categoryLabel1"`
-	Category2         string               `json:"category2"`
-	CategoryLabel2    string               `json:"categoryLabel2"`
-	AssigneeID        uint64               `json:"assigneeId"`
-	AssigneeName      string               `json:"assigneeName"`
-	SuspendType       int                  `json:"suspendType,omitempty"`
-	SuspendTypeName   string               `json:"suspendTypeName,omitempty"`
-	SuspendReason     string               `json:"suspendReason,omitempty"`
-	SuspendTime       string               `json:"suspendTime,omitempty"`
-	ResumeTime        string               `json:"resumeTime,omitempty"`
-	CloseReason       string               `json:"closeReason,omitempty"`
-	CloseTime         string               `json:"closeTime,omitempty"`
-	Satisfaction      int                  `json:"satisfaction,omitempty"`
-	Remark            string               `json:"remark"`
-	CreatedBy         string               `json:"createdBy"`
-	CreatorID         uint64               `json:"creatorId"`
-	CreatedAt         string               `json:"createdAt"`
-	UpdatedAt         string               `json:"updatedAt"`
-	FeedbackList      []TicketFeedbackItem `json:"feedbackList"`
-	FeedbackContent   string               `json:"feedbackContent"`
+	TicketID          uint64                      `json:"ticketId"`
+	TicketNo          string                      `json:"ticketNo"`
+	BusinessType      string                      `json:"businessType"`
+	Source            int                         `json:"source"`
+	SourceName        string                      `json:"sourceName"`
+	CreateType        int                         `json:"createType"`
+	CreateTypeName    string                      `json:"createTypeName"`
+	Status            int                         `json:"status"`
+	StatusName        string                      `json:"statusName"`
+	ComplaintTime     string                      `json:"complaintTime"`
+	ComplaintPhone    string                      `json:"complaintPhone"`
+	PolicyholderPhone string                      `json:"policyholderPhone"`
+	PolicyholderName  string                      `json:"policyholderName"`
+	Category1         string                      `json:"category1"`
+	CategoryLabel1    string                      `json:"categoryLabel1"`
+	Category2         string                      `json:"category2"`
+	CategoryLabel2    string                      `json:"categoryLabel2"`
+	AssigneeID        uint64                      `json:"assigneeId"`
+	AssigneeName      string                      `json:"assigneeName"`
+	SuspendType       int                         `json:"suspendType,omitempty"`
+	SuspendTypeName   string                      `json:"suspendTypeName,omitempty"`
+	SuspendReason     string                      `json:"suspendReason,omitempty"`
+	SuspendTime       string                      `json:"suspendTime,omitempty"`
+	ResumeTime        string                      `json:"resumeTime,omitempty"`
+	CloseReason       string                      `json:"closeReason,omitempty"`
+	CloseTime         string                      `json:"closeTime,omitempty"`
+	Satisfaction      int                         `json:"satisfaction,omitempty"`
+	Remark            string                      `json:"remark"`
+	CreatedBy         string                      `json:"createdBy"`
+	CreatorID         uint64                      `json:"creatorId"`
+	CreatedAt         string                      `json:"createdAt"`
+	UpdatedAt         string                      `json:"updatedAt"`
+	FeedbackList      []TicketFeedbackItem        `json:"feedbackList"`
+	FeedbackContent   string                      `json:"feedbackContent"`
 	FeedbackContents  []TicketFeedbackContentItem `json:"feedbackContents,omitempty"` // 多条催单内容，仅 Source!=1 且有多条时返回
 }
 
@@ -302,7 +302,7 @@ func FormatTime(t *time.Time) string {
 
 // EggtartTicketReplyReq eggtart 工单回复请求，调用 milktea 系统
 type EggtartTicketReplyReq struct {
-	TicketID  string `json:"ticketId" binding:"required"`
+	TicketID  int64  `json:"ticketId" binding:"required"`
 	Content   string `json:"content" binding:"required"`
 	AgentName string `json:"agentName"`
 	ReplyTime string `json:"replyTime"`
@@ -310,5 +310,5 @@ type EggtartTicketReplyReq struct {
 
 // EggtartTicketReplyResp eggtart 工单回复响应
 type EggtartTicketReplyResp struct {
-	TicketID string `json:"ticketId"`
+	TicketID int64 `json:"ticketId"`
 }
