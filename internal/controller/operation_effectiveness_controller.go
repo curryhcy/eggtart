@@ -92,6 +92,36 @@ func (c *OperationEffectivenessController) GetRanking(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetRankingV2 POST /api/v1/operationEffectiveness/v2/rankings
+// 基于新表查询 day/week/month 排行。
+func (c *OperationEffectivenessController) GetRankingV2(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.OperationEffectivenessRankingRequest
+	if err := bindOptionalJSON(ctx, &req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	resp, err := c.service.GetRankingV2(ctx, claims, req)
+	if err != nil {
+		logger.Errorf(ctx, "GetRankingV2 service failed: %v", err)
+		if isOperationEffectivenessBadRequest(err) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+			return
+		}
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询排行失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetUserCaliberMetrics POST /api/v1/operationEffectiveness/userCaliberMetrics
 // 查询当前登录用户各项口径数据。
 func (c *OperationEffectivenessController) GetUserCaliberMetrics(ctx *gin.Context) {
@@ -116,6 +146,56 @@ func (c *OperationEffectivenessController) GetUserCaliberMetrics(ctx *gin.Contex
 			return
 		}
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询用户口径数据失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetUserCaliberMetricsV2 POST /api/v1/operationEffectiveness/v2/userCaliberMetrics
+// 查询新表口径卡片（挽单效率、反水率）。
+func (c *OperationEffectivenessController) GetUserCaliberMetricsV2(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.OperationEffectivenessUserCaliberRequest
+	if err := bindOptionalJSON(ctx, &req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	resp, err := c.service.GetUserCaliberMetricsV2(ctx, claims, req)
+	if err != nil {
+		logger.Errorf(ctx, "GetUserCaliberMetricsV2 service failed: %v", err)
+		if isOperationEffectivenessBadRequest(err) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+			return
+		}
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询用户口径数据失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetTodayV2 POST /api/v1/operationEffectiveness/v2/today
+// 查询新表当天运营效能数据。
+func (c *OperationEffectivenessController) GetTodayV2(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	resp, err := c.service.GetTodayV2(ctx, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetTodayV2 service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询坐席运营数据失败"))
 		return
 	}
 

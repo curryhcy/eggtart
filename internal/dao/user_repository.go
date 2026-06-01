@@ -24,6 +24,7 @@ type UserRepository interface {
 	CountByDepartmentIDs(ctx context.Context, departmentIDs []uint) (int64, error)
 	FindByUsername(ctx context.Context, username string) (*model.User, error)
 	FindByEmail(ctx context.Context, email string) (*model.User, error)
+	FindByEmails(ctx context.Context, emails []string) ([]model.User, error)
 	FindByUsernames(ctx context.Context, usernames []string) ([]model.User, error)
 	FindByCnos(ctx context.Context, cnos []string) ([]model.User, error)
 	Create(ctx context.Context, user *model.User) error
@@ -101,6 +102,16 @@ func (r *userRepository) FindByEmail(ctx context.Context, email string) (*model.
 		return nil, err
 	}
 	return &user, nil
+}
+
+// FindByEmails 根据邮箱列表批量查找用户（未删除）
+func (r *userRepository) FindByEmails(ctx context.Context, emails []string) ([]model.User, error) {
+	var users []model.User
+	if len(emails) == 0 {
+		return users, nil
+	}
+	err := r.db.WithContext(ctx).Where("email IN ? AND is_deleted = ?", emails, 0).Find(&users).Error
+	return users, err
 }
 
 // FindByUsernames 根据用户名列表批量查找用户（未删除）

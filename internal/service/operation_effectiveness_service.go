@@ -23,8 +23,11 @@ import (
 
 type OperationEffectivenessService interface {
 	GetToday(*gin.Context, *utils.Claims) (*dto.OperationEffectivenessTodayResponse, error)
+	GetTodayV2(*gin.Context, *utils.Claims) (*dto.OperationEffectivenessTodayResponse, error)
 	GetRanking(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
+	GetRankingV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
 	GetUserCaliberMetrics(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
+	GetUserCaliberMetricsV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
 }
 
 type operationEffectivenessService struct {
@@ -174,6 +177,56 @@ func (s *operationEffectivenessService) GetToday(ctx *gin.Context, claims *utils
 	}, nil
 }
 
+// GetTodayV2 使用新表 ads_customer_operation_incall_complaint_user 查询当天数据。
+// 其中金额口径取 remain_amount，并映射到 totalSavedAmount / dailyTotalSavedAmount。
+func (s *operationEffectivenessService) GetTodayV2(ctx *gin.Context, claims *utils.Claims) (*dto.OperationEffectivenessTodayResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	email, err := s.resolveTargetEmail(requestCtx, claims, "")
+	if err != nil {
+		logger.Errorf(ctx, "GetTodayV2 解析目标邮箱失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Now().In(loc)
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	end := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, loc)
+
+	rows, err := s.getDorisRepo().FindComplaintUserByEmailAndOperateRange(requestCtx, email, start, end)
+	if err != nil {
+		logger.Errorf(ctx, "GetTodayV2 查询Doris失败: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	list := make([]dto.OperationEffectivenessTodayItem, 0, len(rows))
+	for _, r := range rows {
+		savedAmount := roundTo2(r.RemainAmount)
+		list = append(list, dto.OperationEffectivenessTodayItem{
+			StartDT:               r.OperateDT.Format("2006-01-02 15:04:05"),
+			Name:                  r.UserName,
+			AgentEmail:            r.UserEmail,
+			AgentName:             r.UserName,
+			TotalOpedAmount:       roundTo2(r.OperateAmount),
+			TotalSavedAmount:      savedAmount,
+			DailyTotalSavedAmount: savedAmount,
+			InboundCnt:            r.CallNum,
+		})
+	}
+
+	return &dto.OperationEffectivenessTodayResponse{
+		List:  list,
+		Total: len(list),
+	}, nil
+}
+
 //nolint:all
 func (s *operationEffectivenessService) GetRanking(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error) {
 	if claims == nil {
@@ -234,7 +287,6 @@ func (s *operationEffectivenessService) GetRanking(ctx *gin.Context, claims *uti
 		rows = res
 		return nil
 	})
-
 	g.Go(func() error {
 		res, e := s.getDorisRepo().FindMyRankByStartRange(requestCtx, start, end, rankType, email)
 		if e != nil {
@@ -273,7 +325,6 @@ func (s *operationEffectivenessService) GetRanking(ctx *gin.Context, claims *uti
 		if r.TotalSavedAmount <= 0 {
 			continue
 		}
-
 		list = append(list, dto.OperationEffectivenessRankingItem{
 			Rank:             int64(i + 1),
 			Name:             r.Name,
@@ -290,6 +341,185 @@ func (s *operationEffectivenessService) GetRanking(ctx *gin.Context, claims *uti
 		Total:    len(list),
 		MyRank:   myRank,
 	}, nil
+}
+
+// GetRankingV2 使用新表 ads_customer_operation_incall_complaint_user 的 remain_amount/call_num 排行。
+// 前端入参不变，支持 today/week/month。
+func (s *operationEffectivenessService) GetRankingV2(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	rankType := strings.ToLower(strings.TrimSpace(req.RankType))
+	if rankType == "" {
+		rankType = "today"
+	}
+	if rankType != "today" && rankType != "week" && rankType != "month" {
+		return nil, errors.New("rankType 仅支持 today/week/month")
+	}
+	logger.Infof(ctx, "GetRankingV2 start: user_id=%d rankType=%s", claims.UserID, rankType)
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	email, err := s.resolveTargetEmail(requestCtx, claims, "")
+	if err != nil {
+		logger.Errorf(ctx, "GetRankingV2 解析目标邮箱失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+	logger.Infof(ctx, "GetRankingV2 resolved email: user_id=%d email=%s", claims.UserID, email)
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Now().In(loc)
+	startDate, endDateExclusive := complaintRankingDateWindow(now, rankType)
+	logger.Infof(ctx, "GetRankingV2 query window: rankType=%s startDate=%s endDateExclusive=%s", rankType, startDate, endDateExclusive)
+
+	var (
+		rows  []dao.OperationEffectivenessComplaintRankRow
+		myRow *dao.OperationEffectivenessMyRankRow
+	)
+
+	var g errgroup.Group
+	g.Go(func() error {
+		res, e := s.getDorisRepo().FindComplaintUserTopRankByOperateDate(requestCtx, startDate, endDateExclusive, 10)
+		if e != nil {
+			return e
+		}
+		rows = res
+		return nil
+	})
+	g.Go(func() error {
+		res, e := s.getDorisRepo().FindComplaintUserMyRankByOperateDate(requestCtx, startDate, endDateExclusive, email)
+		if e != nil {
+			return e
+		}
+		myRow = res
+		return nil
+	})
+
+	if err = g.Wait(); err != nil {
+		logger.Errorf(ctx, "GetRankingV2 并发查询失败: rankType=%s email=%s err=%v", rankType, email, err)
+		return nil, err
+	}
+	logger.Infof(ctx, "GetRankingV2 query done: rankType=%s email=%s top_rows=%d has_my_rank=%t", rankType, email, len(rows), myRow != nil)
+
+	myRank := dto.OperationEffectivenessMyRank{}
+	if myRow != nil {
+		isBottom20 := false
+		if myRow.Total > 0 && myRow.Rank > 0 {
+			threshold := myRow.Total - 20 + 1
+			if threshold < 1 {
+				threshold = 1
+			}
+			isBottom20 = myRow.Rank >= threshold
+		}
+		myRank = dto.OperationEffectivenessMyRank{
+			Rank:        myRow.Rank,
+			Total:       myRow.Total,
+			SavedAmount: myRow.SavedAmount,
+			InboundCnt:  myRow.InboundCnt,
+			IsBottom20:  isBottom20,
+		}
+	}
+
+	// 批量查询用户信息用于填充展示名：Name=nickname, AgentName=username。
+	emailSet := make(map[string]struct{}, len(rows))
+	emails := make([]string, 0, len(rows))
+	for _, r := range rows {
+		e := strings.TrimSpace(r.UserEmail)
+		if e == "" {
+			continue
+		}
+		if _, ok := emailSet[e]; ok {
+			continue
+		}
+		emailSet[e] = struct{}{}
+		emails = append(emails, e)
+	}
+
+	type rankingDisplayName struct {
+		nickname string
+		username string
+	}
+	nameByEmail := make(map[string]rankingDisplayName, len(emails))
+	if len(emails) > 0 {
+		users, userErr := GetUserService().FindByEmails(requestCtx, emails)
+		if userErr != nil {
+			logger.Errorf(ctx, "GetRankingV2 批量查询用户失败: emails=%d err=%v", len(emails), userErr)
+		} else {
+			for _, u := range users {
+				e := strings.TrimSpace(u.Email)
+				if e == "" {
+					continue
+				}
+				nameByEmail[e] = rankingDisplayName{
+					nickname: strings.TrimSpace(u.Nickname),
+					username: strings.TrimSpace(u.Username),
+				}
+			}
+		}
+	}
+
+	list := make([]dto.OperationEffectivenessRankingItem, 0, 20)
+	for i, r := range rows {
+		if r.RemainAmount <= 0 {
+			continue
+		}
+
+		displayEmail := strings.TrimSpace(r.UserEmail)
+		displayName := displayEmail
+		agentName := displayEmail
+		if profile, ok := nameByEmail[displayEmail]; ok {
+			if profile.nickname != "" {
+				displayName = profile.nickname
+			}
+			if profile.username != "" {
+				agentName = profile.username
+			}
+		}
+
+		list = append(list, dto.OperationEffectivenessRankingItem{
+			Rank:             int64(i + 1),
+			Name:             displayName,
+			AgentName:        agentName,
+			AgentEmail:       r.UserEmail,
+			TotalSavedAmount: r.RemainAmount,
+			InboundCnt:       r.CallNum,
+		})
+	}
+
+	return &dto.OperationEffectivenessRankingResponse{
+		RankType: rankType,
+		List:     list,
+		Total:    len(list),
+		MyRank:   myRank,
+	}, nil
+}
+
+func complaintRankingDateWindow(now time.Time, rankType string) (string, string) {
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	tomorrow := today.AddDate(0, 0, 1)
+
+	var start time.Time
+	var endExclusive time.Time
+	switch rankType {
+	case "today":
+		start = today
+		endExclusive = tomorrow
+	case "week":
+		// Current week (Monday to today).
+		daysFromMonday := (int(today.Weekday()) + 6) % 7
+		start = today.AddDate(0, 0, -daysFromMonday)
+		endExclusive = tomorrow
+	default:
+		// Current month (month start to today).
+		start = time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, today.Location())
+		endExclusive = tomorrow
+	}
+
+	return start.Format("2006-01-02"), endExclusive.Format("2006-01-02")
 }
 
 func roundTo2(v float64) float64 {
@@ -820,6 +1050,375 @@ func (s *operationEffectivenessService) GetUserCaliberMetrics(ctx *gin.Context, 
 	})
 
 	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+
+	return resp, nil
+}
+
+func (s *operationEffectivenessService) buildComplaintPercentMetricCard(
+	requestCtx context.Context,
+	userEmail, todayStartDate, todayEndDateExclusive, compareStartDate, compareEndDateExclusive, metricType string,
+) (dto.OperationEffectivenessPercentMetric, error) {
+	var (
+		currentValue float64
+		compareValue float64
+		totalRank    *dao.OperationEffectivenessMetricRankRow
+		deptRank     *dao.OperationEffectivenessMetricRankRow
+	)
+
+	var g errgroup.Group
+	g.Go(func() error {
+		value, err := s.getDorisRepo().FindComplaintUserMetricByOperateDate(requestCtx, todayStartDate, todayEndDateExclusive, metricType, userEmail)
+		if err != nil {
+			return err
+		}
+		currentValue = value
+		return nil
+	})
+	g.Go(func() error {
+		value, err := s.getDorisRepo().FindComplaintUserMetricByOperateDate(requestCtx, compareStartDate, compareEndDateExclusive, metricType, userEmail)
+		if err != nil {
+			return err
+		}
+		compareValue = value
+		return nil
+	})
+	g.Go(func() error {
+		row, err := s.getDorisRepo().FindComplaintUserMetricRankByOperateDate(requestCtx, todayStartDate, todayEndDateExclusive, metricType, userEmail)
+		if err != nil {
+			return err
+		}
+		totalRank = row
+		return nil
+	})
+	g.Go(func() error {
+		row, err := s.getDorisRepo().FindComplaintUserMetricRankByOperateDateInDepartment(requestCtx, todayStartDate, todayEndDateExclusive, metricType, userEmail)
+		if err != nil {
+			return err
+		}
+		deptRank = row
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		return dto.OperationEffectivenessPercentMetric{}, err
+	}
+
+	totalRankNo, totalCount := metricRanks(totalRank)
+	deptRankNo, deptTotalCount := metricRanks(deptRank)
+	return buildPercentMetricCard(currentValue, compareValue, totalRankNo, totalCount, deptRankNo, deptTotalCount), nil
+}
+
+func (s *operationEffectivenessService) buildComplaintMetricCard(
+	requestCtx context.Context,
+	userEmail, todayStartDate, todayEndDateExclusive, compareStartDate, compareEndDateExclusive, metricType string,
+	valueRound int,
+) (dto.OperationEffectivenessCaliberMetric, error) {
+	var (
+		currentValue float64
+		compareValue float64
+		totalRank    *dao.OperationEffectivenessMetricRankRow
+		deptRank     *dao.OperationEffectivenessMetricRankRow
+	)
+
+	var g errgroup.Group
+	g.Go(func() error {
+		value, err := s.getDorisRepo().FindComplaintUserMetricByOperateDate(requestCtx, todayStartDate, todayEndDateExclusive, metricType, userEmail)
+		if err != nil {
+			return err
+		}
+		currentValue = value
+		return nil
+	})
+	g.Go(func() error {
+		value, err := s.getDorisRepo().FindComplaintUserMetricByOperateDate(requestCtx, compareStartDate, compareEndDateExclusive, metricType, userEmail)
+		if err != nil {
+			return err
+		}
+		compareValue = value
+		return nil
+	})
+	g.Go(func() error {
+		row, err := s.getDorisRepo().FindComplaintUserMetricRankByOperateDate(requestCtx, todayStartDate, todayEndDateExclusive, metricType, userEmail)
+		if err != nil {
+			return err
+		}
+		totalRank = row
+		return nil
+	})
+	g.Go(func() error {
+		row, err := s.getDorisRepo().FindComplaintUserMetricRankByOperateDateInDepartment(requestCtx, todayStartDate, todayEndDateExclusive, metricType, userEmail)
+		if err != nil {
+			return err
+		}
+		deptRank = row
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		return dto.OperationEffectivenessCaliberMetric{}, err
+	}
+
+	totalRankNo, totalCount := metricRanks(totalRank)
+	deptRankNo, deptTotalCount := metricRanks(deptRank)
+	card := buildMetricCard(currentValue, compareValue, totalRankNo, totalCount, true, valueRound)
+	card.DepartmentRank = deptRankNo
+	card.DepartmentTotalCount = deptTotalCount
+	return card, nil
+}
+
+func complaintSavedAmountWindows(now time.Time) (
+	todayStartDate, todayEndDateExclusive,
+	yesterdayStartDate, yesterdayEndDateExclusive,
+	weekStartDate, weekEndDateExclusive,
+	lastWeekStartDate, lastWeekEndDateExclusive,
+	monthStartDate, monthEndDateExclusive,
+	lastMonthStartDate, lastMonthEndDateExclusive string,
+) {
+	loc := now.Location()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	tomorrow := today.AddDate(0, 0, 1)
+
+	todayStartDate = today.Format("2006-01-02")
+	todayEndDateExclusive = tomorrow.Format("2006-01-02")
+	yesterdayStartDate = today.AddDate(0, 0, -1).Format("2006-01-02")
+	yesterdayEndDateExclusive = todayStartDate
+
+	daysFromMonday := (int(today.Weekday()) + 6) % 7
+	thisMonday := today.AddDate(0, 0, -daysFromMonday)
+	weekStartDate = thisMonday.Format("2006-01-02")
+	weekEndDateExclusive = todayEndDateExclusive
+	lastWeekStartDate = thisMonday.AddDate(0, 0, -7).Format("2006-01-02")
+	lastWeekEndDateExclusive = weekStartDate
+
+	thisMonthStart := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, loc)
+	monthStartDate = thisMonthStart.Format("2006-01-02")
+	monthEndDateExclusive = todayEndDateExclusive
+	lastMonthStartDate = thisMonthStart.AddDate(0, -1, 0).Format("2006-01-02")
+	lastMonthEndDateExclusive = monthStartDate
+
+	return
+}
+
+func (s *operationEffectivenessService) buildComplaintSavedAmountMetrics(
+	requestCtx context.Context,
+	userEmail string,
+	todayStartDate, todayEndDateExclusive,
+	yesterdayStartDate, yesterdayEndDateExclusive,
+	weekStartDate, weekEndDateExclusive,
+	lastWeekStartDate, lastWeekEndDateExclusive,
+	monthStartDate, monthEndDateExclusive,
+	lastMonthStartDate, lastMonthEndDateExclusive string,
+) (dto.OperationEffectivenessSavedAmountMetrics, error) {
+	metrics := dto.OperationEffectivenessSavedAmountMetrics{}
+
+	var g errgroup.Group
+	g.Go(func() error {
+		card, err := s.buildComplaintMetricCard(
+			requestCtx,
+			userEmail,
+			todayStartDate,
+			todayEndDateExclusive,
+			yesterdayStartDate,
+			yesterdayEndDateExclusive,
+			"saved_amount",
+			2,
+		)
+		if err != nil {
+			return err
+		}
+		metrics.Today = card
+		return nil
+	})
+
+	g.Go(func() error {
+		card, err := s.buildComplaintMetricCard(
+			requestCtx,
+			userEmail,
+			weekStartDate,
+			weekEndDateExclusive,
+			lastWeekStartDate,
+			lastWeekEndDateExclusive,
+			"saved_amount",
+			2,
+		)
+		if err != nil {
+			return err
+		}
+		metrics.Week = card
+		return nil
+	})
+
+	g.Go(func() error {
+		card, err := s.buildComplaintMetricCard(
+			requestCtx,
+			userEmail,
+			monthStartDate,
+			monthEndDateExclusive,
+			lastMonthStartDate,
+			lastMonthEndDateExclusive,
+			"saved_amount",
+			2,
+		)
+		if err != nil {
+			return err
+		}
+		metrics.Month = card
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		return dto.OperationEffectivenessSavedAmountMetrics{}, err
+	}
+
+	return metrics, nil
+}
+
+// GetUserCaliberMetricsV2 基于 ads_customer_operation_incall_complaint_user 计算用户口径卡片。
+// 当前包含挽单效率与反水率两张卡片：今日对比昨日（环比），并返回部门排名与总排名。
+func (s *operationEffectivenessService) GetUserCaliberMetricsV2(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	email, err := s.resolveTargetEmail(requestCtx, claims, req.Email)
+	if err != nil {
+		logger.Errorf(ctx, "GetUserCaliberMetricsV2 解析目标邮箱失败: user_id=%d override_email=%s err=%v", claims.UserID, req.Email, err)
+		return nil, err
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Now().In(loc)
+	todayStartDate, todayEndDateExclusive,
+		yesterdayStartDate, yesterdayEndDateExclusive,
+		weekStartDate, weekEndDateExclusive,
+		lastWeekStartDate, lastWeekEndDateExclusive,
+		monthStartDate, monthEndDateExclusive,
+		lastMonthStartDate, lastMonthEndDateExclusive := complaintSavedAmountWindows(now)
+
+	resp := &dto.OperationEffectivenessUserCaliberResponse{}
+	var g errgroup.Group
+
+	g.Go(func() error {
+		metrics, metricsErr := s.buildComplaintSavedAmountMetrics(
+			requestCtx,
+			email,
+			todayStartDate,
+			todayEndDateExclusive,
+			yesterdayStartDate,
+			yesterdayEndDateExclusive,
+			weekStartDate,
+			weekEndDateExclusive,
+			lastWeekStartDate,
+			lastWeekEndDateExclusive,
+			monthStartDate,
+			monthEndDateExclusive,
+			lastMonthStartDate,
+			lastMonthEndDateExclusive,
+		)
+		if metricsErr != nil {
+			return metricsErr
+		}
+		resp.SavedAmount = metrics
+		return nil
+	})
+
+	g.Go(func() error {
+		card, cardErr := s.buildComplaintPercentMetricCard(
+			requestCtx,
+			email,
+			todayStartDate,
+			todayEndDateExclusive,
+			yesterdayStartDate,
+			yesterdayEndDateExclusive,
+			"save_efficiency",
+		)
+		if cardErr != nil {
+			return cardErr
+		}
+		resp.SaveEfficiency = card
+		return nil
+	})
+
+	g.Go(func() error {
+		card, cardErr := s.buildComplaintPercentMetricCard(
+			requestCtx,
+			email,
+			todayStartDate,
+			todayEndDateExclusive,
+			yesterdayStartDate,
+			yesterdayEndDateExclusive,
+			"regret_rate",
+		)
+		if cardErr != nil {
+			return cardErr
+		}
+		resp.RegretRate = card
+		return nil
+	})
+
+	g.Go(func() error {
+		card, cardErr := s.buildComplaintMetricCard(
+			requestCtx,
+			email,
+			todayStartDate,
+			todayEndDateExclusive,
+			yesterdayStartDate,
+			yesterdayEndDateExclusive,
+			"inbound",
+			2,
+		)
+		if cardErr != nil {
+			return cardErr
+		}
+		resp.InboundCount = card
+		return nil
+	})
+
+	g.Go(func() error {
+		card, cardErr := s.buildComplaintMetricCard(
+			requestCtx,
+			email,
+			todayStartDate,
+			todayEndDateExclusive,
+			yesterdayStartDate,
+			yesterdayEndDateExclusive,
+			"hourly",
+			1,
+		)
+		if cardErr != nil {
+			return cardErr
+		}
+		resp.HourlyAnswer = card
+		return nil
+	})
+
+	g.Go(func() error {
+		card, cardErr := s.buildComplaintMetricCard(
+			requestCtx,
+			email,
+			todayStartDate,
+			todayEndDateExclusive,
+			yesterdayStartDate,
+			yesterdayEndDateExclusive,
+			"complaint",
+			2,
+		)
+		if cardErr != nil {
+			return cardErr
+		}
+		resp.ComplaintCnt = card
+		return nil
+	})
+
+	if err = g.Wait(); err != nil {
+		logger.Errorf(ctx, "GetUserCaliberMetricsV2 查询失败: email=%s err=%v", email, err)
 		return nil, err
 	}
 

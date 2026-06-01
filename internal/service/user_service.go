@@ -73,6 +73,7 @@ type UserService interface {
 	GetByID(ctx context.Context, id uint) (*model.User, error)
 	FindByID(ctx context.Context, id uint) (*model.User, error)
 	FindByUsername(ctx context.Context, username string) (*model.User, error)
+	FindByEmails(ctx context.Context, emails []string) ([]model.User, error)
 	Create(ctx context.Context, user dto.UserCreateRequest) error
 	Update(ctx context.Context, user dto.UserUpdateRequest) error
 	Delete(ctx context.Context, id uint) error
@@ -773,6 +774,11 @@ func (s *userService) FindByID(ctx context.Context, id uint) (*model.User, error
 // FindByUsername 根据用户名查找用户
 func (s *userService) FindByUsername(ctx context.Context, username string) (*model.User, error) {
 	return s.getRepo().FindByUsername(ctx, username)
+}
+
+// FindByEmails 根据邮箱批量查找用户
+func (s *userService) FindByEmails(ctx context.Context, emails []string) ([]model.User, error) {
+	return s.getRepo().FindByEmails(ctx, emails)
 }
 
 func validateUserIDCard(idCard string) error {
