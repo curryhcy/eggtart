@@ -156,7 +156,13 @@ curl -X POST 'https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis' \
 - 鉴权要求: 需要登录
 - Content-Type: `application/json`
 
-请求体与 `/api/v1/llm_analysis` 保持一致。该接口用于前端按展示规则判断后，将需要展示的 LLM 分析结果保存到单独表。
+请求体与 `/api/v1/llm_analysis` 基本保持一致，并额外支持 `recognizedCorrect` 字段。该接口用于前端按展示规则判断后，将需要展示的 LLM 分析结果保存到单独表。
+
+额外请求字段:
+
+| 参数名            | 类型 | 必填 | 说明                   |
+| ----------------- | ---- | ---- | ---------------------- |
+| recognizedCorrect | bool | 否   | 是否识别正确，默认是   |
 
 成功响应:
 
@@ -171,5 +177,7 @@ curl -X POST 'https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis' \
 ```
 
 落库表: `t_llm_analysis_hit_result`
+
+新增字段 `recognizedCorrect` 落库到 `recognized_correct`。
 
 建表 SQL 见 `docs/llm_analysis_hit_result.sql`。

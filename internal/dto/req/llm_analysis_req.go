@@ -21,6 +21,7 @@ type LLMAnalysisRequest struct {
 	SentenceType           string            `json:"sentenceType"`
 	UniqueID               string            `json:"uniqueId"`
 	LLMResult              LLMAnalysisResult `json:"llm_result"`
+	RecognizedCorrect      *bool             `json:"recognizedCorrect"`
 }
 
 type LLMAnalysisResult struct {

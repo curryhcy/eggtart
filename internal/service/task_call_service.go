@@ -1096,6 +1096,10 @@ func (s *taskCallService) SaveLLMAnalysisHitResult(ctx context.Context, data req
 	if extraValue := strings.TrimSpace(string(data.LLMResult.Extra)); extraValue != "" {
 		extra = &extraValue
 	}
+	recognizedCorrect := true
+	if data.RecognizedCorrect != nil {
+		recognizedCorrect = *data.RecognizedCorrect
+	}
 
 	row := model.LLMAnalysisHitResult{
 		Cno:                    strings.TrimSpace(data.Cno),
@@ -1104,6 +1108,7 @@ func (s *taskCallService) SaveLLMAnalysisHitResult(ctx context.Context, data req
 		MainUniqueID:           data.GetMainUniqueID(),
 		Text:                   strings.TrimSpace(data.Text),
 		Hit:                    data.LLMResult.Hit,
+		RecognizedCorrect:      recognizedCorrect,
 		Category:               strings.TrimSpace(data.LLMResult.Category),
 		SubType:                strings.TrimSpace(data.LLMResult.SubType),
 		Reason:                 strings.TrimSpace(data.LLMResult.Reason),

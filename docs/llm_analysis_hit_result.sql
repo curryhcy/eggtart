@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS `t_llm_analysis_hit_result` (
   `main_unique_id` varchar(128) DEFAULT NULL COMMENT '主通话ID',
   `text` text COMMENT '转写文本',
   `hit` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否命中',
+  `recognized_correct` tinyint(1) NOT NULL DEFAULT 1 COMMENT '是否识别正确',
   `category` varchar(64) DEFAULT NULL COMMENT '命中分类',
   `sub_type` varchar(128) DEFAULT NULL COMMENT '具体子类型',
   `reason` text COMMENT '命中原因',
@@ -17,5 +18,6 @@ CREATE TABLE IF NOT EXISTS `t_llm_analysis_hit_result` (
   KEY `idx_main_unique_id` (`main_unique_id`),
   KEY `idx_main_begin_ts` (`main_unique_id`, `sentence_begin_timestamp`),
   KEY `idx_hit` (`hit`),
+  KEY `idx_recognized_correct` (`recognized_correct`),
   KEY `idx_category` (`category`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='LLM分析命中结果表';

@@ -12,6 +12,7 @@ type LLMAnalysisHitResult struct {
 	MainUniqueID           string  `json:"main_unique_id" gorm:"column:main_unique_id;type:varchar(128);index:idx_main_unique_id;index:idx_main_begin_ts,priority:1;comment:主通话ID"`
 	Text                   string  `json:"text" gorm:"column:text;type:text;comment:转写文本"`
 	Hit                    bool    `json:"hit" gorm:"column:hit;type:tinyint(1);not null;default:0;index:idx_hit;comment:是否命中"`
+	RecognizedCorrect      bool    `json:"recognized_correct" gorm:"column:recognized_correct;type:tinyint(1);not null;default:0;index:idx_recognized_correct;comment:是否识别正确"`
 	Category               string  `json:"category" gorm:"column:category;type:varchar(64);index:idx_category;comment:命中分类"`
 	SubType                string  `json:"sub_type" gorm:"column:sub_type;type:varchar(128);comment:具体子类型"`
 	Reason                 string  `json:"reason" gorm:"column:reason;type:text;comment:命中原因"`
