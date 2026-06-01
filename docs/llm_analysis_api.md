@@ -147,3 +147,29 @@ curl -X POST 'https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis' \
 - 仅要求请求体是合法 JSON；业务字段均允许为空。
 - 如果 `llm_result` 未传，`hit` 按 false 落库，`category`、`sub_type` 和 `reason` 按空字符串落库。
 - 建表 SQL 见 `docs/llm_analysis_result.sql`。
+
+## 7. 前端命中结果保存接口
+
+- 接口名称: LLM 分析命中结果保存
+- 请求方法: POST
+- 接口路径: `/api/v1/llm_analysis/hit`
+- 鉴权要求: 需要登录
+- Content-Type: `application/json`
+
+请求体与 `/api/v1/llm_analysis` 保持一致。该接口用于前端按展示规则判断后，将需要展示的 LLM 分析结果保存到单独表。
+
+成功响应:
+
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "id": 1
+  }
+}
+```
+
+落库表: `t_llm_analysis_hit_result`
+
+建表 SQL 见 `docs/llm_analysis_hit_result.sql`。

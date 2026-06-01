@@ -42,6 +42,7 @@ type TaskCallRepository interface {
 	CreateTiChildCallBackRaw(ctx context.Context, data model.TiChildCallBackRaw) error
 	CreateTiRealtimeTranscribeCallBackRaw(ctx context.Context, data model.TiRealtimeTranscribeCallBackRaw) error
 	CreateLLMAnalysisResult(ctx context.Context, data model.LLMAnalysisResult) error
+	CreateLLMAnalysisHitResult(ctx context.Context, data model.LLMAnalysisHitResult) error
 	CountLLMAnalysisResultsByMainID(ctx context.Context, mainID string) (int64, error)
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
@@ -161,6 +162,10 @@ func (t *taskCallRepository) CreateTiRealtimeTranscribeCallBackRaw(ctx context.C
 }
 
 func (t *taskCallRepository) CreateLLMAnalysisResult(ctx context.Context, data model.LLMAnalysisResult) error {
+	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+func (t *taskCallRepository) CreateLLMAnalysisHitResult(ctx context.Context, data model.LLMAnalysisHitResult) error {
 	return t.db.WithContext(ctx).Create(&data).Error
 }
 

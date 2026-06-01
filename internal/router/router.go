@@ -171,6 +171,8 @@ func tiTaskCtrlRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCallC
 		// 根据 cno 轮询最新通话的实时转写记录（前端每秒轮询）
 		taskCalls.GET("/realtimeTranscribe", taskCall.GetRealtimeTranscribeByCno)
 	}
+
+	protected.POST("/llm_analysis/hit", taskCall.SaveLLMAnalysisHitResult)
 }
 
 func taskCallLossRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCallController) {

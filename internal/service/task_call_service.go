@@ -43,6 +43,7 @@ type TaskCallService interface {
 	TiChildCallBackHandle(ctx context.Context, data req.TiChildCallBackReq) error
 	TiRealtimeTranscribeCallBackHandle(ctx context.Context, data req.TiRealtimeTranscribeCallBackReq, rawBody string) error
 	LLMAnalysisHandle(ctx context.Context, data req.LLMAnalysisRequest, rawBody string) error
+	SaveLLMAnalysisHitResult(ctx context.Context, data req.LLMAnalysisRequest, rawBody string) (uint64, error)
 	GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainId string) (*dto.IncomingCallNumberTrunkResp, error)
 	GetCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.DetailCdrIbResponse, error)
 	GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error)
@@ -1088,6 +1089,33 @@ func (s *taskCallService) LLMAnalysisHandle(ctx context.Context, data req.LLMAna
 	s.publishLLMAnalysisToSeat(ctx, data, rawBody)
 
 	return nil
+}
+
+func (s *taskCallService) SaveLLMAnalysisHitResult(ctx context.Context, data req.LLMAnalysisRequest, rawBody string) (uint64, error) {
+	var extra *string
+	if extraValue := strings.TrimSpace(string(data.LLMResult.Extra)); extraValue != "" {
+		extra = &extraValue
+	}
+
+	row := model.LLMAnalysisHitResult{
+		Cno:                    strings.TrimSpace(data.Cno),
+		SentenceBeginTimestamp: data.SentenceBeginTimestamp,
+		MonitorSide:            data.MonitorSide,
+		MainUniqueID:           data.GetMainUniqueID(),
+		Text:                   strings.TrimSpace(data.Text),
+		Hit:                    data.LLMResult.Hit,
+		Category:               strings.TrimSpace(data.LLMResult.Category),
+		SubType:                strings.TrimSpace(data.LLMResult.SubType),
+		Reason:                 strings.TrimSpace(data.LLMResult.Reason),
+		Extra:                  extra,
+		RawBody:                strings.TrimSpace(rawBody),
+	}
+
+	if err := s.repo.CreateLLMAnalysisHitResult(ctx, row); err != nil {
+		return 0, fmt.Errorf("保存 LLM 分析命中结果失败: %w", err)
+	}
+
+	return row.ID, nil
 }
 
 func (s *taskCallService) publishLLMAnalysisToSeat(ctx context.Context, data req.LLMAnalysisRequest, rawBody string) {
