@@ -39,6 +39,7 @@ const (
 	defaultIndexUserPath                    = "/api/user/index"
 	defaultEditUserPath                     = "/api/user/edit"
 	defaultGetInsuranceSignaturePath        = "/api/vip/sms_send_record/kf/get_insurance_signature"
+	defaultGetLatestInsuranceSignaturePath  = "/api/vip/sms_send_record/kf/get_latest_insurance_signature"
 	defaultMarkUserRiskTagPath              = "/api/api/eggtart/mark_user_risk_tag"
 	defaultLatestUserRiskTagPath            = "/api/api/zhichi/latest_user_risk_tag"
 	defaultEggtartTicketReplyPath           = "/api/api/eggtart/ticket/reply"
@@ -658,6 +659,19 @@ func (c *Client) GetInsuranceSignature(ctx context.Context, bearerToken string, 
 
 	var resp map[string]any
 	if err := c.doPostJSON(ctx, defaultGetInsuranceSignaturePath, bearerToken, reqBody, &resp); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+// GetLatestInsuranceSignature 透传获取最新保单对应签名 (management-be-go /kf/get_latest_insurance_signature)
+func (c *Client) GetLatestInsuranceSignature(ctx context.Context, bearerToken string, reqBody any) (map[string]any, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+
+	var resp map[string]any
+	if err := c.doPostJSON(ctx, defaultGetLatestInsuranceSignaturePath, bearerToken, reqBody, &resp); err != nil {
 		return nil, err
 	}
 	return resp, nil

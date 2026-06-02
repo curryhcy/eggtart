@@ -59,6 +59,7 @@ type WorkbenchService interface {
 	CountInboundCalls(*gin.Context, dto.WorkbenchInboundCountRequest) (*dto.WorkbenchInboundCountResponse, error)
 	GetLatestPendingMainID(*gin.Context, *utils.Claims) (string, bool, error)
 	GetInsuranceSignature(*gin.Context, map[string]any, *utils.Claims) (map[string]any, error)
+	GetLatestInsuranceSignature(*gin.Context, dto.WorkbenchGetLatestInsuranceSignatureRequest, *utils.Claims) (*dto.WorkbenchGetLatestInsuranceSignatureResponse, error)
 	InitSessionWithPaymentOrders(*gin.Context, dto.WorkbenchSessionInitRequest, *utils.Claims) (map[string]any, error)
 }
 
@@ -2622,4 +2623,54 @@ func (s *workbenchService) GetInsuranceSignature(ctx *gin.Context, reqBody map[s
 		}
 	}
 	return resp, nil
+}
+
+func (s *workbenchService) GetLatestInsuranceSignature(ctx *gin.Context, req dto.WorkbenchGetLatestInsuranceSignatureRequest, claims *utils.Claims) (*dto.WorkbenchGetLatestInsuranceSignatureResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetLatestInsuranceSignature 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetLatestInsuranceSignature third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	client := milkteaapi.NewClient("", nil)
+
+	resp, err := client.GetLatestInsuranceSignature(requestCtx, loginBody.Token, req)
+	if err != nil {
+		logger.Errorf(ctx, "GetLatestInsuranceSignature third-party request failed: err=%v", err)
+		return nil, err
+	}
+
+	var result dto.WorkbenchGetLatestInsuranceSignatureResponse
+	if resp != nil {
+		if body, ok := resp["body"]; ok {
+			if bodyMap, ok := body.(map[string]any); ok {
+				data, _ := json.Marshal(bodyMap)
+				_ = json.Unmarshal(data, &result)
+			}
+		}
+	}
+	return &result, nil
 }

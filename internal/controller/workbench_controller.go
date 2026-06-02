@@ -1023,3 +1023,29 @@ func (c *WorkbenchController) GetInsuranceSignature(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// GetLatestInsuranceSignature POST /api/v1/workbench/latestInsuranceSignature
+func (c *WorkbenchController) GetLatestInsuranceSignature(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchGetLatestInsuranceSignatureRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "GetLatestInsuranceSignature 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "请求参数错误"))
+		return
+	}
+
+	resp, err := c.service.GetLatestInsuranceSignature(ctx, req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetLatestInsuranceSignature service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询最新保单签名失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

@@ -482,3 +482,14 @@ type WorkbenchInboundCountRequest struct {
 type WorkbenchInboundCountResponse struct {
 	Count int64 `json:"count"`
 }
+
+// WorkbenchGetLatestInsuranceSignatureRequest 查询最新保单签名请求
+type WorkbenchGetLatestInsuranceSignatureRequest struct {
+	PolicyNos     []string `json:"policy_nos"`
+	CycleOrderNos []string `json:"cycle_order_nos"`
+}
+
+// WorkbenchGetLatestInsuranceSignatureResponse 查询最新保单签名响应
+type WorkbenchGetLatestInsuranceSignatureResponse struct {
+	SmsSignature string `json:"sms_signature"`
+}
