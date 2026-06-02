@@ -16,6 +16,7 @@ import (
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
+	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/facecheck"
@@ -41,6 +42,9 @@ const (
 	qrCodeScannedKeyTTL    = 3 * time.Minute
 
 	faceVerifyEncUsernameCtxKey = "face_verify_enc_username"
+	faceVerifyChannelCtxKey     = "face_verify_channel"
+	faceVerifyEmailCtxKey       = "face_verify_email"
+	faceVerifyChannelNaicha     = "naicha"
 )
 
 // CommonController 通用接口控制器
@@ -362,6 +366,8 @@ func (c *CommonController) FaceVerifyByEmail(ctx *gin.Context) {
 	}
 
 	logger.Infof(ctx, "face_verify_by_email start: channel=%s email=%s username=%s user_id=%d", channel, email, user.Username, user.ID)
+	ctx.Set(faceVerifyChannelCtxKey, channel)
+	ctx.Set(faceVerifyEmailCtxKey, email)
 	c.runFaceVerifyForUser(ctx, start, userRepo, user, fileHeader, uploadedBytes)
 }
 
@@ -440,6 +446,7 @@ func (c *CommonController) faceVerifyEnroll(
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
 		return
 	}
+	notifyNaichaFaceVerifyPassIfNeeded(reqCtx, ctx)
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]any{
 		"mode":       "enroll",
 		"username":   username,
@@ -495,6 +502,7 @@ func (c *CommonController) faceVerifyCompare(
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "redis服务告警稍后重试"))
 		return
 	}
+	notifyNaichaFaceVerifyPassIfNeeded(reqCtx, ctx)
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]any{
 		"ok":               remote.OK,
 		"mode":             "compare",
@@ -523,6 +531,32 @@ func setFaceVerifyOK(ctx context.Context, username string) error {
 		return err
 	}
 	return nil
+}
+
+func notifyNaichaFaceVerifyPassIfNeeded(reqCtx context.Context, ginCtx *gin.Context) {
+	rawChannel, exists := ginCtx.Get(faceVerifyChannelCtxKey)
+	if !exists {
+		return
+	}
+	channel, ok := rawChannel.(string)
+	if !ok || channel != faceVerifyChannelNaicha {
+		return
+	}
+	rawEmail, exists := ginCtx.Get(faceVerifyEmailCtxKey)
+	if !exists {
+		return
+	}
+	email, ok := rawEmail.(string)
+	if !ok || strings.TrimSpace(email) == "" {
+		return
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	if _, err := client.MarkFaceVerifyPass(reqCtx, milkteaapi.MarkFaceVerifyPassRequest{Email: email}); err != nil {
+		logger.Errorf(ginCtx, "naicha mark_face_verify_pass failed: email=%s err=%v", email, err)
+		return
+	}
+	logger.Infof(ginCtx, "naicha mark_face_verify_pass ok: email=%s", email)
 }
 
 func parseEncryptedUsernameOrRespond(ctx *gin.Context) (string, bool) {

@@ -42,6 +42,7 @@ const (
 	defaultMarkUserRiskTagPath              = "/api/api/eggtart/mark_user_risk_tag"
 	defaultLatestUserRiskTagPath            = "/api/api/zhichi/latest_user_risk_tag"
 	defaultEggtartTicketReplyPath           = "/api/api/eggtart/ticket/reply"
+	defaultMarkFaceVerifyPassPath           = "/api/mark_face_verify_pass"
 )
 
 // Client 奶茶第三方接口客户端
@@ -700,6 +701,23 @@ func (c *Client) EggtartTicketReply(ctx context.Context, req EggtartTicketReplyR
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("eggtart ticket reply failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp, nil
+}
+
+// MarkFaceVerifyPass 通知奶茶系统人脸验证通过
+func (c *Client) MarkFaceVerifyPass(ctx context.Context, req MarkFaceVerifyPassRequest) (*MarkFaceVerifyPassResponse, error) {
+	email := strings.TrimSpace(req.Email)
+	if email == "" {
+		return nil, errors.New("email is required")
+	}
+
+	var resp MarkFaceVerifyPassResponse
+	if err := c.doPostJSON(ctx, defaultMarkFaceVerifyPassPath, "", MarkFaceVerifyPassRequest{Email: email}, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("mark face verify pass failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp, nil
 }

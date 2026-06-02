@@ -586,3 +586,14 @@ type EggtartTicketReplyResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 }
+
+// MarkFaceVerifyPassRequest 通知奶茶人脸验证通过
+type MarkFaceVerifyPassRequest struct {
+	Email string `json:"email"`
+}
+
+// MarkFaceVerifyPassResponse 通知奶茶人脸验证通过响应
+type MarkFaceVerifyPassResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}

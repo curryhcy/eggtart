@@ -23,7 +23,6 @@ type TicketJobService interface {
 // ticketJobService 工单定时任务服务实现
 type ticketJobService struct {
 	ticketRepo              dao.TicketRepository
-	roleRepo                dao.RoleRepository
 	agentProfileRepo        dao.AgentProfileRepository
 	customerServiceRuleRepo dao.CustomerServiceRuleRepository
 	userRepo                dao.UserRepository
@@ -53,7 +52,6 @@ func (s *ticketJobService) initRepos() {
 	s.once.Do(func() {
 		db := database.GetDB()
 		s.ticketRepo = dao.NewTicketRepository(db)
-		s.roleRepo = dao.NewRoleRepository(db)
 		s.agentProfileRepo = dao.NewAgentProfileRepository(db)
 		s.customerServiceRuleRepo = dao.NewCustomerServiceRuleRepository(db)
 		s.userRepo = dao.NewUserRepository(db)
@@ -123,7 +121,7 @@ func (s *ticketJobService) autoAssignTickets() {
 func (s *ticketJobService) assignTicketByRule(ctx context.Context, ticket *model.Ticket) {
 	input := ticketDispatchMatchInputFromTicket(ticket)
 
-	matchResult, err := ResolveTicketDispatchMatch(ctx, s.customerServiceRuleRepo, s.roleRepo, input)
+	matchResult, err := ResolveTicketDispatchMatch(ctx, s.customerServiceRuleRepo, input)
 	if err != nil {
 		if errors.Is(err, ErrTicketDispatchNoMatch) {
 			logger.Infof(nil, "[分单任务] 未命中分单规则, ticket_id=%d ticket_no=%s", ticket.ID, ticket.TicketNo)

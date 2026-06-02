@@ -9,17 +9,10 @@ import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/logger"
-
-	"gorm.io/gorm"
 )
 
-// ErrTicketDispatchNoMatch 未命中任何可用分单规则（含兜底）
+// ErrTicketDispatchNoMatch 未命中任何可用分单规则
 var ErrTicketDispatchNoMatch = errors.New("ticket dispatch rule not matched")
-
-// ticketDispatchFallbackRuleID 兜底规则 id；其它规则均未命中且该规则启用时使用其目标用户集
-const ticketDispatchFallbackRuleID uint = 1
-
-var dispatchNotifyRoleCodes = []string{"secondLineSeat", "exkfgl"}
 
 // ticketDispatchMatchInput 工单分单规则匹配入参（建单请求与待分配工单共用）
 type ticketDispatchMatchInput struct {
@@ -56,7 +49,6 @@ func ticketDispatchMatchInputFromTicket(t *model.Ticket) ticketDispatchMatchInpu
 func ResolveTicketDispatchMatch(
 	ctx context.Context,
 	ruleRepo dao.CustomerServiceRuleRepository,
-	roleRepo dao.RoleRepository,
 	input ticketDispatchMatchInput,
 ) (*TicketDispatchMatchResult, error) {
 	rules, err := ruleRepo.ListEnabledByPriority(ctx)
@@ -65,9 +57,6 @@ func ResolveTicketDispatchMatch(
 	}
 
 	for _, rule := range rules {
-		if rule.ID == ticketDispatchFallbackRuleID {
-			continue
-		}
 		matched, matchErr := matchDispatchRule(rule, input)
 		if matchErr != nil {
 			logger.Errorf(nil, "分单规则匹配异常, rule_id=%d err=%v", rule.ID, matchErr)
@@ -85,45 +74,7 @@ func ResolveTicketDispatchMatch(
 		return &TicketDispatchMatchResult{Rule: &r, TargetUserIDs: targetUserIDs}, nil
 	}
 
-	fallback, err := ruleRepo.FindByID(ctx, ticketDispatchFallbackRuleID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrTicketDispatchNoMatch
-		}
-		return nil, err
-	}
-	if fallback.Status != 1 {
-		return nil, ErrTicketDispatchNoMatch
-	}
-	targetUserIDs, err := dispatchTargetUserIDsForFallback(ctx, roleRepo)
-	if err != nil {
-		return nil, err
-	}
-	if len(targetUserIDs) == 0 {
-		return nil, ErrTicketDispatchNoMatch
-	}
-	return &TicketDispatchMatchResult{Rule: fallback, TargetUserIDs: targetUserIDs}, nil
-}
-
-func dispatchTargetUserIDsForFallback(ctx context.Context, roleRepo dao.RoleRepository) ([]uint64, error) {
-	users, err := roleRepo.FindUsersByRoleCodes(ctx, dispatchNotifyRoleCodes)
-	if err != nil {
-		return nil, err
-	}
-	targetUserIDs := make([]uint64, 0, len(users))
-	seen := make(map[uint64]struct{}, len(users))
-	for i := range users {
-		id := uint64(users[i].ID)
-		if id == 0 {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		targetUserIDs = append(targetUserIDs, id)
-	}
-	return targetUserIDs, nil
+	return nil, ErrTicketDispatchNoMatch
 }
 
 // SendTicketDispatchNotification 发送新工单分单站内信
