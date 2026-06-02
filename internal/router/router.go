@@ -190,10 +190,12 @@ func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
 	{
 		users.GET("", ctrl.GetUsers)
 		users.GET("/simple", ctrl.GetUserSimpleList)
+		users.GET("/seatLevels", ctrl.ListSeatLevels)
 		users.GET("/groupByQno", ctrl.GetUsersGroupByQno)
 		users.POST("/groupByDepartment", ctrl.GetUsersGroupByDepartment)
 		users.POST("/byDepartment", ctrl.GetUsersByDepartment)
 		users.GET("/departments", ctrl.GetDepartmentsForUsers)
+		users.GET("/seatLevel", ctrl.GetMySeatLevel)
 		users.GET("/search", ctrl.Search)
 		users.POST("/export", ctrl.ExportUsers)
 		users.GET("/:id", ctrl.GetUserByID)

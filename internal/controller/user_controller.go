@@ -110,6 +110,18 @@ func (c *UserController) GetUserSimpleList(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(items))
 }
 
+// ListSeatLevels 获取去重后的坐席等级集合
+func (c *UserController) ListSeatLevels(ctx *gin.Context) {
+	seatLevels, err := c.userService.ListSeatLevels(ctx.Request.Context())
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询坐席等级失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(seatLevels))
+}
+
 // GetUsersGroupByQno 按 qno 分组查询用户
 func (c *UserController) GetUsersGroupByQno(ctx *gin.Context) {
 	resp, err := c.userService.GetUsersGroupByQno(ctx.Request.Context())
@@ -454,6 +466,31 @@ func (c *UserController) GetDepartmentsForUsers(ctx *gin.Context) {
 
 	filtered := findDepartmentSubTree(departments, currentUser.DepartmentID)
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(filtered))
+}
+
+// GetMySeatLevel 获取当前登录用户的坐席等级
+func (c *UserController) GetMySeatLevel(ctx *gin.Context) {
+	userIDValue, exists := ctx.Get("user_id")
+	if !exists {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "未登录"))
+		return
+	}
+
+	userID, ok := userIDValue.(uint)
+	if !ok {
+		logger.Errorf(ctx, "invalid user_id type in context")
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "未登录"))
+		return
+	}
+
+	user, err := c.userService.FindByID(ctx.Request.Context(), userID)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeNotFound, "用户不存在"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(gin.H{"seat_level": user.SeatLevel}))
 }
 
 func findDepartmentSubTree(departments []dto.DepartmentResponse, departmentID uint) []dto.DepartmentResponse {

@@ -15,6 +15,7 @@ import (
 // UserRepository 用户数据访问层接口
 type UserRepository interface {
 	FindAll(ctx context.Context) ([]model.User, error)
+	ListDistinctSeatLevels(ctx context.Context) ([]string, error)
 	FindByID(ctx context.Context, id uint) (*model.User, error)
 	// FindByIDs 根据ID批量查找未删除的用户
 	// FindByDepartmentIDs 根据部门ID批量查找未删除的用户
@@ -53,6 +54,18 @@ func (r *userRepository) FindAll(ctx context.Context) ([]model.User, error) {
 	var users []model.User
 	err := r.db.WithContext(ctx).Where("is_deleted = ?", 0).Find(&users).Error
 	return users, err
+}
+
+// ListDistinctSeatLevels 查询 users 表去重后的 seat_level 集合（过滤空值）
+func (r *userRepository) ListDistinctSeatLevels(ctx context.Context) ([]string, error) {
+	var seatLevels []string
+	err := r.db.WithContext(ctx).
+		Model(&model.User{}).
+		Where("is_deleted = ? AND seat_level IS NOT NULL AND seat_level <> ?", 0, "").
+		Distinct("seat_level").
+		Order("seat_level ASC").
+		Pluck("seat_level", &seatLevels).Error
+	return seatLevels, err
 }
 
 // FindByID 根据ID查找未删除的用户

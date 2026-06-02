@@ -60,6 +60,7 @@ var (
 // UserService 用户服务接口
 type UserService interface {
 	GetAll(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, int64, error)
+	ListSeatLevels(ctx context.Context) ([]string, error)
 	GetAllForExport(ctx context.Context, req dto.UserRequest) ([]dto.UserListItem, error)
 	ExportUsersExcel(ctx context.Context, req dto.UserRequest) ([]byte, error)
 	GetSimpleList(ctx context.Context) ([]dto.UserSimpleItem, error)
@@ -478,6 +479,11 @@ func (s *userService) GetAll(ctx context.Context, req dto.UserRequest) ([]dto.Us
 	}
 
 	return userList, total, nil
+}
+
+// ListSeatLevels 获取 users 表中去重后的 seat_level 集合
+func (s *userService) ListSeatLevels(ctx context.Context) ([]string, error) {
+	return s.getRepo().ListDistinctSeatLevels(ctx)
 }
 
 // fillMilkTeaKefuLevel 从奶茶系统批量查询客服级别并回填
