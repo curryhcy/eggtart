@@ -72,8 +72,6 @@ type OperationEffectivenessDepartmentReportRequest struct {
 	SeatLevels    []string `json:"seatLevels"`
 	StartDate     string   `json:"startDate"` // yyyy-MM-dd，默认当天
 	EndDate       string   `json:"endDate"`   // yyyy-MM-dd，默认当天
-	Page          int      `json:"page"`      // 默认1
-	PageSize      int      `json:"pageSize"`  // 默认20
 }
 
 // OperationEffectivenessRankingItem 排行榜单条数据。
@@ -146,10 +144,9 @@ type OperationEffectivenessUserCaliberResponse struct {
 	ComplaintCnt   OperationEffectivenessCaliberMetric      `json:"complaintCnt"`
 }
 
-// OperationEffectivenessDepartmentReportItem 部门报表单条数据。
-type OperationEffectivenessDepartmentReportItem struct {
-	DepartmentID            int64   `json:"departmentId"`
-	DepartmentIDNames       string  `json:"departmentIdNames"`
+// OperationEffectivenessDepartmentReportDayItem 部门报表单天数据。
+type OperationEffectivenessDepartmentReportDayItem struct {
+	OperateDate             string  `json:"operateDate"`
 	RemainAmount            float64 `json:"remainAmount"`
 	StayPolicyRemainAmount  float64 `json:"stayPolicyRemainAmount"`
 	CloseRemainAmount       float64 `json:"closeRemainAmount"`
@@ -167,10 +164,31 @@ type OperationEffectivenessDepartmentReportItem struct {
 	TotalBusyDuration       string  `json:"totalBusyDuration"`
 }
 
+// OperationEffectivenessDepartmentReportItem 部门报表分组数据（部门下按天）。
+type OperationEffectivenessDepartmentReportItem struct {
+	DepartmentID      int64                                           `json:"departmentId"`
+	DepartmentIDNames string                                          `json:"departmentIdNames"`
+	Days              []OperationEffectivenessDepartmentReportDayItem `json:"days"`
+}
+
+// OperationEffectivenessDepartmentReportSummary 部门报表汇总数据。
+type OperationEffectivenessDepartmentReportSummary struct {
+	RemainAmount            float64 `json:"remainAmount"`
+	StayPolicyRemainAmount  float64 `json:"stayPolicyRemainAmount"`
+	CloseRemainAmount       float64 `json:"closeRemainAmount"`
+	RefundPartRemainAmount  float64 `json:"refundPartRemainAmount"`
+	SaveEfficiency          string  `json:"saveEfficiency"`
+	StayPolicyRate          string  `json:"stayPolicyRate"`
+	CloseRemainRate         string  `json:"closeRemainRate"`
+	RefundPartRemainRate    string  `json:"refundPartRemainRate"`
+	ComplaintPolicyPhoneNum int64   `json:"complaintPolicyPhoneNum"`
+	ComplaintRate           string  `json:"complaintRate"`
+	TotalInboundCount       int64   `json:"totalInboundCount"`
+}
+
 // OperationEffectivenessDepartmentReportResponse 部门报表响应。
 type OperationEffectivenessDepartmentReportResponse struct {
-	List     []OperationEffectivenessDepartmentReportItem `json:"list"`
-	Total    int                                          `json:"total"`
-	Page     int                                          `json:"page"`
-	PageSize int                                          `json:"pageSize"`
+	List    []OperationEffectivenessDepartmentReportItem  `json:"list"`
+	Total   int                                           `json:"total"`
+	Summary OperationEffectivenessDepartmentReportSummary `json:"summary"`
 }

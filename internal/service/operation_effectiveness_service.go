@@ -322,19 +322,6 @@ func buildDepartmentNameMap(nodes []dto.DepartmentResponse, out map[int64]string
 	}
 }
 
-func normalizePage(page, pageSize int) (int, int) {
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 20
-	}
-	if pageSize > 200 {
-		pageSize = 200
-	}
-	return page, pageSize
-}
-
 func formatDurationDHMS(seconds int64) string {
 	if seconds < 0 {
 		seconds = 0
@@ -346,6 +333,22 @@ func formatDurationDHMS(seconds int64) string {
 	minutes := seconds / 60
 	secs := seconds % 60
 	return fmt.Sprintf("%d天%d时%d分%d秒", days, hours, minutes, secs)
+}
+
+func normalizeDateKey(v string) string {
+	trimmed := strings.TrimSpace(v)
+	if trimmed == "" {
+		return ""
+	}
+	if len(trimmed) >= 10 {
+		// Keep date-only precision for cross-source key join.
+		return trimmed[:10]
+	}
+	if len(trimmed) == 8 {
+		// Support yyyymmdd.
+		return fmt.Sprintf("%s-%s-%s", trimmed[:4], trimmed[4:6], trimmed[6:8])
+	}
+	return trimmed
 }
 
 // GetDepartmentReport 查询部门维度运营报表（新表口径）。
@@ -368,7 +371,6 @@ func (s *operationEffectivenessService) GetDepartmentReport(ctx *gin.Context, cl
 
 	departmentIDs := normalizeDepartmentIDs(req.DepartmentIDs)
 	seatLevels := normalizeSeatLevels(req.SeatLevels)
-	page, pageSize := normalizePage(req.Page, req.PageSize)
 
 	currentUser, err := GetUserService().GetByID(requestCtx, claims.UserID)
 	if err != nil {
@@ -382,34 +384,43 @@ func (s *operationEffectivenessService) GetDepartmentReport(ctx *gin.Context, cl
 		// Data permission: non-super departments can only view their own department.
 		departmentIDs = []int64{int64(currentUser.DepartmentID)}
 	}
+	isAdmin := currentUser.DepartmentID == 1
 
 	var (
 		departmentNameByID map[int64]string
 		rows               []dao.OperationEffectivenessComplaintDepartmentReportRow
 		durationRows       []dao.AgentDailyStatsDepartmentDurationRow
-		total              int64
 	)
 
 	var g errgroup.Group
-	g.Go(func() error {
-		departmentTree, deptErr := GetDepartmentService().FindAll(requestCtx)
-		if deptErr != nil {
-			logger.Errorf(ctx, "GetDepartmentReport 查询部门列表失败: err=%v", deptErr)
-			departmentNameByID = make(map[int64]string)
+	if isAdmin {
+		g.Go(func() error {
+			departmentTree, deptErr := GetDepartmentService().FindAll(requestCtx)
+			if deptErr != nil {
+				logger.Errorf(ctx, "GetDepartmentReport 查询部门列表失败: err=%v", deptErr)
+				departmentNameByID = make(map[int64]string)
+				return nil
+			}
+			nameMap := make(map[int64]string)
+			buildDepartmentNameMap(departmentTree, nameMap)
+			departmentNameByID = nameMap
 			return nil
+		})
+	} else {
+		departmentNameByID = map[int64]string{int64(currentUser.DepartmentID): ""}
+		dept, deptErr := GetDepartmentService().FindByID(requestCtx, currentUser.DepartmentID)
+		if deptErr != nil {
+			logger.Errorf(ctx, "GetDepartmentReport 查询当前用户部门失败: department_id=%d err=%v", currentUser.DepartmentID, deptErr)
+		} else if dept != nil {
+			departmentNameByID[int64(currentUser.DepartmentID)] = strings.TrimSpace(dept.Name)
 		}
-		nameMap := make(map[int64]string)
-		buildDepartmentNameMap(departmentTree, nameMap)
-		departmentNameByID = nameMap
-		return nil
-	})
+	}
 	g.Go(func() error {
-		queryRows, queryTotal, queryErr := s.getDorisRepo().FindComplaintDepartmentReportByOperateDate(requestCtx, startDate, endDateExclusive, departmentIDs, seatLevels, page, pageSize)
+		queryRows, _, queryErr := s.getDorisRepo().FindComplaintDepartmentReportByOperateDate(requestCtx, startDate, endDateExclusive, departmentIDs, seatLevels)
 		if queryErr != nil {
 			return queryErr
 		}
 		rows = queryRows
-		total = queryTotal
 		return nil
 	})
 	g.Go(func() error {
@@ -426,27 +437,32 @@ func (s *operationEffectivenessService) GetDepartmentReport(ctx *gin.Context, cl
 		return nil, err
 	}
 
-	startIdx := (page - 1) * pageSize
-	if startIdx > len(rows) {
-		startIdx = len(rows)
+	type departmentDateKey struct {
+		OperateDate  string
+		DepartmentID int64
 	}
-	endIdx := startIdx + pageSize
-	if endIdx > len(rows) {
-		endIdx = len(rows)
-	}
-	pagedRows := rows[startIdx:endIdx]
-
-	durationByDepartmentID := make(map[int64]dao.AgentDailyStatsDepartmentDurationRow, len(durationRows))
+	durationByDepartmentID := make(map[departmentDateKey]dao.AgentDailyStatsDepartmentDurationRow, len(durationRows))
 	for _, item := range durationRows {
-		durationByDepartmentID[item.DepartmentID] = item
+		key := departmentDateKey{OperateDate: normalizeDateKey(item.OperateDate), DepartmentID: item.DepartmentID}
+		durationByDepartmentID[key] = item
 	}
 
-	list := make([]dto.OperationEffectivenessDepartmentReportItem, 0, len(pagedRows))
-	for _, r := range pagedRows {
-		duration := durationByDepartmentID[r.EggtartDepartmentID]
-		list = append(list, dto.OperationEffectivenessDepartmentReportItem{
-			DepartmentID:            r.EggtartDepartmentID,
-			DepartmentIDNames:       departmentNameByID[r.EggtartDepartmentID],
+	list := make([]dto.OperationEffectivenessDepartmentReportItem, 0)
+	groupIndexByDepartmentID := make(map[int64]int)
+	var (
+		sumRemainAmount            float64
+		sumStayPolicyRemainAmount  float64
+		sumCloseRemainAmount       float64
+		sumRefundPartRemainAmount  float64
+		sumOperateAmount           float64
+		sumComplaintPolicyPhoneNum int64
+		sumTotalInboundCount       int64
+	)
+	for _, r := range rows {
+		operateDate := normalizeDateKey(r.OperateDate)
+		duration := durationByDepartmentID[departmentDateKey{OperateDate: operateDate, DepartmentID: r.EggtartDepartmentID}]
+		daily := dto.OperationEffectivenessDepartmentReportDayItem{
+			OperateDate:             operateDate,
 			RemainAmount:            roundTo2(r.RemainAmount),
 			StayPolicyRemainAmount:  roundTo2(r.StayPolicyRemainAmount),
 			CloseRemainAmount:       roundTo2(r.CloseRemainAmount),
@@ -462,14 +478,50 @@ func (s *operationEffectivenessService) GetDepartmentReport(ctx *gin.Context, cl
 			TotalCallDuration:       formatDurationDHMS(duration.TotalCallDuration),
 			TotalIdleDuration:       formatDurationDHMS(duration.TotalIdleDuration),
 			TotalBusyDuration:       formatDurationDHMS(duration.TotalBusyDuration),
-		})
+		}
+
+		idx, exists := groupIndexByDepartmentID[r.EggtartDepartmentID]
+		if !exists {
+			idx = len(list)
+			groupIndexByDepartmentID[r.EggtartDepartmentID] = idx
+			list = append(list, dto.OperationEffectivenessDepartmentReportItem{
+				DepartmentID:      r.EggtartDepartmentID,
+				DepartmentIDNames: departmentNameByID[r.EggtartDepartmentID],
+				Days:              make([]dto.OperationEffectivenessDepartmentReportDayItem, 0, 32),
+			})
+		}
+		if list[idx].DepartmentIDNames == "" {
+			list[idx].DepartmentIDNames = departmentNameByID[r.EggtartDepartmentID]
+		}
+		list[idx].Days = append(list[idx].Days, daily)
+
+		sumRemainAmount += r.RemainAmount
+		sumStayPolicyRemainAmount += r.StayPolicyRemainAmount
+		sumCloseRemainAmount += r.CloseRemainAmount
+		sumRefundPartRemainAmount += r.RefundPartRemainAmount
+		sumOperateAmount += r.OperateAmount
+		sumComplaintPolicyPhoneNum += r.ComplaintPolicyPhoneNum
+		sumTotalInboundCount += r.TotalInboundCount
+	}
+
+	summary := dto.OperationEffectivenessDepartmentReportSummary{
+		RemainAmount:            roundTo2(sumRemainAmount),
+		StayPolicyRemainAmount:  roundTo2(sumStayPolicyRemainAmount),
+		CloseRemainAmount:       roundTo2(sumCloseRemainAmount),
+		RefundPartRemainAmount:  roundTo2(sumRefundPartRemainAmount),
+		SaveEfficiency:          formatPercentString(safeDivide(sumRemainAmount, sumOperateAmount)),
+		StayPolicyRate:          formatPercentString(safeDivide(sumStayPolicyRemainAmount, sumOperateAmount)),
+		CloseRemainRate:         formatPercentString(safeDivide(sumCloseRemainAmount, sumOperateAmount)),
+		RefundPartRemainRate:    formatPercentString(safeDivide(sumRefundPartRemainAmount, sumOperateAmount)),
+		ComplaintPolicyPhoneNum: sumComplaintPolicyPhoneNum,
+		ComplaintRate:           formatPercentString(safeDivide(float64(sumComplaintPolicyPhoneNum), float64(sumTotalInboundCount))),
+		TotalInboundCount:       sumTotalInboundCount,
 	}
 
 	return &dto.OperationEffectivenessDepartmentReportResponse{
-		List:     list,
-		Total:    int(total),
-		Page:     page,
-		PageSize: pageSize,
+		List:    list,
+		Total:   len(list),
+		Summary: summary,
 	}, nil
 }
 
@@ -770,6 +822,13 @@ func complaintRankingDateWindow(now time.Time, rankType string) (string, string)
 
 func roundTo2(v float64) float64 {
 	return math.Round(v*100) / 100
+}
+
+func safeDivide(numerator, denominator float64) float64 {
+	if denominator == 0 {
+		return 0
+	}
+	return numerator / denominator
 }
 
 func roundTo1(v float64) float64 {

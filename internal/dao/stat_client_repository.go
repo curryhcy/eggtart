@@ -23,11 +23,12 @@ type StatClientRepository interface {
 }
 
 type AgentDailyStatsDepartmentDurationRow struct {
-	DepartmentID       int64 `gorm:"column:department_id"`
-	TotalLoginDuration int64 `gorm:"column:total_login_duration"`
-	TotalCallDuration  int64 `gorm:"column:total_call_duration"`
-	TotalIdleDuration  int64 `gorm:"column:total_idle_duration"`
-	TotalBusyDuration  int64 `gorm:"column:total_busy_duration"`
+	OperateDate        string `gorm:"column:operate_date"`
+	DepartmentID       int64  `gorm:"column:department_id"`
+	TotalLoginDuration int64  `gorm:"column:total_login_duration"`
+	TotalCallDuration  int64  `gorm:"column:total_call_duration"`
+	TotalIdleDuration  int64  `gorm:"column:total_idle_duration"`
+	TotalBusyDuration  int64  `gorm:"column:total_busy_duration"`
 }
 
 type statClientRepository struct {
@@ -129,7 +130,8 @@ func (r *statClientRepository) SumDurationsByDepartmentAndCreatedRange(ctx conte
 
 	departmentCol := resolveColumn("department_id", columns)
 	createdAtCol := resolveColumn("created_at", columns)
-	if departmentCol == "" || createdAtCol == "" {
+	dateCol := resolveColumn("date", columns)
+	if departmentCol == "" || (createdAtCol == "" && dateCol == "") {
 		return nil, fmt.Errorf("required columns missing in %s", statClientTableName)
 	}
 
@@ -145,25 +147,61 @@ func (r *statClientRepository) SumDurationsByDepartmentAndCreatedRange(ctx conte
 		return fmt.Sprintf("SUM(COALESCE(`%s`, 0)) AS %s", col, alias)
 	}
 
-	selectSQL := fmt.Sprintf("`%s` AS department_id, %s, %s, %s, %s",
-		departmentCol,
-		sumExpr(loginDurationCol, "total_login_duration"),
-		sumExpr(totalDurationCol, "total_call_duration"),
-		sumExpr(idleDurationCol, "total_idle_duration"),
-		sumExpr(busyDurationCol, "total_busy_duration"),
-	)
+	queryRows := func(useDateCol bool) ([]AgentDailyStatsDepartmentDurationRow, error) {
+		var operateDateExpr string
+		var groupDateExpr string
+		query := r.db.WithContext(ctx).Table(statClientTableName)
 
-	query := r.db.WithContext(ctx).
-		Table(statClientTableName).
-		Select(selectSQL).
-		Where(fmt.Sprintf("`%s` >= CONCAT(?, ' 00:00:00') AND `%s` < CONCAT(?, ' 00:00:00')", createdAtCol, createdAtCol), startDate, endDateExclusive)
+		if useDateCol {
+			if dateCol == "" {
+				return nil, nil
+			}
+			groupDateExpr = fmt.Sprintf("DATE_FORMAT(`%s`, '%%Y-%%m-%%d')", dateCol)
+			operateDateExpr = fmt.Sprintf("%s AS operate_date", groupDateExpr)
+			query = query.Where(fmt.Sprintf("`%s` >= ? AND `%s` < ?", dateCol, dateCol), startDate, endDateExclusive)
+		} else {
+			if createdAtCol == "" {
+				return nil, nil
+			}
+			groupDateExpr = fmt.Sprintf("DATE_FORMAT(`%s`, '%%Y-%%m-%%d')", createdAtCol)
+			operateDateExpr = fmt.Sprintf("%s AS operate_date", groupDateExpr)
+			query = query.Where(fmt.Sprintf("`%s` >= CONCAT(?, ' 00:00:00') AND `%s` < CONCAT(?, ' 00:00:00')", createdAtCol, createdAtCol), startDate, endDateExclusive)
+		}
 
-	if len(departmentIDs) > 0 {
-		query = query.Where(fmt.Sprintf("`%s` IN ?", departmentCol), departmentIDs)
+		selectSQL := fmt.Sprintf("%s, `%s` AS department_id, %s, %s, %s, %s",
+			operateDateExpr,
+			departmentCol,
+			sumExpr(loginDurationCol, "total_login_duration"),
+			sumExpr(totalDurationCol, "total_call_duration"),
+			sumExpr(idleDurationCol, "total_idle_duration"),
+			sumExpr(busyDurationCol, "total_busy_duration"),
+		)
+
+		query = query.Select(selectSQL)
+		if len(departmentIDs) > 0 {
+			query = query.Where(fmt.Sprintf("`%s` IN ?", departmentCol), departmentIDs)
+		}
+
+		rows := make([]AgentDailyStatsDepartmentDurationRow, 0)
+		err := query.Group(fmt.Sprintf("%s, `%s`", groupDateExpr, departmentCol)).Order("operate_date ASC, department_id ASC").Scan(&rows).Error
+		if err != nil {
+			return nil, err
+		}
+		return rows, nil
 	}
 
-	rows := make([]AgentDailyStatsDepartmentDurationRow, 0)
-	err = query.Group(fmt.Sprintf("`%s`", departmentCol)).Order("department_id ASC").Scan(&rows).Error
+	// Prefer business date granularity; fallback to created_at when business date has no matches.
+	if dateCol != "" {
+		rows, err := queryRows(true)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) > 0 || createdAtCol == "" {
+			return rows, nil
+		}
+	}
+
+	rows, err := queryRows(false)
 	if err != nil {
 		return nil, err
 	}
