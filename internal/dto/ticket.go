@@ -7,10 +7,10 @@ import (
 // CreateTicketReq 创建工单请求
 type CreateTicketReq struct {
 	BusinessType   string `json:"businessType" binding:"required"`
-	Source         int    `json:"source" binding:"required,oneof=1 2 3"`
+	Source         int    `json:"source" binding:"required"`
 	CreateType     int    `json:"createType" binding:"required,oneof=1 2"`
 	ComplaintTime  string `json:"complaintTime"` // 格式：2006-01-02 15:04:05
-	ComplaintPhone string `json:"complaintPhone" binding:"required"`
+	ComplaintPhone string `json:"complaintPhone"`
 	Category1      string `json:"category1"`
 	Category2      string `json:"category2"`
 	Remark         string `json:"remark"`
