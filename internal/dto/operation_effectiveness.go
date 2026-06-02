@@ -66,6 +66,16 @@ type OperationEffectivenessUserCaliberRequest struct {
 	Email string `json:"email"`
 }
 
+// OperationEffectivenessDepartmentReportRequest 部门报表查询参数。
+type OperationEffectivenessDepartmentReportRequest struct {
+	DepartmentIDs []int64  `json:"departmentIds"`
+	SeatLevels    []string `json:"seatLevels"`
+	StartDate     string   `json:"startDate"` // yyyy-MM-dd，默认当天
+	EndDate       string   `json:"endDate"`   // yyyy-MM-dd，默认当天
+	Page          int      `json:"page"`      // 默认1
+	PageSize      int      `json:"pageSize"`  // 默认20
+}
+
 // OperationEffectivenessRankingItem 排行榜单条数据。
 type OperationEffectivenessRankingItem struct {
 	Rank             int64   `json:"rank"`
@@ -134,4 +144,33 @@ type OperationEffectivenessUserCaliberResponse struct {
 	InboundCount   OperationEffectivenessCaliberMetric      `json:"inboundCount"`
 	HourlyAnswer   OperationEffectivenessCaliberMetric      `json:"hourlyAnswer"`
 	ComplaintCnt   OperationEffectivenessCaliberMetric      `json:"complaintCnt"`
+}
+
+// OperationEffectivenessDepartmentReportItem 部门报表单条数据。
+type OperationEffectivenessDepartmentReportItem struct {
+	DepartmentID            int64   `json:"departmentId"`
+	DepartmentIDNames       string  `json:"departmentIdNames"`
+	RemainAmount            float64 `json:"remainAmount"`
+	StayPolicyRemainAmount  float64 `json:"stayPolicyRemainAmount"`
+	CloseRemainAmount       float64 `json:"closeRemainAmount"`
+	RefundPartRemainAmount  float64 `json:"refundPartRemainAmount"`
+	TotalInboundCount       int64   `json:"totalInboundCount"`
+	SaveEfficiency          string  `json:"saveEfficiency"`
+	StayPolicyRate          string  `json:"stayPolicyRate"`
+	CloseRemainRate         string  `json:"closeRemainRate"`
+	RefundPartRemainRate    string  `json:"refundPartRemainRate"`
+	ComplaintPolicyPhoneNum int64   `json:"complaintPolicyPhoneNum"`
+	ComplaintRate           string  `json:"complaintRate"`
+	TotalLoginDuration      string  `json:"totalLoginDuration"`
+	TotalCallDuration       string  `json:"totalCallDuration"`
+	TotalIdleDuration       string  `json:"totalIdleDuration"`
+	TotalBusyDuration       string  `json:"totalBusyDuration"`
+}
+
+// OperationEffectivenessDepartmentReportResponse 部门报表响应。
+type OperationEffectivenessDepartmentReportResponse struct {
+	List     []OperationEffectivenessDepartmentReportItem `json:"list"`
+	Total    int                                          `json:"total"`
+	Page     int                                          `json:"page"`
+	PageSize int                                          `json:"pageSize"`
 }

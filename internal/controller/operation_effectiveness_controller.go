@@ -39,7 +39,7 @@ func isOperationEffectivenessBadRequest(err error) bool {
 		return false
 	}
 	msg := err.Error()
-	return strings.Contains(msg, "rankType") || strings.Contains(msg, "email格式错误")
+	return strings.Contains(msg, "rankType") || strings.Contains(msg, "email格式错误") || strings.Contains(msg, "日期格式错误") || strings.Contains(msg, "startDate") || strings.Contains(msg, "endDate")
 }
 
 // GetToday POST /api/v1/operationEffectiveness/today
@@ -196,6 +196,36 @@ func (c *OperationEffectivenessController) GetTodayV2(ctx *gin.Context) {
 	if err != nil {
 		logger.Errorf(ctx, "GetTodayV2 service failed: %v", err)
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询坐席运营数据失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetDepartmentReport POST /api/v1/operationEffectiveness/departmentReport
+// 查询部门维度报表（支持部门、坐席等级、日期区间筛选）。
+func (c *OperationEffectivenessController) GetDepartmentReport(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.OperationEffectivenessDepartmentReportRequest
+	if err := bindOptionalJSON(ctx, &req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	resp, err := c.service.GetDepartmentReport(ctx, claims, req)
+	if err != nil {
+		logger.Errorf(ctx, "GetDepartmentReport service failed: %v", err)
+		if isOperationEffectivenessBadRequest(err) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+			return
+		}
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询部门报表失败"))
 		return
 	}
 

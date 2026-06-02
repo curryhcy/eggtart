@@ -17,6 +17,7 @@ import (
 type OperationEffectivenessDorisRepository interface {
 	FindByAgentEmailAndStartRange(ctx context.Context, agentEmail string, start, end time.Time) ([]model.PayCustomServiceOperationEffectivenessInfoDWS, error)
 	FindComplaintUserByEmailAndOperateRange(ctx context.Context, userEmail string, start, end time.Time) ([]model.AdsCustomerOperationIncallComplaintUser, error)
+	FindComplaintDepartmentReportByOperateDate(ctx context.Context, startDate, endDateExclusive string, departmentIDs []int64, seatLevels []string, page, pageSize int) ([]OperationEffectivenessComplaintDepartmentReportRow, int64, error)
 	FindComplaintUserMetricByOperateDate(ctx context.Context, startDate, endDateExclusive, metricType, userEmail string) (float64, error)
 	FindComplaintUserMetricRankByOperateDate(ctx context.Context, startDate, endDateExclusive, metricType, userEmail string) (*OperationEffectivenessMetricRankRow, error)
 	FindComplaintUserMetricRankByOperateDateInDepartment(ctx context.Context, startDate, endDateExclusive, metricType, userEmail string) (*OperationEffectivenessMetricRankRow, error)
@@ -48,6 +49,21 @@ type OperationEffectivenessComplaintRankRow struct {
 	UserEmail           string  `gorm:"column:user_email"`
 	RemainAmount        float64 `gorm:"column:remain_amount"`
 	CallNum             int64   `gorm:"column:call_num"`
+}
+
+type OperationEffectivenessComplaintDepartmentReportRow struct {
+	EggtartDepartmentID     int64   `gorm:"column:eggtart_department_id"`
+	RemainAmount            float64 `gorm:"column:remain_amount"`
+	StayPolicyRemainAmount  float64 `gorm:"column:stay_policy_remain_amount"`
+	CloseRemainAmount       float64 `gorm:"column:close_remain_amount"`
+	RefundPartRemainAmount  float64 `gorm:"column:refund_part_remain_amount"`
+	TotalInboundCount       int64   `gorm:"column:total_inbound_count"`
+	SaveEfficiency          float64 `gorm:"column:save_efficiency"`
+	StayPolicyRate          float64 `gorm:"column:stay_policy_rate"`
+	CloseRemainRate         float64 `gorm:"column:close_remain_rate"`
+	RefundPartRemainRate    float64 `gorm:"column:refund_part_remain_rate"`
+	ComplaintPolicyPhoneNum int64   `gorm:"column:complaint_policy_phone_num"`
+	ComplaintRate           float64 `gorm:"column:complaint_rate"`
 }
 
 type operationEffectivenessDorisRepository struct {
@@ -151,6 +167,51 @@ func (r *operationEffectivenessDorisRepository) FindComplaintUserByEmailAndOpera
 
 	logger.InfofCtxf(ctx, "FindComplaintUserByEmailAndOperateRange done: email=%s count=%d", userEmail, len(rows))
 	return rows, nil
+}
+
+func (r *operationEffectivenessDorisRepository) FindComplaintDepartmentReportByOperateDate(ctx context.Context, startDate, endDateExclusive string, departmentIDs []int64, seatLevels []string, page, pageSize int) ([]OperationEffectivenessComplaintDepartmentReportRow, int64, error) {
+	if r.db == nil {
+		return nil, 0, errors.New("doris db is not initialized")
+	}
+	_ = page
+	_ = pageSize
+
+	baseQuery := r.db.WithContext(ctx).
+		Table((model.AdsCustomerOperationIncallComplaintUser{}).TableName()).
+		Where("date_time = CURDATE()").
+		Where("operate_dt >= CONCAT(?, ' 00:00:00') AND operate_dt < CONCAT(?, ' 00:00:00')", startDate, endDateExclusive).
+		Where("eggtart_user_id IS NOT NULL")
+
+	if len(departmentIDs) > 0 {
+		baseQuery = baseQuery.Where("eggtart_department_id IN ?", departmentIDs)
+	}
+	if len(seatLevels) > 0 {
+		baseQuery = baseQuery.Where("eggtart_seat_level IN ?", seatLevels)
+	}
+
+	query := baseQuery.Session(&gorm.Session{}).
+		Table((model.AdsCustomerOperationIncallComplaintUser{}).TableName()).
+		Select(`
+			eggtart_department_id,
+			SUM(COALESCE(remain_amount, 0)) AS remain_amount,
+			SUM(COALESCE(stay_policy_remain_amount, 0)) AS stay_policy_remain_amount,
+			SUM(COALESCE(close_remain_amount, 0)) AS close_remain_amount,
+			SUM(COALESCE(refund_part_remain_amount, 0)) AS refund_part_remain_amount,
+			SUM(COALESCE(call_num, 0)) AS total_inbound_count,
+			CASE WHEN SUM(COALESCE(operate_amount, 0)) > 0 THEN SUM(COALESCE(remain_amount, 0)) / SUM(COALESCE(operate_amount, 0)) ELSE 0 END AS save_efficiency,
+			CASE WHEN SUM(COALESCE(operate_amount, 0)) > 0 THEN SUM(COALESCE(stay_policy_remain_amount, 0)) / SUM(COALESCE(operate_amount, 0)) ELSE 0 END AS stay_policy_rate,
+			CASE WHEN SUM(COALESCE(operate_amount, 0)) > 0 THEN SUM(COALESCE(close_remain_amount, 0)) / SUM(COALESCE(operate_amount, 0)) ELSE 0 END AS close_remain_rate,
+			CASE WHEN SUM(COALESCE(operate_amount, 0)) > 0 THEN SUM(COALESCE(refund_part_remain_amount, 0)) / SUM(COALESCE(operate_amount, 0)) ELSE 0 END AS refund_part_remain_rate,
+			SUM(COALESCE(complaint_policy_phone_num, 0)) AS complaint_policy_phone_num,
+			CASE WHEN SUM(COALESCE(call_num, 0)) > 0 THEN SUM(COALESCE(complaint_policy_phone_num, 0)) / SUM(COALESCE(call_num, 0)) ELSE 0 END AS complaint_rate
+		`)
+
+	rows := make([]OperationEffectivenessComplaintDepartmentReportRow, 0)
+	err := query.Group("eggtart_department_id").Order("eggtart_department_id ASC").Scan(&rows).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	return rows, int64(len(rows)), nil
 }
 
 func (r *operationEffectivenessDorisRepository) FindComplaintUserMetricByOperateDate(ctx context.Context, startDate, endDateExclusive, metricType, userEmail string) (float64, error) {

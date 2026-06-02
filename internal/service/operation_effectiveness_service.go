@@ -14,6 +14,7 @@ import (
 
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
+	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
 
@@ -24,6 +25,7 @@ import (
 type OperationEffectivenessService interface {
 	GetToday(*gin.Context, *utils.Claims) (*dto.OperationEffectivenessTodayResponse, error)
 	GetTodayV2(*gin.Context, *utils.Claims) (*dto.OperationEffectivenessTodayResponse, error)
+	GetDepartmentReport(*gin.Context, *utils.Claims, dto.OperationEffectivenessDepartmentReportRequest) (*dto.OperationEffectivenessDepartmentReportResponse, error)
 	GetRanking(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
 	GetRankingV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
 	GetUserCaliberMetrics(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
@@ -32,7 +34,9 @@ type OperationEffectivenessService interface {
 
 type operationEffectivenessService struct {
 	dorisRepo dao.OperationEffectivenessDorisRepository
+	statRepo  dao.StatClientRepository
 	once      sync.Once
+	statOnce  sync.Once
 }
 
 var (
@@ -55,6 +59,16 @@ func (s *operationEffectivenessService) getDorisRepo() dao.OperationEffectivenes
 		s.dorisRepo = dao.NewOperationEffectivenessDorisRepository()
 	})
 	return s.dorisRepo
+}
+
+func (s *operationEffectivenessService) getStatRepo() dao.StatClientRepository {
+	if s.statRepo != nil {
+		return s.statRepo
+	}
+	s.statOnce.Do(func() {
+		s.statRepo = dao.NewStatClientRepository(database.GetDB())
+	})
+	return s.statRepo
 }
 
 func (s *operationEffectivenessService) resolveTargetEmail(requestCtx context.Context, claims *utils.Claims, override string) (string, error) {
@@ -224,6 +238,238 @@ func (s *operationEffectivenessService) GetTodayV2(ctx *gin.Context, claims *uti
 	return &dto.OperationEffectivenessTodayResponse{
 		List:  list,
 		Total: len(list),
+	}, nil
+}
+
+func normalizeDepartmentIDs(ids []int64) []int64 {
+	if len(ids) == 0 {
+		return nil
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
+}
+
+func normalizeSeatLevels(levels []string) []string {
+	if len(levels) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(levels))
+	out := make([]string, 0, len(levels))
+	for _, level := range levels {
+		cleaned := strings.TrimSpace(level)
+		if cleaned == "" {
+			continue
+		}
+		if _, ok := seen[cleaned]; ok {
+			continue
+		}
+		seen[cleaned] = struct{}{}
+		out = append(out, cleaned)
+	}
+	return out
+}
+
+func parseReportOperateDateRangeInShanghai(startDateText, endDateText string, now time.Time) (string, string, error) {
+	loc := now.Location()
+	startCleaned := strings.TrimSpace(startDateText)
+	endCleaned := strings.TrimSpace(endDateText)
+
+	if startCleaned == "" && endCleaned == "" {
+		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+		return today.Format("2006-01-02"), today.AddDate(0, 0, 1).Format("2006-01-02"), nil
+	}
+	if startCleaned == "" {
+		startCleaned = endCleaned
+	}
+	if endCleaned == "" {
+		endCleaned = startCleaned
+	}
+
+	start, err := time.ParseInLocation("2006-01-02", startCleaned, loc)
+	if err != nil {
+		return "", "", errors.New("startDate格式错误，需为 yyyy-MM-dd")
+	}
+	end, err := time.ParseInLocation("2006-01-02", endCleaned, loc)
+	if err != nil {
+		return "", "", errors.New("endDate格式错误，需为 yyyy-MM-dd")
+	}
+	startDay := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, loc)
+	endDay := time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, loc)
+	if startDay.After(endDay) {
+		return "", "", errors.New("startDate不能大于endDate")
+	}
+
+	return startDay.Format("2006-01-02"), endDay.AddDate(0, 0, 1).Format("2006-01-02"), nil
+}
+
+func buildDepartmentNameMap(nodes []dto.DepartmentResponse, out map[int64]string) {
+	for _, node := range nodes {
+		out[int64(node.ID)] = node.Name
+		if len(node.Children) > 0 {
+			buildDepartmentNameMap(node.Children, out)
+		}
+	}
+}
+
+func normalizePage(page, pageSize int) (int, int) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+	return page, pageSize
+}
+
+func formatDurationDHMS(seconds int64) string {
+	if seconds < 0 {
+		seconds = 0
+	}
+	days := seconds / 86400
+	seconds %= 86400
+	hours := seconds / 3600
+	seconds %= 3600
+	minutes := seconds / 60
+	secs := seconds % 60
+	return fmt.Sprintf("%d天%d时%d分%d秒", days, hours, minutes, secs)
+}
+
+// GetDepartmentReport 查询部门维度运营报表（新表口径）。
+func (s *operationEffectivenessService) GetDepartmentReport(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessDepartmentReportRequest) (*dto.OperationEffectivenessDepartmentReportResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Now().In(loc)
+	startDate, endDateExclusive, err := parseReportOperateDateRangeInShanghai(req.StartDate, req.EndDate, now)
+	if err != nil {
+		return nil, err
+	}
+
+	departmentIDs := normalizeDepartmentIDs(req.DepartmentIDs)
+	seatLevels := normalizeSeatLevels(req.SeatLevels)
+	page, pageSize := normalizePage(req.Page, req.PageSize)
+
+	currentUser, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetDepartmentReport 获取当前用户失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+	if currentUser == nil {
+		return nil, errors.New("current user not found")
+	}
+	if currentUser.DepartmentID != 1 {
+		// Data permission: non-super departments can only view their own department.
+		departmentIDs = []int64{int64(currentUser.DepartmentID)}
+	}
+
+	var (
+		departmentNameByID map[int64]string
+		rows               []dao.OperationEffectivenessComplaintDepartmentReportRow
+		durationRows       []dao.AgentDailyStatsDepartmentDurationRow
+		total              int64
+	)
+
+	var g errgroup.Group
+	g.Go(func() error {
+		departmentTree, deptErr := GetDepartmentService().FindAll(requestCtx)
+		if deptErr != nil {
+			logger.Errorf(ctx, "GetDepartmentReport 查询部门列表失败: err=%v", deptErr)
+			departmentNameByID = make(map[int64]string)
+			return nil
+		}
+		nameMap := make(map[int64]string)
+		buildDepartmentNameMap(departmentTree, nameMap)
+		departmentNameByID = nameMap
+		return nil
+	})
+	g.Go(func() error {
+		queryRows, queryTotal, queryErr := s.getDorisRepo().FindComplaintDepartmentReportByOperateDate(requestCtx, startDate, endDateExclusive, departmentIDs, seatLevels, page, pageSize)
+		if queryErr != nil {
+			return queryErr
+		}
+		rows = queryRows
+		total = queryTotal
+		return nil
+	})
+	g.Go(func() error {
+		aggRows, aggErr := s.getStatRepo().SumDurationsByDepartmentAndCreatedRange(requestCtx, startDate, endDateExclusive, departmentIDs)
+		if aggErr != nil {
+			return aggErr
+		}
+		durationRows = aggRows
+		return nil
+	})
+
+	if err = g.Wait(); err != nil {
+		logger.Errorf(ctx, "GetDepartmentReport 查询Doris失败: startDate=%s endDateExclusive=%s err=%v", startDate, endDateExclusive, err)
+		return nil, err
+	}
+
+	startIdx := (page - 1) * pageSize
+	if startIdx > len(rows) {
+		startIdx = len(rows)
+	}
+	endIdx := startIdx + pageSize
+	if endIdx > len(rows) {
+		endIdx = len(rows)
+	}
+	pagedRows := rows[startIdx:endIdx]
+
+	durationByDepartmentID := make(map[int64]dao.AgentDailyStatsDepartmentDurationRow, len(durationRows))
+	for _, item := range durationRows {
+		durationByDepartmentID[item.DepartmentID] = item
+	}
+
+	list := make([]dto.OperationEffectivenessDepartmentReportItem, 0, len(pagedRows))
+	for _, r := range pagedRows {
+		duration := durationByDepartmentID[r.EggtartDepartmentID]
+		list = append(list, dto.OperationEffectivenessDepartmentReportItem{
+			DepartmentID:            r.EggtartDepartmentID,
+			DepartmentIDNames:       departmentNameByID[r.EggtartDepartmentID],
+			RemainAmount:            roundTo2(r.RemainAmount),
+			StayPolicyRemainAmount:  roundTo2(r.StayPolicyRemainAmount),
+			CloseRemainAmount:       roundTo2(r.CloseRemainAmount),
+			RefundPartRemainAmount:  roundTo2(r.RefundPartRemainAmount),
+			TotalInboundCount:       r.TotalInboundCount,
+			SaveEfficiency:          formatPercentString(r.SaveEfficiency),
+			StayPolicyRate:          formatPercentString(r.StayPolicyRate),
+			CloseRemainRate:         formatPercentString(r.CloseRemainRate),
+			RefundPartRemainRate:    formatPercentString(r.RefundPartRemainRate),
+			ComplaintPolicyPhoneNum: r.ComplaintPolicyPhoneNum,
+			ComplaintRate:           formatPercentString(r.ComplaintRate),
+			TotalLoginDuration:      formatDurationDHMS(duration.TotalLoginDuration),
+			TotalCallDuration:       formatDurationDHMS(duration.TotalCallDuration),
+			TotalIdleDuration:       formatDurationDHMS(duration.TotalIdleDuration),
+			TotalBusyDuration:       formatDurationDHMS(duration.TotalBusyDuration),
+		})
+	}
+
+	return &dto.OperationEffectivenessDepartmentReportResponse{
+		List:     list,
+		Total:    int(total),
+		Page:     page,
+		PageSize: pageSize,
 	}, nil
 }
 
@@ -478,10 +724,11 @@ func (s *operationEffectivenessService) GetRankingV2(ctx *gin.Context, claims *u
 				agentName = profile.username
 			}
 		}
+		maskedName := maskDisplayName(displayName)
 
 		list = append(list, dto.OperationEffectivenessRankingItem{
 			Rank:             int64(i + 1),
-			Name:             displayName,
+			Name:             maskedName,
 			AgentName:        agentName,
 			AgentEmail:       r.UserEmail,
 			TotalSavedAmount: r.RemainAmount,
@@ -527,6 +774,16 @@ func roundTo2(v float64) float64 {
 
 func roundTo1(v float64) float64 {
 	return math.Round(v*10) / 10
+}
+
+func maskDisplayName(name string) string {
+	trimmed := strings.TrimSpace(name)
+	runes := []rune(trimmed)
+	if len(runes) <= 3 {
+		return trimmed
+	}
+	maskedCount := len(runes) - 3
+	return string(runes[0]) + strings.Repeat("*", maskedCount) + string(runes[len(runes)-2:])
 }
 
 type userCaliberRowsBundle struct {

@@ -9,6 +9,7 @@ type AdsCustomerOperationIncallComplaintUser struct {
 	DateTime                time.Time `gorm:"column:date_time"`
 	EggtartUserID           int64     `gorm:"column:eggtart_user_id"`
 	EggtartDepartmentID     int64     `gorm:"column:eggtart_department_id"`
+	EggtartSeatLevel        string    `gorm:"column:eggtart_seat_level"`
 	UserName                string    `gorm:"column:user_name"`
 	UserEmail               string    `gorm:"column:user_email"`
 	OperateAmount           float64   `gorm:"column:operate_amount"`
