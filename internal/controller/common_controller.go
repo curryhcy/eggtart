@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -25,6 +26,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 	"github.com/skip2/go-qrcode"
+	"gorm.io/gorm"
 )
 
 const (
@@ -319,11 +321,94 @@ func (c *CommonController) FaceVerify(ctx *gin.Context) {
 		return
 	}
 
+	c.runFaceVerifyForUser(ctx, start, userRepo, user, fileHeader, uploadedBytes)
+}
+
+// FaceVerifyByEmail 通过邮箱进行人脸比对/录入
+// multipart/form-data 参数：
+// - channel: 渠道标识
+// - email: 用户邮箱
+// - user_photo: 用户相片（图片流）
+//
+// 逻辑：先通过邮箱查用户，再走与 FaceVerify 相同的录入/比对流程
+func (c *CommonController) FaceVerifyByEmail(ctx *gin.Context) {
+	const maxUploadBytes = 10 * 1024 * 1024
+
+	start := time.Now()
+	channel := strings.TrimSpace(ctx.PostForm("channel"))
+	if channel == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "channel 不能为空"))
+		return
+	}
+	email := strings.TrimSpace(ctx.PostForm("email"))
+	if email == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "email 不能为空"))
+		return
+	}
+
+	fileHeader, uploadedBytes, ok := readUserPhotoOrRespond(ctx, maxUploadBytes)
+	if !ok {
+		logger.Infof(ctx, "face_verify_by_email rejected: channel=%s email=%s reason=invalid_upload cost_ms=%d", channel, email, time.Since(start).Milliseconds())
+		return
+	}
+
+	reqCtx := ctx.Request.Context()
+	userRepo := dao.NewUserRepository(database.GetDB())
+	user, err := userRepo.FindByEmail(reqCtx, email)
+	if err != nil || user == nil {
+		logger.Infof(ctx, "face_verify_by_email rejected: channel=%s email=%s reason=user_not_found cost_ms=%d", channel, email, time.Since(start).Milliseconds())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "用户不存在"))
+		return
+	}
+
+	logger.Infof(ctx, "face_verify_by_email start: channel=%s email=%s username=%s user_id=%d", channel, email, user.Username, user.ID)
+	c.runFaceVerifyForUser(ctx, start, userRepo, user, fileHeader, uploadedBytes)
+}
+
+// CheckEmailExists 校验邮箱是否已注册
+// GET 参数：email（query）
+func (c *CommonController) CheckEmailExists(ctx *gin.Context) {
+	email := strings.TrimSpace(ctx.Query("email"))
+	if email == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "email 不能为空"))
+		return
+	}
+
+	userRepo := dao.NewUserRepository(database.GetDB())
+	user, err := userRepo.FindByEmail(ctx.Request.Context(), email)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]any{
+				"email":  email,
+				"exists": false,
+			}))
+			return
+		}
+		logger.Errorf(ctx, "check email exists failed: email=%s err=%v", email, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]any{
+		"email":  email,
+		"exists": user != nil,
+	}))
+}
+
+func (c *CommonController) runFaceVerifyForUser(
+	ctx *gin.Context,
+	start time.Time,
+	userRepo dao.UserRepository,
+	user *model.User,
+	fileHeader *multipart.FileHeader,
+	uploadedBytes []byte,
+) {
+	reqCtx := ctx.Request.Context()
+	username := user.Username
 	if strings.TrimSpace(user.UserPhoto) == "" {
 		c.faceVerifyEnroll(ctx, reqCtx, start, username, userRepo, user, fileHeader, uploadedBytes)
 		return
 	}
-
 	c.faceVerifyCompare(ctx, start, reqCtx, username, user, uploadedBytes, strings.TrimSpace(user.UserPhoto))
 }
 

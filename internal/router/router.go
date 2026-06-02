@@ -62,6 +62,8 @@ func SetupRouter() *gin.Engine {
 		public.GET("/qrcode", commonCtrl.QRCode)
 		public.GET("/qrcode/scan-status", commonCtrl.QRCodeScanStatus)
 		public.POST("/face/verify", commonCtrl.FaceVerify)
+		public.POST("/face/verify-by-email", commonCtrl.FaceVerifyByEmail)
+		public.GET("/face/check-email", commonCtrl.CheckEmailExists)
 		public.POST("/tiCallBack", tiTaskCtrl.TiCallBack)
 		public.POST("/tiRealtimeTranscribeCallBack", tiTaskCtrl.TiRealtimeTranscribeCallBack)
 		public.POST("/llm_analysis", tiTaskCtrl.LLMAnalysis)
@@ -74,8 +76,6 @@ func SetupRouter() *gin.Engine {
 		public.GET("/outGoingCallBack/callDetail", tiTaskCtrl.GetOutboundCallDetailFromClinkByMainID)
 		//
 		public.GET("/milktea/menu", milkTeaCtrl.ListMenu)
-		// 工单自动分单规则（免鉴权；上线前请迁回 protected）
-		// customerServiceRuleRoutes(public, customerServiceRuleCtrl)
 	}
 
 	// 受保护路由（需要认证）
