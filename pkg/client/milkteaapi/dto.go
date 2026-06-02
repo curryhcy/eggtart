@@ -373,11 +373,13 @@ type SMSTemplateSelfItem struct {
 
 // SMSInsurancePlaceholderQueryRequest 短信占位符查询请求
 type SMSInsurancePlaceholderQueryRequest struct {
-	SMSSign     string `json:"sms_sign"`
-	PolicyNo    string `json:"policy_no"`
-	OutTradeNo  string `json:"out_trade_no"`
-	PhoneNumber string `json:"phone_number"`
-	TemplateID  int64  `json:"template_id"`
+	SMSSign       string   `json:"sms_sign"`
+	PolicyNo      string   `json:"policy_no"`
+	OutTradeNo    string   `json:"out_trade_no"`
+	PhoneNumber   string   `json:"phone_number"`
+	TemplateID    int64    `json:"template_id"`
+	PolicyNos     []string `json:"policy_nos"`      // 保单号列表（多保单模式，与单保单模式互斥）
+	CycleOrderNos []string `json:"cycle_order_nos"` // 周期订单号列表（多保单模式，与单保单模式互斥）
 }
 
 // SMSInsurancePlaceholderQueryResponse 短信占位符查询响应

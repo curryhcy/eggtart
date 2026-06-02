@@ -1914,11 +1914,13 @@ func (s *workbenchService) GetSMSInsurancePlaceholderQuery(ctx *gin.Context, req
 	logger.InfoJSON(ctx, "GetSMSInsurancePlaceholderQuery third-party loginBody: %+v", loginBody)
 
 	body, err := client.SMSInsurancePlaceholderQuery(requestCtx, loginBody.Token, milkteaapi.SMSInsurancePlaceholderQueryRequest{
-		SMSSign:     strings.TrimSpace(req.SMSSign),
-		PolicyNo:    strings.TrimSpace(req.PolicyNo),
-		OutTradeNo:  strings.TrimSpace(req.OutTradeNo),
-		PhoneNumber: strings.TrimSpace(req.PhoneNumber),
-		TemplateID:  req.TemplateID,
+		SMSSign:       strings.TrimSpace(req.SMSSign),
+		PolicyNo:      strings.TrimSpace(req.PolicyNo),
+		OutTradeNo:    strings.TrimSpace(req.OutTradeNo),
+		PhoneNumber:   strings.TrimSpace(req.PhoneNumber),
+		TemplateID:    req.TemplateID,
+		PolicyNos:     req.PolicyNos,
+		CycleOrderNos: req.CycleOrderNos,
 	})
 	if err != nil {
 		logger.Errorf(ctx, "GetSMSInsurancePlaceholderQuery third-party query failed: template_id=%d phone=%s err=%v", req.TemplateID, req.PhoneNumber, err)
