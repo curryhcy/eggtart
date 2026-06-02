@@ -452,7 +452,7 @@ LIMIT 1
 `, (model.AdsCustomerOperationIncallComplaintUser{}).TableName())
 
 	var row OperationEffectivenessMyRankRow
-	err := r.db.WithContext(ctx).Raw(query, startDate, endDateExclusive, "zhanglingxuan@kf.com").Scan(&row).Error
+	err := r.db.WithContext(ctx).Raw(query, startDate, endDateExclusive, userEmail).Scan(&row).Error
 	if err != nil {
 		logger.ErrorfCtxf(ctx, "FindComplaintUserMyRankByOperateDate failed: startDate=%s endDateExclusive=%s userEmail=%s err=%v", startDate, endDateExclusive, userEmail, err)
 		return nil, err

@@ -375,7 +375,6 @@ func (s *operationEffectivenessService) GetRankingV2(ctx *gin.Context, claims *u
 	now := time.Now().In(loc)
 	startDate, endDateExclusive := complaintRankingDateWindow(now, rankType)
 	logger.Infof(ctx, "GetRankingV2 query window: rankType=%s startDate=%s endDateExclusive=%s", rankType, startDate, endDateExclusive)
-
 	var (
 		rows  []dao.OperationEffectivenessComplaintRankRow
 		myRow *dao.OperationEffectivenessMyRankRow
