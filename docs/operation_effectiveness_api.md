@@ -123,3 +123,47 @@ WHERE date_time = CURDATE()
 - `startDate > endDate` 时：`startDate不能大于endDate`
 - 其余异常返回：`查询部门报表失败`
 
+## 2. 坐席报表
+
+**接口地址**: `POST /api/v1/operationEffectiveness/seatReport`
+
+**接口说明**:
+- 查询 `ads_customer_operation_incall_complaint_user` 的坐席维度报表。
+- 支持筛选：部门（多选）、坐席等级（多选）、日期区间。
+- 时间与权限规则对齐 `departmentReport`：未传日期默认当天；非部门1用户仅可查本部门。
+- 仅统计 `eggtart_user_id IS NOT NULL` 的数据。
+- 时长字段来自 `t_agent_daily_stats`，并且仅统计在 `ads_customer_operation_incall_complaint_user` 中命中的坐席。
+
+### 2.1 请求参数
+
+与 `departmentReport` 相同：`departmentIds`、`seatLevels`、`startDate`、`endDate`，并支持分页参数：`page`（默认1）、`pageSize`（默认20，最大200）。
+
+### 2.2 响应字段（坐席平铺列表）
+
+`list[]` 每条为一个坐席数据，字段如下：
+- `operateDate`
+- `eggtartUserId`、`eggtartDepartmentId`、`eggtartSeatLevel`、`userName`、`userEmail`
+- `remainAmount`
+- `stayPolicyRemainAmount`
+- `closeRemainAmount`
+- `refundPartRemainAmount`
+- `saveEfficiency`（百分比字符串）
+- `stayPolicyRate`（百分比字符串）
+- `closeRemainRate`（百分比字符串）
+- `refundPartRemainRate`（百分比字符串）
+- `complaintPolicyPhoneNum`
+- `complaintRate`（百分比字符串）
+- `totalInboundCount`
+- `totalLoginDuration`（天时分秒）
+- `totalCallDuration`（天时分秒）
+- `totalIdleDuration`（天时分秒）
+- `totalBusyDuration`（天时分秒）
+
+`summary`：
+- 汇总口径字段与 `departmentReport.summary` 对齐（含 `totalInboundCount`）。
+- `summary` 按全部筛选数据计算，不受当前页 `page/pageSize` 影响。
+
+响应根字段补充：
+- `total`：筛选后总条数（分页前）
+- `page`、`pageSize`：当前分页信息
+

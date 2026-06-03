@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"net/mail"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -352,6 +353,37 @@ func normalizeDateKey(v string) string {
 	return trimmed
 }
 
+func (s *operationEffectivenessService) resolveReportDepartmentScope(ctx *gin.Context, requestCtx context.Context, claims *utils.Claims, requestedDepartmentIDs []int64, scene string) (*model.User, []int64, error) {
+	currentUser, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "%s 获取当前用户失败: user_id=%d err=%v", scene, claims.UserID, err)
+		return nil, nil, err
+	}
+	if currentUser == nil {
+		return nil, nil, errors.New("current user not found")
+	}
+
+	departmentIDs := requestedDepartmentIDs
+	if currentUser.DepartmentID != 1 {
+		// Data permission: non-super departments can only view their own department.
+		departmentIDs = []int64{int64(currentUser.DepartmentID)}
+	}
+	return currentUser, departmentIDs, nil
+}
+
+func normalizePage(page, pageSize int) (int, int) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+	return page, pageSize
+}
+
 // GetDepartmentReport 查询部门维度运营报表（新表口径）。
 func (s *operationEffectivenessService) GetDepartmentReport(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessDepartmentReportRequest) (*dto.OperationEffectivenessDepartmentReportResponse, error) {
 	if claims == nil {
@@ -373,18 +405,11 @@ func (s *operationEffectivenessService) GetDepartmentReport(ctx *gin.Context, cl
 	departmentIDs := normalizeDepartmentIDs(req.DepartmentIDs)
 	seatLevels := normalizeSeatLevels(req.SeatLevels)
 
-	currentUser, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	currentUser, scopedDepartmentIDs, err := s.resolveReportDepartmentScope(ctx, requestCtx, claims, departmentIDs, "GetDepartmentReport")
 	if err != nil {
-		logger.Errorf(ctx, "GetDepartmentReport 获取当前用户失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
-	if currentUser == nil {
-		return nil, errors.New("current user not found")
-	}
-	if currentUser.DepartmentID != 1 {
-		// Data permission: non-super departments can only view their own department.
-		departmentIDs = []int64{int64(currentUser.DepartmentID)}
-	}
+	departmentIDs = scopedDepartmentIDs
 	isAdmin := currentUser.DepartmentID == 1
 
 	var (
@@ -565,52 +590,67 @@ func (s *operationEffectivenessService) GetSeatReport(ctx *gin.Context, claims *
 
 	departmentIDs := normalizeDepartmentIDs(req.DepartmentIDs)
 	seatLevels := normalizeSeatLevels(req.SeatLevels)
+	page, pageSize := normalizePage(req.Page, req.PageSize)
 
-	currentUser, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	_, scopedDepartmentIDs, err := s.resolveReportDepartmentScope(ctx, requestCtx, claims, departmentIDs, "GetSeatReport")
 	if err != nil {
-		logger.Errorf(ctx, "GetSeatReport 获取当前用户失败: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
-	if currentUser == nil {
-		return nil, errors.New("current user not found")
-	}
-	if currentUser.DepartmentID != 1 {
-		departmentIDs = []int64{int64(currentUser.DepartmentID)}
-	}
+	departmentIDs = scopedDepartmentIDs
 
 	var (
-		rows         []dao.OperationEffectivenessComplaintSeatReportRow
-		durationRows []dao.AgentDailyStatsUserDurationRow
+		rows       []dao.OperationEffectivenessComplaintSeatReportRow
+		summaryRow *dao.OperationEffectivenessComplaintSeatReportSummaryRow
 	)
-	userIDsCh := make(chan []int64, 1)
 
 	var g errgroup.Group
 	g.Go(func() error {
-		defer close(userIDsCh)
 		queryRows, _, queryErr := s.getDorisRepo().FindComplaintSeatReportByOperateDate(requestCtx, startDate, endDateExclusive, departmentIDs, seatLevels)
 		if queryErr != nil {
 			return queryErr
 		}
 		rows = queryRows
-		userIDsCh <- collectUniqueSeatUserIDs(queryRows)
 		return nil
 	})
 	g.Go(func() error {
-		userIDs, ok := <-userIDsCh
-		if !ok || len(userIDs) == 0 {
-			durationRows = []dao.AgentDailyStatsUserDurationRow{}
-			return nil
+		row, queryErr := s.getDorisRepo().FindComplaintSeatReportSummaryByOperateDate(requestCtx, startDate, endDateExclusive, departmentIDs, seatLevels)
+		if queryErr != nil {
+			return queryErr
 		}
-		aggRows, aggErr := s.getStatRepo().SumDurationsByUserAndCreatedRange(requestCtx, startDate, endDateExclusive, departmentIDs, userIDs)
-		if aggErr != nil {
-			return aggErr
-		}
-		durationRows = aggRows
+		summaryRow = row
 		return nil
 	})
 
 	if err = g.Wait(); err != nil {
 		logger.Errorf(ctx, "GetSeatReport 查询失败: startDate=%s endDateExclusive=%s err=%v", startDate, endDateExclusive, err)
+		return nil, err
+	}
+	if summaryRow == nil {
+		summaryRow = &dao.OperationEffectivenessComplaintSeatReportSummaryRow{}
+	}
+
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].RemainAmount == rows[j].RemainAmount {
+			return rows[i].EggtartUserID < rows[j].EggtartUserID
+		}
+		return rows[i].RemainAmount > rows[j].RemainAmount
+	})
+
+	total := len(rows)
+	startIdx := (page - 1) * pageSize
+	if startIdx > len(rows) {
+		startIdx = len(rows)
+	}
+	endIdx := startIdx + pageSize
+	if endIdx > len(rows) {
+		endIdx = len(rows)
+	}
+	pagedRows := rows[startIdx:endIdx]
+
+	userIDs := collectUniqueSeatUserIDs(pagedRows)
+	durationRows, err := s.getStatRepo().SumDurationsByUserAndCreatedRange(requestCtx, startDate, endDateExclusive, departmentIDs, userIDs)
+	if err != nil {
+		logger.Errorf(ctx, "GetSeatReport 查询时长失败: startDate=%s endDateExclusive=%s err=%v", startDate, endDateExclusive, err)
 		return nil, err
 	}
 
@@ -624,18 +664,8 @@ func (s *operationEffectivenessService) GetSeatReport(ctx *gin.Context, claims *
 		durationBySeat[key] = item
 	}
 
-	list := make([]dto.OperationEffectivenessSeatReportItem, 0, len(rows))
-	var (
-		sumRemainAmount            float64
-		sumStayPolicyRemainAmount  float64
-		sumCloseRemainAmount       float64
-		sumRefundPartRemainAmount  float64
-		sumOperateAmount           float64
-		sumComplaintPolicyPhoneNum int64
-		sumTotalInboundCount       int64
-	)
-
-	for _, r := range rows {
+	list := make([]dto.OperationEffectivenessSeatReportItem, 0, len(pagedRows))
+	for _, r := range pagedRows {
 		operateDate := normalizeDateKey(r.OperateDate)
 		duration := durationBySeat[seatDateKey{OperateDate: operateDate, UserID: r.EggtartUserID}]
 		list = append(list, dto.OperationEffectivenessSeatReportItem{
@@ -661,34 +691,28 @@ func (s *operationEffectivenessService) GetSeatReport(ctx *gin.Context, claims *
 			TotalIdleDuration:       formatDurationDHMS(duration.TotalIdleDuration),
 			TotalBusyDuration:       formatDurationDHMS(duration.TotalBusyDuration),
 		})
-
-		sumRemainAmount += r.RemainAmount
-		sumStayPolicyRemainAmount += r.StayPolicyRemainAmount
-		sumCloseRemainAmount += r.CloseRemainAmount
-		sumRefundPartRemainAmount += r.RefundPartRemainAmount
-		sumOperateAmount += r.OperateAmount
-		sumComplaintPolicyPhoneNum += r.ComplaintPolicyPhoneNum
-		sumTotalInboundCount += r.TotalInboundCount
 	}
 
 	summary := dto.OperationEffectivenessSeatReportSummary{
-		RemainAmount:            roundTo2(sumRemainAmount),
-		StayPolicyRemainAmount:  roundTo2(sumStayPolicyRemainAmount),
-		CloseRemainAmount:       roundTo2(sumCloseRemainAmount),
-		RefundPartRemainAmount:  roundTo2(sumRefundPartRemainAmount),
-		SaveEfficiency:          formatPercentString(safeDivide(sumRemainAmount, sumOperateAmount)),
-		StayPolicyRate:          formatPercentString(safeDivide(sumStayPolicyRemainAmount, sumOperateAmount)),
-		CloseRemainRate:         formatPercentString(safeDivide(sumCloseRemainAmount, sumOperateAmount)),
-		RefundPartRemainRate:    formatPercentString(safeDivide(sumRefundPartRemainAmount, sumOperateAmount)),
-		ComplaintPolicyPhoneNum: sumComplaintPolicyPhoneNum,
-		ComplaintRate:           formatPercentString(safeDivide(float64(sumComplaintPolicyPhoneNum), float64(sumTotalInboundCount))),
-		TotalInboundCount:       sumTotalInboundCount,
+		RemainAmount:            roundTo2(summaryRow.RemainAmount),
+		StayPolicyRemainAmount:  roundTo2(summaryRow.StayPolicyRemainAmount),
+		CloseRemainAmount:       roundTo2(summaryRow.CloseRemainAmount),
+		RefundPartRemainAmount:  roundTo2(summaryRow.RefundPartRemainAmount),
+		SaveEfficiency:          formatPercentString(summaryRow.SaveEfficiency),
+		StayPolicyRate:          formatPercentString(summaryRow.StayPolicyRate),
+		CloseRemainRate:         formatPercentString(summaryRow.CloseRemainRate),
+		RefundPartRemainRate:    formatPercentString(summaryRow.RefundPartRemainRate),
+		ComplaintPolicyPhoneNum: summaryRow.ComplaintPolicyPhoneNum,
+		ComplaintRate:           formatPercentString(summaryRow.ComplaintRate),
+		TotalInboundCount:       summaryRow.TotalInboundCount,
 	}
 
 	return &dto.OperationEffectivenessSeatReportResponse{
-		List:    list,
-		Total:   len(list),
-		Summary: summary,
+		List:     list,
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
+		Summary:  summary,
 	}, nil
 }
 

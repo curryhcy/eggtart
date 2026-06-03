@@ -72,6 +72,8 @@ type OperationEffectivenessDepartmentReportRequest struct {
 	SeatLevels    []string `json:"seatLevels"`
 	StartDate     string   `json:"startDate"` // yyyy-MM-dd，默认当天
 	EndDate       string   `json:"endDate"`   // yyyy-MM-dd，默认当天
+	Page          int      `json:"page"`
+	PageSize      int      `json:"pageSize"`
 }
 
 // OperationEffectivenessRankingItem 排行榜单条数据。
@@ -235,7 +237,9 @@ type OperationEffectivenessSeatReportSummary struct {
 
 // OperationEffectivenessSeatReportResponse 坐席报表响应。
 type OperationEffectivenessSeatReportResponse struct {
-	List    []OperationEffectivenessSeatReportItem  `json:"list"`
-	Total   int                                     `json:"total"`
-	Summary OperationEffectivenessSeatReportSummary `json:"summary"`
+	List     []OperationEffectivenessSeatReportItem  `json:"list"`
+	Total    int                                     `json:"total"`
+	Page     int                                     `json:"page"`
+	PageSize int                                     `json:"pageSize"`
+	Summary  OperationEffectivenessSeatReportSummary `json:"summary"`
 }
