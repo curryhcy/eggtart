@@ -20,10 +20,21 @@ const statClientBatchSize = 50
 type StatClientRepository interface {
 	BatchSave(ctx context.Context, rows []map[string]any) (int64, error)
 	SumDurationsByDepartmentAndCreatedRange(ctx context.Context, startDate, endDateExclusive string, departmentIDs []int64) ([]AgentDailyStatsDepartmentDurationRow, error)
+	SumDurationsByUserAndCreatedRange(ctx context.Context, startDate, endDateExclusive string, departmentIDs, userIDs []int64) ([]AgentDailyStatsUserDurationRow, error)
 }
 
 type AgentDailyStatsDepartmentDurationRow struct {
 	OperateDate        string `gorm:"column:operate_date"`
+	DepartmentID       int64  `gorm:"column:department_id"`
+	TotalLoginDuration int64  `gorm:"column:total_login_duration"`
+	TotalCallDuration  int64  `gorm:"column:total_call_duration"`
+	TotalIdleDuration  int64  `gorm:"column:total_idle_duration"`
+	TotalBusyDuration  int64  `gorm:"column:total_busy_duration"`
+}
+
+type AgentDailyStatsUserDurationRow struct {
+	OperateDate        string `gorm:"column:operate_date"`
+	UserID             int64  `gorm:"column:user_id"`
 	DepartmentID       int64  `gorm:"column:department_id"`
 	TotalLoginDuration int64  `gorm:"column:total_login_duration"`
 	TotalCallDuration  int64  `gorm:"column:total_call_duration"`
@@ -206,6 +217,97 @@ func (r *statClientRepository) SumDurationsByDepartmentAndCreatedRange(ctx conte
 		return nil, err
 	}
 	return rows, nil
+}
+
+func (r *statClientRepository) SumDurationsByUserAndCreatedRange(ctx context.Context, startDate, endDateExclusive string, departmentIDs, userIDs []int64) ([]AgentDailyStatsUserDurationRow, error) {
+	if len(userIDs) == 0 {
+		return []AgentDailyStatsUserDurationRow{}, nil
+	}
+
+	columns, err := r.loadColumnSet(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	userIDCol := resolveColumn("user_id", columns)
+	departmentCol := resolveColumn("department_id", columns)
+	createdAtCol := resolveColumn("created_at", columns)
+	dateCol := resolveColumn("date", columns)
+	if userIDCol == "" || (createdAtCol == "" && dateCol == "") {
+		return nil, fmt.Errorf("required columns missing in %s", statClientTableName)
+	}
+
+	loginDurationCol := resolveColumn("loginDuration", columns)
+	totalDurationCol := resolveColumn("totalDuration", columns)
+	idleDurationCol := resolveColumn("idleDuration", columns)
+	busyDurationCol := resolveColumn("workPauseDuration", columns)
+
+	sumExpr := func(col, alias string) string {
+		if col == "" {
+			return fmt.Sprintf("0 AS %s", alias)
+		}
+		return fmt.Sprintf("SUM(COALESCE(`%s`, 0)) AS %s", col, alias)
+	}
+
+	queryRows := func(useDateCol bool) ([]AgentDailyStatsUserDurationRow, error) {
+		var operateDateExpr string
+		var groupDateExpr string
+		query := r.db.WithContext(ctx).Table(statClientTableName)
+
+		if useDateCol {
+			if dateCol == "" {
+				return nil, nil
+			}
+			groupDateExpr = fmt.Sprintf("DATE_FORMAT(`%s`, '%%Y-%%m-%%d')", dateCol)
+			operateDateExpr = fmt.Sprintf("%s AS operate_date", groupDateExpr)
+			query = query.Where(fmt.Sprintf("`%s` >= ? AND `%s` < ?", dateCol, dateCol), startDate, endDateExclusive)
+		} else {
+			if createdAtCol == "" {
+				return nil, nil
+			}
+			groupDateExpr = fmt.Sprintf("DATE_FORMAT(`%s`, '%%Y-%%m-%%d')", createdAtCol)
+			operateDateExpr = fmt.Sprintf("%s AS operate_date", groupDateExpr)
+			query = query.Where(fmt.Sprintf("`%s` >= CONCAT(?, ' 00:00:00') AND `%s` < CONCAT(?, ' 00:00:00')", createdAtCol, createdAtCol), startDate, endDateExclusive)
+		}
+
+		departmentSelect := "0 AS department_id"
+		groupExpr := fmt.Sprintf("%s, `%s`", groupDateExpr, userIDCol)
+		if departmentCol != "" {
+			departmentSelect = fmt.Sprintf("MAX(`%s`) AS department_id", departmentCol)
+			groupExpr = fmt.Sprintf("%s, `%s`, `%s`", groupDateExpr, userIDCol, departmentCol)
+		}
+
+		selectSQL := fmt.Sprintf("%s, `%s` AS user_id, %s, %s, %s, %s, %s",
+			operateDateExpr,
+			userIDCol,
+			departmentSelect,
+			sumExpr(loginDurationCol, "total_login_duration"),
+			sumExpr(totalDurationCol, "total_call_duration"),
+			sumExpr(idleDurationCol, "total_idle_duration"),
+			sumExpr(busyDurationCol, "total_busy_duration"),
+		)
+
+		query = query.Select(selectSQL).Where(fmt.Sprintf("`%s` IN ?", userIDCol), userIDs)
+		if len(departmentIDs) > 0 && departmentCol != "" {
+			query = query.Where(fmt.Sprintf("`%s` IN ?", departmentCol), departmentIDs)
+		}
+
+		rows := make([]AgentDailyStatsUserDurationRow, 0)
+		err = query.Group(groupExpr).Order("operate_date ASC, user_id ASC").Scan(&rows).Error
+		if err != nil {
+			return nil, err
+		}
+		return rows, nil
+	}
+
+	rows, err := queryRows(true)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) > 0 {
+		return rows, nil
+	}
+	return queryRows(false)
 }
 
 func (r *statClientRepository) loadColumnSet(ctx context.Context) (map[string]struct{}, error) {

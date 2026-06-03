@@ -231,3 +231,33 @@ func (c *OperationEffectivenessController) GetDepartmentReport(ctx *gin.Context)
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// GetSeatReport POST /api/v1/operationEffectiveness/seatReport
+// 查询坐席维度报表（支持部门、坐席等级、日期区间筛选）。
+func (c *OperationEffectivenessController) GetSeatReport(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.OperationEffectivenessDepartmentReportRequest
+	if err := bindOptionalJSON(ctx, &req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	resp, err := c.service.GetSeatReport(ctx, claims, req)
+	if err != nil {
+		logger.Errorf(ctx, "GetSeatReport service failed: %v", err)
+		if isOperationEffectivenessBadRequest(err) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+			return
+		}
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询坐席报表失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

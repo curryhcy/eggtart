@@ -26,6 +26,7 @@ type OperationEffectivenessService interface {
 	GetToday(*gin.Context, *utils.Claims) (*dto.OperationEffectivenessTodayResponse, error)
 	GetTodayV2(*gin.Context, *utils.Claims) (*dto.OperationEffectivenessTodayResponse, error)
 	GetDepartmentReport(*gin.Context, *utils.Claims, dto.OperationEffectivenessDepartmentReportRequest) (*dto.OperationEffectivenessDepartmentReportResponse, error)
+	GetSeatReport(*gin.Context, *utils.Claims, dto.OperationEffectivenessDepartmentReportRequest) (*dto.OperationEffectivenessSeatReportResponse, error)
 	GetRanking(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
 	GetRankingV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
 	GetUserCaliberMetrics(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
@@ -519,6 +520,172 @@ func (s *operationEffectivenessService) GetDepartmentReport(ctx *gin.Context, cl
 	}
 
 	return &dto.OperationEffectivenessDepartmentReportResponse{
+		List:    list,
+		Total:   len(list),
+		Summary: summary,
+	}, nil
+}
+
+func collectUniqueSeatUserIDs(rows []dao.OperationEffectivenessComplaintSeatReportRow) []int64 {
+	if len(rows) == 0 {
+		return nil
+	}
+	seen := make(map[int64]struct{}, len(rows))
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		if row.EggtartUserID <= 0 {
+			continue
+		}
+		if _, ok := seen[row.EggtartUserID]; ok {
+			continue
+		}
+		seen[row.EggtartUserID] = struct{}{}
+		ids = append(ids, row.EggtartUserID)
+	}
+	return ids
+}
+
+// GetSeatReport 查询坐席维度报表（新表口径）。
+func (s *operationEffectivenessService) GetSeatReport(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessDepartmentReportRequest) (*dto.OperationEffectivenessSeatReportResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Now().In(loc)
+	startDate, endDateExclusive, err := parseReportOperateDateRangeInShanghai(req.StartDate, req.EndDate, now)
+	if err != nil {
+		return nil, err
+	}
+
+	departmentIDs := normalizeDepartmentIDs(req.DepartmentIDs)
+	seatLevels := normalizeSeatLevels(req.SeatLevels)
+
+	currentUser, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetSeatReport 获取当前用户失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+	if currentUser == nil {
+		return nil, errors.New("current user not found")
+	}
+	if currentUser.DepartmentID != 1 {
+		departmentIDs = []int64{int64(currentUser.DepartmentID)}
+	}
+
+	var (
+		rows         []dao.OperationEffectivenessComplaintSeatReportRow
+		durationRows []dao.AgentDailyStatsUserDurationRow
+	)
+	userIDsCh := make(chan []int64, 1)
+
+	var g errgroup.Group
+	g.Go(func() error {
+		defer close(userIDsCh)
+		queryRows, _, queryErr := s.getDorisRepo().FindComplaintSeatReportByOperateDate(requestCtx, startDate, endDateExclusive, departmentIDs, seatLevels)
+		if queryErr != nil {
+			return queryErr
+		}
+		rows = queryRows
+		userIDsCh <- collectUniqueSeatUserIDs(queryRows)
+		return nil
+	})
+	g.Go(func() error {
+		userIDs, ok := <-userIDsCh
+		if !ok || len(userIDs) == 0 {
+			durationRows = []dao.AgentDailyStatsUserDurationRow{}
+			return nil
+		}
+		aggRows, aggErr := s.getStatRepo().SumDurationsByUserAndCreatedRange(requestCtx, startDate, endDateExclusive, departmentIDs, userIDs)
+		if aggErr != nil {
+			return aggErr
+		}
+		durationRows = aggRows
+		return nil
+	})
+
+	if err = g.Wait(); err != nil {
+		logger.Errorf(ctx, "GetSeatReport 查询失败: startDate=%s endDateExclusive=%s err=%v", startDate, endDateExclusive, err)
+		return nil, err
+	}
+
+	type seatDateKey struct {
+		OperateDate string
+		UserID      int64
+	}
+	durationBySeat := make(map[seatDateKey]dao.AgentDailyStatsUserDurationRow, len(durationRows))
+	for _, item := range durationRows {
+		key := seatDateKey{OperateDate: normalizeDateKey(item.OperateDate), UserID: item.UserID}
+		durationBySeat[key] = item
+	}
+
+	list := make([]dto.OperationEffectivenessSeatReportItem, 0, len(rows))
+	var (
+		sumRemainAmount            float64
+		sumStayPolicyRemainAmount  float64
+		sumCloseRemainAmount       float64
+		sumRefundPartRemainAmount  float64
+		sumOperateAmount           float64
+		sumComplaintPolicyPhoneNum int64
+		sumTotalInboundCount       int64
+	)
+
+	for _, r := range rows {
+		operateDate := normalizeDateKey(r.OperateDate)
+		duration := durationBySeat[seatDateKey{OperateDate: operateDate, UserID: r.EggtartUserID}]
+		list = append(list, dto.OperationEffectivenessSeatReportItem{
+			OperateDate:             operateDate,
+			EggtartUserID:           r.EggtartUserID,
+			EggtartDepartmentID:     r.EggtartDepartmentID,
+			EggtartSeatLevel:        strings.TrimSpace(r.EggtartSeatLevel),
+			UserName:                strings.TrimSpace(r.UserName),
+			UserEmail:               strings.TrimSpace(r.UserEmail),
+			RemainAmount:            roundTo2(r.RemainAmount),
+			StayPolicyRemainAmount:  roundTo2(r.StayPolicyRemainAmount),
+			CloseRemainAmount:       roundTo2(r.CloseRemainAmount),
+			RefundPartRemainAmount:  roundTo2(r.RefundPartRemainAmount),
+			TotalInboundCount:       r.TotalInboundCount,
+			SaveEfficiency:          formatPercentString(r.SaveEfficiency),
+			StayPolicyRate:          formatPercentString(r.StayPolicyRate),
+			CloseRemainRate:         formatPercentString(r.CloseRemainRate),
+			RefundPartRemainRate:    formatPercentString(r.RefundPartRemainRate),
+			ComplaintPolicyPhoneNum: r.ComplaintPolicyPhoneNum,
+			ComplaintRate:           formatPercentString(r.ComplaintRate),
+			TotalLoginDuration:      formatDurationDHMS(duration.TotalLoginDuration),
+			TotalCallDuration:       formatDurationDHMS(duration.TotalCallDuration),
+			TotalIdleDuration:       formatDurationDHMS(duration.TotalIdleDuration),
+			TotalBusyDuration:       formatDurationDHMS(duration.TotalBusyDuration),
+		})
+
+		sumRemainAmount += r.RemainAmount
+		sumStayPolicyRemainAmount += r.StayPolicyRemainAmount
+		sumCloseRemainAmount += r.CloseRemainAmount
+		sumRefundPartRemainAmount += r.RefundPartRemainAmount
+		sumOperateAmount += r.OperateAmount
+		sumComplaintPolicyPhoneNum += r.ComplaintPolicyPhoneNum
+		sumTotalInboundCount += r.TotalInboundCount
+	}
+
+	summary := dto.OperationEffectivenessSeatReportSummary{
+		RemainAmount:            roundTo2(sumRemainAmount),
+		StayPolicyRemainAmount:  roundTo2(sumStayPolicyRemainAmount),
+		CloseRemainAmount:       roundTo2(sumCloseRemainAmount),
+		RefundPartRemainAmount:  roundTo2(sumRefundPartRemainAmount),
+		SaveEfficiency:          formatPercentString(safeDivide(sumRemainAmount, sumOperateAmount)),
+		StayPolicyRate:          formatPercentString(safeDivide(sumStayPolicyRemainAmount, sumOperateAmount)),
+		CloseRemainRate:         formatPercentString(safeDivide(sumCloseRemainAmount, sumOperateAmount)),
+		RefundPartRemainRate:    formatPercentString(safeDivide(sumRefundPartRemainAmount, sumOperateAmount)),
+		ComplaintPolicyPhoneNum: sumComplaintPolicyPhoneNum,
+		ComplaintRate:           formatPercentString(safeDivide(float64(sumComplaintPolicyPhoneNum), float64(sumTotalInboundCount))),
+		TotalInboundCount:       sumTotalInboundCount,
+	}
+
+	return &dto.OperationEffectivenessSeatReportResponse{
 		List:    list,
 		Total:   len(list),
 		Summary: summary,

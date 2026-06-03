@@ -192,3 +192,50 @@ type OperationEffectivenessDepartmentReportResponse struct {
 	Total   int                                           `json:"total"`
 	Summary OperationEffectivenessDepartmentReportSummary `json:"summary"`
 }
+
+// OperationEffectivenessSeatReportItem 坐席报表单条数据。
+type OperationEffectivenessSeatReportItem struct {
+	OperateDate             string  `json:"operateDate"`
+	EggtartUserID           int64   `json:"eggtartUserId"`
+	EggtartDepartmentID     int64   `json:"eggtartDepartmentId"`
+	EggtartSeatLevel        string  `json:"eggtartSeatLevel"`
+	UserName                string  `json:"userName"`
+	UserEmail               string  `json:"userEmail"`
+	RemainAmount            float64 `json:"remainAmount"`
+	StayPolicyRemainAmount  float64 `json:"stayPolicyRemainAmount"`
+	CloseRemainAmount       float64 `json:"closeRemainAmount"`
+	RefundPartRemainAmount  float64 `json:"refundPartRemainAmount"`
+	TotalInboundCount       int64   `json:"totalInboundCount"`
+	SaveEfficiency          string  `json:"saveEfficiency"`
+	StayPolicyRate          string  `json:"stayPolicyRate"`
+	CloseRemainRate         string  `json:"closeRemainRate"`
+	RefundPartRemainRate    string  `json:"refundPartRemainRate"`
+	ComplaintPolicyPhoneNum int64   `json:"complaintPolicyPhoneNum"`
+	ComplaintRate           string  `json:"complaintRate"`
+	TotalLoginDuration      string  `json:"totalLoginDuration"`
+	TotalCallDuration       string  `json:"totalCallDuration"`
+	TotalIdleDuration       string  `json:"totalIdleDuration"`
+	TotalBusyDuration       string  `json:"totalBusyDuration"`
+}
+
+// OperationEffectivenessSeatReportSummary 坐席报表汇总数据。
+type OperationEffectivenessSeatReportSummary struct {
+	RemainAmount            float64 `json:"remainAmount"`
+	StayPolicyRemainAmount  float64 `json:"stayPolicyRemainAmount"`
+	CloseRemainAmount       float64 `json:"closeRemainAmount"`
+	RefundPartRemainAmount  float64 `json:"refundPartRemainAmount"`
+	SaveEfficiency          string  `json:"saveEfficiency"`
+	StayPolicyRate          string  `json:"stayPolicyRate"`
+	CloseRemainRate         string  `json:"closeRemainRate"`
+	RefundPartRemainRate    string  `json:"refundPartRemainRate"`
+	ComplaintPolicyPhoneNum int64   `json:"complaintPolicyPhoneNum"`
+	ComplaintRate           string  `json:"complaintRate"`
+	TotalInboundCount       int64   `json:"totalInboundCount"`
+}
+
+// OperationEffectivenessSeatReportResponse 坐席报表响应。
+type OperationEffectivenessSeatReportResponse struct {
+	List    []OperationEffectivenessSeatReportItem  `json:"list"`
+	Total   int                                     `json:"total"`
+	Summary OperationEffectivenessSeatReportSummary `json:"summary"`
+}
