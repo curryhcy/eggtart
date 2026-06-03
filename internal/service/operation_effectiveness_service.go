@@ -2,13 +2,16 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"eggtart-backend/internal/model"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"math"
 	"net/mail"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,7 +30,9 @@ type OperationEffectivenessService interface {
 	GetToday(*gin.Context, *utils.Claims) (*dto.OperationEffectivenessTodayResponse, error)
 	GetTodayV2(*gin.Context, *utils.Claims) (*dto.OperationEffectivenessTodayResponse, error)
 	GetDepartmentReport(*gin.Context, *utils.Claims, dto.OperationEffectivenessDepartmentReportRequest) (*dto.OperationEffectivenessDepartmentReportResponse, error)
+	ExportDepartmentReport(*gin.Context, *utils.Claims, dto.OperationEffectivenessDepartmentReportRequest) (string, []byte, error)
 	GetSeatReport(*gin.Context, *utils.Claims, dto.OperationEffectivenessDepartmentReportRequest) (*dto.OperationEffectivenessSeatReportResponse, error)
+	ExportSeatReport(*gin.Context, *utils.Claims, dto.OperationEffectivenessDepartmentReportRequest) (string, []byte, error)
 	GetRanking(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
 	GetRankingV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
 	GetUserCaliberMetrics(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
@@ -551,6 +556,18 @@ func (s *operationEffectivenessService) GetDepartmentReport(ctx *gin.Context, cl
 	}, nil
 }
 
+func (s *operationEffectivenessService) ExportDepartmentReport(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessDepartmentReportRequest) (string, []byte, error) {
+	resp, err := s.GetDepartmentReport(ctx, claims, req)
+	if err != nil {
+		return "", nil, err
+	}
+	content, err := buildOperationDepartmentReportCSV(resp)
+	if err != nil {
+		return "", nil, err
+	}
+	return fmt.Sprintf("department_report_%s.csv", time.Now().Format("20060102_150405")), content, nil
+}
+
 func collectUniqueSeatUserIDs(rows []dao.OperationEffectivenessComplaintSeatReportRow) []int64 {
 	if len(rows) == 0 {
 		return nil
@@ -570,8 +587,7 @@ func collectUniqueSeatUserIDs(rows []dao.OperationEffectivenessComplaintSeatRepo
 	return ids
 }
 
-// GetSeatReport 查询坐席维度报表（新表口径）。
-func (s *operationEffectivenessService) GetSeatReport(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessDepartmentReportRequest) (*dto.OperationEffectivenessSeatReportResponse, error) {
+func (s *operationEffectivenessService) getSeatReport(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessDepartmentReportRequest, disablePagination bool) (*dto.OperationEffectivenessSeatReportResponse, error) {
 	if claims == nil {
 		return nil, errors.New("claims is nil")
 	}
@@ -591,6 +607,9 @@ func (s *operationEffectivenessService) GetSeatReport(ctx *gin.Context, claims *
 	departmentIDs := normalizeDepartmentIDs(req.DepartmentIDs)
 	seatLevels := normalizeSeatLevels(req.SeatLevels)
 	page, pageSize := normalizePage(req.Page, req.PageSize)
+	if disablePagination {
+		page = 1
+	}
 
 	_, scopedDepartmentIDs, err := s.resolveReportDepartmentScope(ctx, requestCtx, claims, departmentIDs, "GetSeatReport")
 	if err != nil {
@@ -637,15 +656,20 @@ func (s *operationEffectivenessService) GetSeatReport(ctx *gin.Context, claims *
 	})
 
 	total := len(rows)
-	startIdx := (page - 1) * pageSize
-	if startIdx > len(rows) {
-		startIdx = len(rows)
+	pagedRows := rows
+	if !disablePagination {
+		startIdx := (page - 1) * pageSize
+		if startIdx > len(rows) {
+			startIdx = len(rows)
+		}
+		endIdx := startIdx + pageSize
+		if endIdx > len(rows) {
+			endIdx = len(rows)
+		}
+		pagedRows = rows[startIdx:endIdx]
+	} else {
+		pageSize = total
 	}
-	endIdx := startIdx + pageSize
-	if endIdx > len(rows) {
-		endIdx = len(rows)
-	}
-	pagedRows := rows[startIdx:endIdx]
 
 	userIDs := collectUniqueSeatUserIDs(pagedRows)
 	durationRows, err := s.getStatRepo().SumDurationsByUserAndCreatedRange(requestCtx, startDate, endDateExclusive, departmentIDs, userIDs)
@@ -714,6 +738,151 @@ func (s *operationEffectivenessService) GetSeatReport(ctx *gin.Context, claims *
 		PageSize: pageSize,
 		Summary:  summary,
 	}, nil
+}
+
+// GetSeatReport 查询坐席维度报表（新表口径）。
+func (s *operationEffectivenessService) GetSeatReport(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessDepartmentReportRequest) (*dto.OperationEffectivenessSeatReportResponse, error) {
+	return s.getSeatReport(ctx, claims, req, false)
+}
+
+func (s *operationEffectivenessService) ExportSeatReport(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessDepartmentReportRequest) (string, []byte, error) {
+	resp, err := s.getSeatReport(ctx, claims, req, true)
+	if err != nil {
+		return "", nil, err
+	}
+	content, err := buildOperationSeatReportCSV(resp)
+	if err != nil {
+		return "", nil, err
+	}
+	return fmt.Sprintf("seat_report_%s.csv", time.Now().Format("20060102_150405")), content, nil
+}
+
+func buildOperationDepartmentReportCSV(resp *dto.OperationEffectivenessDepartmentReportResponse) ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteString("\xEF\xBB\xBF")
+	w := csv.NewWriter(&buf)
+	if err := w.Write([]string{"部门ID", "部门名称", "日期", "挽单金额", "保费保留金额", "关闭代扣金额", "部分未退金额", "总进线次数", "挽单效率", "保费保留率", "关闭代扣率", "部分未退率", "投诉次数", "投诉率", "总登录时长", "总通话时长", "总空闲时长", "总置忙时长"}); err != nil {
+		return nil, err
+	}
+	for _, dept := range resp.List {
+		for _, day := range dept.Days {
+			if err := w.Write([]string{
+				strconv.FormatInt(dept.DepartmentID, 10),
+				dept.DepartmentIDNames,
+				day.OperateDate,
+				fmt.Sprintf("%.2f", day.RemainAmount),
+				fmt.Sprintf("%.2f", day.StayPolicyRemainAmount),
+				fmt.Sprintf("%.2f", day.CloseRemainAmount),
+				fmt.Sprintf("%.2f", day.RefundPartRemainAmount),
+				strconv.FormatInt(day.TotalInboundCount, 10),
+				day.SaveEfficiency,
+				day.StayPolicyRate,
+				day.CloseRemainRate,
+				day.RefundPartRemainRate,
+				strconv.FormatInt(day.ComplaintPolicyPhoneNum, 10),
+				day.ComplaintRate,
+				day.TotalLoginDuration,
+				day.TotalCallDuration,
+				day.TotalIdleDuration,
+				day.TotalBusyDuration,
+			}); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := w.Write([]string{
+		"汇总",
+		"-",
+		"-",
+		fmt.Sprintf("%.2f", resp.Summary.RemainAmount),
+		fmt.Sprintf("%.2f", resp.Summary.StayPolicyRemainAmount),
+		fmt.Sprintf("%.2f", resp.Summary.CloseRemainAmount),
+		fmt.Sprintf("%.2f", resp.Summary.RefundPartRemainAmount),
+		strconv.FormatInt(resp.Summary.TotalInboundCount, 10),
+		resp.Summary.SaveEfficiency,
+		resp.Summary.StayPolicyRate,
+		resp.Summary.CloseRemainRate,
+		resp.Summary.RefundPartRemainRate,
+		strconv.FormatInt(resp.Summary.ComplaintPolicyPhoneNum, 10),
+		resp.Summary.ComplaintRate,
+		"-",
+		"-",
+		"-",
+		"-",
+	}); err != nil {
+		return nil, err
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func buildOperationSeatReportCSV(resp *dto.OperationEffectivenessSeatReportResponse) ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteString("\xEF\xBB\xBF")
+	w := csv.NewWriter(&buf)
+	if err := w.Write([]string{"日期", "坐席ID", "部门ID", "坐席等级", "坐席名称", "坐席邮箱", "挽单金额", "保费保留金额", "关闭代扣金额", "部分未退金额", "总进线次数", "挽单效率", "保费保留率", "关闭代扣率", "部分未退率", "投诉次数", "投诉率", "总登录时长", "总通话时长", "总空闲时长", "总置忙时长"}); err != nil {
+		return nil, err
+	}
+	for _, row := range resp.List {
+		if err := w.Write([]string{
+			row.OperateDate,
+			strconv.FormatInt(row.EggtartUserID, 10),
+			strconv.FormatInt(row.EggtartDepartmentID, 10),
+			row.EggtartSeatLevel,
+			row.UserName,
+			row.UserEmail,
+			fmt.Sprintf("%.2f", row.RemainAmount),
+			fmt.Sprintf("%.2f", row.StayPolicyRemainAmount),
+			fmt.Sprintf("%.2f", row.CloseRemainAmount),
+			fmt.Sprintf("%.2f", row.RefundPartRemainAmount),
+			strconv.FormatInt(row.TotalInboundCount, 10),
+			row.SaveEfficiency,
+			row.StayPolicyRate,
+			row.CloseRemainRate,
+			row.RefundPartRemainRate,
+			strconv.FormatInt(row.ComplaintPolicyPhoneNum, 10),
+			row.ComplaintRate,
+			row.TotalLoginDuration,
+			row.TotalCallDuration,
+			row.TotalIdleDuration,
+			row.TotalBusyDuration,
+		}); err != nil {
+			return nil, err
+		}
+	}
+	if err := w.Write([]string{
+		"汇总",
+		"-",
+		"-",
+		"-",
+		"-",
+		"-",
+		fmt.Sprintf("%.2f", resp.Summary.RemainAmount),
+		fmt.Sprintf("%.2f", resp.Summary.StayPolicyRemainAmount),
+		fmt.Sprintf("%.2f", resp.Summary.CloseRemainAmount),
+		fmt.Sprintf("%.2f", resp.Summary.RefundPartRemainAmount),
+		strconv.FormatInt(resp.Summary.TotalInboundCount, 10),
+		resp.Summary.SaveEfficiency,
+		resp.Summary.StayPolicyRate,
+		resp.Summary.CloseRemainRate,
+		resp.Summary.RefundPartRemainRate,
+		strconv.FormatInt(resp.Summary.ComplaintPolicyPhoneNum, 10),
+		resp.Summary.ComplaintRate,
+		"-",
+		"-",
+		"-",
+		"-",
+	}); err != nil {
+		return nil, err
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 //nolint:all

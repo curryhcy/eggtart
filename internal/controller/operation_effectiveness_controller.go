@@ -3,8 +3,10 @@ package controller
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"eggtart-backend/internal/dto"
@@ -260,4 +262,68 @@ func (c *OperationEffectivenessController) GetSeatReport(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// ExportDepartmentReport POST /api/v1/operationEffectiveness/departmentReport/export
+func (c *OperationEffectivenessController) ExportDepartmentReport(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.OperationEffectivenessDepartmentReportRequest
+	if err := bindOptionalJSON(ctx, &req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	fileName, content, err := c.service.ExportDepartmentReport(ctx, claims, req)
+	if err != nil {
+		logger.Errorf(ctx, "ExportDepartmentReport service failed: %v", err)
+		if isOperationEffectivenessBadRequest(err) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+			return
+		}
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "导出部门报表失败"))
+		return
+	}
+
+	escapedFileName := strings.ReplaceAll(url.QueryEscape(fileName), "+", "%20")
+	ctx.Header("Content-Type", "text/csv; charset=utf-8")
+	ctx.Header("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", escapedFileName))
+	ctx.Data(http.StatusOK, "text/csv; charset=utf-8", content)
+}
+
+// ExportSeatReport POST /api/v1/operationEffectiveness/seatReport/export
+func (c *OperationEffectivenessController) ExportSeatReport(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.OperationEffectivenessDepartmentReportRequest
+	if err := bindOptionalJSON(ctx, &req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	fileName, content, err := c.service.ExportSeatReport(ctx, claims, req)
+	if err != nil {
+		logger.Errorf(ctx, "ExportSeatReport service failed: %v", err)
+		if isOperationEffectivenessBadRequest(err) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+			return
+		}
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "导出坐席报表失败"))
+		return
+	}
+
+	escapedFileName := strings.ReplaceAll(url.QueryEscape(fileName), "+", "%20")
+	ctx.Header("Content-Type", "text/csv; charset=utf-8")
+	ctx.Header("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", escapedFileName))
+	ctx.Data(http.StatusOK, "text/csv; charset=utf-8", content)
 }
