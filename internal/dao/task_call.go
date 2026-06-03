@@ -3,9 +3,11 @@ package dao
 import (
 	"context"
 	"eggtart-backend/internal/model"
+	"fmt"
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 )
 
@@ -451,80 +453,82 @@ func (t *taskCallRepository) FindCallsByMainIDs(ctx context.Context, mainIDs []s
 //
 //nolint:lll
 func (t *taskCallRepository) FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
-	var list []model.TaskCall
-	db := t.db.WithContext(ctx).
-		Table("t_task_call tc").
-		Select("tc.main_id, tc.call_id, tc.call_type, tc.call_status, tc.customer_phone, tc.call_start_time, tc.seat_id, tc.seat_name, tc.trunk_number, tc.recording_url, tc.duration_seconds")
+	buildQuery := func() *gorm.DB {
+		db := t.db.WithContext(ctx).
+			Table("t_task_call tc").
+			Select("tc.main_id, tc.call_id, tc.call_type, tc.call_status, tc.customer_phone, tc.call_start_time, tc.seat_id, tc.seat_name, tc.trunk_number, tc.recording_url, tc.duration_seconds")
 
-	if customerPhone != "" {
-		db = db.Where("tc.customer_phone = ?", customerPhone)
-	}
-	if relatedPhone != "" {
-		db = db.Where(`
-			EXISTS (
-				SELECT 1
-				FROM t_call_phone_association a
-				WHERE a.is_deleted = 0
-				  AND a.main_id = tc.main_id
-				  AND a.provided_phone = ?
-			)
-		`, relatedPhone)
-	}
-	if templateID != "" {
-		db = db.Where(`
-			EXISTS (
-				SELECT 1
-				FROM t_task_call_service_summary ss
-				WHERE ss.is_deleted = 0
-				  AND ss.main_id = tc.main_id
-				  AND ss.template_id = ?
-			)
-		`, templateID)
-	}
-	if len(departCodes) > 0 {
-		db = db.Where("tc.depart_code IN ?", departCodes)
-	}
-	if seatID != "" {
-		db = db.Where("tc.seat_id = ?", seatID)
-	}
-	if callType == 1 || callType == 2 {
-		db = db.Where("tc.call_type = ?", callType)
-	}
-	if callStatus == 1 || callStatus == 2 {
-		db = db.Where("tc.call_status = ?", callStatus)
-	}
-	if trunkNumber != "" {
-		db = db.Where("tc.trunk_number = ?", trunkNumber)
-	}
-	if mainID != "" {
-		db = db.Where("tc.main_id = ?", mainID)
-	}
-	if startTime != nil {
-		db = db.Where("tc.call_start_time >= ?", *startTime)
-	}
-	if endTime != nil {
-		db = db.Where("tc.call_start_time <= ?", *endTime)
-	}
+		if customerPhone != "" {
+			db = db.Where("tc.customer_phone = ?", customerPhone)
+		}
+		if relatedPhone != "" {
+			relatedMainSub := t.db.WithContext(ctx).
+				Table("t_call_phone_association").
+				Select("DISTINCT main_id").
+				Where("is_deleted = 0 AND provided_phone = ?", relatedPhone)
+			db = db.Joins("JOIN (?) rpa ON rpa.main_id = tc.main_id", relatedMainSub)
+		}
+		if templateID != "" {
+			templateMainSub := t.db.WithContext(ctx).
+				Table("t_task_call_service_summary").
+				Select("DISTINCT main_id").
+				Where("is_deleted = 0 AND template_id = ?", templateID)
+			db = db.Joins("JOIN (?) tss ON tss.main_id = tc.main_id", templateMainSub)
+		}
+		if len(departCodes) > 0 {
+			db = db.Where("tc.depart_code IN ?", departCodes)
+		}
+		if seatID != "" {
+			db = db.Where("tc.seat_id = ?", seatID)
+		}
+		if callType == 1 || callType == 2 {
+			db = db.Where("tc.call_type = ?", callType)
+		}
+		if callStatus == 1 || callStatus == 2 {
+			db = db.Where("tc.call_status = ?", callStatus)
+		}
+		if trunkNumber != "" {
+			db = db.Where("tc.trunk_number = ?", trunkNumber)
+		}
+		if mainID != "" {
+			db = db.Where("tc.main_id = ?", mainID)
+		}
+		if startTime != nil {
+			db = db.Where("tc.call_start_time >= ?", *startTime)
+		}
+		if endTime != nil {
+			db = db.Where("tc.call_start_time <= ?", *endTime)
+		}
 
-	var total int64
-	countDB := db.Session(&gorm.Session{}).Select("tc.id")
-	if err := countDB.Count(&total).Error; err != nil {
-		return nil, 0, err
+		return db
 	}
 
 	if page <= 0 {
 		page = 1
 	}
-	if pageSize <= 0 {
-		if err := db.Order("tc.call_start_time desc").Find(&list).Error; err != nil {
-			return nil, 0, err
-		}
-		return list, total, nil
-	}
 	offset := (page - 1) * pageSize
 
-	if err := db.Order("tc.call_start_time desc").Limit(pageSize).Offset(offset).Find(&list).Error; err != nil {
-		return nil, 0, err
+	var (
+		list  []model.TaskCall
+		total int64
+	)
+	group, _ := errgroup.WithContext(ctx)
+
+	group.Go(func() error {
+		countDB := buildQuery().Session(&gorm.Session{}).Select("tc.id")
+		return countDB.Count(&total).Error
+	})
+
+	group.Go(func() error {
+		listDB := buildQuery().Order("tc.call_start_time desc")
+		if pageSize > 0 {
+			listDB = listDB.Limit(pageSize).Offset(offset)
+		}
+		return listDB.Find(&list).Error
+	})
+
+	if err := group.Wait(); err != nil {
+		return nil, 0, fmt.Errorf("find calls for call data page: %w", err)
 	}
 
 	return list, total, nil

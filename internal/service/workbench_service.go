@@ -2309,11 +2309,11 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 	}
 
 	filtered := make([]dto.WorkbenchCallDataItem, 0, len(calls))
-	userRepo := dao.NewUserRepository(database.GetDB())
-	templateRepo := dao.NewServiceSummaryTemplateRepository(database.GetDB())
-	type assocProvidedRow struct {
-		MainID        string `gorm:"column:main_id"`
-		ProvidedPhone string `gorm:"column:provided_phone"`
+	assocRepo := s.getAssociationRepo()
+	summaryRepo := dao.NewTaskCallServiceSummaryRepository(database.GetDB())
+	type summaryDisplay struct {
+		TemplateName string
+		Remark       string
 	}
 	mainIDs := make([]string, 0, len(calls))
 	mainIDSeen := make(map[string]struct{}, len(calls))
@@ -2329,66 +2329,65 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		mainIDs = append(mainIDs, mid)
 	}
 	relatedPhonesMap := make(map[string]string, len(mainIDs))
+	summaryDisplayByMainID := make(map[string]summaryDisplay, len(mainIDs))
 	if len(mainIDs) > 0 {
-		var assocRows []assocProvidedRow
-		if err := database.GetDB().WithContext(requestCtx).
-			Table("t_call_phone_association").
-			Select("main_id, provided_phone").
-			Where("is_deleted = 0 AND main_id IN ?", mainIDs).
-			Find(&assocRows).Error; err == nil {
-			phonesSetByMainID := make(map[string]map[string]struct{}, len(mainIDs))
-			for _, r := range assocRows {
-				mid := strings.TrimSpace(r.MainID)
-				phone := strings.TrimSpace(r.ProvidedPhone)
-				if mid == "" || phone == "" {
+		const asyncQueryWorkers = 2
+		var wg sync.WaitGroup
+		wg.Add(asyncQueryWorkers)
+
+		go func() {
+			defer wg.Done()
+			rows, err := assocRepo.ListGroupedProvidedPhonesByMainIDs(requestCtx, mainIDs)
+			if err != nil {
+				logger.Errorf(ctx, "queryCallDataPage list grouped related phones failed: err=%v", err)
+				return
+			}
+			for _, row := range rows {
+				mid := strings.TrimSpace(row.MainID)
+				if mid == "" {
 					continue
 				}
-				if _, ok := phonesSetByMainID[mid]; !ok {
-					phonesSetByMainID[mid] = make(map[string]struct{})
+				if phones := strings.TrimSpace(row.ProvidedPhones); phones != "" {
+					relatedPhonesMap[mid] = phones
 				}
-				phonesSetByMainID[mid][phone] = struct{}{}
 			}
-			for mid, set := range phonesSetByMainID {
-				phones := make([]string, 0, len(set))
-				for p := range set {
-					phones = append(phones, p)
-				}
-				relatedPhonesMap[mid] = strings.Join(phones, ",")
-			}
-		}
-	}
-	seatNameMap := map[string]string{}
-	if users, uErr := userRepo.FindAll(requestCtx); uErr == nil {
-		for _, u := range users {
-			name := strings.TrimSpace(u.Nickname)
-			if name == "" {
-				name = strings.TrimSpace(u.Username)
-			}
-			if name != "" {
-				seatNameMap[strconv.FormatUint(uint64(u.ID), 10)] = name
-			}
-		}
-	}
-	templateNameMap := map[string]string{}
-	if options, tErr := templateRepo.ListTemplateOptions(requestCtx); tErr == nil {
-		for _, it := range options {
-			tid := strings.TrimSpace(it.TemplateID)
-			if tid == "" {
-				continue
-			}
-			tname := strings.TrimSpace(it.TemplateName)
-			if tname == "" {
-				tname = "-"
-			}
-			templateNameMap[tid] = tname
-		}
-	}
+		}()
 
+		go func() {
+			defer wg.Done()
+			rows, err := summaryRepo.ListHistorySummaryDisplayByMainIDs(requestCtx, mainIDs)
+			if err != nil {
+				logger.Errorf(ctx, "queryCallDataPage list summary display failed: err=%v", err)
+				return
+			}
+			for _, row := range rows {
+				mid := strings.TrimSpace(row.MainID)
+				if mid == "" {
+					continue
+				}
+				templateName := strings.TrimSpace(row.TemplateName)
+				if templateName == "" {
+					templateName = "-"
+				}
+				remark := strings.TrimSpace(row.Remark)
+				if remark == "" {
+					remark = "-"
+				}
+				summaryDisplayByMainID[mid] = summaryDisplay{TemplateName: templateName, Remark: remark}
+			}
+		}()
+
+		wg.Wait()
+	}
 	for _, c := range calls {
 		serviceCategory := "-"
-		if templateID != "" {
-			if name, ok := templateNameMap[templateID]; ok && strings.TrimSpace(name) != "" {
+		summaryExtendFields := "-"
+		if summary, ok := summaryDisplayByMainID[strings.TrimSpace(c.MainID)]; ok {
+			if name := strings.TrimSpace(summary.TemplateName); name != "" {
 				serviceCategory = name
+			}
+			if remark := strings.TrimSpace(summary.Remark); remark != "" {
+				summaryExtendFields = remark
 			}
 		}
 
@@ -2422,14 +2421,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 			trunk = "-"
 		}
 		seat := "-"
-		seatID := strings.TrimSpace(c.SeatId)
-		if seatID != "" {
-			if name, ok := seatNameMap[seatID]; ok && strings.TrimSpace(name) != "" {
-				seat = name
-			} else if strings.TrimSpace(c.SeatName) != "" {
-				seat = strings.TrimSpace(c.SeatName)
-			}
-		} else if strings.TrimSpace(c.SeatName) != "" {
+		if strings.TrimSpace(c.SeatName) != "" {
 			seat = strings.TrimSpace(c.SeatName)
 		}
 
@@ -2446,7 +2438,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 			CallResult:          callResult,
 			ServiceCategory:     serviceCategory,
 			RelatedPhones:       relatedPhones,
-			SummaryExtendFields: "-",
+			SummaryExtendFields: summaryExtendFields,
 			CallDuration:        c.DurationSeconds,
 			RecordingPlayURL:    recPlay,
 			MainID:              c.MainID,
