@@ -1871,6 +1871,9 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 		updateData["cdr_cno"] = data.CdrCno
 	}
 	updateData["status_robot"] = data.StatusRobot
+	if data.StatusRobot != 0 {
+		updateData["provider_code"] = "TI-AI"
+	}
 
 	// 呼叫类型转换（Ti 的 callType 为 int）
 	switch data.CallType {
