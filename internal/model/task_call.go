@@ -26,8 +26,9 @@ type TaskCall struct {
 	CustomerProvince string `json:"customer_province" gorm:"type:varchar(32);comment:客户省份"`
 	CustomerCity     string `json:"customer_city" gorm:"type:varchar(32);comment:客户城市"`
 
-	CallType   int `json:"call_type" gorm:"not null;comment:呼叫类型：1-呼入，2-呼出，3-内部通话"`
-	CallStatus int `json:"call_status" gorm:"not null;index:idx_call_status;comment:通话状态：1-未接通，2-已接通，3-已挂断"`
+	CallType    int `json:"call_type" gorm:"not null;comment:呼叫类型：1-呼入，2-呼出，3-内部通话"`
+	CallStatus  int `json:"call_status" gorm:"not null;index:idx_call_status;comment:通话状态：1-未接通，2-已接通，3-已挂断"`
+	StatusRobot int `json:"status_robot" gorm:"type:tinyint;not null;default:0;comment:机器人接听状态"`
 
 	CallerPhone string `json:"caller_phone" gorm:"type:varchar(32);comment:主叫号码"`
 	CalleePhone string `json:"callee_phone" gorm:"type:varchar(32);comment:被叫号码"`
