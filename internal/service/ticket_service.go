@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"math/rand"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -663,12 +665,13 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 
 	catIdx, _ := s.loadTicketCategoryLabelIndex(ctx, collectTicketCategoryKeys(tickets))
 	lastRecordByTicket, recordUpdaterNames := s.loadExportLastTicketRecords(ctx, tickets)
+	feedbackContentByTicket := s.loadExportTicketFeedbackContents(ctx, tickets)
 
 	buf := &bytes.Buffer{}
 	writer := csv.NewWriter(buf)
 	if err := writer.Write([]string{
 		"工单号", "业务主体", "来源", "状态", "投诉时间", "投诉电话", "一级分类", "二级分类", "处理人",
-		"创建时间", "更新时间", "关单原因", "记录时间", "人工记录", "记录更新人",
+		"创建时间", "更新时间", "关单原因", "记录时间", "人工记录", "记录更新人", "反馈内容",
 	}); err != nil {
 		return "", nil, fmt.Errorf("write csv header failed: %w", err)
 	}
@@ -701,6 +704,7 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 			recordTime,
 			manualRemark,
 			recordUpdater,
+			feedbackContentByTicket[uint64(ticket.ID)],
 		}); err != nil {
 			return "", nil, fmt.Errorf("write csv row failed: %w", err)
 		}
@@ -749,6 +753,146 @@ func (s *ticketService) loadExportLastTicketRecords(ctx context.Context, tickets
 		names[u.ID] = u.Username
 	}
 	return lastRecords, names
+}
+
+var exportFeedbackHTMLTagRe = regexp.MustCompile(`<[^>]*>`)
+
+func (s *ticketService) loadExportTicketFeedbackContents(ctx context.Context, tickets []*model.Ticket) map[uint64]string {
+	out := make(map[uint64]string, len(tickets))
+	if len(tickets) == 0 {
+		return out
+	}
+	ticketIDs := make([]uint64, len(tickets))
+	ticketByID := make(map[uint64]*model.Ticket, len(tickets))
+	for i, t := range tickets {
+		id := uint64(t.ID)
+		ticketIDs[i] = id
+		ticketByID[id] = t
+	}
+
+	firstLineByTicket, err := s.feedbackFirstLineRepo.ListByTicketIDs(ctx, ticketIDs)
+	if err != nil {
+		logger.Errorf(nil, "导出批量查询一线反馈失败: %v", err)
+		firstLineByTicket = map[uint64][]*model.TicketFeedbackFirstLine{}
+	}
+	textByTicket, err := s.feedbackTextRepo.ListByTicketIDs(ctx, ticketIDs)
+	if err != nil {
+		logger.Errorf(nil, "导出批量查询文本反馈失败: %v", err)
+		textByTicket = map[uint64][]*model.TicketFeedbackText{}
+	}
+
+	mainIDSet := make(map[string]struct{})
+	for _, list := range firstLineByTicket {
+		for _, f := range list {
+			if f.MainID != "" {
+				mainIDSet[f.MainID] = struct{}{}
+			}
+		}
+	}
+	mainIDs := make([]string, 0, len(mainIDSet))
+	for id := range mainIDSet {
+		mainIDs = append(mainIDs, id)
+	}
+	summaryByMainID := s.loadExportSummaryByMainIDs(ctx, mainIDs)
+
+	for _, ticketID := range ticketIDs {
+		ticket := ticketByID[ticketID]
+		if ticket == nil {
+			continue
+		}
+		if ticket.Source == model.TicketSourceFirstLine {
+			out[ticketID] = formatExportFirstLineFeedbacks(firstLineByTicket[ticketID], summaryByMainID)
+			continue
+		}
+		out[ticketID] = formatExportTextFeedbacks(textByTicket[ticketID])
+	}
+	return out
+}
+
+func (s *ticketService) loadExportSummaryByMainIDs(ctx context.Context, mainIDs []string) map[string]dao.TaskCallHistorySummaryDisplay {
+	out := make(map[string]dao.TaskCallHistorySummaryDisplay, len(mainIDs))
+	if len(mainIDs) == 0 {
+		return out
+	}
+	rows, err := s.summaryRepo.ListHistorySummaryDisplayByMainIDs(ctx, mainIDs)
+	if err != nil {
+		logger.Errorf(nil, "导出批量查询服务总结失败: %v", err)
+		return out
+	}
+	for _, row := range rows {
+		out[row.MainID] = row
+	}
+	return out
+}
+
+func formatExportFirstLineFeedbacks(feedbacks []*model.TicketFeedbackFirstLine, summaryByMainID map[string]dao.TaskCallHistorySummaryDisplay) string {
+	if len(feedbacks) == 0 {
+		return ""
+	}
+	blocks := make([]string, 0, len(feedbacks))
+	for _, f := range feedbacks {
+		serviceRecord := ""
+		serviceCategory := ""
+		if summary, ok := summaryByMainID[f.MainID]; ok {
+			serviceRecord = summary.Remark
+			serviceCategory = summary.TemplateName
+		}
+		block := formatExportFeedbackBlock(
+			"反馈时间", dto.FormatTime(&f.CreatedAt),
+			"进线号码", f.CallPhone,
+			"升级原因", f.UpgradeReason,
+			"服务分类", serviceCategory,
+			"服务记录", serviceRecord,
+			"接线坐席", f.SeatName,
+		)
+		if block != "" {
+			blocks = append(blocks, block)
+		}
+	}
+	return strings.Join(blocks, "\n\n")
+}
+
+func formatExportTextFeedbacks(feedbacks []*model.TicketFeedbackText) string {
+	if len(feedbacks) == 0 {
+		return ""
+	}
+	blocks := make([]string, 0, len(feedbacks))
+	for _, f := range feedbacks {
+		block := formatExportFeedbackBlock(
+			"反馈时间", dto.FormatTime(&f.CreatedAt),
+			"反馈内容", plainTextFromHTML(f.Content),
+		)
+		if block != "" {
+			blocks = append(blocks, block)
+		}
+	}
+	return strings.Join(blocks, "\n\n")
+}
+
+func formatExportFeedbackBlock(pairs ...string) string {
+	if len(pairs)%2 != 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i := 0; i < len(pairs); i += 2 {
+		label := pairs[i]
+		value := strings.TrimSpace(pairs[i+1])
+		if value == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(label)
+		b.WriteString("：")
+		b.WriteString(value)
+	}
+	return b.String()
+}
+
+func plainTextFromHTML(s string) string {
+	s = exportFeedbackHTMLTagRe.ReplaceAllString(s, "")
+	return strings.TrimSpace(html.UnescapeString(s))
 }
 
 func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketListQuery {
