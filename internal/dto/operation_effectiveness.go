@@ -200,6 +200,7 @@ type OperationEffectivenessSeatReportItem struct {
 	OperateDate             string  `json:"operateDate"`
 	EggtartUserID           int64   `json:"eggtartUserId"`
 	EggtartDepartmentID     int64   `json:"eggtartDepartmentId"`
+	EggtartDepartmentName   string  `json:"eggtartDepartmentName"`
 	EggtartSeatLevel        string  `json:"eggtartSeatLevel"`
 	UserName                string  `json:"userName"`
 	UserEmail               string  `json:"userEmail"`

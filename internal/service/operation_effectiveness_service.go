@@ -611,11 +611,32 @@ func (s *operationEffectivenessService) getSeatReport(ctx *gin.Context, claims *
 		page = 1
 	}
 
-	_, scopedDepartmentIDs, err := s.resolveReportDepartmentScope(ctx, requestCtx, claims, departmentIDs, "GetSeatReport")
+	currentUser, scopedDepartmentIDs, err := s.resolveReportDepartmentScope(ctx, requestCtx, claims, departmentIDs, "GetSeatReport")
 	if err != nil {
 		return nil, err
 	}
 	departmentIDs = scopedDepartmentIDs
+
+	departmentNameByID := make(map[int64]string)
+	if currentUser != nil && currentUser.DepartmentID == 1 {
+		departmentTree, deptErr := GetDepartmentService().FindAll(requestCtx)
+		if deptErr != nil {
+			logger.Errorf(ctx, "GetSeatReport 查询部门列表失败: err=%v", deptErr)
+		} else {
+			buildDepartmentNameMap(departmentTree, departmentNameByID)
+		}
+	} else if currentUser != nil {
+		deptID := int64(currentUser.DepartmentID)
+		if deptID > 0 {
+			departmentNameByID[deptID] = ""
+			dept, deptErr := GetDepartmentService().FindByID(requestCtx, currentUser.DepartmentID)
+			if deptErr != nil {
+				logger.Errorf(ctx, "GetSeatReport 查询当前用户部门失败: department_id=%d err=%v", currentUser.DepartmentID, deptErr)
+			} else if dept != nil {
+				departmentNameByID[deptID] = strings.TrimSpace(dept.Name)
+			}
+		}
+	}
 
 	var (
 		rows       []dao.OperationEffectivenessComplaintSeatReportRow
@@ -696,6 +717,7 @@ func (s *operationEffectivenessService) getSeatReport(ctx *gin.Context, claims *
 			OperateDate:             operateDate,
 			EggtartUserID:           r.EggtartUserID,
 			EggtartDepartmentID:     r.EggtartDepartmentID,
+			EggtartDepartmentName:   departmentNameByID[r.EggtartDepartmentID],
 			EggtartSeatLevel:        strings.TrimSpace(r.EggtartSeatLevel),
 			UserName:                strings.TrimSpace(r.UserName),
 			UserEmail:               strings.TrimSpace(r.UserEmail),
@@ -823,7 +845,7 @@ func buildOperationSeatReportCSV(resp *dto.OperationEffectivenessSeatReportRespo
 	var buf bytes.Buffer
 	buf.WriteString("\xEF\xBB\xBF")
 	w := csv.NewWriter(&buf)
-	if err := w.Write([]string{"日期", "坐席ID", "部门ID", "坐席等级", "坐席名称", "坐席邮箱", "挽单金额", "保费保留金额", "关闭代扣金额", "部分未退金额", "总进线次数", "挽单效率", "保费保留率", "关闭代扣率", "部分未退率", "投诉次数", "投诉率", "总登录时长", "总通话时长", "总空闲时长", "总置忙时长"}); err != nil {
+	if err := w.Write([]string{"日期", "坐席ID", "部门ID", "部门名称", "坐席等级", "坐席名称", "坐席邮箱", "挽单金额", "保费保留金额", "关闭代扣金额", "部分未退金额", "总进线次数", "挽单效率", "保费保留率", "关闭代扣率", "部分未退率", "投诉次数", "投诉率", "总登录时长", "总通话时长", "总空闲时长", "总置忙时长"}); err != nil {
 		return nil, err
 	}
 	for _, row := range resp.List {
@@ -831,6 +853,7 @@ func buildOperationSeatReportCSV(resp *dto.OperationEffectivenessSeatReportRespo
 			row.OperateDate,
 			strconv.FormatInt(row.EggtartUserID, 10),
 			strconv.FormatInt(row.EggtartDepartmentID, 10),
+			row.EggtartDepartmentName,
 			row.EggtartSeatLevel,
 			row.UserName,
 			row.UserEmail,
@@ -855,6 +878,7 @@ func buildOperationSeatReportCSV(resp *dto.OperationEffectivenessSeatReportRespo
 	}
 	if err := w.Write([]string{
 		"汇总",
+		"-",
 		"-",
 		"-",
 		"-",
