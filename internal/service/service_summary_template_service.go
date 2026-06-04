@@ -76,6 +76,10 @@ func (s *serviceSummaryTemplateService) SaveServiceSummaryTemplate(ctx context.C
 			}
 			enabled = *req.IsEnabled
 		}
+		sortValue := 0
+		if req.Sort != nil {
+			sortValue = *req.Sort
+		}
 
 		row := &model.ServiceSummaryTemplate{
 			TemplateID:   generateShortTemplateID(),
@@ -83,6 +87,7 @@ func (s *serviceSummaryTemplateService) SaveServiceSummaryTemplate(ctx context.C
 			TemplateDesc: strings.TrimSpace(req.TemplateDesc),
 			FieldIDs:     fieldIDsRaw,
 			FieldConfig:  fieldConfigRaw,
+			Sort:         sortValue,
 			IsEnabled:    enabled,
 			CreatedBy:    updatedBy,
 			UpdatedBy:    updatedBy,
@@ -95,17 +100,28 @@ func (s *serviceSummaryTemplateService) SaveServiceSummaryTemplate(ctx context.C
 	}
 
 	var enabled int8
-	if req.IsEnabled != nil {
+	var current *model.ServiceSummaryTemplate
+	if req.IsEnabled == nil || req.Sort == nil {
+		var findErr error
+		current, findErr = s.getRepo().FindByID(ctx, req.ID)
+		if findErr != nil {
+			return nil, findErr
+		}
+	}
+	if req.IsEnabled == nil {
+		enabled = current.IsEnabled
+	} else {
 		if *req.IsEnabled != 0 && *req.IsEnabled != 1 {
 			return nil, errors.New("isEnabled 仅支持 0/1")
 		}
 		enabled = *req.IsEnabled
+	}
+
+	var sortValue int
+	if req.Sort == nil {
+		sortValue = current.Sort
 	} else {
-		current, findErr := s.getRepo().FindByID(ctx, req.ID)
-		if findErr != nil {
-			return nil, findErr
-		}
-		enabled = current.IsEnabled
+		sortValue = *req.Sort
 	}
 
 	updates := map[string]any{
@@ -113,6 +129,7 @@ func (s *serviceSummaryTemplateService) SaveServiceSummaryTemplate(ctx context.C
 		"template_desc": strings.TrimSpace(req.TemplateDesc),
 		"field_ids":     fieldIDsRaw,
 		"field_config":  fieldConfigRaw,
+		"sort":          sortValue,
 		"is_enabled":    enabled,
 	}
 	if updatedBy != "" {
@@ -139,6 +156,7 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplateByID(ctx contex
 		TemplateID:   row.TemplateID,
 		TemplateName: row.TemplateName,
 		TemplateDesc: row.TemplateDesc,
+		Sort:         row.Sort,
 		IsEnabled:    row.IsEnabled,
 		FieldItems:   items,
 		FieldIDs:     fieldIDs,
@@ -224,6 +242,7 @@ func (s *serviceSummaryTemplateService) GetServiceSummaryTemplatePage(ctx contex
 			TemplateID:         r.TemplateID,
 			TemplateName:       r.TemplateName,
 			TemplateDesc:       r.TemplateDesc,
+			Sort:               r.Sort,
 			FieldItems:         items,
 			FieldIDs:           perRowFieldIDs[i],
 			FieldConfig:        r.FieldConfig,

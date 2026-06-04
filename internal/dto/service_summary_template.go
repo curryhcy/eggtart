@@ -20,6 +20,7 @@ type SaveServiceSummaryTemplateReq struct {
 	ID           uint                 `json:"id,omitempty"`
 	TemplateName string               `json:"templateName"`
 	TemplateDesc string               `json:"templateDesc,omitempty"`
+	Sort         *int                 `json:"sort,omitempty"`
 	IsEnabled    *int8                `json:"isEnabled,omitempty"`
 	FieldItems   []TemplateFieldOrder `json:"fieldItems"`
 }
@@ -30,6 +31,7 @@ type ServiceSummaryTemplateDetailResp struct {
 	TemplateID   string               `json:"templateId"`
 	TemplateName string               `json:"templateName"`
 	TemplateDesc string               `json:"templateDesc"`
+	Sort         int                  `json:"sort"`
 	IsEnabled    int8                 `json:"isEnabled"`
 	FieldItems   []TemplateFieldOrder `json:"fieldItems"`
 	FieldIDs     []string             `json:"fieldIds"`
@@ -49,6 +51,7 @@ type ServiceSummaryTemplateListItem struct {
 	TemplateID         string               `json:"templateId"`
 	TemplateName       string               `json:"templateName"`
 	TemplateDesc       string               `json:"templateDesc"`
+	Sort               int                  `json:"sort"`
 	FieldItems         []TemplateFieldOrder `json:"fieldItems"`
 	FieldIDs           []string             `json:"fieldIds"`
 	FieldConfig        json.RawMessage      `json:"fieldConfig"`

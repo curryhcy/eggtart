@@ -99,7 +99,7 @@ func (r *serviceSummaryTemplateRepository) ListByPage(ctx context.Context, req d
 		req.PageSize = 10
 	}
 	offset := (req.Page - 1) * req.PageSize
-	if err := db.Order("id DESC").Offset(offset).Limit(req.PageSize).Find(&rows).Error; err != nil {
+	if err := db.Order("sort ASC, id DESC").Offset(offset).Limit(req.PageSize).Find(&rows).Error; err != nil {
 		return nil, 0, err
 	}
 	return rows, total, nil
