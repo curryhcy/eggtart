@@ -71,7 +71,7 @@ var (
 	callLossAlertAtUserIDs = []string{
 		feishu.GuZuoYouUserID,
 		//feishu.XiaoYangUserID,
-		feishu.AYangUserID,
+		//feishu.AYangUserID,
 		//feishu.ShuYingUserID,
 		//feishu.LiuSuUserID,
 		feishu.ChenQiErUserID,
