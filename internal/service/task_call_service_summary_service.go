@@ -99,7 +99,7 @@ func (s *taskCallServiceSummaryService) SaveTaskCallServiceSummary(ctx context.C
 		return nil, err
 	}
 	// 异步保单手机号绑定，不影响当前保存流程
-	GetTaskCallService().TryAsyncBindPolicyPhoneBySummary(req, operator)
+	//GetTaskCallService().TryAsyncBindPolicyPhoneBySummary(req, operator)
 	return s.buildDetailResp(ctx, row, values)
 }
 
