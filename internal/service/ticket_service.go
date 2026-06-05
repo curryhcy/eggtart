@@ -1378,21 +1378,60 @@ func (s *ticketService) buildFirstLineFeedback(ctx context.Context, ticketID uin
 		return nil
 	}
 
+	// 批量查询坐席昵称，避免 N+1 查询
+	seatNameMap := s.batchQuerySeatNicknames(ctx, feedbacks)
+
 	result := make([]dto.TicketFeedbackItem, 0, len(feedbacks))
 	for _, f := range feedbacks {
-		result = append(result, s.buildFirstLineFeedbackItem(ctx, f))
+		result = append(result, s.buildFirstLineFeedbackItem(ctx, f, seatNameMap))
 	}
 	return result
 }
 
+// batchQuerySeatNicknames 批量查询坐席昵称。
+func (s *ticketService) batchQuerySeatNicknames(ctx context.Context, feedbacks []*model.TicketFeedbackFirstLine) map[string]string {
+	seatNameSet := make(map[string]struct{})
+	for _, f := range feedbacks {
+		if f.SeatName != "" {
+			seatNameSet[f.SeatName] = struct{}{}
+		}
+	}
+	if len(seatNameSet) == 0 {
+		return nil
+	}
+
+	usernames := make([]string, 0, len(seatNameSet))
+	for name := range seatNameSet {
+		usernames = append(usernames, name)
+	}
+
+	users, err := s.userRepo.FindByUsernames(ctx, usernames)
+	if err != nil {
+		return nil
+	}
+
+	seatNameMap := make(map[string]string, len(users))
+	for _, user := range users {
+		if user.Nickname != "" {
+			seatNameMap[user.Username] = user.Nickname
+		}
+	}
+	return seatNameMap
+}
+
 // buildFirstLineFeedbackItem 构建单条一线升级反馈。
-func (s *ticketService) buildFirstLineFeedbackItem(ctx context.Context, f *model.TicketFeedbackFirstLine) dto.TicketFeedbackItem {
+func (s *ticketService) buildFirstLineFeedbackItem(ctx context.Context, f *model.TicketFeedbackFirstLine, seatNameMap map[string]string) dto.TicketFeedbackItem {
 	var relatedPolicys []string
 	if f.RelatedPolicy != "" {
 		relatedPolicys = strings.Split(f.RelatedPolicy, ",")
 	}
 
 	remark, serviceTemplateName := s.querySummaryInfo(ctx, f.MainID)
+
+	seatName := f.SeatName
+	if nickname, ok := seatNameMap[f.SeatName]; ok && nickname != "" {
+		seatName = nickname
+	}
 
 	return dto.TicketFeedbackItem{
 		FeedbackID:          uint64(f.ID),
@@ -1403,7 +1442,7 @@ func (s *ticketService) buildFirstLineFeedbackItem(ctx context.Context, f *model
 		RelatedPolicy:       relatedPolicys,
 		Remark:              remark,
 		ServiceTemplateName: serviceTemplateName,
-		SeatName:            f.SeatName,
+		SeatName:            seatName,
 		CreatedBy:           strconv.Itoa(int(f.CreatedBy)),
 		CreatedAt:           dto.FormatTime(&f.CreatedAt),
 	}
