@@ -5,6 +5,7 @@ import (
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/utils"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -41,4 +42,50 @@ func (c *MilkTeaController) PlaceOrder(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+func (c *MilkTeaController) GetCallRecordsByPhone(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.MilkTeaCallRecordsByPhoneRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	resp, err := c.service.GetCallRecordsByPhone(ctx.Request.Context(), req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallRecordsByPhone failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询通话记录失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, resp)
+}
+
+func (c *MilkTeaController) GetCallTranscriptDetail(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.MilkTeaCallTranscriptDetailRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	resp, err := c.service.GetCallTranscriptDetail(ctx.Request.Context(), req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallTranscriptDetail failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询通话转写详情失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, resp)
 }

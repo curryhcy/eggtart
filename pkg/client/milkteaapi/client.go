@@ -44,6 +44,8 @@ const (
 	defaultLatestUserRiskTagPath            = "/api/api/zhichi/latest_user_risk_tag"
 	defaultEggtartTicketReplyPath           = "/api/api/eggtart/ticket/reply"
 	defaultMarkFaceVerifyPassPath           = "/api/mark_face_verify_pass"
+	defaultGetCallRecordsByPhonePath        = "/api/vip/zhichi/get_call_records_by_phone"
+	defaultCallTranscriptDetailPath         = "/api/vip/quality_inspection/call_transcript/detail"
 )
 
 // Client 奶茶第三方接口客户端
@@ -732,6 +734,44 @@ func (c *Client) MarkFaceVerifyPass(ctx context.Context, req MarkFaceVerifyPassR
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("mark face verify pass failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp, nil
+}
+
+// GetCallRecordsByPhone 查询手机号相关通话记录。
+func (c *Client) GetCallRecordsByPhone(ctx context.Context, bearerToken string, req GetCallRecordsByPhoneRequest) (*GetCallRecordsByPhoneResponse, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	req.Phone = strings.TrimSpace(req.Phone)
+	if req.Phone == "" {
+		return nil, errors.New("phone is required")
+	}
+
+	var resp GetCallRecordsByPhoneResponse
+	if err := c.doPostJSON(ctx, defaultGetCallRecordsByPhonePath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// GetCallTranscriptDetail 查询单通电话转写详情。
+func (c *Client) GetCallTranscriptDetail(ctx context.Context, bearerToken string, req GetCallTranscriptDetailRequest) (*GetCallTranscriptDetailResponse, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	req.Source = strings.TrimSpace(req.Source)
+	req.CallID = strings.TrimSpace(req.CallID)
+	if req.Source == "" {
+		return nil, errors.New("source is required")
+	}
+	if req.CallID == "" {
+		return nil, errors.New("call_id is required")
+	}
+
+	var resp GetCallTranscriptDetailResponse
+	if err := c.doPostJSON(ctx, defaultCallTranscriptDetailPath, bearerToken, req, &resp); err != nil {
+		return nil, err
 	}
 	return &resp, nil
 }

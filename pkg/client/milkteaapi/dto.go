@@ -1,5 +1,7 @@
 package milkteaapi
 
+import "encoding/json"
+
 // SupportLoginRequest 第三方登录请求
 // product_tag 固定传 2
 type SupportLoginRequest struct {
@@ -596,4 +598,82 @@ type MarkFaceVerifyPassRequest struct {
 type MarkFaceVerifyPassResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+}
+
+// GetCallRecordsByPhoneRequest 查询手机号相关通话记录请求。
+type GetCallRecordsByPhoneRequest struct {
+	Phone string `json:"phone"`
+}
+
+// GetCallRecordsByPhoneResponse 查询手机号相关通话记录响应。
+type GetCallRecordsByPhoneResponse struct {
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Body    json.RawMessage `json:"body"`
+}
+
+// CallRecordItem 通话记录。
+type CallRecordItem struct {
+	CallID               string          `json:"call_id"`
+	CustomerNumber       string          `json:"customer_number"`
+	Duration             int64           `json:"duration"`
+	CallType             string          `json:"call_type"`
+	GatewayNumber        string          `json:"gateway_number"`
+	CallResult           string          `json:"call_result"`
+	FirstAgent           string          `json:"first_agent"`
+	BelongAgentName      string          `json:"belong_agent_name"`
+	TransferAgents       []string        `json:"transfer_agents"`
+	StartTime            int64           `json:"start_time"`
+	EndTime              int64           `json:"end_time"`
+	RecordURL            string          `json:"record_url"`
+	SummaryClassifyNames string          `json:"summary_classify_names"`
+	SummaryTemplateName  string          `json:"summary_template_name"`
+	Remark               string          `json:"remark"`
+	SummaryTime          int64           `json:"summary_time"`
+	Source               string          `json:"source"`
+	CallTranscript       *CallTranscript `json:"call_transcript"`
+}
+
+// GetCallTranscriptDetailRequest 查询单通电话转写详情请求。
+type GetCallTranscriptDetailRequest struct {
+	Source string `json:"source"`
+	CallID string `json:"call_id"`
+}
+
+// GetCallTranscriptDetailResponse 查询单通电话转写详情响应。
+type GetCallTranscriptDetailResponse struct {
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Body    json.RawMessage `json:"body"`
+}
+
+// CallTranscriptDetailBody 转写详情响应体。
+type CallTranscriptDetailBody struct {
+	CallTranscript *CallTranscript `json:"call_transcript"`
+}
+
+// CallTranscript 通话转写详情。
+type CallTranscript struct {
+	ID                  int64            `json:"id"`
+	CallID              string           `json:"callId"`
+	Source              string           `json:"source"`
+	OriginalRecordURL   string           `json:"originalRecordUrl"`
+	TransferRecordURL   string           `json:"transferRecordUrl"`
+	ConvertTextStatus   int              `json:"convertTextStatus"`
+	ConvertTextStatusCN string           `json:"convertTextStatusCn"`
+	RecordText          []CallRecordText `json:"recordText"`
+	AIAnalysis          map[string]any   `json:"aiAnalysis"`
+}
+
+// CallRecordText 单句转写文本。
+type CallRecordText struct {
+	Seq           int64  `json:"seq"`
+	Text          string `json:"text"`
+	SpeakerType   int    `json:"speakerType"`
+	SpeakerTypeCN string `json:"speakerTypeCn"`
+	SpeakerID     int64  `json:"speakerId"`
+	Gender        string `json:"gender"`
+	GenderCN      string `json:"genderCn"`
+	Emotion       string `json:"emotion"`
+	EmotionCN     string `json:"emotionCn"`
 }

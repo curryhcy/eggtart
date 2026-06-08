@@ -266,6 +266,8 @@ func milkteaRoutes(group *gin.RouterGroup, ctrl *controller.MilkTeaController) {
 	m := group.Group("/milktea")
 	{
 		m.POST("/order", ctrl.PlaceOrder)
+		m.POST("/zhichi/get_call_records_by_phone", ctrl.GetCallRecordsByPhone)
+		m.POST("/quality_inspection/call_transcript/detail", ctrl.GetCallTranscriptDetail)
 	}
 }
 

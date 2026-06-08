@@ -19,3 +19,14 @@ type MilkTeaOrderResponse struct {
 	OrderID string `json:"order_id"`
 	Status  string `json:"status"`
 }
+
+// MilkTeaCallRecordsByPhoneRequest 查询手机号相关通话记录请求。
+type MilkTeaCallRecordsByPhoneRequest struct {
+	Phone string `json:"phone" binding:"required"`
+}
+
+// MilkTeaCallTranscriptDetailRequest 查询单通电话转写详情请求。
+type MilkTeaCallTranscriptDetailRequest struct {
+	Source string `json:"source" binding:"required"`
+	CallID string `json:"call_id" binding:"required"`
+}
