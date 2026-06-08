@@ -152,6 +152,9 @@ func (s *ticketJobService) assignTicketByRule(ctx context.Context, ticket *model
 	originalTicket := *ticket
 	ticket.AssigneeID = assigneeID
 	ticket.AssigneeName = assigneeName
+	if assignee, err := s.userRepo.FindByID(ctx, uint(assigneeID)); err == nil && assignee != nil {
+		ticket.DepartCode = model.DepartCodeFromDepartmentID(assignee.DepartmentID)
+	}
 	ticket.Status = model.TicketStatusPending
 	ticket.UpdatedBy = 0
 	if ticket.FirstAssignTime == nil {

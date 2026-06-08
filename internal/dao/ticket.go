@@ -20,7 +20,7 @@ type TicketRepository interface {
 	// ListDistinctCategories 在列表相同筛选条件下 SQL 去重 category_1/category_2；Page>0 且 PageSize>0 时仅统计当前页
 	ListDistinctCategories(ctx context.Context, req TicketListQuery) ([]TicketCategoryPair, error)
 	UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error
-	Assign(ctx context.Context, ticket *model.Ticket, assigneeID uint64, assigneeName string, updatedBy uint) error
+	Assign(ctx context.Context, ticket *model.Ticket, assigneeID uint64, assigneeName, departCode string, updatedBy uint) error
 	Suspend(ctx context.Context, ticket *model.Ticket, suspendType model.SuspendType, reason string, updatedBy uint) error
 	Unsuspend(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
 	Resume(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
@@ -52,8 +52,9 @@ type TicketListQuery struct {
 	Keyword            string
 	PolicyholderPhone  string
 	PolicyholderName   string
-	BusinessType       string // 新增：业务主体
-	Source             int    // 新增：工单来源
+	BusinessType       string   // 业务主体
+	Source             int      // 工单来源
+	DepartCodeList     []string // 由 departmentIds 转换而来
 }
 
 // TicketCategoryPair 工单列表筛选结果中出现的一级、二级分类 value 组合（SQL DISTINCT）
@@ -190,6 +191,9 @@ func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQue
 	} else if req.Source > 0 {
 		db = db.Where("source = ?", req.Source)
 	}
+	if len(req.DepartCodeList) > 0 {
+		db = db.Where("depart_code IN ?", req.DepartCodeList)
+	}
 	return db
 }
 
@@ -247,10 +251,11 @@ func (r *ticketRepository) UpdateStatus(ctx context.Context, id uint64, status m
 }
 
 // Assign 分配工单
-func (r *ticketRepository) Assign(ctx context.Context, ticket *model.Ticket, assigneeID uint64, assigneeName string, updatedBy uint) error {
+func (r *ticketRepository) Assign(ctx context.Context, ticket *model.Ticket, assigneeID uint64, assigneeName, departCode string, updatedBy uint) error {
 	// 更新字段
 	ticket.AssigneeID = assigneeID
 	ticket.AssigneeName = assigneeName
+	ticket.DepartCode = departCode
 	ticket.UpdatedBy = updatedBy
 
 	// 首次分配时更新首次分配时间

@@ -453,6 +453,21 @@ func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) 
 					if (beforeStatus == float64(1) || beforeStatus == "1") && (afterStatus == float64(2) || afterStatus == "2") {
 						return "分配工单"
 					}
+					if afterStatus == float64(6) || afterStatus == "6" {
+						handoverReason := ""
+						if reasonDiff, ok := diff["HandoverReason"]; ok {
+							if reasonMap, ok := reasonDiff.(map[string]interface{}); ok {
+								if afterReason, ok := reasonMap["after"].(string); ok {
+									handoverReason = afterReason
+								}
+							}
+						}
+						if handoverReason != "" {
+							return fmt.Sprintf("工单状态变更：%s → 待交接\n交接原因：%s",
+								s.getStatusName(beforeStatus), handoverReason)
+						}
+						return fmt.Sprintf("工单状态变更：%s → 待交接", s.getStatusName(beforeStatus))
+					}
 					return fmt.Sprintf("工单状态变更：%v → %v", s.getStatusName(beforeStatus), s.getStatusName(afterStatus))
 				}
 				return "修改工单状态"
@@ -544,6 +559,7 @@ func (s *OperationLogService) getFieldChineseName(fieldName string) string {
 		"Remark":            "人工记录",
 		"SuspendType":       "挂起类型",
 		"SuspendReason":     "挂起原因",
+		"HandoverReason":    "交接原因",
 		"CloseReason":       "关闭原因",
 		"Status":            "状态",
 	}
@@ -637,6 +653,8 @@ func (s *OperationLogService) getStatusName(status interface{}) string {
 		return "已挂起"
 	case float64(5), "5":
 		return "已关闭"
+	case float64(6), "6":
+		return "待交接"
 	default:
 		return model.StringUnknown
 	}

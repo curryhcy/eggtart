@@ -38,6 +38,7 @@ type TicketService interface {
 	Detail(ctx context.Context, req dto.TicketDetailReq) (*dto.TicketDetailResp, error)
 	DetailByMainID(ctx context.Context, req dto.TicketDetailByMainIDReq) (*dto.TicketDetailResp, error)
 	Update(ctx context.Context, req dto.UpdateTicketReq, operator string, operatorID uint64) error
+	Handover(ctx context.Context, req dto.HandoverTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
 	Close(ctx context.Context, req dto.CloseTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
 	Suspend(ctx context.Context, req dto.SuspendTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
 	Unsuspend(ctx context.Context, req dto.UnsuspendTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
@@ -176,6 +177,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			if ticket.AssigneeName == "" {
 				ticket.AssigneeName = assignee.Username
 			}
+			ticket.DepartCode = model.DepartCodeFromDepartmentID(assignee.DepartmentID)
 		}
 		ticket.Status = model.TicketStatusPending
 	} else {
@@ -904,6 +906,13 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 	if len(sourceList) == 0 {
 		sourceList = req.SourceMulti
 	}
+	departmentIDs := req.DepartmentIDs
+	departCodeList := make([]string, 0, len(departmentIDs))
+	for _, id := range departmentIDs {
+		if id > 0 {
+			departCodeList = append(departCodeList, strconv.FormatUint(uint64(id), 10))
+		}
+	}
 	assigneeIDList := req.AssigneeIDList
 	if len(assigneeIDList) == 0 {
 		assigneeIDList = req.AssigneeMulti
@@ -959,6 +968,7 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 		BusinessType:       req.BusinessType,
 		Source:             req.Source,
 		SourceList:         sourceList,
+		DepartCodeList:     departCodeList,
 		Category1:          req.Category1,
 		Category1List:      category1List,
 		Category2:          req.Category2,
@@ -1550,6 +1560,40 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	return nil
 }
 
+// Handover 交接工单
+func (s *ticketService) Handover(ctx context.Context, req dto.HandoverTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error) {
+	s.initRepos()
+
+	ticket, err := s.ticketRepo.FindByID(ctx, req.TicketID)
+	if err != nil {
+		return nil, err
+	}
+
+	if ticket.IsClosed() {
+		return nil, errors.New("已关闭工单不能交接")
+	}
+	if !ticket.CanHandover() {
+		return nil, errors.New("当前状态不能交接工单")
+	}
+
+	handoverReason := strings.TrimSpace(req.HandoverReason)
+	if handoverReason == "" {
+		return nil, errors.New("交接原因不能为空")
+	}
+
+	beforeData := *ticket
+	ticket.Status = model.TicketStatusHandover
+	ticket.HandoverReason = handoverReason
+	ticket.UpdatedBy = uint(operatorID)
+
+	ctx = gormplugin.WithBeforeData(ctx, &beforeData)
+	if err := s.ticketRepo.Update(ctx, ticket); err != nil {
+		return nil, err
+	}
+
+	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
+}
+
 // Close 关闭工单
 func (s *ticketService) Close(ctx context.Context, req dto.CloseTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error) {
 	s.initRepos()
@@ -1761,7 +1805,7 @@ func (s *ticketService) Assign(ctx context.Context, req dto.AssignTicketReq, ope
 	// 保存分配前的数据（用于 GORM 钩子记录日志）
 	ctx = gormplugin.WithBeforeData(ctx, *ticket)
 
-	if err := s.ticketRepo.Assign(ctx, ticket, req.AssigneeID, assigneeName, uint(operatorID)); err != nil {
+	if err := s.ticketRepo.Assign(ctx, ticket, req.AssigneeID, assigneeName, model.DepartCodeFromDepartmentID(assignee.DepartmentID), uint(operatorID)); err != nil {
 		return err
 	}
 
@@ -1830,7 +1874,7 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 	// 保存转分配前的数据（用于 GORM 钩子记录日志）
 	ctx = gormplugin.WithBeforeData(ctx, *ticket)
 
-	if err := s.ticketRepo.Assign(ctx, ticket, req.AssigneeID, assigneeName, uint(operatorID)); err != nil {
+	if err := s.ticketRepo.Assign(ctx, ticket, req.AssigneeID, assigneeName, model.DepartCodeFromDepartmentID(assignee.DepartmentID), uint(operatorID)); err != nil {
 		return err
 	}
 

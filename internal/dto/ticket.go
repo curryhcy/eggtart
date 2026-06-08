@@ -96,10 +96,11 @@ type TicketListReq struct {
 	Keyword            string   `form:"keyword"`            // 综合查询：投保人手机号/投诉电话/投保人姓名
 	PolicyholderPhone  string   `form:"policyholderPhone"`
 	PolicyholderName   string   `form:"policyholderName"`
-	BusinessType       string   `form:"businessType"` // 新增：业务主体
-	Source             int      `form:"source"`       // 新增：工单来源
+	BusinessType       string   `form:"businessType"` // 业务主体
+	Source             int      `form:"source"`       // 工单来源
 	SourceList         []int    `form:"sourceList[]"` // 来源数组，支持多选
 	SourceMulti        []int    `form:"sourceList"`   // 兼容无[]传参
+	DepartmentIDs      []uint   `form:"departmentIds[]" json:"departmentIds"`
 }
 
 // TicketListResp 工单列表响应
@@ -213,6 +214,12 @@ type UpdateTicketReq struct {
 	Category1    string `json:"category1"`
 	Category2    string `json:"category2"`
 	Remark       string `json:"remark"`
+}
+
+// HandoverTicketReq 交接工单请求
+type HandoverTicketReq struct {
+	TicketID       uint64 `json:"ticketId" binding:"required"`
+	HandoverReason string `json:"handoverReason" binding:"required"`
 }
 
 // UrgeTicketReq 催单请求

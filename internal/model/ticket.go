@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -20,6 +21,8 @@ const (
 	TicketStatusSuspended TicketStatus = 4
 	// TicketStatusClosed 已关闭
 	TicketStatusClosed TicketStatus = 5
+	// TicketStatusHandover 待交接
+	TicketStatusHandover TicketStatus = 6
 )
 
 // TicketSource 工单来源
@@ -70,6 +73,9 @@ type Ticket struct {
 	// 业务主体
 	BusinessType string `json:"business_type" gorm:"type:varchar(32);not null;comment:业务主体，如车险业务、健康险业务等"`
 
+	// 部门
+	DepartCode string `json:"depart_code" gorm:"column:depart_code;type:varchar(16);comment:部门code"`
+
 	// 工单来源
 	Source TicketSource `json:"source" gorm:"type:tinyint;not null;default:1;comment:工单来源:1-一线升级,2-系统自动创建,3-手动创建"`
 
@@ -93,7 +99,7 @@ type Ticket struct {
 	Category2 string `json:"category_2" gorm:"column:category_2;type:varchar(64);comment:二级分类（字典value）"`
 
 	// 工单状态
-	Status TicketStatus `json:"status" gorm:"type:tinyint;not null;default:1;index:idx_status;comment:工单状态:1-待分配,2-待处理,3-处理中,4-挂起中,5-已关闭"`
+	Status TicketStatus `json:"status" gorm:"type:tinyint;not null;default:1;index:idx_status;comment:工单状态:1-待分配,2-待处理,3-处理中,4-挂起中,5-已关闭,6-待交接"`
 
 	// 挂起信息
 	SuspendType   SuspendType `json:"suspend_type" gorm:"type:tinyint;comment:挂起类型:1-常规挂起,2-异常挂起"`
@@ -114,6 +120,9 @@ type Ticket struct {
 
 	// 备注
 	Remark string `json:"remark" gorm:"type:text;comment:备注"`
+
+	// HandoverReason 交接原因（仅写入操作日志，不落库）
+	HandoverReason string `json:"handover_reason" gorm:"-"`
 }
 
 // TableName 指定表名
@@ -136,6 +145,13 @@ func (t *Ticket) CanSuspend() bool {
 	return t.Status == TicketStatusPending || t.Status == TicketStatusProcessing
 }
 
+// CanHandover 检查工单是否可改为待交接
+func (t *Ticket) CanHandover() bool {
+	return t.Status == TicketStatusPending ||
+		t.Status == TicketStatusProcessing ||
+		t.Status == TicketStatusSuspended
+}
+
 // CanResume 检查工单是否可以恢复
 func (t *Ticket) CanResume() bool {
 	return t.Status == TicketStatusSuspended
@@ -144,6 +160,14 @@ func (t *Ticket) CanResume() bool {
 // CanClose 检查工单是否可以关闭
 func (t *Ticket) CanClose() bool {
 	return t.Status == TicketStatusProcessing || t.Status == TicketStatusSuspended
+}
+
+// DepartCodeFromDepartmentID 部门 ID 转 depart_code（与 callDataPage、工单列表筛选一致）
+func DepartCodeFromDepartmentID(departmentID uint) string {
+	if departmentID == 0 {
+		return ""
+	}
+	return strconv.FormatUint(uint64(departmentID), 10)
 }
 
 // GetStatusName 获取状态名称
@@ -159,6 +183,8 @@ func (s TicketStatus) GetStatusName() string {
 		return "挂起中"
 	case TicketStatusClosed:
 		return "已关闭"
+	case TicketStatusHandover:
+		return "待交接"
 	default:
 		return StringUnknown
 	}
