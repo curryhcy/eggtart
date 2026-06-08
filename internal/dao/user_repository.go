@@ -28,6 +28,7 @@ type UserRepository interface {
 	FindByEmails(ctx context.Context, emails []string) ([]model.User, error)
 	FindByUsernames(ctx context.Context, usernames []string) ([]model.User, error)
 	FindByCnos(ctx context.Context, cnos []string) ([]model.User, error)
+	FindNicknamesByIDs(ctx context.Context, ids []uint) (map[uint]string, error)
 	Create(ctx context.Context, user *model.User) error
 	Update(ctx context.Context, user *model.User) error
 	Delete(ctx context.Context, id uint) error
@@ -141,6 +142,35 @@ func (r *userRepository) FindByUsernames(ctx context.Context, usernames []string
 // 转换规则：4 位 cno 去掉前导 0 后即为 users.id，例如 0049 -> 49。
 func (r *userRepository) FindByCnos(ctx context.Context, cnos []string) ([]model.User, error) {
 	return r.FindByIDs(ctx, convertCnosToUserIDs(cnos))
+}
+
+// FindNicknamesByIDs 根据用户ID批量查询昵称（过滤已删除用户）。
+func (r *userRepository) FindNicknamesByIDs(ctx context.Context, ids []uint) (map[uint]string, error) {
+	result := make(map[uint]string)
+	if len(ids) == 0 {
+		return result, nil
+	}
+
+	type userNicknameRow struct {
+		ID       uint   `gorm:"column:id"`
+		Nickname string `gorm:"column:nickname"`
+	}
+
+	rows := make([]userNicknameRow, 0, len(ids))
+	err := r.db.WithContext(ctx).
+		Model(&model.User{}).
+		Select("id, nickname").
+		Where("id IN ? AND is_deleted = ?", ids, 0).
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	for _, row := range rows {
+		result[row.ID] = strings.TrimSpace(row.Nickname)
+	}
+
+	return result, nil
 }
 
 // Create 创建用户

@@ -463,6 +463,7 @@ type WorkbenchCallDataItem struct {
 	CustomerPhone       string `json:"customerPhone"`
 	TrunkNumber         string `json:"trunkNumber"`
 	AnswerSeat          string `json:"answerSeat"`
+	Nickname            string `json:"nickname"`
 	CallResult          string `json:"callResult"`
 	ServiceCategory     string `json:"serviceCategory"`
 	RelatedPhones       string `json:"relatedPhones"`

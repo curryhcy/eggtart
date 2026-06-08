@@ -2307,10 +2307,10 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 	if err != nil {
 		return nil, 0, err
 	}
-
 	filtered := make([]dto.WorkbenchCallDataItem, 0, len(calls))
 	assocRepo := s.getAssociationRepo()
 	summaryRepo := dao.NewTaskCallServiceSummaryRepository(database.GetDB())
+	userRepo := dao.NewUserRepository(database.GetDB())
 	type summaryDisplay struct {
 		TemplateName string
 		Remark       string
@@ -2330,6 +2330,36 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 	}
 	relatedPhonesMap := make(map[string]string, len(mainIDs))
 	summaryDisplayByMainID := make(map[string]summaryDisplay, len(mainIDs))
+	nicknameBySeatID := make(map[string]string, len(calls))
+	userIDSet := make(map[uint]struct{}, len(calls))
+	for _, c := range calls {
+		seatID := strings.TrimSpace(c.SeatId)
+		if seatID == "" {
+			continue
+		}
+		uid, parseErr := strconv.ParseUint(seatID, 10, 64)
+		if parseErr != nil || uid == 0 {
+			continue
+		}
+		userIDSet[uint(uid)] = struct{}{}
+	}
+	if len(userIDSet) > 0 {
+		userIDs := make([]uint, 0, len(userIDSet))
+		for id := range userIDSet {
+			userIDs = append(userIDs, id)
+		}
+		nicknameByUserID, findErr := userRepo.FindNicknamesByIDs(requestCtx, userIDs)
+		if findErr != nil {
+			logger.Errorf(ctx, "queryCallDataPage find users by ids failed: err=%v", findErr)
+		} else {
+			for id, nickname := range nicknameByUserID {
+				if strings.TrimSpace(nickname) == "" {
+					continue
+				}
+				nicknameBySeatID[strconv.FormatUint(uint64(id), 10)] = nickname
+			}
+		}
+	}
 	if len(mainIDs) > 0 {
 		const asyncQueryWorkers = 2
 		var wg sync.WaitGroup
@@ -2426,6 +2456,10 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		}
 
 		recPlay := strings.TrimSpace(c.RecordingURL)
+		nickname := "-"
+		if v := strings.TrimSpace(nicknameBySeatID[strings.TrimSpace(c.SeatId)]); v != "" {
+			nickname = v
+		}
 
 		filtered = append(filtered, dto.WorkbenchCallDataItem{
 			CallTime:            callTime,
@@ -2435,6 +2469,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 			CustomerPhone:       c.CustomerPhone,
 			TrunkNumber:         trunk,
 			AnswerSeat:          seat,
+			Nickname:            nickname,
 			CallResult:          callResult,
 			ServiceCategory:     serviceCategory,
 			RelatedPhones:       relatedPhones,
