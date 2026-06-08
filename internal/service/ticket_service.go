@@ -61,6 +61,7 @@ type ticketService struct {
 	customerServiceRuleRepo dao.CustomerServiceRuleRepository
 	roleRepo                dao.RoleRepository
 	userRepo                dao.UserRepository
+	departmentRepo          dao.DepartmentRepository
 	logDAO                  *dao.OperationLogDAO
 	summaryRepo             dao.TaskCallServiceSummaryRepository
 	templateRepo            dao.ServiceSummaryTemplateRepository
@@ -93,6 +94,7 @@ func (s *ticketService) initRepos() {
 		s.customerServiceRuleRepo = dao.NewCustomerServiceRuleRepository(db)
 		s.roleRepo = dao.NewRoleRepository(db)
 		s.userRepo = dao.NewUserRepository(db)
+		s.departmentRepo = dao.NewDepartmentRepository(db)
 		s.logDAO = dao.NewOperationLogDAO(db)
 		s.summaryRepo = dao.NewTaskCallServiceSummaryRepository(db)
 		s.templateRepo = dao.NewServiceSummaryTemplateRepository(db)
@@ -668,11 +670,12 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 	catIdx, _ := s.loadTicketCategoryLabelIndex(ctx, collectTicketCategoryKeys(tickets))
 	lastRecordByTicket, recordUpdaterNames := s.loadExportLastTicketRecords(ctx, tickets)
 	feedbackContentByTicket := s.loadExportTicketFeedbackContents(ctx, tickets)
+	departmentNameByCode := s.loadExportDepartmentNames(ctx, tickets)
 
 	buf := &bytes.Buffer{}
 	writer := csv.NewWriter(buf)
 	if err := writer.Write([]string{
-		"工单号", "业务主体", "来源", "状态", "投诉时间", "投诉电话", "一级分类", "二级分类", "处理人",
+		"工单号", "业务主体", "来源", "状态", "投诉时间", "投诉电话", "一级分类", "二级分类", "处理人", "部门",
 		"创建时间", "更新时间", "关单原因", "记录时间", "人工记录", "记录更新人", "反馈内容",
 	}); err != nil {
 		return "", nil, fmt.Errorf("write csv header failed: %w", err)
@@ -700,6 +703,7 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 			label1,
 			label2,
 			ticket.AssigneeName,
+			departmentNameByCode[ticket.DepartCode],
 			dto.FormatTime(&ticket.CreatedAt),
 			dto.FormatTime(&ticket.UpdatedAt),
 			ticket.CloseReason,
@@ -755,6 +759,40 @@ func (s *ticketService) loadExportLastTicketRecords(ctx context.Context, tickets
 		names[u.ID] = u.Username
 	}
 	return lastRecords, names
+}
+
+func (s *ticketService) loadExportDepartmentNames(ctx context.Context, tickets []*model.Ticket) map[string]string {
+	names := make(map[string]string)
+	if len(tickets) == 0 {
+		return names
+	}
+	idSet := make(map[uint]struct{})
+	for _, ticket := range tickets {
+		if ticket.DepartCode == "" {
+			continue
+		}
+		id, err := strconv.ParseUint(ticket.DepartCode, 10, 64)
+		if err != nil || id == 0 {
+			continue
+		}
+		idSet[uint(id)] = struct{}{}
+	}
+	if len(idSet) == 0 {
+		return names
+	}
+	ids := make([]uint, 0, len(idSet))
+	for id := range idSet {
+		ids = append(ids, id)
+	}
+	departments, err := s.departmentRepo.FindByIDs(ctx, ids)
+	if err != nil {
+		logger.Errorf(nil, "导出查询部门名称失败: %v", err)
+		return names
+	}
+	for _, dept := range departments {
+		names[strconv.FormatUint(uint64(dept.ID), 10)] = dept.Name
+	}
+	return names
 }
 
 var exportFeedbackHTMLTagRe = regexp.MustCompile(`<[^>]*>`)
