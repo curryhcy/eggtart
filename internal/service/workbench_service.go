@@ -51,6 +51,7 @@ type WorkbenchService interface {
 	GetSMSSendExist(*gin.Context, dto.WorkbenchSMSSendExistRequest, *utils.Claims) (*dto.WorkbenchSMSSendExistResponse, error)
 	SaveCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationSaveRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationSaveResponse, error)
 	QueryCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationQueryRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryResponse, error)
+	QueryCallPhoneAssociationAll(*gin.Context, dto.WorkbenchCallPhoneAssociationQueryRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryAllResponse, error)
 	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
 	GetRecordURLByMainID(*gin.Context, dto.WorkbenchRecordURLRequest) (*dto.WorkbenchRecordURLResponse, error)
 	GetCallDetailByMainID(*gin.Context, dto.WorkbenchRecordURLRequest) (*clinkcc.DetailCdrIbResponse, error)
@@ -1173,6 +1174,110 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 	} else {
 		result.MatchBy = "none"
 	}
+	return result, nil
+}
+
+func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dto.WorkbenchCallPhoneAssociationQueryRequest, claims *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryAllResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	mainID := strings.TrimSpace(req.MainID)
+	incomingPhone := strings.TrimSpace(req.IncomingPhone)
+	repo := s.getAssociationRepo()
+
+	result := &dto.WorkbenchCallPhoneAssociationQueryAllResponse{
+		List:    []dto.WorkbenchCallPhoneAssociationQueryAllItem{},
+		MatchBy: "none",
+	}
+
+	var (
+		rows []model.CallPhoneAssociation
+		err  error
+	)
+	if isMobilePhone(incomingPhone) {
+		rows, err = repo.FindActiveByIncomingPhone(ctx.Request.Context(), incomingPhone)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) > 0 {
+			result.MatchBy = "incomingPhone"
+		}
+	} else {
+		rows, err = repo.FindActiveByMainID(ctx.Request.Context(), mainID)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) > 0 {
+			result.MatchBy = "mainId"
+		}
+	}
+
+	type phoneEditable struct {
+		mainID      string
+		latestID    uint64
+		isPrimary   int8
+		contactDesc string
+	}
+	phoneMap := make(map[string]phoneEditable, len(rows)*2)
+	order := make([]string, 0, len(rows)*2)
+	mergePhone := func(phone, rowMainID string, rowID uint64, isPrimary int8, desc string) {
+		phone = strings.TrimSpace(phone)
+		if phone == "" {
+			return
+		}
+		if !isMobilePhone(phone) {
+			return
+		}
+		rowMainID = strings.TrimSpace(rowMainID)
+		desc = strings.TrimSpace(desc)
+		current, exists := phoneMap[phone]
+		if !exists {
+			phoneMap[phone] = phoneEditable{mainID: rowMainID, latestID: rowID, isPrimary: isPrimary, contactDesc: desc}
+			order = append(order, phone)
+			return
+		}
+		if rowID > current.latestID {
+			current.latestID = rowID
+			if rowMainID != "" {
+				current.mainID = rowMainID
+			}
+		}
+		if isPrimary == 1 {
+			current.isPrimary = 1
+		}
+		if current.contactDesc == "" && desc != "" {
+			current.contactDesc = desc
+		}
+		phoneMap[phone] = current
+	}
+
+	for _, row := range rows {
+		mergePhone(row.IncomingPhone, row.MainID, row.ID, row.IncomingIsPrimaryContact, row.IncomingContactDesc)
+		mergePhone(row.ProvidedPhone, row.MainID, row.ID, row.ProvidedIsPrimaryContact, row.ProvidedContactDesc)
+	}
+	primaryFirst := make([]dto.WorkbenchCallPhoneAssociationQueryAllItem, 0, len(order))
+	nonPrimary := make([]dto.WorkbenchCallPhoneAssociationQueryAllItem, 0, len(order))
+	for _, phone := range order {
+		v := phoneMap[phone]
+		item := dto.WorkbenchCallPhoneAssociationQueryAllItem{
+			MainID:           v.mainID,
+			Phone:            phone,
+			IsPrimaryContact: v.isPrimary,
+			ContactDesc:      v.contactDesc,
+		}
+		if v.isPrimary == 1 {
+			primaryFirst = append(primaryFirst, item)
+			continue
+		}
+		nonPrimary = append(nonPrimary, item)
+	}
+	result.List = append(result.List, primaryFirst...)
+	result.List = append(result.List, nonPrimary...)
+	if len(result.List) == 0 {
+		result.MatchBy = "none"
+	}
+
 	return result, nil
 }
 

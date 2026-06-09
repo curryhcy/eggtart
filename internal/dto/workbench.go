@@ -406,6 +406,20 @@ type WorkbenchCallPhoneAssociationQueryResponse struct {
 	MatchBy        string   `json:"matchBy"` // mainId / incomingPhone / none
 }
 
+// WorkbenchCallPhoneAssociationQueryAllItem 查询关联手机号全字段单项
+type WorkbenchCallPhoneAssociationQueryAllItem struct {
+	MainID           string `json:"mainId"`
+	Phone            string `json:"phone"`
+	IsPrimaryContact int8   `json:"isPrimaryContact"`
+	ContactDesc      string `json:"contactDesc"`
+}
+
+// WorkbenchCallPhoneAssociationQueryAllResponse 查询关联手机号全字段响应
+type WorkbenchCallPhoneAssociationQueryAllResponse struct {
+	List    []WorkbenchCallPhoneAssociationQueryAllItem `json:"list"`
+	MatchBy string                                      `json:"matchBy"` // mainId / incomingPhone / none
+}
+
 // WorkbenchRecordURLRequest 根据主通话ID查询录音URL请求
 type WorkbenchRecordURLRequest struct {
 	MainID string `json:"mainId"`

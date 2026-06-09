@@ -115,6 +115,9 @@ func SetupRouter() *gin.Engine {
 		// 工作台相关路由
 		workbenchRoutes(protected, workbenchCtrl)
 
+		//关联关系路由
+		callPhoneAssociationRoutes(protected, workbenchCtrl)
+
 		// 坐席运营效能
 		operationEffectivenessRoutes(protected, operationEffectivenessCtrl)
 
@@ -306,6 +309,11 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/latestInsuranceSignature", ctrl.GetLatestInsuranceSignature)
 		workbench.GET("/incomingCallTrunkList", ctrl.GetIncomingCallTrunkList)
 	}
+}
+
+func callPhoneAssociationRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchController) {
+	ass := group.Group("/callPhoneAssociation")
+	ass.POST("/queryAll", ctrl.QueryCallPhoneAssociationAll)
 }
 
 func operationEffectivenessRoutes(group *gin.RouterGroup, ctrl *controller.OperationEffectivenessController) {
