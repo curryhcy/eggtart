@@ -1601,6 +1601,9 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 			if seatLevel != "" {
 				updateData["seat_level"] = seatLevel
 			}
+			if data.NumberTrunk != "" {
+				updateData["trunk_number"] = data.NumberTrunk
+			}
 
 			if len(updateData) == 0 {
 				return
@@ -1676,6 +1679,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		SeatCode:      data.Cno,
 		SeatName:      username,
 		CallType:      callType,
+		TrunkNumber:   data.NumberTrunk,
 		CallStartTime: callStartTime,
 		DepartCode:    departCode,
 	}
