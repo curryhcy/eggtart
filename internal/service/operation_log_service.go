@@ -17,9 +17,19 @@ import (
 )
 
 const (
-	actionNameProcessTicket   = "处理工单"
+	actionNameCreateTicket    = "创建工单"
 	actionNameAssignTicket    = "分配工单"
+	actionNameBatchAssign     = "批量分配工单"
+	actionNameActivateTicket  = "激活工单"
+	actionNameCloseTicket     = "关闭工单"
+	actionNameSuspendTicket   = "挂起工单"
 	actionNameUnsuspendTicket = "解挂工单"
+	actionNameHandoverTicket  = "交接工单"
+	actionNameTransferTicket  = "转单"
+	actionNameResumeTicket    = "恢复工单"
+	actionNameUpdateTicket    = "修改工单"
+	actionNameUrgeTicket      = "催单"
+	actionNameDeleteTicket    = "删除工单"
 	recordTypeOutboundCall    = "外呼"
 	logNilString              = "<nil>"
 )
@@ -244,33 +254,161 @@ func (s *OperationLogService) convertToDTO(log *model.OperationLog) dto.Operatio
 
 // getDisplayActionName 获取展示用的操作类型名称
 func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) string {
-	// 根据URL识别特殊操作
-	if strings.Contains(log.RequestURL, "batchAssign") {
-		return "批量分配工单"
-	}
-
-	// 根据模块和动作返回展示名称
 	switch log.Module {
 	case model.LogModuleTicket:
-		// 工单模块：修改工单展示为"处理工单"
-		if log.Action == model.LogActionUpdate {
-			return actionNameProcessTicket
-		}
-		return log.Action.GetActionName()
+		return s.getTicketDisplayActionName(log)
 	case model.LogModuleTicketFeedback:
-		// 反馈模块：创建/修改/删除都展示为"处理工单"
-		return "处理工单"
+		return s.getFeedbackDisplayActionName(log)
 	case model.LogModuleTicketRecord:
-		// 工单记录模块：创建/修改/删除都展示为"处理工单"
-		return "处理工单"
+		return s.getTicketRecordDisplayActionName(log)
 	case model.LogModuleUser, model.LogModuleRole, model.LogModuleDict,
 		model.LogModuleDepartment, model.LogModulePermission, model.LogModuleAgentProfile,
 		model.LogModuleInternalMsg, model.LogModuleSummaryTmpl, model.LogModuleSummaryField:
-		// 其他模块使用默认操作名称
-		return log.Action.GetActionName()
-	default:
 		return log.Action.GetActionName()
 	}
+	return log.Action.GetActionName()
+}
+
+func (s *OperationLogService) getTicketDisplayActionName(log *model.OperationLog) string {
+	switch log.Action {
+	case model.LogActionCreate:
+		return actionNameCreateTicket
+	case model.LogActionUpdate:
+		if name := getTicketActionNameFromURL(log.RequestURL); name != "" {
+			return name
+		}
+		return s.getTicketUpdateActionNameFromLog(log)
+	case model.LogActionDelete:
+		return actionNameDeleteTicket
+	default:
+		return actionNameUpdateTicket
+	}
+}
+
+func getTicketActionNameFromURL(requestURL string) string {
+	switch {
+	case strings.Contains(requestURL, "/batchAssign"):
+		return actionNameBatchAssign
+	case strings.Contains(requestURL, "/activate"):
+		return actionNameActivateTicket
+	case strings.Contains(requestURL, "/close"):
+		return actionNameCloseTicket
+	case strings.Contains(requestURL, "/suspend"):
+		return actionNameSuspendTicket
+	case strings.Contains(requestURL, "/unsuspend"):
+		return actionNameUnsuspendTicket
+	case strings.Contains(requestURL, "/handover"):
+		return actionNameHandoverTicket
+	case strings.Contains(requestURL, "/assign"):
+		return actionNameAssignTicket
+	case strings.Contains(requestURL, "/transfer"):
+		return actionNameTransferTicket
+	case strings.Contains(requestURL, "/resume"):
+		return actionNameResumeTicket
+	case strings.Contains(requestURL, "/urge"):
+		return actionNameUrgeTicket
+	default:
+		return ""
+	}
+}
+
+func (s *OperationLogService) getTicketUpdateActionNameFromLog(log *model.OperationLog) string {
+	if log.DiffData == nil {
+		return actionNameUpdateTicket
+	}
+	var diff map[string]interface{}
+	if err := json.Unmarshal([]byte(*log.DiffData), &diff); err != nil {
+		return actionNameUpdateTicket
+	}
+	return s.getTicketUpdateActionNameFromDiff(diff)
+}
+
+func (s *OperationLogService) getTicketUpdateActionNameFromDiff(diff map[string]interface{}) string {
+	if _, ok := diff["AssigneeID"]; ok {
+		return actionNameAssignTicket
+	}
+	if suspendDiff, ok := diff["SuspendType"]; ok {
+		suspendMap, ok := suspendDiff.(map[string]interface{})
+		if !ok {
+			return actionNameUnsuspendTicket
+		}
+		afterSuspend := suspendMap["after"]
+		if afterSuspend != nil && afterSuspend != float64(0) {
+			return actionNameSuspendTicket
+		}
+		return actionNameUnsuspendTicket
+	}
+	statusDiff, ok := diff["Status"]
+	if !ok {
+		return actionNameUpdateTicket
+	}
+	statusMap, ok := statusDiff.(map[string]interface{})
+	if !ok {
+		return actionNameUpdateTicket
+	}
+	beforeStatus := statusMap["before"]
+	afterStatus := statusMap["after"]
+
+	if isLogStatus(afterStatus, model.TicketStatusClosed) {
+		return actionNameCloseTicket
+	}
+	if isLogStatus(afterStatus, model.TicketStatusHandover) {
+		return actionNameHandoverTicket
+	}
+	if isLogStatus(beforeStatus, model.TicketStatusClosed) && isLogStatus(afterStatus, model.TicketStatusPending) {
+		return actionNameActivateTicket
+	}
+	if isLogStatus(beforeStatus, model.TicketStatusPendingAssign) && isLogStatus(afterStatus, model.TicketStatusPending) {
+		return actionNameAssignTicket
+	}
+	if isLogStatus(afterStatus, model.TicketStatusSuspended) {
+		return actionNameSuspendTicket
+	}
+	return actionNameUpdateTicket
+}
+
+func (s *OperationLogService) getFeedbackDisplayActionName(log *model.OperationLog) string {
+	switch log.Action {
+	case model.LogActionCreate:
+		return "追加反馈"
+	case model.LogActionUpdate:
+		return "修改反馈"
+	case model.LogActionDelete:
+		return "删除反馈"
+	default:
+		return "操作反馈"
+	}
+}
+
+func (s *OperationLogService) getTicketRecordDisplayActionName(log *model.OperationLog) string {
+	switch log.Action {
+	case model.LogActionCreate:
+		return s.getTicketRecordCreateActionName(log)
+	case model.LogActionUpdate:
+		return "编辑工单记录"
+	case model.LogActionDelete:
+		return "删除工单记录"
+	default:
+		return "操作工单记录"
+	}
+}
+
+func (s *OperationLogService) getTicketRecordCreateActionName(log *model.OperationLog) string {
+	var afterData map[string]interface{}
+	if log.AfterData != nil {
+		if err := json.Unmarshal([]byte(*log.AfterData), &afterData); err == nil {
+			if rt, ok := afterData["RecordType"]; ok {
+				recordTypeName := s.getRecordTypeName(rt)
+				if recordTypeName == recordTypeOutboundCall {
+					return recordTypeOutboundCall
+				}
+				if recordTypeName != model.StringUnknown {
+					return "添加工单记录"
+				}
+			}
+		}
+	}
+	return "添加工单记录"
 }
 
 // ptrToString 将 *string 转换为 string，nil 时返回空字符串
@@ -299,7 +437,7 @@ func (s *OperationLogService) convertToDetailDTO(log *model.OperationLog) *dto.O
 		Module:        string(log.Module),
 		ModuleName:    log.Module.GetModuleName(),
 		Action:        int(log.Action),
-		ActionName:    log.Action.GetActionName(),
+		ActionName:    s.getDisplayActionName(log),
 		BizID:         log.BizID,
 		BizNo:         log.BizNo,
 		OperatorID:    log.OperatorID,
@@ -485,7 +623,7 @@ func (s *OperationLogService) generateStatusUpdateDesc(diff map[string]interface
 		return actionNameAssignTicket
 	}
 	if isLogStatus(afterStatus, model.TicketStatusHandover) {
-		return s.generateHandoverStatusDesc(beforeStatus, diff)
+		return s.generateHandoverStatusDesc(diff)
 	}
 	if isLogStatus(beforeStatus, model.TicketStatusClosed) && isLogStatus(afterStatus, model.TicketStatusPending) {
 		return s.generateActivateStatusDesc(diff)
@@ -493,21 +631,20 @@ func (s *OperationLogService) generateStatusUpdateDesc(diff map[string]interface
 	return fmt.Sprintf("工单状态变更：%v → %v", s.getStatusName(beforeStatus), s.getStatusName(afterStatus))
 }
 
-func (s *OperationLogService) generateHandoverStatusDesc(beforeStatus interface{}, diff map[string]interface{}) string {
+func (s *OperationLogService) generateHandoverStatusDesc(diff map[string]interface{}) string {
 	handoverReason := pickLogDiffAfterString(diff, "HandoverReason")
 	if handoverReason != "" {
-		return fmt.Sprintf("工单状态变更：%s → 待交接\n交接原因：%s",
-			s.getStatusName(beforeStatus), handoverReason)
+		return "交接原因：" + handoverReason
 	}
-	return fmt.Sprintf("工单状态变更：%s → 待交接", s.getStatusName(beforeStatus))
+	return ""
 }
 
 func (s *OperationLogService) generateActivateStatusDesc(diff map[string]interface{}) string {
 	activateRemark := pickLogDiffAfterString(diff, "ActivateRemark")
 	if activateRemark != "" {
-		return fmt.Sprintf("激活工单\n激活备注：%s", activateRemark)
+		return "激活备注：" + activateRemark
 	}
-	return "激活工单"
+	return ""
 }
 
 func isLogStatus(status interface{}, expected model.TicketStatus) bool {
@@ -655,7 +792,7 @@ func (s *OperationLogService) formatFieldValue(fieldName string, value interface
 func (s *OperationLogService) generateTicketCloseDesc(log *model.OperationLog) string {
 	closeReason, closeTime, satisfaction := s.extractTicketCloseInfo(log)
 
-	lines := []string{"完结工单"}
+	var lines []string
 	if closeReason != "" {
 		lines = append(lines, "关闭原因："+closeReason)
 	}
