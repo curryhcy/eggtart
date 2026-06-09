@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,8 +17,11 @@ import (
 )
 
 const (
-	actionNameProcessTicket = "处理工单"
-	recordTypeOutboundCall  = "外呼"
+	actionNameProcessTicket   = "处理工单"
+	actionNameAssignTicket    = "分配工单"
+	actionNameUnsuspendTicket = "解挂工单"
+	recordTypeOutboundCall    = "外呼"
+	logNilString              = "<nil>"
 )
 
 // OperationLogService 操作日志服务
@@ -401,82 +405,120 @@ func (s *OperationLogService) generateTicketCreateDesc(log *model.OperationLog) 
 }
 
 // generateTicketUpdateDesc 生成工单更新描述
-//
-//nolint:mnd
 func (s *OperationLogService) generateTicketUpdateDesc(log *model.OperationLog) string {
-	// 解析diff_data获取具体变更内容
-	var diff map[string]interface{}
-	if log.DiffData != nil {
-		if err := json.Unmarshal([]byte(*log.DiffData), &diff); err == nil {
-			// 根据变更字段生成描述
-			if assigneeDiff, ok := diff["AssigneeID"]; ok {
-				assigneeMap, ok := assigneeDiff.(map[string]interface{})
-				if ok {
-					afterAssignee := assigneeMap["after"]
-					if afterAssignee != nil && afterAssignee != "" {
-						return fmt.Sprintf("工单分配坐席：%v", afterAssignee)
-					}
-				}
-				return "分配工单"
-			}
-			if suspendDiff, ok := diff["SuspendType"]; ok {
-				suspendMap, ok := suspendDiff.(map[string]interface{})
-				if ok {
-					afterSuspend := suspendMap["after"]
-					if afterSuspend != nil && afterSuspend != float64(0) {
-						// 解析挂起原因
-						suspendReason := ""
-						if reasonDiff, ok := diff["SuspendReason"]; ok {
-							reasonMap, _ := reasonDiff.(map[string]interface{})
-							suspendReason, _ = reasonMap["after"].(string)
-						}
-						suspendTypeName := s.getSuspendTypeName(afterSuspend)
-						if suspendReason != "" {
-							return fmt.Sprintf("挂起类型：%s\n挂起原因：%s", suspendTypeName, suspendReason)
-						}
-						return fmt.Sprintf("挂起类型：%s", suspendTypeName)
-					}
-				}
-				// 解挂操作
-				return "解挂工单"
-			}
-			if statusDiff, ok := diff["Status"]; ok {
-				statusMap, ok := statusDiff.(map[string]interface{})
-				if ok {
-					beforeStatus := statusMap["before"]
-					afterStatus := statusMap["after"]
-					// 检查是否是关闭操作
-					if afterStatus == float64(5) || afterStatus == "5" {
-						return s.generateTicketCloseDesc(log)
-					}
-					// 检查是否是从待分配(1)变为待处理(2)，这是分配操作
-					if (beforeStatus == float64(1) || beforeStatus == "1") && (afterStatus == float64(2) || afterStatus == "2") {
-						return "分配工单"
-					}
-					if afterStatus == float64(6) || afterStatus == "6" {
-						handoverReason := ""
-						if reasonDiff, ok := diff["HandoverReason"]; ok {
-							if reasonMap, ok := reasonDiff.(map[string]interface{}); ok {
-								if afterReason, ok := reasonMap["after"].(string); ok {
-									handoverReason = afterReason
-								}
-							}
-						}
-						if handoverReason != "" {
-							return fmt.Sprintf("工单状态变更：%s → 待交接\n交接原因：%s",
-								s.getStatusName(beforeStatus), handoverReason)
-						}
-						return fmt.Sprintf("工单状态变更：%s → 待交接", s.getStatusName(beforeStatus))
-					}
-					return fmt.Sprintf("工单状态变更：%v → %v", s.getStatusName(beforeStatus), s.getStatusName(afterStatus))
-				}
-				return "修改工单状态"
-			}
-			// 其他字段变更，展示具体修改内容
-			return s.generateFieldChangesDesc(diff)
-		}
+	if log.DiffData == nil {
+		return "修改工单"
 	}
-	return "修改工单"
+	var diff map[string]interface{}
+	if err := json.Unmarshal([]byte(*log.DiffData), &diff); err != nil {
+		return "修改工单"
+	}
+	return s.generateTicketUpdateDescFromDiff(diff, log)
+}
+
+func (s *OperationLogService) generateTicketUpdateDescFromDiff(diff map[string]interface{}, log *model.OperationLog) string {
+	if _, ok := diff["AssigneeID"]; ok {
+		return s.generateAssigneeUpdateDesc(diff)
+	}
+	if _, ok := diff["SuspendType"]; ok {
+		return s.generateSuspendUpdateDesc(diff)
+	}
+	if _, ok := diff["Status"]; ok {
+		return s.generateStatusUpdateDesc(diff, log)
+	}
+	return s.generateFieldChangesDesc(diff)
+}
+
+func (s *OperationLogService) generateAssigneeUpdateDesc(diff map[string]interface{}) string {
+	assigneeDiff, ok := diff["AssigneeID"]
+	if !ok {
+		return actionNameAssignTicket
+	}
+	assigneeMap, ok := assigneeDiff.(map[string]interface{})
+	if !ok {
+		return actionNameAssignTicket
+	}
+	afterAssignee := assigneeMap["after"]
+	if afterAssignee != nil && afterAssignee != "" {
+		return fmt.Sprintf("工单分配坐席：%v", afterAssignee)
+	}
+	return actionNameAssignTicket
+}
+
+func (s *OperationLogService) generateSuspendUpdateDesc(diff map[string]interface{}) string {
+	suspendDiff, ok := diff["SuspendType"]
+	if !ok {
+		return actionNameUnsuspendTicket
+	}
+	suspendMap, ok := suspendDiff.(map[string]interface{})
+	if !ok {
+		return actionNameUnsuspendTicket
+	}
+	afterSuspend := suspendMap["after"]
+	if afterSuspend != nil && afterSuspend != float64(0) {
+		suspendReason := pickLogDiffAfterString(diff, "SuspendReason")
+		suspendTypeName := s.getSuspendTypeName(afterSuspend)
+		if suspendReason != "" {
+			return fmt.Sprintf("挂起类型：%s\n挂起原因：%s", suspendTypeName, suspendReason)
+		}
+		return fmt.Sprintf("挂起类型：%s", suspendTypeName)
+	}
+	return actionNameUnsuspendTicket
+}
+
+func (s *OperationLogService) generateStatusUpdateDesc(diff map[string]interface{}, log *model.OperationLog) string {
+	statusDiff, ok := diff["Status"]
+	if !ok {
+		return "修改工单状态"
+	}
+	statusMap, ok := statusDiff.(map[string]interface{})
+	if !ok {
+		return "修改工单状态"
+	}
+	beforeStatus := statusMap["before"]
+	afterStatus := statusMap["after"]
+
+	if isLogStatus(afterStatus, model.TicketStatusClosed) {
+		return s.generateTicketCloseDesc(log)
+	}
+	if isLogStatus(beforeStatus, model.TicketStatusPendingAssign) && isLogStatus(afterStatus, model.TicketStatusPending) {
+		return actionNameAssignTicket
+	}
+	if isLogStatus(afterStatus, model.TicketStatusHandover) {
+		return s.generateHandoverStatusDesc(beforeStatus, diff)
+	}
+	if isLogStatus(beforeStatus, model.TicketStatusClosed) && isLogStatus(afterStatus, model.TicketStatusPending) {
+		return s.generateActivateStatusDesc(diff)
+	}
+	return fmt.Sprintf("工单状态变更：%v → %v", s.getStatusName(beforeStatus), s.getStatusName(afterStatus))
+}
+
+func (s *OperationLogService) generateHandoverStatusDesc(beforeStatus interface{}, diff map[string]interface{}) string {
+	handoverReason := pickLogDiffAfterString(diff, "HandoverReason")
+	if handoverReason != "" {
+		return fmt.Sprintf("工单状态变更：%s → 待交接\n交接原因：%s",
+			s.getStatusName(beforeStatus), handoverReason)
+	}
+	return fmt.Sprintf("工单状态变更：%s → 待交接", s.getStatusName(beforeStatus))
+}
+
+func (s *OperationLogService) generateActivateStatusDesc(diff map[string]interface{}) string {
+	activateRemark := pickLogDiffAfterString(diff, "ActivateRemark")
+	if activateRemark != "" {
+		return fmt.Sprintf("激活工单\n激活备注：%s", activateRemark)
+	}
+	return "激活工单"
+}
+
+func isLogStatus(status interface{}, expected model.TicketStatus) bool {
+	expectedInt := int(expected)
+	if f, ok := status.(float64); ok {
+		return int(f) == expectedInt
+	}
+	if str, ok := status.(string); ok {
+		return str == strconv.Itoa(expectedInt)
+	}
+	return false
 }
 
 // generateFieldChangesDesc 生成字段变更描述
@@ -560,7 +602,10 @@ func (s *OperationLogService) getFieldChineseName(fieldName string) string {
 		"SuspendType":       "挂起类型",
 		"SuspendReason":     "挂起原因",
 		"HandoverReason":    "交接原因",
+		"ActivateRemark":    "激活备注",
 		"CloseReason":       "关闭原因",
+		"CloseTime":         "关闭时间",
+		"Satisfaction":      "满意度",
 		"Status":            "状态",
 	}
 	if name, ok := fieldNameMap[fieldName]; ok {
@@ -608,20 +653,133 @@ func (s *OperationLogService) formatFieldValue(fieldName string, value interface
 
 // generateTicketCloseDesc 生成完结工单描述
 func (s *OperationLogService) generateTicketCloseDesc(log *model.OperationLog) string {
-	// 解析after_data获取关闭详情
+	closeReason, closeTime, satisfaction := s.extractTicketCloseInfo(log)
+
+	lines := []string{"完结工单"}
+	if closeReason != "" {
+		lines = append(lines, "关闭原因："+closeReason)
+	}
+	if closeTime != "" {
+		lines = append(lines, "关闭时间："+closeTime)
+	}
+	if satisfaction > 0 {
+		lines = append(lines, fmt.Sprintf("满意度：%d星", satisfaction))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (s *OperationLogService) extractTicketCloseInfo(log *model.OperationLog) (closeReason, closeTime string, satisfaction int) {
 	var afterData map[string]interface{}
 	if log.AfterData != nil {
 		if err := json.Unmarshal([]byte(*log.AfterData), &afterData); err == nil {
-			closeReason := ""
-			if reason, ok := afterData["CloseReason"]; ok {
-				closeReason = fmt.Sprintf("%v", reason)
+			closeReason = pickLogStringField(afterData, "close_reason", "CloseReason")
+			closeTime = pickLogStringField(afterData, "close_time", "CloseTime")
+			satisfaction = pickLogIntField(afterData, "satisfaction", "Satisfaction")
+		}
+	}
+
+	if closeReason != "" && closeTime != "" && satisfaction > 0 {
+		return closeReason, closeTime, satisfaction
+	}
+
+	var diff map[string]interface{}
+	if log.DiffData != nil {
+		if err := json.Unmarshal([]byte(*log.DiffData), &diff); err == nil {
+			if closeReason == "" {
+				closeReason = pickLogDiffAfterString(diff, "CloseReason", "close_reason")
 			}
-			if closeReason != "" {
-				return fmt.Sprintf("完结工单\n关闭原因：%s", closeReason)
+			if closeTime == "" {
+				closeTime = pickLogDiffAfterString(diff, "CloseTime", "close_time")
+			}
+			if satisfaction == 0 {
+				satisfaction = pickLogDiffAfterInt(diff, "Satisfaction", "satisfaction")
 			}
 		}
 	}
-	return "完结工单"
+	return closeReason, closeTime, satisfaction
+}
+
+func formatLogStringValue(v interface{}) string {
+	s := strings.TrimSpace(fmt.Sprintf("%v", v))
+	if s == "" || s == logNilString {
+		return ""
+	}
+	return s
+}
+
+func pickLogStringField(data map[string]interface{}, keys ...string) string {
+	for _, key := range keys {
+		v, ok := data[key]
+		if !ok || v == nil {
+			continue
+		}
+		if s := formatLogStringValue(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func pickLogIntField(data map[string]interface{}, keys ...string) int {
+	for _, key := range keys {
+		v, ok := data[key]
+		if !ok || v == nil {
+			continue
+		}
+		switch n := v.(type) {
+		case float64:
+			return int(n)
+		case int:
+			return n
+		case string:
+			i, err := strconv.Atoi(strings.TrimSpace(n))
+			if err == nil {
+				return i
+			}
+		}
+	}
+	return 0
+}
+
+func pickLogDiffAfterString(diff map[string]interface{}, keys ...string) string {
+	for _, key := range keys {
+		fieldDiff, ok := diff[key]
+		if !ok {
+			continue
+		}
+		fieldMap, ok := fieldDiff.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if after, ok := fieldMap["after"]; ok && after != nil {
+			if s := formatLogStringValue(after); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func pickLogDiffAfterInt(diff map[string]interface{}, keys ...string) int {
+	for _, key := range keys {
+		fieldDiff, ok := diff[key]
+		if !ok {
+			continue
+		}
+		fieldMap, ok := fieldDiff.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if after, ok := fieldMap["after"]; ok && after != nil {
+			switch n := after.(type) {
+			case float64:
+				return int(n)
+			case int:
+				return n
+			}
+		}
+	}
+	return 0
 }
 
 // getSuspendTypeName 获取挂起类型名称
@@ -748,9 +906,9 @@ func (s *OperationLogService) generateTicketRecordUpdateDesc(log *model.Operatio
 				remarkMap, _ := remarkDiff.(map[string]interface{})
 				beforeRemark := remarkMap["before"]
 				afterRemark := remarkMap["after"]
-				beforeStr := fmt.Sprintf("%v", beforeRemark)
-				afterStr := fmt.Sprintf("%v", afterRemark)
-				if beforeStr == "" || beforeStr == "<nil>" {
+				beforeStr := formatLogStringValue(beforeRemark)
+				afterStr := formatLogStringValue(afterRemark)
+				if beforeStr == "" {
 					return fmt.Sprintf("编辑工单记录\n人工记录：%s", afterStr)
 				}
 				return fmt.Sprintf("编辑工单记录\n人工记录：%s 改为了 %s", beforeStr, afterStr)

@@ -217,6 +217,29 @@ func (c *TicketController) Handover(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// Activate 激活工单
+func (c *TicketController) Activate(ctx *gin.Context) {
+	var req dto.ActivateTicketReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+
+	operator := ctx.GetString("username")
+	operatorID := uint64(ctx.GetUint("user_id"))
+
+	logCtx := c.buildLogContext(ctx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
+
+	resp, err := c.ticketService.Activate(contextWithLog, req, operator, operatorID)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // Close 关闭工单
 func (c *TicketController) Close(ctx *gin.Context) {
 	var req dto.CloseTicketReq

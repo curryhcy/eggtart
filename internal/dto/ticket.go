@@ -222,6 +222,12 @@ type HandoverTicketReq struct {
 	HandoverReason string `json:"handoverReason" binding:"required"`
 }
 
+// ActivateTicketReq 激活工单请求
+type ActivateTicketReq struct {
+	TicketID       uint64 `json:"ticketId" binding:"required"`
+	ActivateRemark string `json:"activateRemark"`
+}
+
 // UrgeTicketReq 催单请求
 type UrgeTicketReq struct {
 	TicketID uint64 `json:"ticketId" binding:"required"`

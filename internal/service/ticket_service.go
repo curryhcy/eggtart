@@ -39,6 +39,7 @@ type TicketService interface {
 	DetailByMainID(ctx context.Context, req dto.TicketDetailByMainIDReq) (*dto.TicketDetailResp, error)
 	Update(ctx context.Context, req dto.UpdateTicketReq, operator string, operatorID uint64) error
 	Handover(ctx context.Context, req dto.HandoverTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
+	Activate(ctx context.Context, req dto.ActivateTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
 	Close(ctx context.Context, req dto.CloseTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
 	Suspend(ctx context.Context, req dto.SuspendTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
 	Unsuspend(ctx context.Context, req dto.UnsuspendTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error)
@@ -1626,6 +1627,34 @@ func (s *ticketService) Handover(ctx context.Context, req dto.HandoverTicketReq,
 
 	ctx = gormplugin.WithBeforeData(ctx, &beforeData)
 	if err := s.ticketRepo.Update(ctx, ticket); err != nil {
+		return nil, err
+	}
+
+	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
+}
+
+// Activate 激活工单
+func (s *ticketService) Activate(ctx context.Context, req dto.ActivateTicketReq, operator string, operatorID uint64) (*dto.TicketDetailResp, error) {
+	s.initRepos()
+
+	ticket, err := s.ticketRepo.FindByID(ctx, req.TicketID)
+	if err != nil {
+		return nil, err
+	}
+
+	if !ticket.CanActivate() {
+		if ticket.Status != model.TicketStatusClosed {
+			return nil, errors.New("仅已关闭工单可激活")
+		}
+		return nil, errors.New("工单未分配处理人，不能激活")
+	}
+
+	beforeData := *ticket
+	ticket.ActivateRemark = strings.TrimSpace(req.ActivateRemark)
+	ticket.UpdatedBy = uint(operatorID)
+
+	ctx = gormplugin.WithBeforeData(ctx, &beforeData)
+	if err := s.ticketRepo.Activate(ctx, ticket, uint(operatorID)); err != nil {
 		return nil, err
 	}
 

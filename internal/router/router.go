@@ -362,6 +362,7 @@ func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
 		ticket.GET("/detailByMainID", ctrl.DetailByMainID)
 		ticket.POST("/update", ctrl.Update)
 		ticket.POST("/handover", ctrl.Handover)
+		ticket.POST("/activate", ctrl.Activate)
 		ticket.POST("/close", ctrl.Close)
 		ticket.POST("/suspend", ctrl.Suspend)
 		ticket.POST("/unsuspend", ctrl.Unsuspend)

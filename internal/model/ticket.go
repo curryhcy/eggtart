@@ -123,6 +123,9 @@ type Ticket struct {
 
 	// HandoverReason 交接原因（仅写入操作日志，不落库）
 	HandoverReason string `json:"handover_reason" gorm:"-"`
+
+	// ActivateRemark 激活备注（仅写入操作日志，不落库）
+	ActivateRemark string `json:"activate_remark" gorm:"-"`
 }
 
 // TableName 指定表名
@@ -150,6 +153,11 @@ func (t *Ticket) CanHandover() bool {
 	return t.Status == TicketStatusPending ||
 		t.Status == TicketStatusProcessing ||
 		t.Status == TicketStatusSuspended
+}
+
+// CanActivate 检查工单是否可激活（已关闭且有处理人）
+func (t *Ticket) CanActivate() bool {
+	return t.Status == TicketStatusClosed && t.AssigneeID > 0
 }
 
 // CanResume 检查工单是否可以恢复

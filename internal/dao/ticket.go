@@ -24,6 +24,7 @@ type TicketRepository interface {
 	Suspend(ctx context.Context, ticket *model.Ticket, suspendType model.SuspendType, reason string, updatedBy uint) error
 	Unsuspend(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
 	Resume(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
+	Activate(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
 	Close(ctx context.Context, ticket *model.Ticket, reason string, satisfaction int, updatedBy uint) error
 	CountPendingByAssignee(ctx context.Context, assigneeID uint64) (int64, error)
 	ListPendingAssign(ctx context.Context) ([]*model.Ticket, error)
@@ -295,6 +296,17 @@ func (r *ticketRepository) Resume(ctx context.Context, ticket *model.Ticket, upd
 	now := time.Now()
 	ticket.Status = model.TicketStatusProcessing
 	ticket.ResumeTime = &now
+	ticket.UpdatedBy = updatedBy
+
+	return r.db.WithContext(ctx).Save(ticket).Error
+}
+
+// Activate 激活工单（已关闭 → 待处理）
+func (r *ticketRepository) Activate(ctx context.Context, ticket *model.Ticket, updatedBy uint) error {
+	ticket.Status = model.TicketStatusPending
+	ticket.CloseReason = ""
+	ticket.CloseTime = nil
+	ticket.Satisfaction = 0
 	ticket.UpdatedBy = updatedBy
 
 	return r.db.WithContext(ctx).Save(ticket).Error
