@@ -1222,11 +1222,11 @@ func roundTo1(v float64) float64 {
 func maskDisplayName(name string) string {
 	trimmed := strings.TrimSpace(name)
 	runes := []rune(trimmed)
-	if len(runes) <= 3 {
+	if len(runes) <= 2 {
 		return trimmed
 	}
-	maskedCount := len(runes) - 3
-	return string(runes[0]) + strings.Repeat("*", maskedCount) + string(runes[len(runes)-2:])
+	maskedCount := len(runes) - 2
+	return strings.Repeat("*", maskedCount) + string(runes[len(runes)-2:])
 }
 
 type userCaliberRowsBundle struct {
