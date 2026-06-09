@@ -28,7 +28,7 @@ type TiCallHangUpReq struct {
 	CustCalleeClid        string `json:"cust_callee_clid"`            // 从实际数据中添加
 
 	// 呼叫信息
-	Status      string `json:"cdr_status"`       // 呼叫状态（实际数据是"33"）
+	Status      int    `json:"cdr_status"`       // 呼叫状态（实际数据是"33"）
 	CallType    string `json:"cdr_call_type"`    // 呼叫类型，1：呼入，4：外呼（实际数据是"4"）
 	NumberTrunk string `json:"cdr_number_trunk"` // 目的码
 	Hotline     string `json:"cdr_hotline"`      // 热线号码

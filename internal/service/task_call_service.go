@@ -1363,52 +1363,10 @@ func (s *taskCallService) createHangUpTaskCall(ctx context.Context, data req.TiC
 	var waitSeconds int
 	callStatus := 1
 	// 通话状态转换
-	if data.Status != "" {
-		switch data.Status {
-		case "1":
-			callStatus = 2
-		case "2":
-			callStatus = 1
-		case "3":
-			callStatus = 1
-		case "4":
-			callStatus = 1
-		case "5":
-			callStatus = 1
-		case "6":
-			callStatus = 1
-		case "7":
-			callStatus = 1
-		case "8":
-			callStatus = 1
-		case "9":
-			callStatus = 1
-
-		case "10":
-			callStatus = 1
-		case "11":
-			callStatus = 1
-
-		case "12":
-			callStatus = 1
-		case "13":
-			callStatus = 1
-		case "30":
-			callStatus = 1
-		case "31":
-			callStatus = 2
-		case "32":
-			callStatus = 1
-		case "33": // 已接通
-			callStatus = 2
-		case "34": // 已挂断/未接通
-			callStatus = 1
-		case "50":
-			callStatus = 2
-		case "51":
-			callStatus = 1
-		case "52": // 已接通
-			callStatus = 2
+	if data.Status != 0 {
+		callStatus = mapCdrStatusToCallStatus(data.Status)
+		if callStatus == 0 {
+			callStatus = 1 // 未识别状态默认按未接通处理
 		}
 		// 计算队列到结果节点的秒数：
 		// - 已接通：bridgeTime - joinQueueTime
@@ -1744,53 +1702,10 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	}
 
 	// 通话状态转换
-	if data.Status != "" {
-		callStatus := 1 // 默认未接通
-		switch data.Status {
-		case "1":
-			callStatus = 2
-		case "2":
-			callStatus = 1
-		case "3":
-			callStatus = 1
-		case "4":
-			callStatus = 1
-		case "5":
-			callStatus = 1
-		case "6":
-			callStatus = 1
-		case "7":
-			callStatus = 1
-		case "8":
-			callStatus = 1
-		case "9":
-			callStatus = 1
-
-		case "10":
-			callStatus = 1
-		case "11":
-			callStatus = 1
-
-		case "12":
-			callStatus = 1
-		case "13":
-			callStatus = 1
-		case "30":
-			callStatus = 1
-		case "31":
-			callStatus = 2
-		case "32":
-			callStatus = 1
-		case "33": // 已接通
-			callStatus = 2
-		case "34": // 已挂断/未接通
-			callStatus = 1
-		case "50":
-			callStatus = 2
-		case "51":
-			callStatus = 1
-		case "52": // 已接通
-			callStatus = 2
+	if data.Status != 0 {
+		callStatus := mapCdrStatusToCallStatus(data.Status)
+		if callStatus == 0 {
+			callStatus = 1 // 未识别状态默认按未接通处理
 		}
 		updateData["call_status"] = callStatus
 

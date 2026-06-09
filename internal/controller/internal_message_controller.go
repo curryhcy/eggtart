@@ -106,9 +106,9 @@ func (c *InternalMessageController) Stream(ctx *gin.Context) {
 		return
 	}
 
-	if err := http.NewResponseController(ctx.Writer).SetWriteDeadline(time.Time{}); err != nil {
-		logger.Errorf(ctx, "InternalMessage Stream clear write deadline failed: %v", err)
-	}
+	//if err := http.NewResponseController(ctx.Writer).SetWriteDeadline(time.Time{}); err != nil {
+	//	logger.Errorf(ctx, "InternalMessage Stream clear write deadline failed: %v", err)
+	//}
 
 	ctx.Writer.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	ctx.Writer.Header().Set("Cache-Control", "no-cache")
