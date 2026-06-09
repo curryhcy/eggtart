@@ -1049,3 +1049,25 @@ func (c *WorkbenchController) GetLatestInsuranceSignature(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// GetIncomingCallTrunkList GET /api/v1/workbench/incomingCallTrunkList
+func (c *WorkbenchController) GetIncomingCallTrunkList(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	resp, err := c.service.GetIncomingCallTrunkList(ctx, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetIncomingCallTrunkList service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询来电中继号码列表失败"))
+		return
+	}
+	if resp == nil {
+		resp = []string{}
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

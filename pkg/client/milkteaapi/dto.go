@@ -222,6 +222,13 @@ type InsuranceBlockUserSaveResponse struct {
 	Message string `json:"message"`
 }
 
+// IncomingCallTrunkListResponse 来电中继号码列表响应
+type IncomingCallTrunkListResponse struct {
+	Code    int      `json:"code"`
+	Message string   `json:"message"`
+	Body    []string `json:"body"`
+}
+
 // GetCustomerRiskRequest 客户风险等级查询请求
 type GetCustomerRiskRequest struct {
 	Phone string `json:"Phone"`

@@ -46,6 +46,7 @@ const (
 	defaultMarkFaceVerifyPassPath           = "/api/mark_face_verify_pass"
 	defaultGetCallRecordsByPhonePath        = "/api/vip/zhichi/get_call_records_by_phone"
 	defaultCallTranscriptDetailPath         = "/api/vip/quality_inspection/call_transcript/detail"
+	defaultIncomingCallTrunkListPath        = "/api/vip/gigi_dynamic_config/incoming_call_trunk_list"
 )
 
 // Client 奶茶第三方接口客户端
@@ -342,6 +343,25 @@ func (c *Client) InsuranceBlockUserSave(ctx context.Context, bearerToken string,
 		return nil, fmt.Errorf("insurance block user save failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp, nil
+}
+
+// IncomingCallTrunkList 查询来电中继号码列表
+func (c *Client) IncomingCallTrunkList(ctx context.Context, bearerToken string) ([]string, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+
+	var resp IncomingCallTrunkListResponse
+	if err := c.doGetJSON(ctx, defaultIncomingCallTrunkListPath, bearerToken, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("incoming call trunk list failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	if resp.Body == nil {
+		return []string{}, nil
+	}
+	return resp.Body, nil
 }
 
 // QuerySign 查询短信签名

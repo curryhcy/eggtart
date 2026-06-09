@@ -304,6 +304,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/latestPendingMainId", ctrl.GetLatestPendingMainID)
 		workbench.POST("/insuranceSignature", ctrl.GetInsuranceSignature)
 		workbench.POST("/latestInsuranceSignature", ctrl.GetLatestInsuranceSignature)
+		workbench.GET("/incomingCallTrunkList", ctrl.GetIncomingCallTrunkList)
 	}
 }
 
