@@ -1,5 +1,11 @@
 package req
 
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+)
+
 // 话单回调请求结构体
 type TiCallHangUpReq struct {
 	// 企业ID - 实际数据是字符串
@@ -53,4 +59,42 @@ type TiCallHangUpReq struct {
 	// 录音和结束信息
 	RecordFile1 string `json:"cdr_record_file_1"` // 录音文件地址/录音文件（实际数据是"8014636-20260225145517-01012345678-1001--record-medias_8-1772002517.61353"）
 	EndReason   string `json:"cdr_end_reason"`    // 结束原因/挂机原因（实际数据是"1001"）
+}
+
+// UnmarshalJSON 兼容 cdr_status 既可能是字符串也可能是数字，并统一转换为 int。
+func (r *TiCallHangUpReq) UnmarshalJSON(data []byte) error {
+	type alias TiCallHangUpReq
+	aux := &struct {
+		Status json.RawMessage `json:"cdr_status"`
+		*alias
+	}{
+		alias: (*alias)(r),
+	}
+
+	if err := json.Unmarshal(data, aux); err != nil {
+		return err
+	}
+
+	if len(aux.Status) == 0 || string(aux.Status) == "null" {
+		r.Status = 0
+		return nil
+	}
+
+	var statusInt int
+	if err := json.Unmarshal(aux.Status, &statusInt); err == nil {
+		r.Status = statusInt
+		return nil
+	}
+
+	var statusStr string
+	if err := json.Unmarshal(aux.Status, &statusStr); err == nil {
+		statusInt, convErr := strconv.Atoi(statusStr)
+		if convErr != nil {
+			return fmt.Errorf("invalid cdr_status %q: %w", statusStr, convErr)
+		}
+		r.Status = statusInt
+		return nil
+	}
+
+	return fmt.Errorf("invalid cdr_status type: %s", string(aux.Status))
 }
