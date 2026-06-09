@@ -43,7 +43,7 @@ type TiCallRecord struct {
 	DisplayBusinessTag    *int      `json:"displayBusinessTag,omitempty"`    // 显示业务标签
 	DisplayTicketTag      *int      `json:"displayTicketTag,omitempty"`      // 显示工单标签
 	Remark                string    `json:"remark" gorm:"type:text;comment:备注"`
-	NumberTrunk           string    `json:"numberTrunk"` //中继号
+	NumberTrunk           string    `json:"numberTrunk"  gorm:"-"` //中继号
 	CreatedAt             time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`
 	UpdatedAt             time.Time `json:"updated_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;comment:更新时间"`
 }
