@@ -50,6 +50,7 @@ type WorkbenchService interface {
 	GetSMSInsuranceSend(*gin.Context, dto.WorkbenchSMSInsuranceSendRequest, *utils.Claims) (*dto.WorkbenchSMSInsuranceSendResponse, error)
 	GetSMSSendExist(*gin.Context, dto.WorkbenchSMSSendExistRequest, *utils.Claims) (*dto.WorkbenchSMSSendExistResponse, error)
 	SaveCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationSaveRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationSaveResponse, error)
+	UpsertCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationUpsertRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationUpsertResponse, error)
 	QueryCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationQueryRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryResponse, error)
 	QueryCallPhoneAssociationAll(*gin.Context, dto.WorkbenchCallPhoneAssociationQueryRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryAllResponse, error)
 	GetCallHistoryByParam(*gin.Context, dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error)
@@ -69,6 +70,8 @@ const (
 	UNKNOW              = "unknow"
 	FILENAME            = "DanTaskCall"
 	matchByNone         = "none"
+	phoneSourceIncoming = "incoming_phone"
+	phoneSourceProvided = "provided_phone"
 	sessionInitURL      = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/session/init"
 	sessionInitPageSize = 50
 	sessionInitTimeout  = 30 * time.Second
@@ -1120,6 +1123,283 @@ func (s *workbenchService) SaveCallPhoneAssociation(ctx *gin.Context, req dto.Wo
 	}, nil
 }
 
+//nolint:maintidx
+func (s *workbenchService) UpsertCallPhoneAssociation(ctx *gin.Context, req dto.WorkbenchCallPhoneAssociationUpsertRequest, claims *utils.Claims) (*dto.WorkbenchCallPhoneAssociationUpsertResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+	req.MainID = strings.TrimSpace(req.MainID)
+	req.IncomingPhone = strings.TrimSpace(req.IncomingPhone)
+	repo := s.getAssociationRepo()
+	operator := strconv.FormatUint(uint64(claims.UserID), 10)
+	nonMobileScopedUpsert := req.MainID != "" && req.IncomingPhone != "" && !isMobilePhone(req.IncomingPhone)
+	if len(req.List) == 0 {
+		if req.MainID == "" && req.IncomingPhone == "" {
+			return nil, errors.New("list is empty, mainId or incomingPhone is required")
+		}
+
+		if req.MainID != "" && req.IncomingPhone != "" && !isMobilePhone(req.IncomingPhone) {
+			rowsByMainID, err := repo.FindActiveByMainID(ctx.Request.Context(), req.MainID)
+			if err != nil {
+				return nil, err
+			}
+			if len(rowsByMainID) == 0 {
+				return &dto.WorkbenchCallPhoneAssociationUpsertResponse{List: []dto.WorkbenchCallPhoneAssociationUpsertResult{}, DeletedCount: 0}, nil
+			}
+			ids := make([]uint64, 0, len(rowsByMainID))
+			for _, row := range rowsByMainID {
+				ids = append(ids, row.ID)
+			}
+			if err = repo.SoftDeleteByIDs(ctx.Request.Context(), ids, operator); err != nil {
+				return nil, err
+			}
+			return &dto.WorkbenchCallPhoneAssociationUpsertResponse{List: []dto.WorkbenchCallPhoneAssociationUpsertResult{}, DeletedCount: len(ids)}, nil
+		}
+
+		rows, err := repo.FindActiveByMainID(ctx.Request.Context(), req.MainID)
+		if err != nil {
+			return nil, err
+		}
+		if req.MainID == "" {
+			rows, err = repo.FindActiveByIncomingPhone(ctx.Request.Context(), req.IncomingPhone)
+			if err != nil {
+				return nil, err
+			}
+		} else if req.IncomingPhone != "" {
+			filtered := make([]model.CallPhoneAssociation, 0, len(rows))
+			for _, row := range rows {
+				if strings.TrimSpace(row.IncomingPhone) == req.IncomingPhone {
+					filtered = append(filtered, row)
+				}
+			}
+			rows = filtered
+		}
+
+		ids := make([]uint64, 0, len(rows))
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+		if err = repo.SoftDeleteByIDs(ctx.Request.Context(), ids, operator); err != nil {
+			return nil, err
+		}
+		return &dto.WorkbenchCallPhoneAssociationUpsertResponse{List: []dto.WorkbenchCallPhoneAssociationUpsertResult{}, DeletedCount: len(ids)}, nil
+	}
+
+	results := make([]dto.WorkbenchCallPhoneAssociationUpsertResult, 0, len(req.List))
+	deletedCount := 0
+	const (
+		sharedIncomingInitCap = 2
+		providedInitCap       = 4
+	)
+	type mainGroup struct {
+		incoming *dto.WorkbenchCallPhoneAssociationUpsertItem
+		provided []dto.WorkbenchCallPhoneAssociationUpsertItem
+	}
+	mainGroups := make(map[string]*mainGroup, len(req.List))
+	sharedIncoming := make(map[string]dto.WorkbenchCallPhoneAssociationUpsertItem, sharedIncomingInitCap)
+	if req.IncomingPhone != "" {
+		// Support first-time insert where request only carries provided_phone items.
+		sharedIncoming[req.IncomingPhone] = dto.WorkbenchCallPhoneAssociationUpsertItem{
+			MainID:           req.MainID,
+			Phone:            req.IncomingPhone,
+			PhoneSource:      phoneSourceIncoming,
+			IsPrimaryContact: 0,
+			ContactDesc:      "",
+		}
+	}
+
+	for i := range req.List {
+		raw := req.List[i]
+		mainID := strings.TrimSpace(raw.MainID)
+		if mainID == "" {
+			mainID = req.MainID
+		}
+		phone := strings.TrimSpace(raw.Phone)
+		source := normalizePhoneSource(raw.PhoneSource)
+		isPrimary := raw.IsPrimaryContact
+		desc := strings.TrimSpace(raw.ContactDesc)
+
+		if nonMobileScopedUpsert {
+			mainID = req.MainID
+		}
+
+		if mainID == "" {
+			return nil, errors.New("mainId is required")
+		}
+		if phone == "" {
+			return nil, errors.New("phone is required")
+		}
+		if source == "" {
+			return nil, errors.New("phoneSource must be incoming_phone or provided_phone")
+		}
+		if isPrimary != 0 && isPrimary != 1 {
+			return nil, errors.New("isPrimaryContact must be 0 or 1")
+		}
+
+		if mainGroups[mainID] == nil {
+			mainGroups[mainID] = &mainGroup{provided: make([]dto.WorkbenchCallPhoneAssociationUpsertItem, 0, providedInitCap)}
+		}
+		item := dto.WorkbenchCallPhoneAssociationUpsertItem{
+			MainID:           mainID,
+			Phone:            phone,
+			PhoneSource:      source,
+			IsPrimaryContact: isPrimary,
+			ContactDesc:      desc,
+		}
+		if source == phoneSourceIncoming {
+			if nonMobileScopedUpsert {
+				phone = req.IncomingPhone
+			}
+			item.Phone = phone
+			mainGroups[mainID].incoming = &item
+			sharedIncoming[item.Phone] = item
+			continue
+		}
+		mainGroups[mainID].provided = append(mainGroups[mainID].provided, item)
+	}
+
+	for mainID, group := range mainGroups {
+		existingRows, err := repo.FindActiveByMainID(ctx.Request.Context(), mainID)
+		if err != nil {
+			return nil, err
+		}
+
+		if group.incoming == nil {
+			if nonMobileScopedUpsert && mainID == req.MainID {
+				group.incoming = &dto.WorkbenchCallPhoneAssociationUpsertItem{
+					MainID:           req.MainID,
+					Phone:            req.IncomingPhone,
+					PhoneSource:      phoneSourceIncoming,
+					IsPrimaryContact: 0,
+					ContactDesc:      "",
+				}
+			}
+		}
+
+		if group.incoming == nil {
+			if len(existingRows) > 0 {
+				row := existingRows[0]
+				group.incoming = &dto.WorkbenchCallPhoneAssociationUpsertItem{
+					MainID:           mainID,
+					Phone:            strings.TrimSpace(row.IncomingPhone),
+					PhoneSource:      phoneSourceIncoming,
+					IsPrimaryContact: row.IncomingIsPrimaryContact,
+					ContactDesc:      strings.TrimSpace(row.IncomingContactDesc),
+				}
+				// If incoming was deduplicated in request, inherit updated metadata from the shared incoming item.
+				if inherited, ok := sharedIncoming[group.incoming.Phone]; ok {
+					group.incoming.IsPrimaryContact = inherited.IsPrimaryContact
+					group.incoming.ContactDesc = strings.TrimSpace(inherited.ContactDesc)
+				}
+			}
+		}
+		if group.incoming == nil && len(sharedIncoming) == 1 {
+			for _, item := range sharedIncoming {
+				copyItem := item
+				copyItem.MainID = mainID
+				group.incoming = &copyItem
+			}
+		}
+		if group.incoming == nil || strings.TrimSpace(group.incoming.Phone) == "" {
+			return nil, errors.New("incoming_phone is required for each mainId, unless it can be inherited from existing data or a single shared incoming_phone in request")
+		}
+		if nonMobileScopedUpsert && mainID == req.MainID {
+			group.incoming.Phone = req.IncomingPhone
+		}
+
+		incoming := group.incoming
+		keptProvidedPhones := make(map[string]struct{}, len(group.provided))
+		for _, provided := range group.provided {
+			keptProvidedPhones[provided.Phone] = struct{}{}
+			updates := map[string]any{
+				"incoming_phone":              incoming.Phone,
+				"incoming_is_primary_contact": incoming.IsPrimaryContact,
+				"incoming_contact_desc":       incoming.ContactDesc,
+				"provided_is_primary_contact": provided.IsPrimaryContact,
+				"provided_contact_desc":       provided.ContactDesc,
+				"updated_by":                  operator,
+			}
+			affected, updateErr := repo.UpdateProvidedByMainIDAndPhone(ctx.Request.Context(), mainID, provided.Phone, updates)
+			if updateErr != nil {
+				return nil, updateErr
+			}
+			operation := "updated"
+			if affected == 0 {
+				row := &model.CallPhoneAssociation{
+					MainID:                   mainID,
+					IncomingPhone:            incoming.Phone,
+					IncomingIsPrimaryContact: incoming.IsPrimaryContact,
+					IncomingContactDesc:      incoming.ContactDesc,
+					ProvidedPhone:            provided.Phone,
+					ProvidedIsPrimaryContact: provided.IsPrimaryContact,
+					ProvidedContactDesc:      provided.ContactDesc,
+					CreatedBy:                operator,
+					UpdatedBy:                operator,
+					IsDeleted:                0,
+				}
+				if createErr := repo.Create(ctx.Request.Context(), row); createErr != nil {
+					return nil, createErr
+				}
+				operation = "created"
+			}
+
+			results = append(results, dto.WorkbenchCallPhoneAssociationUpsertResult{
+				MainID:           mainID,
+				Phone:            provided.Phone,
+				PhoneSource:      phoneSourceProvided,
+				IsPrimaryContact: provided.IsPrimaryContact,
+				ContactDesc:      provided.ContactDesc,
+				Operation:        operation,
+			})
+		}
+
+		incomingUpdates := map[string]any{
+			"incoming_phone":              incoming.Phone,
+			"incoming_is_primary_contact": incoming.IsPrimaryContact,
+			"incoming_contact_desc":       incoming.ContactDesc,
+			"updated_by":                  operator,
+		}
+		if _, err = repo.UpdateIncomingByMainIDAndPhone(ctx.Request.Context(), mainID, incoming.Phone, incomingUpdates); err != nil {
+			return nil, err
+		}
+
+		deleteIDs := make([]uint64, 0)
+		for _, row := range existingRows {
+			p := strings.TrimSpace(row.ProvidedPhone)
+			if p == "" {
+				continue
+			}
+			if _, keep := keptProvidedPhones[p]; keep {
+				continue
+			}
+			deleteIDs = append(deleteIDs, row.ID)
+		}
+		if err = repo.SoftDeleteByIDs(ctx.Request.Context(), deleteIDs, operator); err != nil {
+			return nil, err
+		}
+		deletedCount += len(deleteIDs)
+
+		results = append(results, dto.WorkbenchCallPhoneAssociationUpsertResult{
+			MainID:           mainID,
+			Phone:            incoming.Phone,
+			PhoneSource:      phoneSourceIncoming,
+			IsPrimaryContact: incoming.IsPrimaryContact,
+			ContactDesc:      incoming.ContactDesc,
+			Operation:        "updated",
+		})
+	}
+
+	return &dto.WorkbenchCallPhoneAssociationUpsertResponse{List: results, DeletedCount: deletedCount}, nil
+}
+
+func normalizePhoneSource(source string) string {
+	source = strings.TrimSpace(source)
+	if source == phoneSourceIncoming || source == phoneSourceProvided {
+		return source
+	}
+	return ""
+}
+
 // isMobilePhone 校验中国大陆常见手机号（11位，1开头，第二位3-9）。
 //
 //nolint:mnd
@@ -1190,6 +1470,7 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 
 	result := &dto.WorkbenchCallPhoneAssociationQueryAllResponse{
 		List:    []dto.WorkbenchCallPhoneAssociationQueryAllItem{},
+		Records: []dto.WorkbenchCallPhoneAssociationQueryAllRecord{},
 		MatchBy: matchByNone,
 	}
 
@@ -1215,16 +1496,30 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 		}
 	}
 
+	for _, row := range rows {
+		result.Records = append(result.Records, dto.WorkbenchCallPhoneAssociationQueryAllRecord{
+			ID:                       row.ID,
+			MainID:                   row.MainID,
+			IncomingPhone:            row.IncomingPhone,
+			IncomingIsPrimaryContact: row.IncomingIsPrimaryContact,
+			IncomingContactDesc:      row.IncomingContactDesc,
+			ProvidedPhone:            row.ProvidedPhone,
+			ProvidedIsPrimaryContact: row.ProvidedIsPrimaryContact,
+			ProvidedContactDesc:      row.ProvidedContactDesc,
+		})
+	}
+
 	type phoneEditable struct {
 		mainID      string
 		latestID    uint64
+		phoneSource string
 		isPrimary   int8
 		contactDesc string
 	}
 	const phonesPerAssociationRow = 2
 	phoneMap := make(map[string]phoneEditable, len(rows)*phonesPerAssociationRow)
 	order := make([]string, 0, len(rows)*phonesPerAssociationRow)
-	mergePhone := func(phone, rowMainID string, rowID uint64, isPrimary int8, desc string) {
+	mergePhone := func(phone, rowMainID string, rowID uint64, isPrimary int8, desc, source string) {
 		phone = strings.TrimSpace(phone)
 		if phone == "" {
 			return
@@ -1234,14 +1529,18 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 		}
 		rowMainID = strings.TrimSpace(rowMainID)
 		desc = strings.TrimSpace(desc)
+		source = strings.TrimSpace(source)
 		current, exists := phoneMap[phone]
 		if !exists {
-			phoneMap[phone] = phoneEditable{mainID: rowMainID, latestID: rowID, isPrimary: isPrimary, contactDesc: desc}
+			phoneMap[phone] = phoneEditable{mainID: rowMainID, latestID: rowID, phoneSource: source, isPrimary: isPrimary, contactDesc: desc}
 			order = append(order, phone)
 			return
 		}
 		if rowID > current.latestID {
 			current.latestID = rowID
+			if source != "" {
+				current.phoneSource = source
+			}
 			if rowMainID != "" {
 				current.mainID = rowMainID
 			}
@@ -1256,8 +1555,8 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 	}
 
 	for _, row := range rows {
-		mergePhone(row.IncomingPhone, row.MainID, row.ID, row.IncomingIsPrimaryContact, row.IncomingContactDesc)
-		mergePhone(row.ProvidedPhone, row.MainID, row.ID, row.ProvidedIsPrimaryContact, row.ProvidedContactDesc)
+		mergePhone(row.IncomingPhone, row.MainID, row.ID, row.IncomingIsPrimaryContact, row.IncomingContactDesc, "incoming_phone")
+		mergePhone(row.ProvidedPhone, row.MainID, row.ID, row.ProvidedIsPrimaryContact, row.ProvidedContactDesc, "provided_phone")
 	}
 	primaryFirst := make([]dto.WorkbenchCallPhoneAssociationQueryAllItem, 0, len(order))
 	nonPrimary := make([]dto.WorkbenchCallPhoneAssociationQueryAllItem, 0, len(order))
@@ -1266,6 +1565,7 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 		item := dto.WorkbenchCallPhoneAssociationQueryAllItem{
 			MainID:           v.mainID,
 			Phone:            phone,
+			PhoneSource:      v.phoneSource,
 			IsPrimaryContact: v.isPrimary,
 			ContactDesc:      v.contactDesc,
 		}

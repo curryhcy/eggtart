@@ -394,6 +394,38 @@ type WorkbenchCallPhoneAssociationSaveResponse struct {
 	ProvidedPhone string `json:"providedPhone"`
 }
 
+// WorkbenchCallPhoneAssociationUpsertItem 新增/编辑通话手机号关联单项
+type WorkbenchCallPhoneAssociationUpsertItem struct {
+	MainID           string `json:"mainId"`
+	Phone            string `json:"phone"`
+	PhoneSource      string `json:"phoneSource"` // incoming_phone / provided_phone
+	IsPrimaryContact int8   `json:"isPrimaryContact"`
+	ContactDesc      string `json:"contactDesc"`
+}
+
+// WorkbenchCallPhoneAssociationUpsertRequest 新增/编辑通话手机号关联请求（批量）
+type WorkbenchCallPhoneAssociationUpsertRequest struct {
+	MainID        string                                    `json:"mainId"`
+	IncomingPhone string                                    `json:"incomingPhone"`
+	List          []WorkbenchCallPhoneAssociationUpsertItem `json:"list"`
+}
+
+// WorkbenchCallPhoneAssociationUpsertResult 新增/编辑通话手机号关联处理结果
+type WorkbenchCallPhoneAssociationUpsertResult struct {
+	MainID           string `json:"mainId"`
+	Phone            string `json:"phone"`
+	PhoneSource      string `json:"phoneSource"`
+	IsPrimaryContact int8   `json:"isPrimaryContact"`
+	ContactDesc      string `json:"contactDesc"`
+	Operation        string `json:"operation"` // created / updated
+}
+
+// WorkbenchCallPhoneAssociationUpsertResponse 新增/编辑通话手机号关联响应
+type WorkbenchCallPhoneAssociationUpsertResponse struct {
+	List         []WorkbenchCallPhoneAssociationUpsertResult `json:"list"`
+	DeletedCount int                                         `json:"deletedCount"`
+}
+
 // WorkbenchCallPhoneAssociationQueryRequest 查询关联手机号请求
 type WorkbenchCallPhoneAssociationQueryRequest struct {
 	MainID        string `json:"mainId"`
@@ -410,14 +442,28 @@ type WorkbenchCallPhoneAssociationQueryResponse struct {
 type WorkbenchCallPhoneAssociationQueryAllItem struct {
 	MainID           string `json:"mainId"`
 	Phone            string `json:"phone"`
+	PhoneSource      string `json:"phoneSource"` // incoming_phone / provided_phone
 	IsPrimaryContact int8   `json:"isPrimaryContact"`
 	ContactDesc      string `json:"contactDesc"`
 }
 
+// WorkbenchCallPhoneAssociationQueryAllRecord 查询关联手机号原始记录（不去重）
+type WorkbenchCallPhoneAssociationQueryAllRecord struct {
+	ID                       uint64 `json:"id"`
+	MainID                   string `json:"mainId"`
+	IncomingPhone            string `json:"incomingPhone"`
+	IncomingIsPrimaryContact int8   `json:"incomingIsPrimaryContact"`
+	IncomingContactDesc      string `json:"incomingContactDesc"`
+	ProvidedPhone            string `json:"providedPhone"`
+	ProvidedIsPrimaryContact int8   `json:"providedIsPrimaryContact"`
+	ProvidedContactDesc      string `json:"providedContactDesc"`
+}
+
 // WorkbenchCallPhoneAssociationQueryAllResponse 查询关联手机号全字段响应
 type WorkbenchCallPhoneAssociationQueryAllResponse struct {
-	List    []WorkbenchCallPhoneAssociationQueryAllItem `json:"list"`
-	MatchBy string                                      `json:"matchBy"` // mainId / incomingPhone / none
+	List    []WorkbenchCallPhoneAssociationQueryAllItem   `json:"list"`
+	Records []WorkbenchCallPhoneAssociationQueryAllRecord `json:"records"`
+	MatchBy string                                        `json:"matchBy"` // mainId / incomingPhone / none
 }
 
 // WorkbenchRecordURLRequest 根据主通话ID查询录音URL请求

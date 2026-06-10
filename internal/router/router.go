@@ -313,6 +313,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 
 func callPhoneAssociationRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchController) {
 	ass := group.Group("/callPhoneAssociation")
+	ass.POST("/upsert", ctrl.UpsertCallPhoneAssociation)
 	ass.POST("/queryAll", ctrl.QueryCallPhoneAssociationAll)
 }
 

@@ -876,6 +876,67 @@ func (c *WorkbenchController) SaveCallPhoneAssociation(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// UpsertCallPhoneAssociation POST /api/v1/callPhoneAssociation/upsert
+// 请求体: {"list":[{"mainId":"...","phone":"...","phoneSource":"incoming_phone|provided_phone","isPrimaryContact":0,"contactDesc":""}]}
+// 规则：mainId 下存在同来源同手机号则更新，否则新增。
+func (c *WorkbenchController) UpsertCallPhoneAssociation(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchCallPhoneAssociationUpsertRequest
+	if err = ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "UpsertCallPhoneAssociation 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "请求参数错误"))
+		return
+	}
+	req.MainID = strings.TrimSpace(req.MainID)
+	req.IncomingPhone = strings.TrimSpace(req.IncomingPhone)
+	if len(req.List) == 0 {
+		if req.MainID == "" && req.IncomingPhone == "" {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "list 为空时，mainId 或 incomingPhone 必传"))
+			return
+		}
+		_, serviceErr := c.service.UpsertCallPhoneAssociation(ctx, req, claims)
+		if serviceErr != nil {
+			logger.Errorf(ctx, "UpsertCallPhoneAssociation service failed: %v", serviceErr)
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, serviceErr.Error()))
+			return
+		}
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+		return
+	}
+	for i := range req.List {
+		req.List[i].MainID = strings.TrimSpace(req.List[i].MainID)
+		if req.List[i].MainID == "" {
+			req.List[i].MainID = req.MainID
+		}
+		req.List[i].Phone = strings.TrimSpace(req.List[i].Phone)
+		req.List[i].PhoneSource = strings.TrimSpace(req.List[i].PhoneSource)
+		req.List[i].ContactDesc = strings.TrimSpace(req.List[i].ContactDesc)
+		if req.List[i].MainID == "" {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "list.mainId 不能为空"))
+			return
+		}
+		if req.List[i].Phone == "" {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "list.phone 不能为空"))
+			return
+		}
+	}
+
+	_, err = c.service.UpsertCallPhoneAssociation(ctx, req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "UpsertCallPhoneAssociation service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
 // QueryCallPhoneAssociation POST /api/v1/workbench/callPhoneAssociation/query
 // 请求体: {"mainId":"...","incomingPhone":"..."}
 func (c *WorkbenchController) QueryCallPhoneAssociation(ctx *gin.Context) {
@@ -945,11 +1006,18 @@ func (c *WorkbenchController) QueryCallPhoneAssociationAll(ctx *gin.Context) {
 		return
 	}
 	if resp == nil {
-		ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.WorkbenchCallPhoneAssociationQueryAllResponse{List: []dto.WorkbenchCallPhoneAssociationQueryAllItem{}, MatchBy: "none"}))
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.WorkbenchCallPhoneAssociationQueryAllResponse{
+			List:    []dto.WorkbenchCallPhoneAssociationQueryAllItem{},
+			Records: []dto.WorkbenchCallPhoneAssociationQueryAllRecord{},
+			MatchBy: "none",
+		}))
 		return
 	}
 	if resp.List == nil {
 		resp.List = []dto.WorkbenchCallPhoneAssociationQueryAllItem{}
+	}
+	if resp.Records == nil {
+		resp.Records = []dto.WorkbenchCallPhoneAssociationQueryAllRecord{}
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
