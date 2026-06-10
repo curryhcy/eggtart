@@ -1876,8 +1876,8 @@ func (s *ticketService) Assign(ctx context.Context, req dto.AssignTicketReq, ope
 		return err
 	}
 
-	// 更新状态为待处理
-	if ticket.Status == model.TicketStatusPendingAssign {
+	// 待分配、待交接分配后更新为待处理
+	if ticket.Status == model.TicketStatusPendingAssign || ticket.Status == model.TicketStatusHandover {
 		if err := s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusPending, uint(operatorID)); err != nil {
 			logger.Errorf(nil, "更新工单状态失败: %v", err)
 		}
@@ -1943,6 +1943,13 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 
 	if err := s.ticketRepo.Assign(ctx, ticket, req.AssigneeID, assigneeName, model.DepartCodeFromDepartmentID(assignee.DepartmentID), uint(operatorID)); err != nil {
 		return err
+	}
+
+	// 待交接转分配后更新为待处理
+	if ticket.Status == model.TicketStatusHandover {
+		if err := s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusPending, uint(operatorID)); err != nil {
+			logger.Errorf(nil, "更新工单状态失败: %v", err)
+		}
 	}
 
 	// 操作日志通过 GORM 钩子自动记录
