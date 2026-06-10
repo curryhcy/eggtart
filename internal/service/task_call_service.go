@@ -2003,8 +2003,8 @@ func buildRecordingFileName(taskCall *model.TaskCall, data req.TiCallBackReq) st
 }
 
 func getRecordURLWithRetry(mainID string) (string, error) {
-	const maxAttempts = 3
-	const retryInterval = 5 * time.Second
+	const maxAttempts = 10
+	const retryInterval = 6 * time.Second
 
 	var lastErr error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {

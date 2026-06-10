@@ -68,6 +68,7 @@ type WorkbenchService interface {
 const (
 	UNKNOW              = "unknow"
 	FILENAME            = "DanTaskCall"
+	matchByNone         = "none"
 	sessionInitURL      = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/session/init"
 	sessionInitPageSize = 50
 	sessionInitTimeout  = 30 * time.Second
@@ -1145,7 +1146,7 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 
 	result := &dto.WorkbenchCallPhoneAssociationQueryResponse{
 		ProvidedPhones: []string{},
-		MatchBy:        "none",
+		MatchBy:        matchByNone,
 	}
 
 	if isMobilePhone(incomingPhone) {
@@ -1158,7 +1159,7 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 		if len(result.ProvidedPhones) > 0 {
 			result.MatchBy = "incomingPhone"
 		} else {
-			result.MatchBy = "none"
+			result.MatchBy = matchByNone
 		}
 		return result, nil
 	}
@@ -1172,11 +1173,12 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 	if len(result.ProvidedPhones) > 0 {
 		result.MatchBy = "mainId"
 	} else {
-		result.MatchBy = "none"
+		result.MatchBy = matchByNone
 	}
 	return result, nil
 }
 
+//nolint:maintidx
 func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dto.WorkbenchCallPhoneAssociationQueryRequest, claims *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryAllResponse, error) {
 	if claims == nil {
 		return nil, errors.New("claims is nil")
@@ -1188,7 +1190,7 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 
 	result := &dto.WorkbenchCallPhoneAssociationQueryAllResponse{
 		List:    []dto.WorkbenchCallPhoneAssociationQueryAllItem{},
-		MatchBy: "none",
+		MatchBy: matchByNone,
 	}
 
 	var (
@@ -1219,8 +1221,9 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 		isPrimary   int8
 		contactDesc string
 	}
-	phoneMap := make(map[string]phoneEditable, len(rows)*2)
-	order := make([]string, 0, len(rows)*2)
+	const phonesPerAssociationRow = 2
+	phoneMap := make(map[string]phoneEditable, len(rows)*phonesPerAssociationRow)
+	order := make([]string, 0, len(rows)*phonesPerAssociationRow)
 	mergePhone := func(phone, rowMainID string, rowID uint64, isPrimary int8, desc string) {
 		phone = strings.TrimSpace(phone)
 		if phone == "" {
@@ -1275,7 +1278,7 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 	result.List = append(result.List, primaryFirst...)
 	result.List = append(result.List, nonPrimary...)
 	if len(result.List) == 0 {
-		result.MatchBy = "none"
+		result.MatchBy = matchByNone
 	}
 
 	return result, nil
