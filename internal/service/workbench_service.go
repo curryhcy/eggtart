@@ -1242,6 +1242,7 @@ func (s *workbenchService) UpsertCallPhoneAssociation(ctx *gin.Context, req dto.
 
 	results := make([]dto.WorkbenchCallPhoneAssociationUpsertResult, 0, len(req.List))
 	deletedCount := 0
+	incomingScopedReplace := isMobilePhone(req.IncomingPhone)
 	const (
 		sharedIncomingInitCap = 2
 		providedInitCap       = 4
@@ -1444,7 +1445,49 @@ func (s *workbenchService) UpsertCallPhoneAssociation(ctx *gin.Context, req dto.
 		})
 	}
 
+	if incomingScopedReplace && req.IncomingPhone != "" {
+		keepProvidedByMain := make(map[string]map[string]struct{}, len(mainGroups))
+		for mainID, group := range mainGroups {
+			set := make(map[string]struct{}, len(group.provided))
+			for _, item := range group.provided {
+				phone := strings.TrimSpace(item.Phone)
+				if phone == "" {
+					continue
+				}
+				set[phone] = struct{}{}
+			}
+			keepProvidedByMain[mainID] = set
+		}
+
+		rowsByIncoming, err := repo.FindActiveByIncomingPhone(ctx.Request.Context(), req.IncomingPhone)
+		if err != nil {
+			return nil, err
+		}
+		incomingDeleteIDs := collectIncomingScopeDeleteIDs(rowsByIncoming, keepProvidedByMain)
+		if err = repo.SoftDeleteByIDs(ctx.Request.Context(), incomingDeleteIDs, operator); err != nil {
+			return nil, err
+		}
+		deletedCount += len(incomingDeleteIDs)
+	}
+
 	return &dto.WorkbenchCallPhoneAssociationUpsertResponse{List: results, DeletedCount: deletedCount}, nil
+}
+
+func collectIncomingScopeDeleteIDs(rows []model.CallPhoneAssociation, keepProvidedByMain map[string]map[string]struct{}) []uint64 {
+	deleteIDs := make([]uint64, 0)
+	for _, row := range rows {
+		mainID := strings.TrimSpace(row.MainID)
+		providedPhone := strings.TrimSpace(row.ProvidedPhone)
+		keptByMain, ok := keepProvidedByMain[mainID]
+		if !ok {
+			deleteIDs = append(deleteIDs, row.ID)
+			continue
+		}
+		if _, keep := keptByMain[providedPhone]; !keep {
+			deleteIDs = append(deleteIDs, row.ID)
+		}
+	}
+	return deleteIDs
 }
 
 func normalizePhoneSource(source string) string {
