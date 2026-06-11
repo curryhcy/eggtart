@@ -204,6 +204,27 @@ CREATE TABLE IF NOT EXISTS `sys_operation_log` (
     KEY `idx_created_at` (`created_at` DESC)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '通用操作日志表';
 
+
+-- =====================================================
+-- 6 工单关联投保人表 t_ticket_policyholder_link
+-- =====================================================
+CREATE TABLE IF NOT EXISTS `t_ticket_policyholder_link` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `ticket_id` BIGINT UNSIGNED NOT NULL COMMENT '关联工单ID',
+    `link_type` TINYINT NOT NULL COMMENT '关联类型:1-手机号,2-身份证号',
+    `link_value` VARCHAR(64) NOT NULL COMMENT '关联输入值',
+    `policyholder_phone` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '关联解析-投保人手机号(调保单/客户接口)',
+    `policyholder_name` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '关联解析-投保人姓名(列表展示)',
+    `created_by` BIGINT UNSIGNED DEFAULT 0 COMMENT '创建人ID',
+    `updated_by` BIGINT UNSIGNED DEFAULT 0 COMMENT '更新人ID',
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT NOT NULL DEFAULT '0' COMMENT '是否删除：0=否 1=是',
+    `deleted_at` DATETIME DEFAULT NULL COMMENT '删除时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_ticket_active` (`ticket_id`, `is_deleted`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '工单关联投保人';
+
 -- =====================================================
 -- 索引设计说明
 -- =====================================================

@@ -153,6 +153,19 @@ func (d *OperationLogDAO) GetTicketAllLogs(ctx context.Context, ticketID uint64)
 		}
 	}
 
+	// 4. 查询工单关联投保人表的相关记录ID，再查询对应的操作日志
+	var linkIDs []uint64
+	err = d.db.WithContext(ctx).Table("t_ticket_policyholder_link").
+		Select("id").
+		Where("ticket_id = ?", ticketID).
+		Pluck("id", &linkIDs).Error
+	if err == nil && len(linkIDs) > 0 {
+		linkLogs, err := d.getLogsByBizIDs(ctx, model.LogModuleTicketPolicyholderLink, linkIDs)
+		if err == nil {
+			allLogs = append(allLogs, linkLogs...)
+		}
+	}
+
 	// 按时间倒序排序
 	sort.Slice(allLogs, func(i, j int) bool {
 		return allLogs[i].CreatedAt.After(allLogs[j].CreatedAt)
@@ -214,6 +227,19 @@ func (d *OperationLogDAO) GetTicketLogsByModules(ctx context.Context, ticketID u
 				Pluck("id", &recordIDs).Error
 			if err == nil && len(recordIDs) > 0 {
 				logs, err := d.getLogsByBizIDs(ctx, model.LogModuleTicketRecord, recordIDs)
+				if err == nil {
+					allLogs = append(allLogs, logs...)
+				}
+			}
+
+		case model.LogModuleTicketPolicyholderLink:
+			var linkIDs []uint64
+			err := d.db.WithContext(ctx).Table("t_ticket_policyholder_link").
+				Select("id").
+				Where("ticket_id = ?", ticketID).
+				Pluck("id", &linkIDs).Error
+			if err == nil && len(linkIDs) > 0 {
+				logs, err := d.getLogsByBizIDs(ctx, model.LogModuleTicketPolicyholderLink, linkIDs)
 				if err == nil {
 					allLogs = append(allLogs, logs...)
 				}

@@ -211,10 +211,22 @@ func (s *OperationLogService) GetTicketLogsByType(ctx context.Context, ticketID 
 		modules = []model.LogModule{model.LogModuleTicketFeedback}
 	case "record":
 		modules = []model.LogModule{model.LogModuleTicketRecord}
+	case "policyholder_link":
+		modules = []model.LogModule{model.LogModuleTicketPolicyholderLink}
 	case "all":
-		modules = []model.LogModule{model.LogModuleTicket, model.LogModuleTicketFeedback, model.LogModuleTicketRecord}
+		modules = []model.LogModule{
+			model.LogModuleTicket,
+			model.LogModuleTicketFeedback,
+			model.LogModuleTicketRecord,
+			model.LogModuleTicketPolicyholderLink,
+		}
 	default:
-		modules = []model.LogModule{model.LogModuleTicket, model.LogModuleTicketFeedback, model.LogModuleTicketRecord}
+		modules = []model.LogModule{
+			model.LogModuleTicket,
+			model.LogModuleTicketFeedback,
+			model.LogModuleTicketRecord,
+			model.LogModuleTicketPolicyholderLink,
+		}
 	}
 
 	logs, err := s.dao.GetTicketLogsByModules(ctx, ticketID, modules)
@@ -261,6 +273,15 @@ func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) stri
 		return s.getFeedbackDisplayActionName(log)
 	case model.LogModuleTicketRecord:
 		return s.getTicketRecordDisplayActionName(log)
+	case model.LogModuleTicketPolicyholderLink:
+		switch log.Action {
+		case model.LogActionCreate:
+			return "关联投保人"
+		case model.LogActionUpdate:
+			return "解除关联投保人"
+		case model.LogActionDelete:
+			return log.Action.GetActionName()
+		}
 	case model.LogModuleUser, model.LogModuleRole, model.LogModuleDict,
 		model.LogModuleDepartment, model.LogModulePermission, model.LogModuleAgentProfile,
 		model.LogModuleInternalMsg, model.LogModuleSummaryTmpl, model.LogModuleSummaryField:
@@ -467,6 +488,8 @@ func (s *OperationLogService) generateOperationDesc(log *model.OperationLog) str
 		return s.generateFeedbackOperationDesc(log)
 	case model.LogModuleTicketRecord:
 		return s.generateTicketRecordOperationDesc(log)
+	case model.LogModuleTicketPolicyholderLink:
+		return s.generateModuleOperationDesc(log, "工单关联投保人")
 	case model.LogModuleUser:
 		return s.generateModuleOperationDesc(log, "用户")
 	case model.LogModuleRole:

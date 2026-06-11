@@ -102,6 +102,48 @@ func (c *TicketController) List(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// Link 关联投保人
+func (c *TicketController) Link(ctx *gin.Context) {
+	var req dto.LinkTicketReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+
+	operatorID := uint64(ctx.GetUint("user_id"))
+
+	logCtx := c.buildLogContext(ctx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
+
+	if err := c.ticketService.Link(contextWithLog, req, operatorID); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+// Unlink 解除关联投保人
+func (c *TicketController) Unlink(ctx *gin.Context) {
+	var req dto.UnlinkTicketReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+
+	operatorID := uint64(ctx.GetUint("user_id"))
+
+	logCtx := c.buildLogContext(ctx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
+
+	if err := c.ticketService.Unlink(contextWithLog, req, operatorID); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
 // Export 导出工单列表
 func (c *TicketController) Export(ctx *gin.Context) {
 	var req dto.TicketListReq

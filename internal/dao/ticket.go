@@ -53,6 +53,7 @@ type TicketListQuery struct {
 	Keyword            string
 	PolicyholderPhone  string
 	PolicyholderName   string
+	IsLinked           *int
 	BusinessType       string   // 业务主体
 	Source             int      // 工单来源
 	DepartCodeList     []string // 由 departmentIds 转换而来
@@ -183,6 +184,15 @@ func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQue
 	if req.Keyword != "" {
 		db = db.Where("policyholder_phone = ? OR complaint_phone = ? OR policyholder_name = ?",
 			req.Keyword, req.Keyword, req.Keyword)
+	}
+	if req.IsLinked != nil {
+		linkExistsSQL := `EXISTS (SELECT 1 FROM t_ticket_policyholder_link tpl WHERE tpl.active_ticket_id = t_ticket.id)`
+		switch *req.IsLinked {
+		case 1:
+			db = db.Where(linkExistsSQL)
+		case 0:
+			db = db.Where("NOT " + linkExistsSQL)
+		}
 	}
 	if req.BusinessType != "" {
 		db = db.Where("business_type = ?", req.BusinessType)

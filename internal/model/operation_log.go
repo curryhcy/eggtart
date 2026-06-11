@@ -20,10 +20,11 @@ const (
 type LogModule string
 
 const (
-	LogModuleTicket         LogModule = "ticket"          // 工单管理
-	LogModuleTicketFeedback LogModule = "ticket_feedback" // 工单反馈
-	LogModuleTicketRecord   LogModule = "ticket_record"   // 工单记录
-	LogModuleUser           LogModule = "user"            // 用户管理
+	LogModuleTicket                 LogModule = "ticket"                   // 工单管理
+	LogModuleTicketFeedback         LogModule = "ticket_feedback"          // 工单反馈
+	LogModuleTicketRecord           LogModule = "ticket_record"            // 工单记录
+	LogModuleTicketPolicyholderLink LogModule = "ticket_policyholder_link" // 工单关联投保人
+	LogModuleUser                   LogModule = "user"                     // 用户管理
 	LogModuleRole           LogModule = "role"            // 角色管理
 	LogModuleDict           LogModule = "dict"            // 字典管理
 )
@@ -94,6 +95,8 @@ func (m LogModule) GetModuleName() string {
 		return "工单反馈"
 	case LogModuleTicketRecord:
 		return "工单记录"
+	case LogModuleTicketPolicyholderLink:
+		return "工单关联投保人"
 	case LogModuleUser:
 		return "用户管理"
 	case LogModuleRole:

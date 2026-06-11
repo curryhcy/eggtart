@@ -49,12 +49,15 @@ type TicketService interface {
 	Assign(ctx context.Context, req dto.AssignTicketReq, operator string, operatorID uint64) error
 	BatchAssign(ctx context.Context, req dto.BatchAssignTicketReq, operator string, operatorID uint64) (*dto.BatchAssignTicketResp, error)
 	Transfer(ctx context.Context, req dto.TransferTicketReq, operator string, operatorID uint64) error
+	Link(ctx context.Context, req dto.LinkTicketReq, operatorID uint64) error
+	Unlink(ctx context.Context, req dto.UnlinkTicketReq, operatorID uint64) error
 	EggtartTicketReply(ctx context.Context, req dto.EggtartTicketReplyReq) (*dto.EggtartTicketReplyResp, error)
 }
 
 // ticketService 工单服务实现
 type ticketService struct {
 	ticketRepo              dao.TicketRepository
+	policyholderLinkRepo    dao.TicketPolicyholderLinkRepository
 	ticketRecordRepo        dao.TicketRecordRepository
 	feedbackFirstLineRepo   dao.TicketFeedbackFirstLineRepository
 	feedbackTextRepo        dao.TicketFeedbackTextRepository
@@ -88,6 +91,7 @@ func (s *ticketService) initRepos() {
 	s.once.Do(func() {
 		db := database.GetDB()
 		s.ticketRepo = dao.NewTicketRepository(db)
+		s.policyholderLinkRepo = dao.NewTicketPolicyholderLinkRepository(db)
 		s.ticketRecordRepo = dao.NewTicketRecordRepository(db)
 		s.feedbackFirstLineRepo = dao.NewTicketFeedbackFirstLineRepository(db)
 		s.feedbackTextRepo = dao.NewTicketFeedbackTextRepository(db)
@@ -599,6 +603,11 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		return nil, err
 	}
 
+	linkMap, err := s.getPolicyholderLinkMapByTickets(ctx, tickets)
+	if err != nil {
+		return nil, err
+	}
+
 	catIdx, _ := s.loadTicketCategoryLabelIndexByQuery(ctx, query)
 
 	// 批量查询创建人姓名
@@ -625,28 +634,38 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 	list := make([]dto.TicketListItem, 0, len(tickets))
 	for _, ticket := range tickets {
 		label1, label2 := s.categoryLabelsFromIndex(catIdx, ticket.Category1, ticket.Category2)
+		link, linked := linkMap[uint64(ticket.ID)]
+		linkedPolicyholderPhone := ""
+		linkedPolicyholderName := ""
+		if linked {
+			linkedPolicyholderPhone = link.PolicyholderPhone
+			linkedPolicyholderName = link.PolicyholderName
+		}
 		list = append(list, dto.TicketListItem{
-			TicketID:          uint64(ticket.ID),
-			TicketNo:          ticket.TicketNo,
-			BusinessType:      ticket.BusinessType,
-			Source:            int(ticket.Source),
-			SourceName:        ticket.Source.GetSourceName(),
-			Status:            int(ticket.Status),
-			StatusName:        ticket.Status.GetStatusName(),
-			ComplaintTime:     dto.FormatTime(ticket.ComplaintTime),
-			ComplaintPhone:    ticket.ComplaintPhone,
-			PolicyholderPhone: ticket.PolicyholderPhone,
-			PolicyholderName:  ticket.PolicyholderName,
-			Category1:         ticket.Category1,
-			CategoryLabel1:    label1,
-			Category2:         ticket.Category2,
-			CategoryLabel2:    label2,
-			AssigneeID:        ticket.AssigneeID,
-			AssigneeName:      ticket.AssigneeName,
-			CreatedBy:         strconv.Itoa(int(ticket.CreatedBy)),
-			CreatorName:       creatorNameMap[ticket.CreatedBy],
-			CreatedAt:         dto.FormatTime(&ticket.CreatedAt),
-			UpdatedAt:         dto.FormatTime(&ticket.UpdatedAt),
+			TicketID:                uint64(ticket.ID),
+			TicketNo:                ticket.TicketNo,
+			BusinessType:            ticket.BusinessType,
+			Source:                  int(ticket.Source),
+			SourceName:              ticket.Source.GetSourceName(),
+			Status:                  int(ticket.Status),
+			StatusName:              ticket.Status.GetStatusName(),
+			ComplaintTime:           dto.FormatTime(ticket.ComplaintTime),
+			ComplaintPhone:          ticket.ComplaintPhone,
+			PolicyholderPhone:       ticket.PolicyholderPhone,
+			PolicyholderName:        ticket.PolicyholderName,
+			IsLinked:                linked,
+			LinkedPolicyholderPhone: linkedPolicyholderPhone,
+			LinkedPolicyholderName:  linkedPolicyholderName,
+			Category1:               ticket.Category1,
+			CategoryLabel1:          label1,
+			Category2:               ticket.Category2,
+			CategoryLabel2:          label2,
+			AssigneeID:              ticket.AssigneeID,
+			AssigneeName:            ticket.AssigneeName,
+			CreatedBy:               strconv.Itoa(int(ticket.CreatedBy)),
+			CreatorName:             creatorNameMap[ticket.CreatedBy],
+			CreatedAt:               dto.FormatTime(&ticket.CreatedAt),
+			UpdatedAt:               dto.FormatTime(&ticket.UpdatedAt),
 		})
 	}
 
@@ -1021,7 +1040,26 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 		Keyword:            req.Keyword,
 		PolicyholderPhone:  req.PolicyholderPhone,
 		PolicyholderName:   req.PolicyholderName,
+		IsLinked:           req.IsLinked,
 	}
+}
+
+func (s *ticketService) getPolicyholderLinkMapByTickets(ctx context.Context, tickets []*model.Ticket) (map[uint64]*model.TicketPolicyholderLink, error) {
+	ticketIDs := make([]uint64, 0, len(tickets))
+	for _, ticket := range tickets {
+		ticketIDs = append(ticketIDs, uint64(ticket.ID))
+	}
+
+	links, err := s.policyholderLinkRepo.FindByTicketIDs(ctx, ticketIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	linkMap := make(map[uint64]*model.TicketPolicyholderLink, len(links))
+	for _, link := range links {
+		linkMap[link.TicketID] = link
+	}
+	return linkMap, nil
 }
 
 const (
@@ -1315,8 +1353,6 @@ func (s *ticketService) isAdmin(ctx context.Context, userID uint) bool {
 }
 
 // canViewAllTickets 检查用户是否有查看全量工单的权限（管理员或二线客服）
-//
-//nolint:unused
 func (s *ticketService) canViewAllTickets(ctx context.Context, userID uint) bool {
 	roles, err := s.roleRepo.FindRolesByUserID(ctx, userID)
 	if err != nil {
@@ -1371,41 +1407,54 @@ func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Tic
 	feedbackList, feedbackContent, feedbackContents := s.buildFeedback(ctx, ticket)
 	label1, label2 := s.getCategoryLabels(ctx, ticket.Category1, ticket.Category2)
 
+	var linkedPolicyholderPhone, linkedPolicyholderName string
+	policyholderLink, err := s.policyholderLinkRepo.FindByTicketID(ctx, uint64(ticket.ID))
+	if err != nil {
+		return nil, err
+	}
+	if policyholderLink != nil {
+		linkedPolicyholderPhone = policyholderLink.PolicyholderPhone
+		linkedPolicyholderName = policyholderLink.PolicyholderName
+	}
+
 	return &dto.TicketDetailResp{
-		TicketID:          uint64(ticket.ID),
-		TicketNo:          ticket.TicketNo,
-		BusinessType:      ticket.BusinessType,
-		Source:            int(ticket.Source),
-		SourceName:        ticket.Source.GetSourceName(),
-		CreateType:        int(ticket.CreateType),
-		CreateTypeName:    s.getCreateTypeName(ticket.CreateType),
-		Status:            int(ticket.Status),
-		StatusName:        ticket.Status.GetStatusName(),
-		ComplaintTime:     dto.FormatTime(ticket.ComplaintTime),
-		ComplaintPhone:    ticket.ComplaintPhone,
-		PolicyholderPhone: ticket.PolicyholderPhone,
-		PolicyholderName:  ticket.PolicyholderName,
-		Category1:         ticket.Category1,
-		CategoryLabel1:    label1,
-		Category2:         ticket.Category2,
-		CategoryLabel2:    label2,
-		AssigneeID:        ticket.AssigneeID,
-		AssigneeName:      ticket.AssigneeName,
-		SuspendType:       int(ticket.SuspendType),
-		SuspendTypeName:   ticket.SuspendType.GetSuspendTypeName(),
-		SuspendReason:     ticket.SuspendReason,
-		SuspendTime:       dto.FormatTime(ticket.SuspendTime),
-		ResumeTime:        dto.FormatTime(ticket.ResumeTime),
-		CloseReason:       ticket.CloseReason,
-		CloseTime:         dto.FormatTime(ticket.CloseTime),
-		Satisfaction:      ticket.Satisfaction,
-		Remark:            ticket.Remark,
-		CreatedBy:         strconv.Itoa(int(ticket.CreatedBy)),
-		CreatedAt:         dto.FormatTime(&ticket.CreatedAt),
-		UpdatedAt:         dto.FormatTime(&ticket.UpdatedAt),
-		FeedbackList:      feedbackList,
-		FeedbackContent:   feedbackContent,
-		FeedbackContents:  feedbackContents,
+		TicketID:                uint64(ticket.ID),
+		TicketNo:                ticket.TicketNo,
+		BusinessType:            ticket.BusinessType,
+		Source:                  int(ticket.Source),
+		SourceName:              ticket.Source.GetSourceName(),
+		CreateType:              int(ticket.CreateType),
+		CreateTypeName:          s.getCreateTypeName(ticket.CreateType),
+		Status:                  int(ticket.Status),
+		StatusName:              ticket.Status.GetStatusName(),
+		ComplaintTime:           dto.FormatTime(ticket.ComplaintTime),
+		ComplaintPhone:          ticket.ComplaintPhone,
+		PolicyholderPhone:       ticket.PolicyholderPhone,
+		PolicyholderName:        ticket.PolicyholderName,
+		LinkedPolicyholderPhone: linkedPolicyholderPhone,
+		LinkedPolicyholderName:  linkedPolicyholderName,
+		Category1:               ticket.Category1,
+		CategoryLabel1:          label1,
+		Category2:               ticket.Category2,
+		CategoryLabel2:          label2,
+		AssigneeID:              ticket.AssigneeID,
+		AssigneeName:            ticket.AssigneeName,
+		SuspendType:             int(ticket.SuspendType),
+		SuspendTypeName:         ticket.SuspendType.GetSuspendTypeName(),
+		SuspendReason:           ticket.SuspendReason,
+		SuspendTime:             dto.FormatTime(ticket.SuspendTime),
+		ResumeTime:              dto.FormatTime(ticket.ResumeTime),
+		CloseReason:             ticket.CloseReason,
+		CloseTime:               dto.FormatTime(ticket.CloseTime),
+		Satisfaction:            ticket.Satisfaction,
+		Remark:                  ticket.Remark,
+		CreatedBy:               strconv.Itoa(int(ticket.CreatedBy)),
+		CreatorID:               uint64(ticket.CreatedBy),
+		CreatedAt:               dto.FormatTime(&ticket.CreatedAt),
+		UpdatedAt:               dto.FormatTime(&ticket.UpdatedAt),
+		FeedbackList:            feedbackList,
+		FeedbackContent:         feedbackContent,
+		FeedbackContents:        feedbackContents,
 	}, nil
 }
 
@@ -1955,6 +2004,58 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 	// 操作日志通过 GORM 钩子自动记录
 
 	return nil
+}
+
+// Link 关联投保人
+func (s *ticketService) Link(ctx context.Context, req dto.LinkTicketReq, operatorID uint64) error {
+	s.initRepos()
+
+	if !s.canViewAllTickets(ctx, uint(operatorID)) {
+		return errors.New("无权限操作，仅二线客服或系统管理员可关联投保人")
+	}
+
+	linkValue := strings.TrimSpace(req.LinkValue)
+	if linkValue == "" {
+		return errors.New("关联值不能为空")
+	}
+	req.LinkValue = linkValue
+	req.PolicyholderPhone = strings.TrimSpace(req.PolicyholderPhone)
+	req.PolicyholderName = strings.TrimSpace(req.PolicyholderName)
+
+	if _, err := s.ticketRepo.FindByID(ctx, req.TicketID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("工单不存在")
+		}
+		return err
+	}
+
+	err := s.policyholderLinkRepo.Create(ctx, req, operatorID)
+	if errors.Is(err, dao.ErrPolicyholderLinkAlreadyExists) {
+		return errors.New("该工单已关联投保人，请先解除关联")
+	}
+	return err
+}
+
+// Unlink 解除关联投保人
+func (s *ticketService) Unlink(ctx context.Context, req dto.UnlinkTicketReq, operatorID uint64) error {
+	s.initRepos()
+
+	if !s.canViewAllTickets(ctx, uint(operatorID)) {
+		return errors.New("无权限操作，仅二线客服或系统管理员可解除关联投保人")
+	}
+
+	if _, err := s.ticketRepo.FindByID(ctx, req.TicketID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("工单不存在")
+		}
+		return err
+	}
+
+	err := s.policyholderLinkRepo.DeleteByTicketID(ctx, req.TicketID, operatorID)
+	if errors.Is(err, dao.ErrPolicyholderLinkNotFound) {
+		return errors.New("该工单未关联投保人")
+	}
+	return err
 }
 
 // EggtartTicketReply 工单回复，调用 milktea 系统推送微信/飞书。
