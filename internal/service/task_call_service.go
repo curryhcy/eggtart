@@ -1195,49 +1195,18 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 		return
 	}
 
+	tagCode := ""
 	if subType == lawEnforcementSubType {
-		phone := strings.TrimSpace(taskCall.CustomerPhone)
-		if !isValidPhone(phone) {
-			logger.Infof(nil, "LLM 投诉威胁标签推送跳过: main_id=%s customer_phone=%s 非手机号", mainID, phone)
-			return
-		}
-
-		reqBody := milkteaapi.CreateUserRiskTagRequest{
-			Phone:     phone,
-			TagLevel:  riskTagLevelS,
-			TagCode:   lawEnforcementSubType,
-			TagName:   riskTagNameComplaint,
-			TagSource: riskTagSourceSystemEggtart,
-			Remark:    mainID,
-		}
-
-		token, err := s.resolveCreateRiskTagToken(context.Background(), userID)
-		if err != nil {
-			logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s user_id=%d 获取登录 token 失败 err=%v", mainID, userID, err)
-			return
-		}
-
-		client := milkteaapi.NewClient("", nil)
-		if _, err := client.CreateUserRiskTag(context.Background(), token, reqBody); err != nil {
-			logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s customer_phone=%s err=%v", mainID, phone, err)
-			return
-		}
-
-		logger.Infof(nil, "LLM 投诉威胁标签推送成功: main_id=%s customer_phone=%s", mainID, phone)
+		tagCode = lawEnforcementSubType
+	} else if category == haloMentionCategory || (category == complaintThreatCategory && subType != extremeBehaviorSubType) {
+		tagCode = category
+	}
+	if tagCode == "" {
 		return
 	}
 
-	if category != haloMentionCategory && !(category == complaintThreatCategory && subType != extremeBehaviorSubType) {
-		return
-	}
-	reqBody := milkteaapi.CreateUserRiskTagRequest{
-		Phone:     phone,
-		TagLevel:  riskTagLevelS,
-		TagCode:   category,
-		TagName:   riskTagNameComplaint,
-		TagSource: riskTagSourceSystemEggtart,
-		Remark:    mainID,
-	}
+	phones := s.resolveAssociatedPhonesForRiskTag(context.Background(), mainID, phone)
+	logger.Infof(nil, "LLM 投诉威胁标签推送手机号列表: main_id=%s phones=%v", mainID, phones)
 
 	token, err := s.resolveCreateRiskTagToken(context.Background(), userID)
 	if err != nil {
@@ -1246,13 +1215,77 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 	}
 
 	client := milkteaapi.NewClient("", nil)
-	if _, err := client.CreateUserRiskTag(context.Background(), token, reqBody); err != nil {
-		logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s customer_phone=%s err=%v", mainID, phone, err)
-		return
+	for _, targetPhone := range phones {
+		reqBody := milkteaapi.CreateUserRiskTagRequest{
+			Phone:     targetPhone,
+			TagLevel:  riskTagLevelS,
+			TagCode:   tagCode,
+			TagName:   riskTagNameComplaint,
+			TagSource: riskTagSourceSystemEggtart,
+			Remark:    mainID,
+		}
+
+		if _, err := client.CreateUserRiskTag(context.Background(), token, reqBody); err != nil {
+			logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s customer_phone=%s err=%v", mainID, targetPhone, err)
+			continue
+		}
+
+		logger.Infof(nil, "LLM 投诉威胁标签推送成功: main_id=%s customer_phone=%s", mainID, targetPhone)
+	}
+}
+
+// resolveAssociatedPhonesForRiskTag 模拟 queryAll 的手机号聚合逻辑：
+// 1) incomingPhone 为手机号时按 incomingPhone 查关联；否则按 mainID 查。
+// 2) 关联结果为空时回退到当前 incomingPhone。
+func (s *taskCallService) resolveAssociatedPhonesForRiskTag(ctx context.Context, mainID, incomingPhone string) []string {
+	incomingPhone = strings.TrimSpace(incomingPhone)
+	mainID = strings.TrimSpace(mainID)
+	if !isValidPhone(incomingPhone) {
+		return []string{}
 	}
 
-	logger.Infof(nil, "LLM 投诉威胁标签推送成功: main_id=%s customer_phone=%s", mainID, phone)
+	appendPhone := func(phones []string, seen map[string]struct{}, phone string) []string {
+		phone = strings.TrimSpace(phone)
+		if !isValidPhone(phone) {
+			return phones
+		}
+		if _, ok := seen[phone]; ok {
+			return phones
+		}
+		seen[phone] = struct{}{}
+		return append(phones, phone)
+	}
 
+	phones := make([]string, 0, 4)
+	seen := make(map[string]struct{}, 4)
+
+	if s.associationRepo == nil {
+		return appendPhone(phones, seen, incomingPhone)
+	}
+
+	var (
+		rows []model.CallPhoneAssociation
+		err  error
+	)
+	if isValidPhone(incomingPhone) {
+		rows, err = s.associationRepo.FindActiveByIncomingPhone(ctx, incomingPhone)
+	} else {
+		rows, err = s.associationRepo.FindActiveByMainID(ctx, mainID)
+	}
+	if err != nil {
+		logger.Errorf(nil, "LLM 投诉威胁标签查询关联手机号失败: main_id=%s incoming_phone=%s err=%v", mainID, incomingPhone, err)
+		return appendPhone(phones, seen, incomingPhone)
+	}
+
+	for _, row := range rows {
+		phones = appendPhone(phones, seen, row.IncomingPhone)
+		phones = appendPhone(phones, seen, row.ProvidedPhone)
+	}
+	if len(phones) == 0 {
+		phones = appendPhone(phones, seen, incomingPhone)
+	}
+
+	return phones
 }
 
 func (s *taskCallService) resolveCreateRiskTagToken(ctx context.Context, userID uint64) (string, error) {
