@@ -1173,7 +1173,7 @@ func (s *taskCallService) publishLLMAnalysisToSeat(ctx context.Context, data req
 
 	count := GetNotificationStreamHub().PublishToUser(userID, "llm_analysis", payload)
 	logger.Infof(nil, "LLM 分析流式推送完成: main_id=%s user_id=%d connections=%d", mainID, userID, count)
-	go s.asyncCreateComplaintThreatRiskTag(data, taskCall, userID)
+	//go s.asyncCreateComplaintThreatRiskTag(data, taskCall, userID)
 
 }
 
@@ -1184,38 +1184,39 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 
 	mainID := data.GetMainUniqueID()
 	category := strings.TrimSpace(data.LLMResult.Category)
-	if category != complaintThreatCategory {
+	if category == complaintThreatCategory {
+		phone := strings.TrimSpace(taskCall.CustomerPhone)
+		if !isValidPhone(phone) {
+			logger.Infof(nil, "LLM 投诉威胁标签推送跳过: main_id=%s customer_phone=%s 非手机号", mainID, phone)
+			return
+		}
+
+		reqBody := milkteaapi.CreateUserRiskTagRequest{
+			Phone:     phone,
+			TagLevel:  riskTagLevelS,
+			TagCode:   complaintThreatCategory,
+			TagName:   riskTagNameComplaint,
+			TagSource: riskTagSourceSystemEggtart,
+			Remark:    mainID,
+		}
+
+		token, err := s.resolveCreateRiskTagToken(context.Background(), userID)
+		if err != nil {
+			logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s user_id=%d 获取登录 token 失败 err=%v", mainID, userID, err)
+			return
+		}
+
+		client := milkteaapi.NewClient("", nil)
+		if _, err := client.CreateUserRiskTag(context.Background(), token, reqBody); err != nil {
+			logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s customer_phone=%s err=%v", mainID, phone, err)
+			return
+		}
+
+		logger.Infof(nil, "LLM 投诉威胁标签推送成功: main_id=%s customer_phone=%s", mainID, phone)
 		return
 	}
+	//查询二级分类逻辑
 
-	phone := strings.TrimSpace(taskCall.CustomerPhone)
-	if !isValidPhone(phone) {
-		logger.Infof(nil, "LLM 投诉威胁标签推送跳过: main_id=%s customer_phone=%s 非手机号", mainID, phone)
-		return
-	}
-
-	reqBody := milkteaapi.CreateUserRiskTagRequest{
-		Phone:     phone,
-		TagLevel:  riskTagLevelS,
-		TagCode:   complaintThreatCategory,
-		TagName:   riskTagNameComplaint,
-		TagSource: riskTagSourceSystemEggtart,
-		Remark:    mainID,
-	}
-
-	token, err := s.resolveCreateRiskTagToken(context.Background(), userID)
-	if err != nil {
-		logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s user_id=%d 获取登录 token 失败 err=%v", mainID, userID, err)
-		return
-	}
-
-	client := milkteaapi.NewClient("", nil)
-	if _, err := client.CreateUserRiskTag(context.Background(), token, reqBody); err != nil {
-		logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s customer_phone=%s err=%v", mainID, phone, err)
-		return
-	}
-
-	logger.Infof(nil, "LLM 投诉威胁标签推送成功: main_id=%s customer_phone=%s", mainID, phone)
 }
 
 func (s *taskCallService) resolveCreateRiskTagToken(ctx context.Context, userID uint64) (string, error) {
