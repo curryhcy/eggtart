@@ -1189,12 +1189,6 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 	category := strings.TrimSpace(data.LLMResult.Category)
 	subType := strings.TrimSpace(data.LLMResult.SubType)
 
-	phone := strings.TrimSpace(taskCall.CustomerPhone)
-	if !isValidPhone(phone) {
-		logger.Infof(nil, "LLM 投诉威胁标签推送跳过: main_id=%s customer_phone=%s 非手机号", mainID, phone)
-		return
-	}
-
 	tagCode := ""
 	if subType == lawEnforcementSubType {
 		tagCode = lawEnforcementSubType
@@ -1204,9 +1198,14 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 	if tagCode == "" {
 		return
 	}
+	phone := strings.TrimSpace(taskCall.CustomerPhone)
 
 	phones := s.resolveAssociatedPhonesForRiskTag(context.Background(), mainID, phone)
 	logger.Infof(nil, "LLM 投诉威胁标签推送手机号列表: main_id=%s phones=%v", mainID, phones)
+	if len(phones) == 0 {
+		logger.Infof(nil, "LLM 投诉威胁标签推送跳过: main_id=%s customer_phone=%s 无可用手机号", mainID, phone)
+		return
+	}
 
 	token, err := s.resolveCreateRiskTagToken(context.Background(), userID)
 	if err != nil {
@@ -1240,9 +1239,6 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 func (s *taskCallService) resolveAssociatedPhonesForRiskTag(ctx context.Context, mainID, incomingPhone string) []string {
 	incomingPhone = strings.TrimSpace(incomingPhone)
 	mainID = strings.TrimSpace(mainID)
-	if !isValidPhone(incomingPhone) {
-		return []string{}
-	}
 
 	appendPhone := func(phones []string, seen map[string]struct{}, phone string) []string {
 		phone = strings.TrimSpace(phone)
@@ -1260,7 +1256,10 @@ func (s *taskCallService) resolveAssociatedPhonesForRiskTag(ctx context.Context,
 	seen := make(map[string]struct{}, 4)
 
 	if s.associationRepo == nil {
-		return appendPhone(phones, seen, incomingPhone)
+		if isValidPhone(incomingPhone) {
+			return appendPhone(phones, seen, incomingPhone)
+		}
+		return phones
 	}
 
 	var (
@@ -1274,14 +1273,17 @@ func (s *taskCallService) resolveAssociatedPhonesForRiskTag(ctx context.Context,
 	}
 	if err != nil {
 		logger.Errorf(nil, "LLM 投诉威胁标签查询关联手机号失败: main_id=%s incoming_phone=%s err=%v", mainID, incomingPhone, err)
-		return appendPhone(phones, seen, incomingPhone)
+		if isValidPhone(incomingPhone) {
+			return appendPhone(phones, seen, incomingPhone)
+		}
+		return phones
 	}
 
 	for _, row := range rows {
 		phones = appendPhone(phones, seen, row.IncomingPhone)
 		phones = appendPhone(phones, seen, row.ProvidedPhone)
 	}
-	if len(phones) == 0 {
+	if len(phones) == 0 && isValidPhone(incomingPhone) {
 		phones = appendPhone(phones, seen, incomingPhone)
 	}
 
