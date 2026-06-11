@@ -57,14 +57,18 @@ type TaskCallService interface {
 }
 
 const (
-	callLossAlertChatID       = "oc_30cc64453d161104afa90b69ed62b90a"
-	callLostAlertMinCount     = 10
-	callLossAlertCooldownKey  = "eggtart:call_loss:last_alert"
-	llmAnalysisURL            = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis"
-	llmAnalysisTimeout        = 5 * time.Second
-	llmUsersDictKey           = "llm_users"
-	summaryTemplateIDOfficial = "T6NJNBZ7S"
-	summaryTemplateIDMedia    = "T6UFZCZUL"
+	callLossAlertChatID        = "oc_30cc64453d161104afa90b69ed62b90a"
+	callLostAlertMinCount      = 10
+	callLossAlertCooldownKey   = "eggtart:call_loss:last_alert"
+	llmAnalysisURL             = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis"
+	llmAnalysisTimeout         = 5 * time.Second
+	complaintThreatCategory    = "COMPLAINT_THREAT"
+	riskTagLevelS              = "S"
+	riskTagNameComplaint       = "LLM检测投诉"
+	riskTagSourceSystemEggtart = "SYSTEM-EGGTART"
+	llmUsersDictKey            = "llm_users"
+	summaryTemplateIDOfficial  = "T6NJNBZ7S"
+	summaryTemplateIDMedia     = "T6UFZCZUL"
 )
 
 var (
@@ -1085,9 +1089,7 @@ func (s *taskCallService) LLMAnalysisHandle(ctx context.Context, data req.LLMAna
 	if err := s.repo.CreateLLMAnalysisResult(ctx, row); err != nil {
 		return fmt.Errorf("保存 LLM 分析结果失败: %w", err)
 	}
-
 	s.publishLLMAnalysisToSeat(ctx, data, rawBody)
-
 	return nil
 }
 
@@ -1171,6 +1173,81 @@ func (s *taskCallService) publishLLMAnalysisToSeat(ctx context.Context, data req
 
 	count := GetNotificationStreamHub().PublishToUser(userID, "llm_analysis", payload)
 	logger.Infof(nil, "LLM 分析流式推送完成: main_id=%s user_id=%d connections=%d", mainID, userID, count)
+	go s.asyncCreateComplaintThreatRiskTag(data, taskCall, userID)
+
+}
+
+func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysisRequest, taskCall *model.TaskCall, userID uint64) {
+	if taskCall == nil {
+		return
+	}
+
+	mainID := data.GetMainUniqueID()
+	category := strings.TrimSpace(data.LLMResult.Category)
+	if category != complaintThreatCategory {
+		return
+	}
+
+	phone := strings.TrimSpace(taskCall.CustomerPhone)
+	if !isValidPhone(phone) {
+		logger.Infof(nil, "LLM 投诉威胁标签推送跳过: main_id=%s customer_phone=%s 非手机号", mainID, phone)
+		return
+	}
+
+	reqBody := milkteaapi.CreateUserRiskTagRequest{
+		Phone:     phone,
+		TagLevel:  riskTagLevelS,
+		TagCode:   complaintThreatCategory,
+		TagName:   riskTagNameComplaint,
+		TagSource: riskTagSourceSystemEggtart,
+		Remark:    mainID,
+	}
+
+	token, err := s.resolveCreateRiskTagToken(context.Background(), userID)
+	if err != nil {
+		logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s user_id=%d 获取登录 token 失败 err=%v", mainID, userID, err)
+		return
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	if _, err := client.CreateUserRiskTag(context.Background(), token, reqBody); err != nil {
+		logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s customer_phone=%s err=%v", mainID, phone, err)
+		return
+	}
+
+	logger.Infof(nil, "LLM 投诉威胁标签推送成功: main_id=%s customer_phone=%s", mainID, phone)
+}
+
+func (s *taskCallService) resolveCreateRiskTagToken(ctx context.Context, userID uint64) (string, error) {
+	if userID == 0 {
+		return "", fmt.Errorf("user_id is required")
+	}
+	if s.userRepo == nil {
+		return "", fmt.Errorf("user repository is nil")
+	}
+
+	user, err := s.userRepo.FindByID(ctx, uint(userID))
+	if err != nil {
+		return "", err
+	}
+	if user == nil {
+		return "", fmt.Errorf("user not found: user_id=%d", userID)
+	}
+
+	email := strings.TrimSpace(user.Email)
+	if email == "" {
+		return "", fmt.Errorf("user email is empty: user_id=%d", userID)
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(ctx, email)
+	if err != nil {
+		return "", err
+	}
+	if loginBody == nil || strings.TrimSpace(loginBody.Token) == "" {
+		return "", fmt.Errorf("login token is empty: email=%s", email)
+	}
+
+	return strings.TrimSpace(loginBody.Token), nil
 }
 
 func (s *taskCallService) resolveTaskCallSeatUserID(ctx context.Context, taskCall *model.TaskCall) uint64 {

@@ -582,6 +582,22 @@ type MarkUserRiskTagResponse struct {
 	Message string `json:"message"`
 }
 
+// CreateUserRiskTagRequest 创建用户风险标签请求。
+type CreateUserRiskTagRequest struct {
+	Phone     string `json:"phone"`
+	TagLevel  string `json:"tag_level"`
+	TagCode   string `json:"tag_code"`
+	TagName   string `json:"tag_name"`
+	TagSource string `json:"tag_source"`
+	Remark    string `json:"remark"`
+}
+
+// CreateUserRiskTagResponse 创建用户风险标签响应。
+type CreateUserRiskTagResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
 // EggtartTicketReplyRequest eggtart 工单回复请求（调奶茶系统）
 type EggtartTicketReplyRequest struct {
 	TicketID  string `json:"ticketId"`

@@ -41,6 +41,7 @@ const (
 	defaultGetInsuranceSignaturePath        = "/api/vip/sms_send_record/kf/get_insurance_signature"
 	defaultGetLatestInsuranceSignaturePath  = "/api/vip/sms_send_record/kf/get_latest_insurance_signature"
 	defaultMarkUserRiskTagPath              = "/api/api/eggtart/mark_user_risk_tag"
+	defaultCreateUserRiskTagPath            = "/api/api/zhichi/create_user_risk_tag"
 	defaultLatestUserRiskTagPath            = "/api/api/zhichi/latest_user_risk_tag"
 	defaultEggtartTicketReplyPath           = "/api/api/eggtart/ticket/reply"
 	defaultMarkFaceVerifyPassPath           = "/api/mark_face_verify_pass"
@@ -706,6 +707,44 @@ func (c *Client) MarkUserRiskTag(ctx context.Context, req MarkUserRiskTagRequest
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("mark user risk tag failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+
+	return &resp, nil
+}
+
+// CreateUserRiskTag 创建用户风险标签。
+func (c *Client) CreateUserRiskTag(ctx context.Context, bearerToken string, req CreateUserRiskTagRequest) (*CreateUserRiskTagResponse, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	req.Phone = strings.TrimSpace(req.Phone)
+	req.TagLevel = strings.TrimSpace(req.TagLevel)
+	req.TagCode = strings.TrimSpace(req.TagCode)
+	req.TagName = strings.TrimSpace(req.TagName)
+	req.TagSource = strings.TrimSpace(req.TagSource)
+	req.Remark = strings.TrimSpace(req.Remark)
+	if req.Phone == "" {
+		return nil, errors.New("phone is required")
+	}
+	if req.TagLevel == "" {
+		return nil, errors.New("tag_level is required")
+	}
+	if req.TagCode == "" {
+		return nil, errors.New("tag_code is required")
+	}
+	if req.TagName == "" {
+		return nil, errors.New("tag_name is required")
+	}
+	if req.TagSource == "" {
+		return nil, errors.New("tag_source is required")
+	}
+
+	var resp CreateUserRiskTagResponse
+	if err := c.doPostJSON(ctx, defaultCreateUserRiskTagPath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("create user risk tag failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 
 	return &resp, nil
