@@ -707,6 +707,7 @@ func (t *taskCallRepository) CountUnansweredWithFirstCallByTimeRange(ctx context
 		Where("call_start_time >= ? AND call_start_time <= ?", startTime, endTime).
 		Where("call_type = ?", 1).
 		Where("call_status = ?", 1).
+		Where("wait_queue_duration >= ?", 4). //nolint:mnd
 		Where("first_call_qno IS NOT NULL AND first_call_qno != ''").
 		Count(&count).Error
 	if err != nil {
