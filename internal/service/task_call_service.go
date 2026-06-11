@@ -63,6 +63,9 @@ const (
 	llmAnalysisURL             = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis"
 	llmAnalysisTimeout         = 5 * time.Second
 	complaintThreatCategory    = "COMPLAINT_THREAT"
+	haloMentionCategory        = "HALO_METION"
+	lawEnforcementSubType      = "LAW_ENFORCEMENT"
+	extremeBehaviorSubType     = "EXTREME_BEHAVIOR"
 	riskTagLevelS              = "S"
 	riskTagNameComplaint       = "LLM检测投诉"
 	riskTagSourceSystemEggtart = "SYSTEM-EGGTART"
@@ -1173,7 +1176,7 @@ func (s *taskCallService) publishLLMAnalysisToSeat(ctx context.Context, data req
 
 	count := GetNotificationStreamHub().PublishToUser(userID, "llm_analysis", payload)
 	logger.Infof(nil, "LLM 分析流式推送完成: main_id=%s user_id=%d connections=%d", mainID, userID, count)
-	//go s.asyncCreateComplaintThreatRiskTag(data, taskCall, userID)
+	go s.asyncCreateComplaintThreatRiskTag(data, taskCall, userID)
 
 }
 
@@ -1184,7 +1187,15 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 
 	mainID := data.GetMainUniqueID()
 	category := strings.TrimSpace(data.LLMResult.Category)
-	if category == complaintThreatCategory {
+	subType := strings.TrimSpace(data.LLMResult.SubType)
+
+	phone := strings.TrimSpace(taskCall.CustomerPhone)
+	if !isValidPhone(phone) {
+		logger.Infof(nil, "LLM 投诉威胁标签推送跳过: main_id=%s customer_phone=%s 非手机号", mainID, phone)
+		return
+	}
+
+	if subType == lawEnforcementSubType {
 		phone := strings.TrimSpace(taskCall.CustomerPhone)
 		if !isValidPhone(phone) {
 			logger.Infof(nil, "LLM 投诉威胁标签推送跳过: main_id=%s customer_phone=%s 非手机号", mainID, phone)
@@ -1194,7 +1205,7 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 		reqBody := milkteaapi.CreateUserRiskTagRequest{
 			Phone:     phone,
 			TagLevel:  riskTagLevelS,
-			TagCode:   complaintThreatCategory,
+			TagCode:   lawEnforcementSubType,
 			TagName:   riskTagNameComplaint,
 			TagSource: riskTagSourceSystemEggtart,
 			Remark:    mainID,
@@ -1215,7 +1226,32 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 		logger.Infof(nil, "LLM 投诉威胁标签推送成功: main_id=%s customer_phone=%s", mainID, phone)
 		return
 	}
-	//查询二级分类逻辑
+
+	if category != haloMentionCategory && !(category == complaintThreatCategory && subType != extremeBehaviorSubType) {
+		return
+	}
+	reqBody := milkteaapi.CreateUserRiskTagRequest{
+		Phone:     phone,
+		TagLevel:  riskTagLevelS,
+		TagCode:   category,
+		TagName:   riskTagNameComplaint,
+		TagSource: riskTagSourceSystemEggtart,
+		Remark:    mainID,
+	}
+
+	token, err := s.resolveCreateRiskTagToken(context.Background(), userID)
+	if err != nil {
+		logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s user_id=%d 获取登录 token 失败 err=%v", mainID, userID, err)
+		return
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	if _, err := client.CreateUserRiskTag(context.Background(), token, reqBody); err != nil {
+		logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s customer_phone=%s err=%v", mainID, phone, err)
+		return
+	}
+
+	logger.Infof(nil, "LLM 投诉威胁标签推送成功: main_id=%s customer_phone=%s", mainID, phone)
 
 }
 
