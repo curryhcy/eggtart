@@ -53,6 +53,42 @@ func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetCustomerRiskV2 POST /api/v1/workbench/customerRiskV2
+// 请求体: {"phone":"136..."}
+func (c *WorkbenchController) GetCustomerRiskV2(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchIndustryQueryRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "GetCustomerRiskV2 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "请求参数错误"))
+		return
+	}
+	req.Phone = strings.TrimSpace(req.Phone)
+	if req.Phone == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "phone 不能为空"))
+		return
+	}
+
+	resp, err := c.service.GetCustomerRiskV2(ctx, req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetCustomerRiskV2 service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询客户风险标签失败"))
+		return
+	}
+	if resp == nil {
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetAllCalls POST /api/v1/workbench/calls
 func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 	var q dto.WorkbenchCallQuery

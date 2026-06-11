@@ -155,6 +155,13 @@ type WorkbenchIndustryQueryResponse struct {
 	OccupationalRiskGrade string `json:"occupational_risk_grade"`
 }
 
+// WorkbenchCustomerRiskV2Response 客户风险标签查询响应
+type WorkbenchCustomerRiskV2Response struct {
+	CustomerLevel string `json:"customerLevel"`
+	TagCode       string `json:"tagCode"`
+	TagName       string `json:"tagName"`
+}
+
 // WorkbenchCallHistoryRequest 按 callId 或手机号查询该手机号通话历史
 // paramNum: 可能是 callId，也可能是手机号
 // mainId: 当 paramNum 不是手机号时，直接使用 mainId 查询

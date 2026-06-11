@@ -41,6 +41,7 @@ type WorkbenchService interface {
 	GetPaymentOrders(*gin.Context, dto.WorkbenchFindPaymentsRequest, *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error)
 	GetInsurancePolicies(*gin.Context, dto.WorkbenchInsuranceIndexRequest, *utils.Claims) (*dto.WorkbenchInsuranceIndexResponse, error)
 	GetIndustryByPhone(*gin.Context, dto.WorkbenchIndustryQueryRequest, *utils.Claims) (*dto.WorkbenchIndustryQueryResponse, error)
+	GetCustomerRiskV2(*gin.Context, dto.WorkbenchIndustryQueryRequest, *utils.Claims) (*dto.WorkbenchCustomerRiskV2Response, error)
 	GetCustomerSMSRecords(*gin.Context, dto.WorkbenchCustomerSMSRecordRequest, *utils.Claims) (*dto.WorkbenchCustomerSMSRecordResponse, error)
 	SaveInsuranceBlockUser(*gin.Context, dto.WorkbenchInsuranceBlockUserSaveRequest, *utils.Claims) (*dto.WorkbenchInsuranceBlockUserSaveResponse, error)
 	GetSMSQuerySign(*gin.Context, dto.WorkbenchSMSQuerySignRequest, *utils.Claims) (*dto.WorkbenchSMSQuerySignResponse, error)
@@ -877,6 +878,60 @@ func (s *workbenchService) GetIndustryByPhone(ctx *gin.Context, req dto.Workbenc
 		BusType:               body.BusType,
 		BusTypeName:           body.BusTypeName,
 		OccupationalRiskGrade: body.OccupationalRiskGrade,
+	}, nil
+}
+
+func (s *workbenchService) GetCustomerRiskV2(ctx *gin.Context, req dto.WorkbenchIndustryQueryRequest, claims *utils.Claims) (*dto.WorkbenchCustomerRiskV2Response, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	phone := strings.TrimSpace(req.Phone)
+	if phone == "" {
+		return nil, errors.New("phone is required")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetCustomerRiskV2 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetCustomerRiskV2 third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	riskBody, err := client.GetCustomerRiskV2(requestCtx, loginBody.Token, phone)
+	if err != nil {
+		logger.Errorf(ctx, "GetCustomerRiskV2 third-party query failed: phone=%s err=%v", phone, err)
+		return nil, err
+	}
+	if riskBody == nil {
+		return nil, nil //nolint:nilnil
+	}
+
+	tagCode := strings.TrimSpace(riskBody.TagCode)
+	tagName := strings.TrimSpace(riskBody.TagName)
+	return &dto.WorkbenchCustomerRiskV2Response{
+		CustomerLevel: tagCode,
+		TagCode:       tagCode,
+		TagName:       tagName,
 	}, nil
 }
 
