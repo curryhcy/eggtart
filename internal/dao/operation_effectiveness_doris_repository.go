@@ -25,11 +25,16 @@ type OperationEffectivenessDorisRepository interface {
 	FindComplaintUserMetricRankByOperateDateInDepartment(ctx context.Context, startDate, endDateExclusive, metricType, userEmail string) (*OperationEffectivenessMetricRankRow, error)
 	FindComplaintUserTopRankByOperateDate(ctx context.Context, startDate, endDateExclusive string, limit int) ([]OperationEffectivenessComplaintRankRow, error)
 	FindComplaintUserMyRankByOperateDate(ctx context.Context, startDate, endDateExclusive, userEmail string) (*OperationEffectivenessMyRankRow, error)
+	FindComplaintInfoByOperateDateAndUserEmail(ctx context.Context, startDate, endDateExclusive, userEmail string) ([]string, error)
 	FindTopRankByStartRange(ctx context.Context, start, end time.Time, rankType string, limit int) ([]model.PayCustomServiceOperationEffectivenessInfoDWS, error)
 	FindMyRankByStartRange(ctx context.Context, start, end time.Time, rankType, agentEmail string) (*OperationEffectivenessMyRankRow, error)
 	FindMyMetricRankByStartRange(ctx context.Context, start, end time.Time, metricType, agentEmail string) (*OperationEffectivenessMetricRankRow, error)
 	FindMyRankByStartRangeInDepartment(ctx context.Context, start, end time.Time, rankType, agentEmail, agentName string) (*OperationEffectivenessMyRankRow, error)
 	FindMyMetricRankByStartRangeInDepartment(ctx context.Context, start, end time.Time, metricType, agentEmail, agentName string) (*OperationEffectivenessMetricRankRow, error)
+}
+
+type operationEffectivenessComplaintInfoRow struct {
+	ComplaintInfo string `gorm:"column:complaint_info"`
 }
 
 type OperationEffectivenessMyRankRow struct {
@@ -650,6 +655,35 @@ LIMIT 1
 
 	logger.InfofCtxf(ctx, "FindComplaintUserMyRankByOperateDate done: userEmail=%s rank=%d total=%d savedAmount=%.2f inboundCnt=%d", userEmail, row.Rank, row.Total, row.SavedAmount, row.InboundCnt)
 	return &row, nil
+}
+
+func (r *operationEffectivenessDorisRepository) FindComplaintInfoByOperateDateAndUserEmail(ctx context.Context, startDate, endDateExclusive, userEmail string) ([]string, error) {
+	if r.db == nil {
+		return nil, errors.New("doris db is not initialized")
+	}
+	if userEmail == "" {
+		return nil, errors.New("user email is required")
+	}
+
+	rows := make([]operationEffectivenessComplaintInfoRow, 0)
+	err := r.db.WithContext(ctx).
+		Table((model.AdsCustomerOperationIncallComplaintUser{}).TableName()).
+		Select("complaint_info").
+		Where("date_time = CURDATE()").
+		Where("operate_dt >= CONCAT(?, ' 00:00:00') AND operate_dt < CONCAT(?, ' 00:00:00')", startDate, endDateExclusive).
+		Where("user_email = ?", userEmail).
+		Where("complaint_info IS NOT NULL AND complaint_info <> ''").
+		Order("operate_dt DESC").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, row.ComplaintInfo)
+	}
+	return out, nil
 }
 
 func (r *operationEffectivenessDorisRepository) FindTopRankByStartRange(ctx context.Context, start, end time.Time, rankType string, limit int) ([]model.PayCustomServiceOperationEffectivenessInfoDWS, error) {

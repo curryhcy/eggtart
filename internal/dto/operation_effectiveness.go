@@ -244,3 +244,17 @@ type OperationEffectivenessSeatReportResponse struct {
 	PageSize int                                     `json:"pageSize"`
 	Summary  OperationEffectivenessSeatReportSummary `json:"summary"`
 }
+
+// OperationEffectivenessComplaintInfoItem 投诉明细项。
+type OperationEffectivenessComplaintInfoItem struct {
+	Phone                 string `json:"phone"`
+	RelatedID             string `json:"relatedId"`
+	PrimaryClassification string `json:"primaryClassification"`
+	Source                string `json:"source"`
+}
+
+// OperationEffectivenessComplaintInfoResponse 投诉明细列表响应。
+type OperationEffectivenessComplaintInfoResponse struct {
+	List  []OperationEffectivenessComplaintInfoItem `json:"list"`
+	Total int                                       `json:"total"`
+}

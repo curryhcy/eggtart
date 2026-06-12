@@ -204,6 +204,26 @@ func (c *OperationEffectivenessController) GetTodayV2(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetComplaintInfoList POST /api/v1/operationEffectiveness/v2/complaintInfo/list
+// 查询当前登录用户今日投诉明细列表。
+func (c *OperationEffectivenessController) GetComplaintInfoList(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	resp, err := c.service.GetComplaintInfoList(ctx, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetComplaintInfoList service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询投诉明细失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetDepartmentReport POST /api/v1/operationEffectiveness/departmentReport
 // 查询部门维度报表（支持部门、坐席等级、日期区间筛选）。
 func (c *OperationEffectivenessController) GetDepartmentReport(ctx *gin.Context) {

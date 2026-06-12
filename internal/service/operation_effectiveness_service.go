@@ -6,6 +6,7 @@ import (
 	"context"
 	"eggtart-backend/internal/model"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -37,6 +38,13 @@ type OperationEffectivenessService interface {
 	GetRankingV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
 	GetUserCaliberMetrics(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
 	GetUserCaliberMetricsV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
+	GetComplaintInfoList(*gin.Context, *utils.Claims) (*dto.OperationEffectivenessComplaintInfoResponse, error)
+}
+
+type complaintInfoPayloadItem struct {
+	Phone                 string `json:"phone"`
+	RelatedID             string `json:"related_id"`
+	PrimaryClassification string `json:"primary_classification"`
 }
 
 type operationEffectivenessService struct {
@@ -1202,6 +1210,60 @@ func complaintRankingDateWindow(now time.Time, rankType string) (string, string)
 	}
 
 	return start.Format("2006-01-02"), endExclusive.Format("2006-01-02")
+}
+
+func (s *operationEffectivenessService) GetComplaintInfoList(ctx *gin.Context, claims *utils.Claims) (*dto.OperationEffectivenessComplaintInfoResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	email, err := s.resolveTargetEmail(requestCtx, claims, "")
+	if err != nil {
+		logger.Errorf(ctx, "GetComplaintInfoList 解析目标邮箱失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Now().In(loc)
+	startDate, endDateExclusive := complaintRankingDateWindow(now, "today")
+
+	complaintInfos, err := s.getDorisRepo().FindComplaintInfoByOperateDateAndUserEmail(requestCtx, startDate, endDateExclusive, "guoguifang@hegsfc.com")
+	if err != nil {
+		logger.Errorf(ctx, "GetComplaintInfoList 查询Doris失败: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	list := make([]dto.OperationEffectivenessComplaintInfoItem, 0)
+	for _, raw := range complaintInfos {
+		payload := make([]complaintInfoPayloadItem, 0)
+		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+			logger.Errorf(ctx, "GetComplaintInfoList complaint_info 解析失败: email=%s raw=%s err=%v", email, raw, err)
+			continue
+		}
+		for _, item := range payload {
+			relatedID := strings.TrimSpace(item.RelatedID)
+			source := "zhichi"
+			if strings.HasPrefix(relatedID, "medias") {
+				source = "eggtart"
+			}
+			list = append(list, dto.OperationEffectivenessComplaintInfoItem{
+				Phone:                 strings.TrimSpace(item.Phone),
+				RelatedID:             relatedID,
+				PrimaryClassification: strings.TrimSpace(item.PrimaryClassification),
+				Source:                source,
+			})
+		}
+	}
+
+	return &dto.OperationEffectivenessComplaintInfoResponse{
+		List:  list,
+		Total: len(list),
+	}, nil
 }
 
 func roundTo2(v float64) float64 {

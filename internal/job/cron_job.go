@@ -4,7 +4,6 @@ import (
 	"context"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/service"
-	"eggtart-backend/pkg/config"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
 	"log"
@@ -85,13 +84,13 @@ func (j *CronJob) Run() {
 	j.addTask("taskCallLossAlert", "17 */10 * * * *", j.taskCallLossAlert)
 	// 定时同步座席统计，每10分钟执行一次
 	j.addTask("syncStatClient", "0 */10 * * * *", j.syncStatClient)
-	if cfg := databaseConfig(); cfg != nil && cfg.TranscribeRawCleanup.Enabled {
-		schedule := cfg.TranscribeRawCleanup.Schedule
-		if schedule == "" {
-			schedule = "0 30 2 * * *"
-		}
-		j.addTask("cleanupRealtimeTranscribeRaw", schedule, j.cleanupRealtimeTranscribeRaw)
-	}
+	//if cfg := databaseConfig(); cfg != nil && cfg.TranscribeRawCleanup.Enabled {
+	//	schedule := cfg.TranscribeRawCleanup.Schedule
+	//	if schedule == "" {
+	//		schedule = "0 30 2 * * *"
+	//	}
+	//	j.addTask("cleanupRealtimeTranscribeRaw", schedule, j.cleanupRealtimeTranscribeRaw)
+	//}
 
 	j.dCron.Start()
 }
@@ -131,18 +130,18 @@ func (j *CronJob) syncStatClient() {
 	logger.InfofCtxf(ctx, "syncStatClient end, count=%d", len(resp.StatClient))
 }
 
-func (j *CronJob) cleanupRealtimeTranscribeRaw() {
-	ctx, cf := context.WithTimeout(j.ctx, 6*time.Hour) //nolint:mnd
-	defer cf()
-
-	logger.InfofCtxf(ctx, "cleanupRealtimeTranscribeRaw start")
-	if err := service.GetTaskCallService().RunRealtimeTranscribeRawCleanup(ctx); err != nil {
-		logger.ErrorCtx2f(ctx, err, "cleanupRealtimeTranscribeRaw failed")
-		return
-	}
-	logger.InfofCtxf(ctx, "cleanupRealtimeTranscribeRaw end")
-}
-
-func databaseConfig() *config.Config {
-	return config.GlobalConfig
-}
+//func (j *CronJob) cleanupRealtimeTranscribeRaw() {
+//	ctx, cf := context.WithTimeout(j.ctx, 6*time.Hour) //nolint:mnd
+//	defer cf()
+//
+//	logger.InfofCtxf(ctx, "cleanupRealtimeTranscribeRaw start")
+//	if err := service.GetTaskCallService().RunRealtimeTranscribeRawCleanup(ctx); err != nil {
+//		logger.ErrorCtx2f(ctx, err, "cleanupRealtimeTranscribeRaw failed")
+//		return
+//	}
+//	logger.InfofCtxf(ctx, "cleanupRealtimeTranscribeRaw end")
+//}
+//
+//func databaseConfig() *config.Config {
+//	return config.GlobalConfig
+//}

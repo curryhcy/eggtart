@@ -328,10 +328,11 @@ func operationEffectivenessRoutes(group *gin.RouterGroup, ctrl *controller.Opera
 		op.POST("/rankings", ctrl.GetRanking)
 		op.POST("/userCaliberMetrics", ctrl.GetUserCaliberMetrics)
 
-		// v2 接口（占位实现）
+		// v2 接口
 		op.POST("/v2/today", ctrl.GetTodayV2)
 		op.POST("/v2/rankings", ctrl.GetRankingV2)
 		op.POST("/v2/userCaliberMetrics", ctrl.GetUserCaliberMetricsV2)
+		op.POST("/complaintInfo/list", ctrl.GetComplaintInfoList)
 		op.POST("/departmentReport", ctrl.GetDepartmentReport)
 		op.POST("/departmentReport/export", ctrl.ExportDepartmentReport)
 		op.POST("/seatReport", ctrl.GetSeatReport)

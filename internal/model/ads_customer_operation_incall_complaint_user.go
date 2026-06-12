@@ -21,6 +21,7 @@ type AdsCustomerOperationIncallComplaintUser struct {
 	RegretRefundAmount      float64   `gorm:"column:regret_refund_amount"`
 	CallNum                 int64     `gorm:"column:call_num"`
 	CallAverage             int64     `gorm:"column:call_average"`
+	ComplaintInfo           string    `gorm:"column:complaint_info"`
 }
 
 func (AdsCustomerOperationIncallComplaintUser) TableName() string {
