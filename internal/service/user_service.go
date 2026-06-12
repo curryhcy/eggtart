@@ -904,16 +904,13 @@ func (s *userService) syncToMilkTeaWithToken(ctx context.Context, user *model.Us
 
 	if mtUser != nil {
 		// 奶茶账号已存在，走更新逻辑
-		if _, err := mtClient.EditUser(ctx, loginBody.Token, milkteaapi.EditUserRequest{
-			UserID:      mtUser.ID,
-			Name:        req.Nickname,
-			PhoneNumber: req.Phone,
-			Email:       req.Email,
-			Role:        milkteaapi.MilkTeaRole(mtUser.Role),
-			KefuLevel:   req.KefuLevel,
-			IsValid:     true,
-			Pages:       mtUser.Pages,
-		}); err != nil {
+		editReq := mtUser.ToEditUserRequest()
+		editReq.Name = req.Nickname
+		editReq.PhoneNumber = req.Phone
+		editReq.Email = req.Email
+		editReq.KefuLevel = req.KefuLevel
+		editReq.IsValid = true
+		if _, err := mtClient.EditUser(ctx, loginBody.Token, editReq); err != nil {
 			_ = s.getRepo().Delete(ctx, user.ID)
 			return fmt.Errorf("同步奶茶失败(更新): %w", err)
 		}
@@ -926,7 +923,7 @@ func (s *userService) syncToMilkTeaWithToken(ctx context.Context, user *model.Us
 			Password:    password,
 			Role:        milkteaapi.MilkTeaRoleCustomerService,
 			KefuLevel:   req.KefuLevel,
-			Pages:       []int{195, 205, 220, 207},
+			Pages:       []int{195, 205, 220, 217, 204},
 			IsValid:     true,
 		}); err != nil {
 			_ = s.getRepo().Delete(ctx, user.ID)
@@ -1233,16 +1230,13 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 
 	if mtUser != nil {
 		// 奶茶账号存在，更新
-		if _, err := mtClient.EditUser(ctx, loginBody.Token, milkteaapi.EditUserRequest{
-			UserID:      mtUser.ID,
-			Name:        req.Nickname,
-			PhoneNumber: req.Phone,
-			Email:       req.Email,
-			Role:        milkteaapi.MilkTeaRole(mtUser.Role),
-			KefuLevel:   kefuLevel,
-			IsValid:     true,
-			Pages:       mtUser.Pages,
-		}); err != nil {
+		editReq := mtUser.ToEditUserRequest()
+		editReq.Name = req.Nickname
+		editReq.PhoneNumber = req.Phone
+		editReq.Email = req.Email
+		editReq.KefuLevel = kefuLevel
+		editReq.IsValid = true
+		if _, err := mtClient.EditUser(ctx, loginBody.Token, editReq); err != nil {
 			return fmt.Errorf("同步奶茶失败(更新): %w", err)
 		}
 	} else {
@@ -1258,7 +1252,7 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 			Password:    password,
 			Role:        milkteaapi.MilkTeaRoleCustomerService,
 			KefuLevel:   kefuLevel,
-			Pages:       []int{195, 205, 220, 207},
+			Pages:       []int{195, 205, 220, 217, 204},
 			IsValid:     true,
 		}); err != nil {
 			return fmt.Errorf("同步奶茶失败(创建): %w", err)
@@ -2374,16 +2368,13 @@ func (s *userService) syncMilkTeaForBatchUpdatedUsers(
 			if strings.TrimSpace(row.KefuLevel) == "" {
 				kefuLevel = mtUser.KefuLevel
 			}
-			if _, editErr := mtClient.EditUser(ctx, milkTeaToken, milkteaapi.EditUserRequest{
-				UserID:      mtUser.ID,
-				Name:        nickname,
-				PhoneNumber: phone,
-				Email:       email,
-				Role:        milkteaapi.MilkTeaRole(mtUser.Role),
-				KefuLevel:   kefuLevel,
-				IsValid:     true,
-				Pages:       mtUser.Pages,
-			}); editErr != nil {
+			editReq := mtUser.ToEditUserRequest()
+			editReq.Name = nickname
+			editReq.PhoneNumber = phone
+			editReq.Email = email
+			editReq.KefuLevel = kefuLevel
+			editReq.IsValid = true
+			if _, editErr := mtClient.EditUser(ctx, milkTeaToken, editReq); editErr != nil {
 				failedByUserID[userID] = "同步奶茶失败(更新): " + editErr.Error()
 				continue
 			}
@@ -2395,7 +2386,7 @@ func (s *userService) syncMilkTeaForBatchUpdatedUsers(
 				Password:    PASSWORD,
 				Role:        milkteaapi.MilkTeaRoleCustomerService,
 				KefuLevel:   kefuLevel,
-				Pages:       []int{195, 205, 220, 207},
+				Pages:       []int{195, 205, 220, 217, 204},
 				IsValid:     true,
 			}); createErr != nil {
 				failedByUserID[userID] = "同步奶茶失败(创建): " + createErr.Error()

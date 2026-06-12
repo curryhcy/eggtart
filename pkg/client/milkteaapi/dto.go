@@ -494,16 +494,81 @@ type IndexUserBody struct {
 	Pagination PaginationInfo  `json:"pagination"`
 }
 
-// IndexUserItem 用户列表项
+// VisibleProductIDs 可见产品ID（按品牌）
+type VisibleProductIDs struct {
+	IsAll bool    `json:"isAll"`
+	IDs   []int64 `json:"ids"`
+}
+
+// VisibleProducts 可见产品配置
+type VisibleProducts struct {
+	Vivo   VisibleProductIDs `json:"vivo"`
+	Oppo   VisibleProductIDs `json:"oppo"`
+	Huawei VisibleProductIDs `json:"huawei"`
+	Xiaomi VisibleProductIDs `json:"xiaomi"`
+	Honor  VisibleProductIDs `json:"honor"`
+}
+
+// IndexUserItem 用户列表项 (与 management-be-go resp.IndexUserItem 对齐)
 type IndexUserItem struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	Role        string `json:"role"`
-	KefuLevel   int    `json:"kefu_level"`
-	Email       string `json:"email"`
-	PhoneNumber string `json:"phone_number"`
-	Pages       []int  `json:"pages"`
-	IsValid     bool   `json:"is_valid"`
+	ID                         int64            `json:"id"`
+	Name                       string           `json:"name"`
+	Role                       string           `json:"role"`
+	KefuLevel                  int              `json:"kefu_level"`
+	Email                      string           `json:"email"`
+	PhoneNumber                string           `json:"phone_number"`
+	Pages                      []int            `json:"pages"`
+	IsValid                    bool             `json:"is_valid"`
+	IsAllProductsVisible       bool             `json:"is_all_products_visible"`
+	IsAllChannelsVisible       bool             `json:"is_all_channels_visible"`
+	IsAllPageVisible           bool             `json:"is_all_page_visible"`
+	Channels                   []string         `json:"channels"`
+	IsConfigAdx                bool             `json:"is_config_adx"`
+	IsCommission               bool             `json:"is_commission"`
+	IsDailyDataVisible         bool             `json:"is_daily_data_visible"`
+	VisibleProducts            VisibleProducts  `json:"visible_products"`
+	VisibleProductIDs          []int            `json:"visible_product_ids"`
+	CanAssignCompany           bool             `json:"can_assign_company"`
+	IsAllCompanyVisible        bool             `json:"is_all_company_visible"`
+	VisibleCompanyIDs          []int            `json:"visible_company_ids"`
+	Moor7Key                   string           `json:"moor7_key"`
+	CompanyCategory            []int            `json:"company_category"`
+	CompanyGroupIsolateIDs     []int            `json:"company_group_isolate_ids"`
+	KefuCompanyGroupIsolateIDs []int            `json:"kefu_company_group_isolate_ids"`
+	IsCustomerManager          int              `json:"is_customer_manager"`
+}
+
+// ToEditUserRequest 将 IndexUserItem 转换为 EditUserRequest，保留所有原有字段。
+// 调用方只需覆盖需要修改的字段（如 Name、PhoneNumber、KefuLevel 等），
+// 避免 EditUser 接口因缺失字段而用零值覆盖原有数据。
+func (m *IndexUserItem) ToEditUserRequest() EditUserRequest {
+	return EditUserRequest{
+		UserID:                      m.ID,
+		Name:                        m.Name,
+		PhoneNumber:                 m.PhoneNumber,
+		Email:                       m.Email,
+		Role:                        MilkTeaRole(m.Role),
+		KefuLevel:                   m.KefuLevel,
+		IsValid:                     m.IsValid,
+		Pages:                       m.Pages,
+		IsAllProductsVisible:        m.IsAllProductsVisible,
+		IsAllChannelsVisible:        m.IsAllChannelsVisible,
+		IsAllPageVisible:            m.IsAllPageVisible,
+		Channels:                    m.Channels,
+		IsConfigAdx:                 m.IsConfigAdx,
+		IsCommission:                m.IsCommission,
+		IsDailyDataVisible:          m.IsDailyDataVisible,
+		VisibleProducts:             m.VisibleProducts,
+		VisibleProductIDs:           m.VisibleProductIDs,
+		CanAssignCompany:            m.CanAssignCompany,
+		IsAllCompanyVisible:         m.IsAllCompanyVisible,
+		VisibleCompanyIDs:           m.VisibleCompanyIDs,
+		Moor7Key:                    m.Moor7Key,
+		CompanyCategory:             m.CompanyCategory,
+		CompanyGroupIsolateIDs:      m.CompanyGroupIsolateIDs,
+		KefuCompanyGroupIsolateIDs:  m.KefuCompanyGroupIsolateIDs,
+		IsCustomerManager:           m.IsCustomerManager,
+	}
 }
 
 // PaginationInfo 分页信息
@@ -514,16 +579,34 @@ type PaginationInfo struct {
 }
 
 // EditUserRequest 更新用户请求 (调用奶茶 management-be-go /user/edit)
+// 必须传全部字段，否则缺失字段会以零值覆盖原有数据
 type EditUserRequest struct {
-	UserID      int64       `json:"user_id"`
-	Name        string      `json:"name"`
-	PhoneNumber string      `json:"phone_number"`
-	Email       string      `json:"email"`
-	Password    string      `json:"password,omitempty"`
-	Role        MilkTeaRole `json:"role"`
-	KefuLevel   int         `json:"kefu_level"`
-	Pages       []int       `json:"pages"`
-	IsValid     bool        `json:"is_valid"` // 是否可用
+	UserID                      int64            `json:"user_id"`
+	Name                        string           `json:"name"`
+	PhoneNumber                 string           `json:"phone_number"`
+	Email                       string           `json:"email"`
+	Password                    string           `json:"password,omitempty"`
+	Role                        MilkTeaRole      `json:"role"`
+	KefuLevel                   int              `json:"kefu_level"`
+	Pages                       []int            `json:"pages"`
+	IsValid                     bool             `json:"is_valid"`
+	IsAllProductsVisible        bool             `json:"is_all_products_visible"`
+	IsAllChannelsVisible        bool             `json:"is_all_channels_visible"`
+	IsAllPageVisible            bool             `json:"is_all_page_visible"`
+	Channels                    []string         `json:"channels"`
+	IsConfigAdx                 bool             `json:"is_config_adx"`
+	IsCommission                bool             `json:"is_commission"`
+	IsDailyDataVisible          bool             `json:"is_daily_data_visible"`
+	VisibleProducts             VisibleProducts  `json:"visible_products"`
+	VisibleProductIDs           []int            `json:"visible_product_ids"`
+	CanAssignCompany            bool             `json:"can_assign_company"`
+	IsAllCompanyVisible         bool             `json:"is_all_company_visible"`
+	VisibleCompanyIDs           []int            `json:"visible_company_ids"`
+	Moor7Key                    string           `json:"moor7_key"`
+	CompanyCategory             []int            `json:"company_category"`
+	CompanyGroupIsolateIDs      []int            `json:"company_group_isolate_ids"`
+	KefuCompanyGroupIsolateIDs  []int            `json:"kefu_company_group_isolate_ids"`
+	IsCustomerManager           int              `json:"is_customer_manager"`
 }
 
 // EditUserResponse 更新用户响应
