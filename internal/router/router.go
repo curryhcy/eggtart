@@ -173,6 +173,9 @@ func tiTaskCtrlRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCallC
 		taskCalls.POST("/addTaskCall", taskCall.AddTaskCall)
 		// 根据 cno 轮询最新通话的实时转写记录（前端每秒轮询）
 		taskCalls.GET("/realtimeTranscribe", taskCall.GetRealtimeTranscribeByCno)
+		taskCalls.POST("/realtimeTranscribe/raw/cleanup", taskCall.StartRealtimeTranscribeRawCleanup)
+		taskCalls.POST("/realtimeTranscribe/raw/cleanup/stop", taskCall.StopRealtimeTranscribeRawCleanup)
+		taskCalls.GET("/realtimeTranscribe/raw/cleanup/status", taskCall.GetRealtimeTranscribeRawCleanupStatus)
 	}
 
 	protected.POST("/llm_analysis/hit", taskCall.SaveLLMAnalysisHitResult)

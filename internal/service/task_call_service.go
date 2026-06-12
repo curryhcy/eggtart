@@ -52,6 +52,10 @@ type TaskCallService interface {
 	TryAsyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq)
 	// GetRealtimeTranscribeByCno 根据 cno 查询最新通话的实时转写记录
 	GetRealtimeTranscribeByCno(ctx context.Context, cno string) (*dto.RealtimeTranscribeResp, error)
+	StartRealtimeTranscribeRawCleanup(ctx context.Context, req dto.RealtimeTranscribeRawCleanupStartReq) (*dto.RealtimeTranscribeRawCleanupStartResp, error)
+	StopRealtimeTranscribeRawCleanup(ctx context.Context) (*dto.RealtimeTranscribeRawCleanupStopResp, error)
+	GetRealtimeTranscribeRawCleanupStatus(ctx context.Context) dto.RealtimeTranscribeRawCleanupStatusResp
+	RunRealtimeTranscribeRawCleanup(ctx context.Context) error
 	// 异步保单手机号绑定
 	TryAsyncBindPolicyPhoneBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq, operator string)
 }
@@ -97,6 +101,7 @@ type taskCallService struct {
 	ticketFeedbackLineRepo dao.TicketFeedbackFirstLineRepository
 	ticketRepo             dao.TicketRepository
 	subsidiaryRepo         dao.TaskCallSubsidiaryRepository
+	cleanupManager         *realtimeTranscribeRawCleanupManager
 }
 
 var (
@@ -118,8 +123,16 @@ func GetTaskCallService() TaskCallService {
 			ticketRepo:             dao.NewTicketRepository(database.GetDB()),
 			subsidiaryRepo:         dao.NewTaskCallSubsidiaryRepository(database.GetDB()),
 		}
+		taskCallServiceInstance.cleanupManager = newRealtimeTranscribeRawCleanupManager(taskCallServiceInstance)
 	})
 	return taskCallServiceInstance
+}
+
+func (s *taskCallService) getCleanupManager() *realtimeTranscribeRawCleanupManager {
+	if s.cleanupManager == nil {
+		s.cleanupManager = newRealtimeTranscribeRawCleanupManager(s)
+	}
+	return s.cleanupManager
 }
 
 // TryAsyncBindPolicyPhoneBySummary 异步保单手机号绑定逻辑

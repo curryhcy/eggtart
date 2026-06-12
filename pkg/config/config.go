@@ -9,16 +9,17 @@ import (
 
 // Config 全局配置
 type Config struct {
-	Server    ServerConfig    `mapstructure:"server"`
-	JWT       JWTConfig       `mapstructure:"jwt"`
-	Database  DatabaseConfig  `mapstructure:"database"`
-	ConfDB    ConfDBConfig    `mapstructure:"conf_db"`
-	Doris     DorisConfig     `mapstructure:"doris"`
-	Redis     RedisConfig     `mapstructure:"redis"`
-	CronRedis RedisConfig     `mapstructure:"cron_redis"`
-	Log       LogConfig       `mapstructure:"log"`
-	ClinkCC   ClinkCCConfig   `mapstructure:"clinkcc"`
-	FaceCheck FaceCheckConfig `mapstructure:"facecheck"`
+	Server               ServerConfig               `mapstructure:"server"`
+	JWT                  JWTConfig                  `mapstructure:"jwt"`
+	Database             DatabaseConfig             `mapstructure:"database"`
+	ConfDB               ConfDBConfig               `mapstructure:"conf_db"`
+	Doris                DorisConfig                `mapstructure:"doris"`
+	Redis                RedisConfig                `mapstructure:"redis"`
+	CronRedis            RedisConfig                `mapstructure:"cron_redis"`
+	Log                  LogConfig                  `mapstructure:"log"`
+	ClinkCC              ClinkCCConfig              `mapstructure:"clinkcc"`
+	FaceCheck            FaceCheckConfig            `mapstructure:"facecheck"`
+	TranscribeRawCleanup TranscribeRawCleanupConfig `mapstructure:"transcribe_raw_cleanup"`
 }
 
 type ServerConfig struct {
@@ -68,6 +69,14 @@ type RedisConfig struct {
 	Port     int    `mapstructure:"port"`
 	Password string `mapstructure:"password"`
 	DB       int    `mapstructure:"db"`
+}
+
+type TranscribeRawCleanupConfig struct {
+	Enabled         bool   `mapstructure:"enabled"`
+	Schedule        string `mapstructure:"schedule"`
+	BatchSize       int    `mapstructure:"batch_size"`
+	BatchIntervalMS int    `mapstructure:"batch_interval_ms"`
+	MaxBatches      int    `mapstructure:"max_batches"`
 }
 
 type LogConfig struct {

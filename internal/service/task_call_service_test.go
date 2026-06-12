@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"eggtart-backend/internal/dao"
+	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/model"
 	"errors"
@@ -61,6 +62,16 @@ func (m *MockTaskCallRepository) FindLLMAnalysisResultsByMainIDAndBeginTimestamp
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]model.LLMAnalysisResult), args.Error(1)
+}
+
+func (m *MockTaskCallRepository) FindRealtimeTranscribeRawCleanupCutoffID(ctx context.Context, cutoffTime time.Time) (uint64, error) {
+	args := m.Called(ctx, cutoffTime)
+	return args.Get(0).(uint64), args.Error(1)
+}
+
+func (m *MockTaskCallRepository) DeleteRealtimeTranscribeRawBeforeID(ctx context.Context, cutoffID uint64, cutoffTime time.Time, batchSize int) (int64, error) {
+	args := m.Called(ctx, cutoffID, cutoffTime, batchSize)
+	return args.Get(0).(int64), args.Error(1)
 }
 
 func (m *MockTaskCallRepository) AddTaskRecordCall(ctx context.Context, data model.TiCallRecord) error {
@@ -694,4 +705,59 @@ func TestTiCallHangUpHandle_EmptyCallId(t *testing.T) {
 	assert.Nil(t, result)
 	mockTicketRecordRepo.AssertNotCalled(t, "UpdateCallID")
 	mockTaskCallRepo.AssertExpectations(t)
+}
+
+func TestRealtimeTranscribeRawCleanup_RunBatches(t *testing.T) {
+	mockRepo := new(MockTaskCallRepository)
+	svc := &taskCallService{repo: mockRepo}
+
+	mockRepo.On("FindRealtimeTranscribeRawCleanupCutoffID", mock.Anything, mock.Anything).
+		Return(uint64(10), nil).
+		Once()
+	mockRepo.On("DeleteRealtimeTranscribeRawBeforeID", mock.Anything, uint64(10), mock.Anything, defaultCleanupBatchSize).
+		Return(int64(5), nil).
+		Once()
+	mockRepo.On("DeleteRealtimeTranscribeRawBeforeID", mock.Anything, uint64(10), mock.Anything, defaultCleanupBatchSize).
+		Return(int64(0), nil).
+		Once()
+
+	err := svc.RunRealtimeTranscribeRawCleanup(context.Background())
+
+	assert.NoError(t, err)
+	status := svc.GetRealtimeTranscribeRawCleanupStatus(context.Background())
+	assert.Equal(t, cleanupStatusSucceeded, status.Status)
+	assert.Equal(t, uint64(10), status.CutoffID)
+	assert.Equal(t, int64(5), status.DeletedRows)
+	assert.Equal(t, 2, status.Batches)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestRealtimeTranscribeRawCleanup_RejectsDuplicateStart(t *testing.T) {
+	mockRepo := new(MockTaskCallRepository)
+	svc := &taskCallService{repo: mockRepo}
+	releaseDelete := make(chan struct{})
+
+	mockRepo.On("FindRealtimeTranscribeRawCleanupCutoffID", mock.Anything, mock.Anything).
+		Return(uint64(10), nil).
+		Once()
+	mockRepo.On("DeleteRealtimeTranscribeRawBeforeID", mock.Anything, uint64(10), mock.Anything, defaultCleanupBatchSize).
+		Run(func(args mock.Arguments) {
+			<-releaseDelete
+		}).
+		Return(int64(0), nil).
+		Once()
+
+	resp, err := svc.StartRealtimeTranscribeRawCleanup(context.Background(), dto.RealtimeTranscribeRawCleanupStartReq{})
+	assert.NoError(t, err)
+	assert.Equal(t, cleanupStatusRunning, resp.Status)
+
+	_, err = svc.StartRealtimeTranscribeRawCleanup(context.Background(), dto.RealtimeTranscribeRawCleanupStartReq{})
+	assert.ErrorIs(t, err, errCleanupAlreadyRunning)
+
+	close(releaseDelete)
+	assert.Eventually(t, func() bool {
+		status := svc.GetRealtimeTranscribeRawCleanupStatus(context.Background())
+		return status.Status == cleanupStatusSucceeded
+	}, time.Second, 10*time.Millisecond)
+	mockRepo.AssertExpectations(t)
 }

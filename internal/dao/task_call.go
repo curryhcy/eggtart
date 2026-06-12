@@ -65,6 +65,8 @@ type TaskCallRepository interface {
 	FindTranscribeRecordsByMainID(ctx context.Context, mainID string) ([]model.TiRealtimeTranscribeCallBackRaw, error)
 	// FindLLMAnalysisResultsByMainIDAndBeginTimestamps 根据 main_id 和句子开始时间批量查询 LLM 分析结果
 	FindLLMAnalysisResultsByMainIDAndBeginTimestamps(ctx context.Context, mainID string, beginTimestamps []int64) ([]model.LLMAnalysisResult, error)
+	FindRealtimeTranscribeRawCleanupCutoffID(ctx context.Context, cutoffTime time.Time) (uint64, error)
+	DeleteRealtimeTranscribeRawBeforeID(ctx context.Context, cutoffID uint64, cutoffTime time.Time, batchSize int) (int64, error)
 }
 
 type taskCallRepository struct {
@@ -161,6 +163,32 @@ func (t *taskCallRepository) CreateTiChildCallBackRaw(ctx context.Context, data 
 func (t *taskCallRepository) CreateTiRealtimeTranscribeCallBackRaw(ctx context.Context, data model.TiRealtimeTranscribeCallBackRaw) error {
 	// 直接存储，不做sentenceId唯一性校验，允许重复记录
 	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+func (t *taskCallRepository) FindRealtimeTranscribeRawCleanupCutoffID(ctx context.Context, cutoffTime time.Time) (uint64, error) {
+	var cutoffID uint64
+	err := t.db.WithContext(ctx).
+		Table(model.TiRealtimeTranscribeCallBackRaw{}.TableName()).
+		Where("created_at < ?", cutoffTime).
+		Select("COALESCE(MAX(id), 0)").
+		Scan(&cutoffID).Error
+	if err != nil {
+		return 0, err
+	}
+	return cutoffID, nil
+}
+
+func (t *taskCallRepository) DeleteRealtimeTranscribeRawBeforeID(ctx context.Context, cutoffID uint64, cutoffTime time.Time, batchSize int) (int64, error) {
+	if cutoffID == 0 || batchSize <= 0 {
+		return 0, nil
+	}
+	result := t.db.WithContext(ctx).Exec(
+		"DELETE FROM t_ti_realtime_transcribe_callback_raw WHERE id <= ? AND created_at < ? ORDER BY id LIMIT ?",
+		cutoffID,
+		cutoffTime,
+		batchSize,
+	)
+	return result.RowsAffected, result.Error
 }
 
 func (t *taskCallRepository) CreateLLMAnalysisResult(ctx context.Context, data model.LLMAnalysisResult) error {

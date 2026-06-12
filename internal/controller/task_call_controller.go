@@ -457,3 +457,40 @@ func (c TaskCallController) GetRealtimeTranscribeByCno(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// StartRealtimeTranscribeRawCleanup 异步触发实时转写原始表清理任务
+func (c TaskCallController) StartRealtimeTranscribeRawCleanup(ctx *gin.Context) {
+	var req dto.RealtimeTranscribeRawCleanupStartReq
+	if err := ctx.ShouldBindJSON(&req); err != nil && err != io.EOF {
+		logger.Errorf(ctx, "StartRealtimeTranscribeRawCleanup 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	resp, err := service.GetTaskCallService().StartRealtimeTranscribeRawCleanup(ctx.Request.Context(), req)
+	if err != nil {
+		logger.Errorf(ctx, "StartRealtimeTranscribeRawCleanup 启动失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// StopRealtimeTranscribeRawCleanup 停止实时转写原始表清理任务
+func (c TaskCallController) StopRealtimeTranscribeRawCleanup(ctx *gin.Context) {
+	resp, err := service.GetTaskCallService().StopRealtimeTranscribeRawCleanup(ctx.Request.Context())
+	if err != nil {
+		logger.Errorf(ctx, "StopRealtimeTranscribeRawCleanup 停止失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetRealtimeTranscribeRawCleanupStatus 查询实时转写原始表清理任务状态
+func (c TaskCallController) GetRealtimeTranscribeRawCleanupStatus(ctx *gin.Context) {
+	resp := service.GetTaskCallService().GetRealtimeTranscribeRawCleanupStatus(ctx.Request.Context())
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

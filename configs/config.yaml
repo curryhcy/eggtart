@@ -47,6 +47,13 @@ cron_redis:
   password: "REDACTED_REDIS_PASSWORD"
   db: 11
 
+transcribe_raw_cleanup:
+  enabled: true
+  schedule: "0 30 2 * * *"
+  batch_size: 5000
+  batch_interval_ms: 200
+  max_batches: 10000
+
 # server:
 #   port: 3000
 #   mode: dev # 开发环境使用 dev 模式
