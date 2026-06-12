@@ -923,7 +923,7 @@ func (s *userService) syncToMilkTeaWithToken(ctx context.Context, user *model.Us
 			Password:    password,
 			Role:        milkteaapi.MilkTeaRoleCustomerService,
 			KefuLevel:   req.KefuLevel,
-			Pages:       []int{195, 205, 220, 217, 204},
+			Pages:       []int{195, 205, 220, 217},
 			IsValid:     true,
 		}); err != nil {
 			_ = s.getRepo().Delete(ctx, user.ID)
@@ -1252,7 +1252,7 @@ func (s *userService) syncMilkTeaOnUpdate(ctx context.Context, currentUser *mode
 			Password:    password,
 			Role:        milkteaapi.MilkTeaRoleCustomerService,
 			KefuLevel:   kefuLevel,
-			Pages:       []int{195, 205, 220, 217, 204},
+			Pages:       []int{195, 205, 220, 217},
 			IsValid:     true,
 		}); err != nil {
 			return fmt.Errorf("同步奶茶失败(创建): %w", err)
@@ -2386,7 +2386,7 @@ func (s *userService) syncMilkTeaForBatchUpdatedUsers(
 				Password:    PASSWORD,
 				Role:        milkteaapi.MilkTeaRoleCustomerService,
 				KefuLevel:   kefuLevel,
-				Pages:       []int{195, 205, 220, 217, 204},
+				Pages:       []int{195, 205, 220, 217},
 				IsValid:     true,
 			}); createErr != nil {
 				failedByUserID[userID] = "同步奶茶失败(创建): " + createErr.Error()
