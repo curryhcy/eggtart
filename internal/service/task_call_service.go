@@ -1204,9 +1204,9 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 	subType := strings.TrimSpace(data.LLMResult.SubType)
 
 	tagCode := ""
-	if subType == lawEnforcementSubType || subType == payMentSubType {
+	if subType == lawEnforcementSubType {
 		tagCode = subType
-	} else if category == haloMentionCategory || (category == complaintThreatCategory && subType != extremeBehaviorSubType) {
+	} else if category == haloMentionCategory || (category == complaintThreatCategory && subType != extremeBehaviorSubType) || category == payMentSubType {
 		tagCode = category
 	}
 	if tagCode == "" {
