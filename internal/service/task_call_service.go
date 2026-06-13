@@ -69,6 +69,7 @@ const (
 	complaintThreatCategory    = "COMPLAINT_THREAT"
 	haloMentionCategory        = "HALO_METION"
 	lawEnforcementSubType      = "LAW_ENFORCEMENT"
+	payMentSubType             = "PAYMENT_CHANNEL"
 	extremeBehaviorSubType     = "EXTREME_BEHAVIOR"
 	riskTagLevelS              = "S"
 	riskTagNameComplaint       = "LLM检测投诉"
@@ -1203,8 +1204,8 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 	subType := strings.TrimSpace(data.LLMResult.SubType)
 
 	tagCode := ""
-	if subType == lawEnforcementSubType {
-		tagCode = lawEnforcementSubType
+	if subType == lawEnforcementSubType || subType == payMentSubType {
+		tagCode = subType
 	} else if category == haloMentionCategory || (category == complaintThreatCategory && subType != extremeBehaviorSubType) {
 		tagCode = category
 	}
