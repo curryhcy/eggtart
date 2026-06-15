@@ -540,3 +540,12 @@ func (c *Client) ListCdrOb(req *ListCdrObRequest) (*ListCdrObResponse, error) {
 	}
 	return &resp, nil
 }
+
+// DetailCdrIntelligentAgent 查询机器人话单详情
+func (c *Client) DetailCdrIntelligentAgent(req *DetailCdrIntelligentAgentRequest) (*DetailCdrIntelligentAgentResponse, error) {
+	var resp DetailCdrIntelligentAgentResponse
+	if err := c.doGet("/cc/detail_cdr_intelligent_agent", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}

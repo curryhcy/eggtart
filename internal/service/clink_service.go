@@ -11,6 +11,7 @@ import (
 	"eggtart-backend/pkg/logger"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 )
 
@@ -39,15 +40,19 @@ type ClinkService interface {
 	GetAgentStatusDetail(ctx context.Context, cno string) (*dto.AgentStatusDetail, error)
 	// 查询外呼记录列表
 	ListCdrOb(ctx context.Context, req *dto.ClinkListCdrObRequest) (*dto.ClinkListCdrObResponse, error)
+	// 查询机器人话单详情
+	DetailCdrIntelligentAgent(ctx context.Context, mainUniqueID string) (*clinkcc.DetailCdrIntelligentAgentResponse, error)
 }
 
 type clinkService struct {
-	userRepoOnce       sync.Once
-	statClientRepoOnce sync.Once
-	taskCallRepoOnce   sync.Once
-	userRepo           dao.UserRepository
-	statClientRepo     dao.StatClientRepository
-	taskCallRepo       dao.TaskCallRepository
+	userRepoOnce         sync.Once
+	statClientRepoOnce   sync.Once
+	taskCallRepoOnce     sync.Once
+	aiDetailRepoOnce     sync.Once
+	userRepo             dao.UserRepository
+	statClientRepo       dao.StatClientRepository
+	taskCallRepo         dao.TaskCallRepository
+	taskCallAIDetailRepo dao.TaskCallAIDetailRepository
 }
 
 var (
@@ -81,6 +86,13 @@ func (s *clinkService) getTaskCallRepo() dao.TaskCallRepository {
 		s.taskCallRepo = dao.NewTaskCallRepository(database.GetDB())
 	})
 	return s.taskCallRepo
+}
+
+func (s *clinkService) getTaskCallAIDetailRepo() dao.TaskCallAIDetailRepository {
+	s.aiDetailRepoOnce.Do(func() {
+		s.taskCallAIDetailRepo = dao.NewTaskCallAIDetailRepository(database.GetDB())
+	})
+	return s.taskCallAIDetailRepo
 }
 
 func (s *clinkService) GetAuthToken(ctx context.Context, req *dto.GetClinkAuthTokenRequest) (*dto.GetClinkAuthTokenResponse, error) {
@@ -610,4 +622,91 @@ func (s *clinkService) ListCdrOb(ctx context.Context, req *dto.ClinkListCdrObReq
 		ScrollID:   resp.ScrollID,
 		CdrOb:      resp.CdrOb,
 	}, nil
+}
+
+func (s *clinkService) DetailCdrIntelligentAgent(ctx context.Context, mainUniqueID string) (*clinkcc.DetailCdrIntelligentAgentResponse, error) {
+	mainUniqueID = strings.TrimSpace(mainUniqueID)
+	if mainUniqueID == "" {
+		return nil, fmt.Errorf("detail cdr intelligent agent: mainUniqueId is empty")
+	}
+
+	clinkccClient := clinkcc.GetClient()
+	resp, err := clinkccClient.DetailCdrIntelligentAgent(&clinkcc.DetailCdrIntelligentAgentRequest{MainUniqueID: mainUniqueID})
+	if err != nil {
+		return nil, fmt.Errorf("detail cdr intelligent agent from clink: %w", err)
+	}
+
+	if err := s.saveTaskCallAIDetails(ctx, mainUniqueID, resp); err != nil {
+		return nil, err
+	}
+
+	return resp, nil
+}
+
+func (s *clinkService) saveTaskCallAIDetails(ctx context.Context, mainUniqueID string, resp *clinkcc.DetailCdrIntelligentAgentResponse) error {
+	if resp == nil || len(resp.CdrIntelligentAgentDetail) == 0 {
+		return nil
+	}
+
+	rows := make([]model.TaskCallAIDetail, 0, len(resp.CdrIntelligentAgentDetail))
+	for _, item := range resp.CdrIntelligentAgentDetail {
+		mainID := strings.TrimSpace(item.MainUniqueID)
+		if mainID == "" {
+			mainID = mainUniqueID
+		}
+
+		row := model.TaskCallAIDetail{
+			MainID:             mainID,
+			RequestID:          strings.TrimSpace(resp.RequestID),
+			CdrStartTime:       item.CdrStartTime,
+			BridgeTime:         item.BridgeTime,
+			EndTime:            item.EndTime,
+			BridgeDuration:     item.BridgeDuration,
+			BotName:            strings.TrimSpace(item.BotName),
+			CustomerNumber:     strings.TrimSpace(item.CustomerNumber),
+			CustomerNumberEnc:  strings.TrimSpace(item.CustomerNumberEnc),
+			Status:             item.Status,
+			StatusResult:       item.StatusResult,
+			RoundCount:         item.Round,
+			InterruptCount:     item.InterruptCount,
+			Transfer:           item.Transfer,
+			CallIntention:      strings.TrimSpace(item.CallIntention),
+			FrequentIntention:  strings.TrimSpace(item.FrequentIntention),
+			IntentionTag:       strings.TrimSpace(item.IntentionTag),
+			Solve:              item.Solve,
+			FirstIBStatus:      item.FirstIbStatus,
+			FirstIBSolveStatus: item.FirstIbSolveStatus,
+			TransferReason:     strings.TrimSpace(item.TransferReason),
+			Info:               strings.TrimSpace(item.Info),
+			VagentRecordFile:   strings.TrimSpace(item.VagentRecordFile),
+			TaskID:             item.TaskID,
+			TransferBridge:     item.TransferBridge,
+			GreetingEnd:        item.GreetingEnd,
+			EndFlow:            strings.TrimSpace(item.EndFlow),
+			OnHookSource:       strings.TrimSpace(item.OnHookSource),
+			ABTaskGroupName:    strings.TrimSpace(item.ABTaskGroupName),
+			ReviewStatus:       item.ReviewStatus,
+		}
+
+		if userFieldBytes, err := json.Marshal(item.UserField); err == nil && string(userFieldBytes) != "null" {
+			val := string(userFieldBytes)
+			row.UserField = &val
+		}
+		if rasrBytes, err := json.Marshal(item.Rasr); err == nil && string(rasrBytes) != "null" {
+			val := string(rasrBytes)
+			row.Rasr = &val
+		}
+		if tagsBytes, err := json.Marshal(item.BusinessTagNames); err == nil && string(tagsBytes) != "null" {
+			val := string(tagsBytes)
+			row.BusinessTagNames = &val
+		}
+
+		rows = append(rows, row)
+	}
+
+	if err := s.getTaskCallAIDetailRepo().BatchCreate(ctx, rows); err != nil {
+		return fmt.Errorf("save task call ai detail failed: main_id=%s err=%w", mainUniqueID, err)
+	}
+
+	return nil
 }

@@ -210,7 +210,6 @@ func (s *taskCallService) TiCallBackHandle(ctx context.Context, callBackData req
 		}
 		return nil
 	} else {
-		// TODO 任务通话记录不存在，返回明确错误信息 待观察数据 兜底新建
 		return fmt.Errorf("TiCallBackHandle 处理回调失败: 任务通话记录不存在无法更新, MainUniqueId=%s", callBackData.MainUniqueId)
 	}
 }
@@ -220,6 +219,23 @@ func (s *taskCallService) TryAsyncCreateCallLossRecord(tiCall req.TiCallBackReq)
 	go s.asyncCreateCallLossRecord(tiCall)
 
 	go s.asyncCreateTaskCallSubsidiary(tiCall)
+
+	go s.asyncSaveTaskCallAIDetailByMainID(tiCall)
+}
+
+func (s *taskCallService) asyncSaveTaskCallAIDetailByMainID(tiCall req.TiCallBackReq) {
+	mainID := strings.TrimSpace(tiCall.MainUniqueId)
+	if mainID == "" {
+		logger.Infof(nil, "异步保存AI机器人通话详情跳过: main_id为空")
+		return
+	}
+
+	if _, err := GetClinkService().DetailCdrIntelligentAgent(context.Background(), mainID); err != nil {
+		logger.Errorf(nil, "异步保存AI机器人通话详情失败: main_id=%s err=%v", mainID, err)
+		return
+	}
+
+	logger.Infof(nil, "异步保存AI机器人通话详情成功: main_id=%s", mainID)
 }
 
 func (s *taskCallService) TryAsyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq) {

@@ -103,6 +103,9 @@ func SetupRouter() *gin.Engine {
 		// 天润相关
 		clinkRoutes(protected, clinkCtrl)
 
+		// 测试路由
+		testRouters(protected, clinkCtrl)
+
 		// 天润任务
 		tiTaskCtrlRoutes(protected, tiTaskCtrl)
 
@@ -264,6 +267,13 @@ func clinkRoutes(group *gin.RouterGroup, ctrl *controller.ClinkController) {
 		clinkcc.POST("/agentStatus", ctrl.GetAgentStatus)
 		clinkcc.GET("/agentStatusDetail", ctrl.GetAgentStatusDetail)
 		clinkcc.GET("/listCdrOb", ctrl.ListCdrOb)
+	}
+}
+
+func testRouters(group *gin.RouterGroup, ctrl *controller.ClinkController) {
+	t := group.Group("/test")
+	{
+		t.GET("/detailCdrIntelligentAgent", ctrl.GetDetailCdrIntelligentAgent)
 	}
 }
 

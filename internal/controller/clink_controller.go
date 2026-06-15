@@ -402,3 +402,25 @@ func (cc *ClinkController) GetAgentStatusDetail(ctx *gin.Context) {
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// GetDetailCdrIntelligentAgent 查询机器人话单详情
+// GET /api/v1/test/detailCdrIntelligentAgent?mainUniqueId=xxx
+func (cc *ClinkController) GetDetailCdrIntelligentAgent(ctx *gin.Context) {
+	mainUniqueID := strings.TrimSpace(ctx.Query("mainUniqueId"))
+	if mainUniqueID == "" {
+		mainUniqueID = strings.TrimSpace(ctx.Query("mainId"))
+	}
+	if mainUniqueID == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "mainUniqueId 不能为空"))
+		return
+	}
+
+	resp, err := cc.clinkService.DetailCdrIntelligentAgent(ctx.Request.Context(), mainUniqueID)
+	if err != nil {
+		logger.Errorf(ctx, "GetDetailCdrIntelligentAgent failed: mainUniqueId=%s err=%v", mainUniqueID, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询机器人话单详情失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}

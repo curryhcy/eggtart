@@ -496,3 +496,50 @@ type ListCdrObResponse struct {
 	ScrollID   string           `json:"scrollId"`
 	CdrOb      []map[string]any `json:"cdrOb"`
 }
+
+// DetailCdrIntelligentAgentRequest 机器人话单详情请求参数
+type DetailCdrIntelligentAgentRequest struct {
+	MainUniqueID string `json:"mainUniqueId"`
+}
+
+// CdrIntelligentAgentDetailItem 机器人话单详情
+type CdrIntelligentAgentDetailItem struct {
+	CdrStartTime       int64    `json:"cdrStartTime"`
+	BridgeTime         int64    `json:"bridgeTime"`
+	EndTime            int64    `json:"endTime"`
+	BridgeDuration     int      `json:"bridgeDuration"`
+	BotName            string   `json:"botName"`
+	MainUniqueID       string   `json:"mainUniqueId"`
+	CustomerNumber     string   `json:"customerNumber"`
+	CustomerNumberEnc  string   `json:"customerNumberEnc"`
+	Status             int      `json:"status"`
+	StatusResult       int      `json:"statusResult"`
+	Round              int      `json:"round"`
+	InterruptCount     int      `json:"interruptCount"`
+	Transfer           int      `json:"transfer"`
+	CallIntention      string   `json:"callIntention"`
+	FrequentIntention  string   `json:"frequentIntention"`
+	IntentionTag       string   `json:"intentionTag"`
+	Solve              int      `json:"solve"`
+	FirstIbStatus      int      `json:"firstIbStatus"`
+	FirstIbSolveStatus int      `json:"firstIbSolveStatus"`
+	TransferReason     string   `json:"transferReason"`
+	Info               string   `json:"info"`
+	VagentRecordFile   string   `json:"vagentRecordFile"`
+	TaskID             int      `json:"taskId"`
+	UserField          string   `json:"userField"`
+	TransferBridge     int      `json:"transferBridge"`
+	GreetingEnd        int      `json:"greetingEnd"`
+	EndFlow            string   `json:"endFlow"`
+	Rasr               any      `json:"rasr"`
+	OnHookSource       string   `json:"onHookSource"`
+	ABTaskGroupName    string   `json:"abTaskGroupName"`
+	BusinessTagNames   []string `json:"businessTagNames"`
+	ReviewStatus       int      `json:"reviewStatus"`
+}
+
+// DetailCdrIntelligentAgentResponse 机器人话单详情响应
+type DetailCdrIntelligentAgentResponse struct {
+	RequestID                 string                          `json:"requestId"`
+	CdrIntelligentAgentDetail []CdrIntelligentAgentDetailItem `json:"cdrIntelligentAgentDetail"`
+}
