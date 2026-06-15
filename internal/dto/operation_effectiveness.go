@@ -66,6 +66,11 @@ type OperationEffectivenessUserCaliberRequest struct {
 	Email string `json:"email"`
 }
 
+// OperationEffectivenessComplaintInfoRequest 投诉明细查询参数。
+type OperationEffectivenessComplaintInfoRequest struct {
+	Email string `json:"email"`
+}
+
 // OperationEffectivenessDepartmentReportRequest 部门报表查询参数。
 type OperationEffectivenessDepartmentReportRequest struct {
 	DepartmentIDs []int64  `json:"departmentIds"`

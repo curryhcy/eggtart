@@ -38,7 +38,7 @@ type OperationEffectivenessService interface {
 	GetRankingV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
 	GetUserCaliberMetrics(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
 	GetUserCaliberMetricsV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
-	GetComplaintInfoList(*gin.Context, *utils.Claims) (*dto.OperationEffectivenessComplaintInfoResponse, error)
+	GetComplaintInfoList(*gin.Context, *utils.Claims, dto.OperationEffectivenessComplaintInfoRequest) (*dto.OperationEffectivenessComplaintInfoResponse, error)
 }
 
 type complaintInfoPayloadItem struct {
@@ -1212,7 +1212,7 @@ func complaintRankingDateWindow(now time.Time, rankType string) (string, string)
 	return start.Format("2006-01-02"), endExclusive.Format("2006-01-02")
 }
 
-func (s *operationEffectivenessService) GetComplaintInfoList(ctx *gin.Context, claims *utils.Claims) (*dto.OperationEffectivenessComplaintInfoResponse, error) {
+func (s *operationEffectivenessService) GetComplaintInfoList(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessComplaintInfoRequest) (*dto.OperationEffectivenessComplaintInfoResponse, error) {
 	if claims == nil {
 		return nil, errors.New("claims is nil")
 	}
@@ -1222,9 +1222,9 @@ func (s *operationEffectivenessService) GetComplaintInfoList(ctx *gin.Context, c
 		requestCtx = ctx.Request.Context()
 	}
 
-	email, err := s.resolveTargetEmail(requestCtx, claims, "")
+	email, err := s.resolveTargetEmail(requestCtx, claims, req.Email)
 	if err != nil {
-		logger.Errorf(ctx, "GetComplaintInfoList 解析目标邮箱失败: user_id=%d err=%v", claims.UserID, err)
+		logger.Errorf(ctx, "GetComplaintInfoList 解析目标邮箱失败: user_id=%d override_email=%s err=%v", claims.UserID, req.Email, err)
 		return nil, err
 	}
 
@@ -1232,7 +1232,7 @@ func (s *operationEffectivenessService) GetComplaintInfoList(ctx *gin.Context, c
 	now := time.Now().In(loc)
 	startDate, endDateExclusive := complaintRankingDateWindow(now, "today")
 
-	complaintInfos, err := s.getDorisRepo().FindComplaintInfoByOperateDateAndUserEmail(requestCtx, startDate, endDateExclusive, "guoguifang@hegsfc.com")
+	complaintInfos, err := s.getDorisRepo().FindComplaintInfoByOperateDateAndUserEmail(requestCtx, startDate, endDateExclusive, email)
 	if err != nil {
 		logger.Errorf(ctx, "GetComplaintInfoList 查询Doris失败: email=%s err=%v", email, err)
 		return nil, err

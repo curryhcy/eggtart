@@ -214,9 +214,19 @@ func (c *OperationEffectivenessController) GetComplaintInfoList(ctx *gin.Context
 		return
 	}
 
-	resp, err := c.service.GetComplaintInfoList(ctx, claims)
+	var req dto.OperationEffectivenessComplaintInfoRequest
+	if err := bindOptionalJSON(ctx, &req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	resp, err := c.service.GetComplaintInfoList(ctx, claims, req)
 	if err != nil {
 		logger.Errorf(ctx, "GetComplaintInfoList service failed: %v", err)
+		if isOperationEffectivenessBadRequest(err) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+			return
+		}
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询投诉明细失败"))
 		return
 	}
