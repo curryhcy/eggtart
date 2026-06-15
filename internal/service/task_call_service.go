@@ -19,6 +19,7 @@ import (
 	"eggtart-backend/pkg/utils"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -73,6 +74,8 @@ const (
 	extremeBehaviorSubType     = "EXTREME_BEHAVIOR"
 	riskTagLevelS              = "S"
 	riskTagNameComplaint       = "LLM检测投诉"
+	riskTagCodeTransferPhone   = "TransferPhone"
+	riskTagNameTransferPhone   = "支付通道转接"
 	riskTagSourceSystemEggtart = "SYSTEM-EGGTART"
 	llmUsersDictKey            = "llm_users"
 	summaryTemplateIDOfficial  = "T6NJNBZ7S"
@@ -290,7 +293,18 @@ func (s *taskCallService) asyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskC
 
 func (s *taskCallService) markUserRiskTag(reqBody milkteaapi.MarkUserRiskTagRequest) {
 	if !isValidPhone(reqBody.CustomerNumber) {
-		logger.Infof(nil, "异步标记用户风险标签跳过: customer_phone=%s 不是有效的手机号", reqBody.CustomerNumber)
+		matchedTrunk, err := s.isIncomingTrunkNumber(reqBody)
+		if err != nil {
+			logger.Errorf(nil, "异步标记用户风险标签跳过: customer_number=%s 不是有效手机号且查询中继号失败 err=%v", reqBody.CustomerNumber, err)
+			return
+		}
+		if !matchedTrunk {
+			logger.Infof(nil, "异步标记用户风险标签跳过: customer_number=%s 不是有效手机号且不在中继号列表", reqBody.CustomerNumber)
+			return
+		}
+		if err := s.createTransferPhoneRiskTagByMainID(strings.TrimSpace(reqBody.MainUniqueID)); err != nil {
+			logger.Errorf(nil, "异步标记用户风险标签失败: customer_number=%s 命中中继号列表后处理失败 err=%v", reqBody.CustomerNumber, err)
+		}
 		return
 	}
 	client := milkteaapi.NewClient("", nil)
@@ -301,6 +315,125 @@ func (s *taskCallService) markUserRiskTag(reqBody milkteaapi.MarkUserRiskTagRequ
 		return
 	}
 	logger.Infof(nil, "异步请求风险标记成功: customer_phone=%s code=%d message=%s", reqBody.CustomerNumber, resp.Code, resp.Message)
+}
+
+func (s *taskCallService) createTransferPhoneRiskTagByMainID(mainID string) error {
+	if s.associationRepo == nil {
+		return errors.New("call phone association repository is nil")
+	}
+	if mainID == "" {
+		return errors.New("main_id is empty")
+	}
+
+	association, err := s.associationRepo.FindLatestActiveByMainID(context.Background(), mainID)
+	if err != nil {
+		return fmt.Errorf("find latest active association by main_id failed: %w", err)
+	}
+	if association == nil {
+		logger.Infof(nil, "异步标记用户风险标签跳过: main_id=%s 未找到手机号关联记录", mainID)
+		return nil
+	}
+
+	providedPhone := strings.TrimSpace(association.ProvidedPhone)
+	if !isValidPhone(providedPhone) {
+		logger.Infof(nil, "异步标记用户风险标签跳过: main_id=%s provided_phone=%s 不是有效手机号", mainID, providedPhone)
+		return nil
+	}
+
+	token, err := s.getSupportLoginTokenByMainUniqueID(mainID)
+	if err != nil {
+		return fmt.Errorf("get support login token failed: %w", err)
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	_, err = client.CreateUserRiskTag(context.Background(), token, milkteaapi.CreateUserRiskTagRequest{
+		Phone:     providedPhone,
+		TagLevel:  riskTagLevelS,
+		TagCode:   riskTagCodeTransferPhone,
+		TagName:   riskTagNameTransferPhone,
+		TagSource: riskTagSourceSystemEggtart,
+		Remark:    mainID,
+	})
+	if err != nil {
+		return fmt.Errorf("create user risk tag failed: %w", err)
+	}
+
+	logger.Infof(nil, "异步标记用户风险标签成功: main_id=%s provided_phone=%s tag_code=%s", mainID, providedPhone, riskTagCodeTransferPhone)
+	return nil
+}
+
+func (s *taskCallService) isIncomingTrunkNumber(reqBody milkteaapi.MarkUserRiskTagRequest) (bool, error) {
+	customerNumber := strings.TrimSpace(reqBody.CustomerNumber)
+	if customerNumber == "" {
+		return false, nil
+	}
+
+	bearerToken, err := s.getSupportLoginTokenByMainUniqueID(strings.TrimSpace(reqBody.MainUniqueID))
+	if err != nil {
+		return false, err
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	list, err := client.IncomingCallTrunkList(context.Background(), bearerToken)
+	if err != nil {
+		return false, err
+	}
+
+	for _, trunkNumber := range list {
+		if strings.TrimSpace(trunkNumber) == customerNumber {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
+func (s *taskCallService) getSupportLoginTokenByMainUniqueID(mainUniqueID string) (string, error) {
+	if s.repo == nil {
+		return "", errors.New("task call repository is nil")
+	}
+	if s.userRepo == nil {
+		return "", errors.New("user repository is nil")
+	}
+	if mainUniqueID == "" {
+		return "", errors.New("main_unique_id is empty")
+	}
+
+	taskCall, exists, err := s.repo.FindTaskCallByMainUniqueId(context.Background(), mainUniqueID)
+	if err != nil {
+		return "", fmt.Errorf("find task call by main_unique_id failed: %w", err)
+	}
+	if !exists || taskCall == nil {
+		return "", fmt.Errorf("task call not found by main_unique_id=%s", mainUniqueID)
+	}
+
+	seatCode := strings.TrimSpace(taskCall.SeatCode)
+	if seatCode == "" {
+		return "", fmt.Errorf("seat_code is empty by main_unique_id=%s", mainUniqueID)
+	}
+
+	user, err := s.userRepo.FindByUsername(context.Background(), seatCode)
+	if err != nil {
+		return "", fmt.Errorf("find user by username failed: username=%s err=%w", seatCode, err)
+	}
+	if user == nil {
+		return "", fmt.Errorf("user not found by username=%s", seatCode)
+	}
+
+	email := strings.TrimSpace(user.Email)
+	if email == "" {
+		return "", fmt.Errorf("user email is empty: username=%s", seatCode)
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(context.Background(), email)
+	if err != nil {
+		return "", fmt.Errorf("get cached support login token failed: email=%s err=%w", email, err)
+	}
+	if loginBody == nil || strings.TrimSpace(loginBody.Token) == "" {
+		return "", fmt.Errorf("support login token is empty: email=%s", email)
+	}
+
+	return strings.TrimSpace(loginBody.Token), nil
 }
 
 func (s *taskCallService) asyncCreateTaskCallSubsidiary(tiCall req.TiCallBackReq) {
