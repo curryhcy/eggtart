@@ -105,6 +105,7 @@ type taskCallService struct {
 	ticketFeedbackLineRepo dao.TicketFeedbackFirstLineRepository
 	ticketRepo             dao.TicketRepository
 	subsidiaryRepo         dao.TaskCallSubsidiaryRepository
+	recordingRetryRepo     dao.RecordingRetryTaskRepository
 	cleanupManager         *realtimeTranscribeRawCleanupManager
 }
 
@@ -126,6 +127,7 @@ func GetTaskCallService() TaskCallService {
 			ticketFeedbackLineRepo: dao.NewTicketFeedbackFirstLineRepository(database.GetDB()),
 			ticketRepo:             dao.NewTicketRepository(database.GetDB()),
 			subsidiaryRepo:         dao.NewTaskCallSubsidiaryRepository(database.GetDB()),
+			recordingRetryRepo:     dao.NewRecordingRetryTaskRepository(database.GetDB()),
 		}
 		taskCallServiceInstance.cleanupManager = newRealtimeTranscribeRawCleanupManager(taskCallServiceInstance)
 	})
@@ -1622,7 +1624,6 @@ func (s *taskCallService) TiCallHangUpHandle(ctx context.Context, callHangUpData
 			// 不返回错误，继续处理任务通话记录
 		}
 	}
-	time.Sleep(callbackUpdateDelay)
 	exists, err := s.checkTaskCallExists(ctx, callHangUpData.MainUniqueId)
 	if err != nil {
 		return fmt.Errorf("检查任务通话记录失败: %w", err)
@@ -1991,7 +1992,7 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 		updateData["queue_number"] = data.Queue
 	}
 
-	// 呼叫类型转换（Ti 的 callType 为 int）
+	// 呼叫类型转换（Ti 挂机回调中的 callType 为字符串）
 	switch data.CallType {
 	case "4":
 		updateData["call_type"] = 2 // 外呼 -> 2
@@ -2002,57 +2003,57 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	// 根据呼叫类型设置主叫和被叫号码
 	switch data.CallType {
 	case "1": // 呼入
-		updateData["caller_phone"] = data.CustomerNumber
-		updateData["callee_phone"] = data.NumberTrunk
-		updateData["caller_display_number"] = data.CustomerNumber //坐席侧外显号码
-		updateData["callee_display_number"] = data.Hotline        //客户侧外显号码
+		if data.CustomerNumber != "" {
+			updateData["caller_phone"] = data.CustomerNumber
+		}
+		if data.Hotline != "" {
+			updateData["callee_phone"] = data.Hotline
+		}
 	case "4": // 外呼
-		updateData["caller_phone"] = data.Clid
-		updateData["callee_phone"] = data.CustomerNumber
-		updateData["caller_display_number"] = data.Clid           //坐席侧外显号码
-		updateData["callee_display_number"] = data.CustCalleeClid //客户侧外显号码
-	}
-
-	// 通话状态转换
-	if data.Status != 0 {
-		callStatus := mapCdrStatusToCallStatus(data.Status)
-		if callStatus == 0 {
-			callStatus = 1 // 未识别状态默认按未接通处理
+		if data.Hotline != "" {
+			updateData["caller_phone"] = data.Hotline
+		} else if data.Clid != "" {
+			updateData["caller_phone"] = data.Clid
 		}
-		updateData["call_status"] = callStatus
-
-		// 计算队列到结果节点的秒数：
-		// - 已接通：bridgeTime - joinQueueTime
-		// - 未接通：endTime - joinQueueTime
-		var waitSeconds int
-
-		if callStatus == 2 {
-			waitSeconds = diffTimestampSeconds(data.BridgeTime, data.JoinQueueTime)
-		} else {
-			waitSeconds = diffTimestampSeconds(data.EndTime, data.JoinQueueTime)
-		}
-		if waitSeconds > 0 {
-			updateData["wait_queue_duration"] = waitSeconds
+		if data.CustomerNumber != "" {
+			updateData["callee_phone"] = data.CustomerNumber
 		}
 	}
 
-	// 号码类型转换
-	if data.CustomerNumberType != "" {
-		numberType := 1 // 默认手机号
-		switch data.CustomerNumberType {
-		case "2":
-			numberType = 1 // 手机号
-		case "3":
-			numberType = 2 // 固话
+	if data.Cno != "" {
+		updateData["seat_code"] = data.Cno
+	}
+
+	// 通话时间处理（挂机回调时间字段为字符串时间戳）
+	if startTime := convertTimestampStringToTimePtr(data.StartTime); startTime != nil {
+		updateData["call_start_time"] = startTime
+	}
+	if answerTime := convertTimestampStringToTimePtr(data.AnswerTime); answerTime != nil {
+		updateData["connect_time"] = answerTime
+	}
+	if bridgeTime := convertTimestampStringToTimePtr(data.BridgeTime); bridgeTime != nil {
+		updateData["ringing_time"] = bridgeTime
+	}
+	if endTime := convertTimestampStringToTimePtr(data.EndTime); endTime != nil {
+		updateData["call_end_time"] = endTime
+	}
+
+	if data.RecordFile1 != "" {
+		if seconds := diffTimestampSeconds(data.EndTime, data.StartTime); seconds > 0 {
+			updateData["duration_seconds"] = seconds
 		}
-		updateData["display_number_type"] = numberType
+		if seconds := diffTimestampSeconds(data.EndTime, data.AnswerTime); seconds > 0 {
+			updateData["connect_duration"] = seconds
+		}
 	}
+	// 挂机回调结构中未提供 onHookSource，按现有字段不更新 hangup_by。
 
-	// 企业ID
-	if data.EnterpriseId != "" {
-		updateData["company_code"] = data.EnterpriseId
-	}
+	// 企业ID (int -> string)
+	//if data.EnterpriseId != 0 {
+	//	updateData["company_code"] = strconv.Itoa(data.EnterpriseId)
+	//}
 
+	// 如果没有要更新的数据，直接返回（只有 updated_at 不作为需要更新）
 	if len(updateData) == 1 {
 		if _, ok := updateData["updated_at"]; ok {
 			return nil
@@ -2222,188 +2223,161 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 	}
 
 	logger.InfoJSON(nil, "TiCallBack full payload 开始异步上传录音到OSS", taskCall)
-
-	// 仅在已接通状态下异步上传录音到OSS
-	if data.RecordFile != "" {
-		logger.Infof(nil, "%s已接通，开始异步上传录音到OSS", data.MainUniqueId)
-
-		mainID := data.MainUniqueId
-		fileName := buildRecordingFileName(taskCall, data)
-		go func(mainID string) {
-			defer func() {
-				if r := recover(); r != nil {
-					logger.Errorf(nil, "异步上传录音到OSS发生panic: %v", r)
-				}
-			}()
-
-			recordURL, err := getRecordURLWithRetry(mainID)
-			if err != nil {
-				logger.Errorf(nil, "获取录音文件URL失败，放弃上传: mainID=%s err=%v", mainID, err)
-				return
-			}
-
-			resp, err := http.Get(recordURL)
-			if err != nil {
-				logger.Errorf(nil, "mainID=%s 下载录音文件失败: %v", mainID, err)
-				return
-			}
-			defer func() { _ = resp.Body.Close() }()
-			if resp.StatusCode != http.StatusOK {
-				logger.Errorf(nil, "mainID=%s 下载录音文件失败，状态码: %d", mainID, resp.StatusCode)
-				return
-			}
-			dataBytes, err := io.ReadAll(resp.Body)
-			if err != nil {
-				logger.Errorf(nil, "mainID=%s 读取录音文件内容失败: %v", mainID, err)
-				return
-			}
-			ossClient := oss.GetClient()
-			if ossClient == nil {
-				logger.Errorf(nil, "OSS客户端未初始化")
-				return
-			}
-			var mainIDUint uint64
-			if id, err := strconv.ParseUint(mainID, 10, 64); err == nil {
-				mainIDUint = id
-			}
-			ossURL, _, err := ossClient.UploadRecordingFromBytes(dataBytes, UNKNOW, fileName, mainIDUint)
-			if err != nil {
-				logger.Errorf(nil, "上传录音到OSS失败: %v", err)
-				return
-			}
-			logger.Infof(nil, "录音异步上传OSS成功: %s", ossURL)
-			// 回填数据库
-			update := map[string]interface{}{
-				"recording_url":   ossURL,
-				"has_oss_storage": 1,
-			}
-			_, _ = s.repo.UpdateTaskCall(context.Background(), mainID, update)
-		}(mainID)
-	}
+	s.tryAsyncUploadRecordingToOSS(taskCall, data)
 
 	return nil
 }
 
-func buildRecordingFileName(taskCall *model.TaskCall, data req.TiCallBackReq) string {
-	phone := UNKNOW
-	if data.CustomerNumber != "" {
-		phone = strings.TrimSpace(data.CustomerNumber)
-	} else if taskCall != nil && strings.TrimSpace(taskCall.CustomerPhone) != "" {
-		phone = strings.TrimSpace(taskCall.CustomerPhone)
+func (s *taskCallService) tryAsyncUploadRecordingToOSS(taskCall *model.TaskCall, data req.TiCallBackReq) {
+	if data.RecordFile == "" {
+		return
 	}
 
-	callTime := time.Now().Format("200601021504")
-	if data.StartTime != 0 {
-		if t, err := convertTimestampIntToTime(data.StartTime); err == nil && t != nil {
-			callTime = t.Format("200601021504")
-		}
-	} else if taskCall != nil && taskCall.CallStartTime != nil {
-		callTime = taskCall.CallStartTime.Format("200601021504")
-	}
+	logger.Infof(nil, "%s已接通，开始异步上传录音到OSS", data.MainUniqueId)
 
-	seatName := UNKNOW
-	if taskCall != nil && strings.TrimSpace(taskCall.SeatName) != "" {
-		seatName = strings.TrimSpace(taskCall.SeatName)
-	}
-
-	// 过滤OSS对象名中的非法路径字符，避免上传失败或路径污染。
-	replacer := strings.NewReplacer("/", "_", "\\", "_", ":", "_", "*", "_", "?", "_", "\"", "_", "<", "_", ">", "_", "|", "_", " ", "_")
-	phone = replacer.Replace(phone)
-	seatName = replacer.Replace(seatName)
-
-	return fmt.Sprintf("%s-%s-%s", phone, callTime, seatName)
-}
-
-func getRecordURLWithRetry(mainID string) (string, error) {
-	const maxAttempts = 10
-	const retryInterval = 6 * time.Second
-
-	var lastErr error
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		recordURL, err := utils.GetRecordFileURLByMainID(context.Background(), mainID)
-		if err == nil {
-			recordURL = strings.TrimSpace(recordURL)
-			if recordURL != "" {
-				return recordURL, nil
+	mainID := data.MainUniqueId
+	fileName := buildRecordingFileName(taskCall, data)
+	go func(mainID string) {
+		defer func() {
+			if r := recover(); r != nil {
+				logger.Errorf(nil, "异步上传录音到OSS发生panic: %v", r)
+				s.saveRecordingRetryFailure(mainID, data.RecordFile, "ASYNC_UPLOAD_PANIC", fmt.Sprintf("panic: %v", r), map[string]interface{}{
+					"stage":     "panic",
+					"file_name": fileName,
+				})
 			}
-			lastErr = fmt.Errorf("empty record url")
-		} else {
-			lastErr = err
+		}()
+
+		recordURL, recordURLErrCode, err := getRecordURLWithRetry(mainID)
+		if err != nil {
+			logger.Errorf(nil, "获取录音文件URL失败，放弃上传: mainID=%s err=%v", mainID, err)
+			s.saveRecordingRetryFailure(mainID, data.RecordFile, recordURLErrCode, err.Error(), map[string]interface{}{
+				"stage":     "get_record_url",
+				"file_name": fileName,
+			})
+			return
 		}
 
-		logger.Infof(nil, "获取录音URL重试中: mainID=%s attempt=%d/%d err=%v", mainID, attempt, maxAttempts, lastErr)
-		if attempt < maxAttempts {
-			time.Sleep(retryInterval)
+		resp, err := http.Get(recordURL)
+		if err != nil {
+			logger.Errorf(nil, "mainID=%s 下载录音文件失败: %v", mainID, err)
+			s.saveRecordingRetryFailure(mainID, data.RecordFile, "DOWNLOAD_RECORD_FAILED", err.Error(), map[string]interface{}{
+				"stage":      "download_record",
+				"record_url": recordURL,
+				"file_name":  fileName,
+			})
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusOK {
+			errMsg := fmt.Sprintf("unexpected status code: %d", resp.StatusCode)
+			logger.Errorf(nil, "mainID=%s 下载录音文件失败，状态码: %d", mainID, resp.StatusCode)
+			s.saveRecordingRetryFailure(mainID, data.RecordFile, "DOWNLOAD_RECORD_STATUS_INVALID", errMsg, map[string]interface{}{
+				"stage":       "download_record",
+				"record_url":  recordURL,
+				"status_code": resp.StatusCode,
+				"file_name":   fileName,
+			})
+			return
+		}
+		dataBytes, err := io.ReadAll(resp.Body)
+		if err != nil {
+			logger.Errorf(nil, "mainID=%s 读取录音文件内容失败: %v", mainID, err)
+			s.saveRecordingRetryFailure(mainID, data.RecordFile, "READ_RECORD_BYTES_FAILED", err.Error(), map[string]interface{}{
+				"stage":      "read_record_bytes",
+				"record_url": recordURL,
+				"file_name":  fileName,
+			})
+			return
+		}
+		ossClient := oss.GetClient()
+		if ossClient == nil {
+			logger.Errorf(nil, "OSS客户端未初始化")
+			s.saveRecordingRetryFailure(mainID, data.RecordFile, "OSS_CLIENT_NOT_INITIALIZED", "oss client is nil", map[string]interface{}{
+				"stage":     "upload_oss",
+				"file_name": fileName,
+			})
+			return
+		}
+		var mainIDUint uint64
+		if id, err := strconv.ParseUint(mainID, 10, 64); err == nil {
+			mainIDUint = id
+		}
+		ossURL, _, err := ossClient.UploadRecordingFromBytes(dataBytes, UNKNOW, fileName, mainIDUint)
+		if err != nil {
+			logger.Errorf(nil, "上传录音到OSS失败: %v", err)
+			s.saveRecordingRetryFailure(mainID, data.RecordFile, "UPLOAD_OSS_FAILED", err.Error(), map[string]interface{}{
+				"stage":     "upload_oss",
+				"file_name": fileName,
+			})
+			return
+		}
+		logger.Infof(nil, "录音异步上传OSS成功: %s", ossURL)
+		update := map[string]interface{}{
+			"recording_url":   ossURL,
+			"has_oss_storage": 1,
+		}
+		rowsAffected, updateErr := s.repo.UpdateTaskCall(context.Background(), mainID, update)
+		if updateErr != nil {
+			logger.Errorf(nil, "回填录音URL失败: mainID=%s err=%v", mainID, updateErr)
+			s.saveRecordingRetryFailure(mainID, data.RecordFile, "UPDATE_TASK_CALL_FAILED", updateErr.Error(), map[string]interface{}{
+				"stage":         "update_task_call",
+				"file_name":     fileName,
+				"recording_url": ossURL,
+				"rows_affected": rowsAffected,
+			})
+			return
+		}
+		if rowsAffected == 0 {
+			errMsg := "update task call affected 0 rows"
+			logger.Errorf(nil, "回填录音URL未命中记录: mainID=%s", mainID)
+			s.saveRecordingRetryFailure(mainID, data.RecordFile, "UPDATE_TASK_CALL_NO_ROWS", errMsg, map[string]interface{}{
+				"stage":         "update_task_call",
+				"file_name":     fileName,
+				"recording_url": ossURL,
+			})
+		}
+	}(mainID)
+}
+
+func (s *taskCallService) saveRecordingRetryFailure(mainID, recordFile, errorCode, errorMsg string, payload map[string]interface{}) {
+	if s.recordingRetryRepo == nil {
+		return
+	}
+	mainID = strings.TrimSpace(mainID)
+	recordFile = strings.TrimSpace(recordFile)
+	if mainID == "" {
+		return
+	}
+
+	var payloadText *string
+	if len(payload) > 0 {
+		if b, err := json.Marshal(payload); err == nil {
+			payloadStr := string(b)
+			payloadText = &payloadStr
 		}
 	}
 
-	return "", fmt.Errorf("get record url retry exhausted: %w", lastErr)
+	now := time.Now()
+	row := &model.RecordingRetryTask{
+		MainID:        mainID,
+		RecordFile:    recordFile,
+		Status:        0,
+		LastErrorCode: strings.TrimSpace(errorCode),
+		LastErrorMsg:  strings.TrimSpace(errorMsg),
+		LastErrorAt:   &now,
+		Payload:       payloadText,
+	}
+
+	if err := s.recordingRetryRepo.CreateOrUpdateFailure(context.Background(), row); err != nil {
+		logger.Errorf(nil, "写入录音失败重试任务失败: mainID=%s err=%v", mainID, err)
+	}
 }
 
-// 新的辅助函数：将 int 时间戳转换为 *time.Time
-func convertTimestampIntToTime(ts int) (*time.Time, error) {
-	if ts == 0 {
-		return nil, nil //nolint:nilnil
-	}
-	var t time.Time
-	// 判断是秒 (10 位) 还是毫秒 (13 位) 或更长
-	//nolint:mnd // 时间戳判断阈值，1e12表示毫秒级时间戳
-	if ts > 1e12 {
-		// 毫秒
-		t = time.Unix(0, int64(ts)*int64(time.Millisecond))
-	} else {
-		// 秒
-		t = time.Unix(int64(ts), 0)
-	}
-	return &t, nil
+// NewTaskCallService 创建任务通话服务
+func NewTaskCallService() TaskCallService {
+	return GetTaskCallService()
 }
-
-func diffTimestampSeconds(endTS, startTS string) int {
-	end, ok := parseTimestampToSeconds(endTS)
-	if !ok {
-		return 0
-	}
-	start, ok := parseTimestampToSeconds(startTS)
-	if !ok {
-		return 0
-	}
-	if end <= start {
-		return 0
-	}
-	return int(end - start)
-}
-
-//nolint:mnd
-func parseTimestampToSeconds(ts string) (int64, bool) {
-	ts = strings.TrimSpace(ts)
-	if ts == "" {
-		return 0, false
-	}
-	v, err := strconv.ParseInt(ts, 10, 64)
-	if err != nil {
-		return 0, false
-	}
-	// 毫秒时间戳归一化为秒
-	if v > 1e12 {
-		v = v / 1000
-	}
-	return v, true
-}
-
-func convertTimestampStringToTimePtr(ts string) *time.Time {
-	v, ok := parseTimestampToSeconds(ts)
-	if !ok || v <= 0 {
-		return nil
-	}
-	t := time.Unix(v, 0)
-	return &t
-}
-
-// sendRobotCardMsg 发送飞书机器人卡片消息
-//func sendRobotCardMsg(ctx context.Context, title, content string) error {
-//	agent := "cli_a33c37ee3438500d" // 飞书机器人 web hook agent
-//	return feishu.SendRobotWebHookCardMarkdown(ctx, agent, title, content)
-//}
 
 // TaskCallJobService 首呼未接通监控定时任务服务
 type TaskCallJobService interface {
@@ -2589,4 +2563,135 @@ func (s *taskCallService) GetRealtimeTranscribeByCno(ctx context.Context, cno st
 		MainID: mainID,
 		List:   items,
 	}, nil
+}
+
+func buildRecordingFileName(taskCall *model.TaskCall, data req.TiCallBackReq) string {
+	phone := UNKNOW
+	if data.CustomerNumber != "" {
+		phone = strings.TrimSpace(data.CustomerNumber)
+	} else if taskCall != nil && strings.TrimSpace(taskCall.CustomerPhone) != "" {
+		phone = strings.TrimSpace(taskCall.CustomerPhone)
+	}
+
+	callTime := time.Now().Format("200601021504")
+	if data.StartTime != 0 {
+		if t, err := convertTimestampIntToTime(data.StartTime); err == nil && t != nil {
+			callTime = t.Format("200601021504")
+		}
+	} else if taskCall != nil && taskCall.CallStartTime != nil {
+		callTime = taskCall.CallStartTime.Format("200601021504")
+	}
+
+	seatName := UNKNOW
+	if taskCall != nil && strings.TrimSpace(taskCall.SeatName) != "" {
+		seatName = strings.TrimSpace(taskCall.SeatName)
+	}
+
+	replacer := strings.NewReplacer("/", "_", "\\", "_", ":", "_", "*", "_", "?", "_", "\"", "_", "<", "_", ">", "_", "|", "_", " ", "_")
+	phone = replacer.Replace(phone)
+	seatName = replacer.Replace(seatName)
+
+	return fmt.Sprintf("%s-%s-%s", phone, callTime, seatName)
+}
+
+func convertTimestampIntToTime(ts int) (*time.Time, error) {
+	if ts == 0 {
+		return nil, nil //nolint:nilnil
+	}
+	var t time.Time
+	if ts > 1e12 {
+		t = time.Unix(0, int64(ts)*int64(time.Millisecond))
+	} else {
+		t = time.Unix(int64(ts), 0)
+	}
+	return &t, nil
+}
+
+func diffTimestampSeconds(endTS, startTS string) int {
+	end, ok := parseTimestampToSeconds(endTS)
+	if !ok {
+		return 0
+	}
+	start, ok := parseTimestampToSeconds(startTS)
+	if !ok {
+		return 0
+	}
+	if end <= start {
+		return 0
+	}
+	return int(end - start)
+}
+
+func parseTimestampToSeconds(ts string) (int64, bool) {
+	ts = strings.TrimSpace(ts)
+	if ts == "" {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(ts, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	if v > 1e12 {
+		v = v / 1000
+	}
+	return v, true
+}
+
+func convertTimestampStringToTimePtr(ts string) *time.Time {
+	v, ok := parseTimestampToSeconds(ts)
+	if !ok || v <= 0 {
+		return nil
+	}
+	t := time.Unix(v, 0)
+	return &t
+}
+
+func getRecordURLWithRetry(mainID string) (string, string, error) {
+	const maxAttempts = 5
+	const maxAttemptsNotReady = 5
+	const retryInterval = 10 * time.Second
+
+	var lastErr error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		recordURL, err := utils.GetRecordFileURLByMainID(context.Background(), mainID)
+		if err == nil {
+			recordURL = strings.TrimSpace(recordURL)
+			if recordURL != "" {
+				return recordURL, "", nil
+			}
+			lastErr = fmt.Errorf("empty record url")
+		} else {
+			lastErr = err
+			if clinkErr, ok := extractClinkAPIError(err); ok {
+				switch clinkErr.Code {
+				case "DownloadRecordFileError":
+					// 该错误表示通话本身没有录音，继续重试没有意义。
+					return "", "GET_RECORD_URL_NO_RECORDING", fmt.Errorf("no recording for mainID=%s: %w", mainID, err)
+				case "DownloadNotExistsError":
+					// 该错误可能是录音还在生成中；限制重试次数，避免长时间无效等待。
+					if attempt >= maxAttemptsNotReady {
+						return "", "GET_RECORD_URL_NOT_READY_TIMEOUT", fmt.Errorf("record not ready after retries for mainID=%s: %w", mainID, err)
+					}
+				}
+			}
+		}
+
+		logger.Infof(nil, "获取录音URL重试中: mainID=%s attempt=%d/%d err=%v", mainID, attempt, maxAttempts, lastErr)
+		if attempt < maxAttempts {
+			time.Sleep(retryInterval)
+		}
+	}
+
+	return "", "GET_RECORD_URL_RETRY_EXHAUSTED", fmt.Errorf("get record url retry exhausted: %w", lastErr)
+}
+
+func extractClinkAPIError(err error) (*clinkcc.APIError, bool) {
+	if err == nil {
+		return nil, false
+	}
+	var apiErr *clinkcc.APIError
+	if errors.As(err, &apiErr) && apiErr != nil {
+		return apiErr, true
+	}
+	return nil, false
 }
