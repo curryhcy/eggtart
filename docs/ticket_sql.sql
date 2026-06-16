@@ -211,8 +211,6 @@ CREATE TABLE IF NOT EXISTS `sys_operation_log` (
 CREATE TABLE IF NOT EXISTS `t_ticket_policyholder_link` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `ticket_id` BIGINT UNSIGNED NOT NULL COMMENT '关联工单ID',
-    `link_type` TINYINT NOT NULL COMMENT '关联类型:1-手机号,2-身份证号',
-    `link_value` VARCHAR(64) NOT NULL COMMENT '关联输入值',
     `policyholder_phone` VARCHAR(32) NOT NULL DEFAULT '' COMMENT '关联解析-投保人手机号(调保单/客户接口)',
     `policyholder_name` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '关联解析-投保人姓名(列表展示)',
     `created_by` BIGINT UNSIGNED DEFAULT 0 COMMENT '创建人ID',
@@ -224,6 +222,11 @@ CREATE TABLE IF NOT EXISTS `t_ticket_policyholder_link` (
     PRIMARY KEY (`id`),
     KEY `idx_ticket_active` (`ticket_id`, `is_deleted`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '工单关联投保人';
+
+-- 存量库升级：删除 link_type、link_value 字段
+-- ALTER TABLE `t_ticket_policyholder_link`
+--     DROP COLUMN `link_type`,
+--     DROP COLUMN `link_value`;
 
 -- =====================================================
 -- 索引设计说明

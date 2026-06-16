@@ -2051,13 +2051,14 @@ func (s *ticketService) Link(ctx context.Context, req dto.LinkTicketReq, operato
 		return errors.New("无权限操作，仅二线客服或系统管理员可关联投保人")
 	}
 
-	linkValue := strings.TrimSpace(req.LinkValue)
-	if linkValue == "" {
-		return errors.New("关联值不能为空")
-	}
-	req.LinkValue = linkValue
 	req.PolicyholderPhone = strings.TrimSpace(req.PolicyholderPhone)
 	req.PolicyholderName = strings.TrimSpace(req.PolicyholderName)
+	if req.PolicyholderPhone == "" {
+		return errors.New("投保人手机号不能为空")
+	}
+	if req.PolicyholderName == "" {
+		return errors.New("投保人姓名不能为空")
+	}
 
 	if _, err := s.ticketRepo.FindByID(ctx, req.TicketID); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

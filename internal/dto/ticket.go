@@ -214,11 +214,9 @@ type TicketFeedbackItem struct {
 }
 
 type LinkTicketReq struct {
-	TicketID          uint64 `json:"ticketId" binding:"required"`           // 主工单ID
-	LinkType          int    `json:"linkType" binding:"required,oneof=1 2"` // 1-手机号 2-身份证号
-	LinkValue         string `json:"linkValue" binding:"required"`          // 关联投保人手机号/身份证号
-	PolicyholderPhone string `json:"policyholderPhone"`
-	PolicyholderName  string `json:"policyholderName"`
+	TicketID          uint64 `json:"ticketId" binding:"required"`        // 主工单ID
+	PolicyholderPhone string `json:"policyholderPhone" binding:"required"` // 投保人手机号
+	PolicyholderName  string `json:"policyholderName" binding:"required"`  // 投保人姓名
 }
 
 type UnlinkTicketReq struct {

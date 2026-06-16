@@ -42,8 +42,6 @@ func (r *ticketPolicyholderLinkRepository) Create(ctx context.Context, req dto.L
 			UpdatedBy: uint(operatorID),
 		},
 		TicketID:          req.TicketID,
-		LinkType:          model.TicketPolicyholderLinkType(req.LinkType),
-		LinkValue:         req.LinkValue,
 		PolicyholderPhone: req.PolicyholderPhone,
 		PolicyholderName:  req.PolicyholderName,
 	}

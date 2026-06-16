@@ -187,7 +187,7 @@ func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQue
 			req.Keyword, req.Keyword, req.Keyword)
 	}
 	if req.IsLinked != nil {
-		linkExistsSQL := `EXISTS (SELECT 1 FROM t_ticket_policyholder_link tpl WHERE tpl.active_ticket_id = t_ticket.id)`
+		linkExistsSQL := `EXISTS (SELECT 1 FROM t_ticket_policyholder_link tpl WHERE tpl.ticket_id = t_ticket.id AND tpl.is_deleted = 0)`
 		switch *req.IsLinked {
 		case 1:
 			db = db.Where(linkExistsSQL)
