@@ -524,12 +524,17 @@ type WorkbenchCallDataPageRequest struct {
 // WorkbenchCallDataItem 通话数据列表项
 type WorkbenchCallDataItem struct {
 	CallTime            string `json:"callTime"`
+	CallStartTime       string `json:"callStartTime"`
+	RingingTime         string `json:"ringingTime"`
+	ConnectTime         string `json:"connectTime"`
+	CallEndTime         string `json:"callEndTime"`
 	CallID              string `json:"callId"`
 	CallType            int    `json:"callType"`
 	CallTypeName        string `json:"callTypeName"`
 	CustomerPhone       string `json:"customerPhone"`
 	TrunkNumber         string `json:"trunkNumber"`
 	AnswerSeat          string `json:"answerSeat"`
+	FirstNickName       string `json:"firstNickName"`
 	Nickname            string `json:"nickname"`
 	CallResult          string `json:"callResult"`
 	ServiceCategory     string `json:"serviceCategory"`

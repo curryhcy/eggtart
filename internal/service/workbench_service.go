@@ -2839,16 +2839,20 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 	summaryDisplayByMainID := make(map[string]summaryDisplay, len(mainIDs))
 	nicknameBySeatID := make(map[string]string, len(calls))
 	userIDSet := make(map[uint]struct{}, len(calls))
-	for _, c := range calls {
-		seatID := strings.TrimSpace(c.SeatId)
-		if seatID == "" {
-			continue
+	addUserIDFromRaw := func(raw string) {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return
 		}
-		uid, parseErr := strconv.ParseUint(seatID, 10, 64)
+		uid, parseErr := strconv.ParseUint(raw, 10, 64)
 		if parseErr != nil || uid == 0 {
-			continue
+			return
 		}
 		userIDSet[uint(uid)] = struct{}{}
+	}
+	for _, c := range calls {
+		addUserIDFromRaw(c.SeatId)
+		addUserIDFromRaw(c.FirstCallCno)
 	}
 	if len(userIDSet) > 0 {
 		userIDs := make([]uint, 0, len(userIDSet))
@@ -2916,7 +2920,28 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 
 		wg.Wait()
 	}
+	resolveNicknameByRawID := func(raw string) string {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return ""
+		}
+		if v := strings.TrimSpace(nicknameBySeatID[raw]); v != "" {
+			return v
+		}
+		uid, parseErr := strconv.ParseUint(raw, 10, 64)
+		if parseErr != nil || uid == 0 {
+			return ""
+		}
+		return strings.TrimSpace(nicknameBySeatID[strconv.FormatUint(uid, 10)])
+	}
 	for _, c := range calls {
+		formatCallTime := func(t *time.Time) string {
+			if t == nil {
+				return "-"
+			}
+			return t.In(time.Local).Format("2006-01-02 15:04:05")
+		}
+
 		serviceCategory := "-"
 		summaryExtendFields := "-"
 		if summary, ok := summaryDisplayByMainID[strings.TrimSpace(c.MainID)]; ok {
@@ -2948,10 +2973,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 			}
 		}
 
-		callTime := "-"
-		if c.CallStartTime != nil {
-			callTime = c.CallStartTime.In(time.Local).Format("2006-01-02 15:04:05")
-		}
+		callStartTime := formatCallTime(c.CallStartTime)
 
 		trunk := strings.TrimSpace(c.TrunkNumber)
 		if trunk == "" {
@@ -2964,18 +2986,27 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 
 		recPlay := strings.TrimSpace(c.RecordingURL)
 		nickname := "-"
-		if v := strings.TrimSpace(nicknameBySeatID[strings.TrimSpace(c.SeatId)]); v != "" {
+		if v := resolveNicknameByRawID(c.SeatId); v != "" {
 			nickname = v
+		}
+		firstNickName := "-"
+		if v := resolveNicknameByRawID(c.FirstCallCno); v != "" {
+			firstNickName = v
 		}
 
 		filtered = append(filtered, dto.WorkbenchCallDataItem{
-			CallTime:            callTime,
+			CallTime:            callStartTime,
+			CallStartTime:       callStartTime,
+			RingingTime:         formatCallTime(c.RingingTime),
+			ConnectTime:         formatCallTime(c.ConnectTime),
+			CallEndTime:         formatCallTime(c.CallEndTime),
 			CallID:              c.CallID,
 			CallType:            c.CallType,
 			CallTypeName:        enum.CallType(c.CallType).String(),
 			CustomerPhone:       c.CustomerPhone,
 			TrunkNumber:         trunk,
 			AnswerSeat:          seat,
+			FirstNickName:       firstNickName,
 			Nickname:            nickname,
 			CallResult:          callResult,
 			ServiceCategory:     serviceCategory,
