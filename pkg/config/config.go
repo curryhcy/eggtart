@@ -20,6 +20,7 @@ type Config struct {
 	ClinkCC              ClinkCCConfig              `mapstructure:"clinkcc"`
 	FaceCheck            FaceCheckConfig            `mapstructure:"facecheck"`
 	TranscribeRawCleanup TranscribeRawCleanupConfig `mapstructure:"transcribe_raw_cleanup"`
+	NegativePRCollector  NegativePRCollectorConfig  `mapstructure:"negative_pr_collector"`
 }
 
 type ServerConfig struct {
@@ -77,6 +78,17 @@ type TranscribeRawCleanupConfig struct {
 	BatchSize       int    `mapstructure:"batch_size"`
 	BatchIntervalMS int    `mapstructure:"batch_interval_ms"`
 	MaxBatches      int    `mapstructure:"max_batches"`
+}
+
+type NegativePRCollectorConfig struct {
+	Enabled                bool     `mapstructure:"enabled"`
+	AppID                  string   `mapstructure:"app_id"`
+	AppSecret              string   `mapstructure:"app_secret"`
+	WikiNodeToken          string   `mapstructure:"wiki_node_token"`
+	BitableTableID         string   `mapstructure:"bitable_table_id"`
+	WatchChatIDs           []string `mapstructure:"watch_chat_ids"`
+	Schedule               string   `mapstructure:"schedule"`
+	InitialLookbackSeconds int      `mapstructure:"initial_lookback_seconds"`
 }
 
 type LogConfig struct {

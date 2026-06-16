@@ -4,6 +4,7 @@ import (
 	"context"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/config"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
 	"log"
@@ -25,6 +26,7 @@ type CronJob struct {
 
 	taskCallJob service.TaskCallJobService
 	clinkSvc    service.ClinkService
+	negativePR  service.NegativePRCollectorService
 }
 
 func NewCronJob() *CronJob {
@@ -43,6 +45,7 @@ func NewCronJob() *CronJob {
 
 		taskCallJob: service.GetTaskCallJobService(),
 		clinkSvc:    service.GetClinkService(),
+		negativePR:  service.GetNegativePRCollectorService(),
 	}
 }
 
@@ -86,6 +89,10 @@ func (j *CronJob) Run() {
 	j.addTask("syncStatClient", "0 */10 * * * *", j.syncStatClient)
 	// 定时重试录音拉取并上传OSS，每10分钟执行一次
 	j.addTask("retryUploadFailedRecordings", "5 */10 * * * *", j.retryUploadFailedRecordings)
+	if cfg := databaseConfig(); cfg != nil && cfg.NegativePRCollector.Enabled {
+		j.addTask("negativePRCollector", service.NegativePRCollectorSchedule(cfg.NegativePRCollector), j.negativePRCollectorTick)
+		go j.negativePRCollectorTick()
+	}
 	//if cfg := databaseConfig(); cfg != nil && cfg.TranscribeRawCleanup.Enabled {
 	//	schedule := cfg.TranscribeRawCleanup.Schedule
 	//	if schedule == "" {
@@ -146,18 +153,31 @@ func (j *CronJob) retryUploadFailedRecordings() {
 	logger.InfofCtxf(ctx, "retryUploadFailedRecordings end")
 }
 
-//func (j *CronJob) cleanupRealtimeTranscribeRaw() {
-//	ctx, cf := context.WithTimeout(j.ctx, 6*time.Hour) //nolint:mnd
-//	defer cf()
+func (j *CronJob) negativePRCollectorTick() {
+	ctx, cf := context.WithTimeout(j.ctx, 10*time.Minute) //nolint:mnd
+	defer cf()
+
+	if j.negativePR == nil {
+		logger.ErrorfCtxf(ctx, "negativePRCollector skipped: service is nil")
+		return
+	}
+
+	logger.InfofCtxf(ctx, "negativePRCollector start")
+	j.negativePR.Tick(ctx)
+	logger.InfofCtxf(ctx, "negativePRCollector end")
+}
+
+//	func (j *CronJob) cleanupRealtimeTranscribeRaw() {
+//		ctx, cf := context.WithTimeout(j.ctx, 6*time.Hour) //nolint:mnd
+//		defer cf()
 //
-//	logger.InfofCtxf(ctx, "cleanupRealtimeTranscribeRaw start")
-//	if err := service.GetTaskCallService().RunRealtimeTranscribeRawCleanup(ctx); err != nil {
-//		logger.ErrorCtx2f(ctx, err, "cleanupRealtimeTranscribeRaw failed")
-//		return
+//		logger.InfofCtxf(ctx, "cleanupRealtimeTranscribeRaw start")
+//		if err := service.GetTaskCallService().RunRealtimeTranscribeRawCleanup(ctx); err != nil {
+//			logger.ErrorCtx2f(ctx, err, "cleanupRealtimeTranscribeRaw failed")
+//			return
+//		}
+//		logger.InfofCtxf(ctx, "cleanupRealtimeTranscribeRaw end")
 //	}
-//	logger.InfofCtxf(ctx, "cleanupRealtimeTranscribeRaw end")
-//}
-//
-//func databaseConfig() *config.Config {
-//	return config.GlobalConfig
-//}
+func databaseConfig() *config.Config {
+	return config.GlobalConfig
+}

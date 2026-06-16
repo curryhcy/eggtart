@@ -54,6 +54,16 @@ transcribe_raw_cleanup:
   batch_interval_ms: 200
   max_batches: 10000
 
+negative_pr_collector:
+  enabled: true
+  app_id: "cli_a9403253b4b8dcc4"
+  app_secret: "REDACTED_LARK_SECRET_1"
+  wiki_node_token: "F7jMwMmPXi6dWwka19EcBtMLnOc"
+  bitable_table_id: "tblmowjQ3DaT7Mv7"
+  watch_chat_ids: ["oc_3c7c369019bf4c029e704e56e59f5dd6"]
+  schedule: "0 * * * * *"
+  initial_lookback_seconds: 3600
+
 # server:
 #   port: 3000
 #   mode: dev # 开发环境使用 dev 模式
