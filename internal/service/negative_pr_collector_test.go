@@ -128,7 +128,7 @@ func TestBuildNegativePRRecord(t *testing.T) {
 	assertRecordValue(t, record, "发文时间", "2026-06-16 16:59:18")
 	assertRecordValue(t, record, "群聊名称", "测试群")
 	assertRecordValue(t, record, "消息时间", msgTime.Format("2006-01-02 15:04:05"))
-	assertRecordValue(t, record, "时间差", "1.50 分钟")
+	assertRecordValue(t, record, "时间差", "00:01:30")
 	assertRecordValue(t, record, "关键词", "星火保、扣款")
 	assertRecordValue(t, record, "message_id", "om_123")
 	assertRecordValue(t, record, "sender_app_id", "cli_123")

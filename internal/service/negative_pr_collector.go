@@ -27,6 +27,8 @@ const (
 	msgTypeInteractive                      = "interactive"
 	alertFieldMatchCount                    = 3
 	millisecondsPerSecond                   = 1000
+	secondsPerMinute                        = 60
+	secondsPerHour                          = 3600
 )
 
 var (
@@ -418,7 +420,7 @@ func parseAlertTime(value string) (time.Time, error) {
 
 func BuildNegativePRRecord(parsed ParsedAlert, msg feishuopen.Message, chatName string) map[string]any {
 	msgTime := messageCreateTime(msg)
-	deltaMin := msgTime.Sub(parsed.PubTime).Minutes()
+	deltaText := formatDurationHMS(msgTime.Sub(parsed.PubTime))
 	return map[string]any{
 		"标题":            parsed.Title,
 		"发文时间":          parsed.PubTime.Format("2006-01-02 15:04:05"),
@@ -429,10 +431,23 @@ func BuildNegativePRRecord(parsed ParsedAlert, msg feishuopen.Message, chatName 
 		"关键词":           strings.Join(parsed.Keywords, "、"),
 		"群聊名称":          chatName,
 		"消息时间":          msgTime.Format("2006-01-02 15:04:05"),
-		"时间差":           fmt.Sprintf("%.2f 分钟", deltaMin),
+		"时间差":           deltaText,
 		"message_id":    msg.MessageID,
 		"sender_app_id": msg.Sender.ID,
 	}
+}
+
+func formatDurationHMS(duration time.Duration) string {
+	sign := ""
+	if duration < 0 {
+		sign = "-"
+		duration = -duration
+	}
+	totalSeconds := int64(duration.Seconds())
+	hours := totalSeconds / secondsPerHour
+	minutes := (totalSeconds % secondsPerHour) / secondsPerMinute
+	seconds := totalSeconds % secondsPerMinute
+	return fmt.Sprintf("%s%02d:%02d:%02d", sign, hours, minutes, seconds)
 }
 
 func messageCreateTime(msg feishuopen.Message) time.Time {
