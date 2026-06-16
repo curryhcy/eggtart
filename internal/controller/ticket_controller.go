@@ -469,6 +469,29 @@ func (c *TicketController) BatchAssign(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// BatchAssignV2 批量分配工单（v2，支持多坐席平均分配）
+func (c *TicketController) BatchAssignV2(ctx *gin.Context) {
+	var req dto.BatchAssignV2TicketReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+
+	operator := ctx.GetString("username")
+	operatorID := uint64(ctx.GetUint("user_id"))
+
+	logCtx := c.buildLogContext(ctx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
+
+	resp, err := c.ticketService.BatchAssignV2(contextWithLog, req, operator, operatorID)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // Transfer 转分配工单
 func (c *TicketController) Transfer(ctx *gin.Context) {
 	var req dto.TransferTicketReq

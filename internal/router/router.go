@@ -206,6 +206,7 @@ func userRoutes(group *gin.RouterGroup, ctrl *controller.UserController) {
 		users.GET("/departments", ctrl.GetDepartmentsForUsers)
 		users.GET("/seatLevel", ctrl.GetMySeatLevel)
 		users.GET("/search", ctrl.Search)
+		users.GET("/searchSeats", ctrl.SearchSeats)
 		users.POST("/export", ctrl.ExportUsers)
 		users.GET("/:id", ctrl.GetUserByID)
 		users.POST("", ctrl.CreateUser)
@@ -401,6 +402,7 @@ func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
 		// 分配管理
 		ticket.POST("/assign", ctrl.Assign)
 		ticket.POST("/batchAssign", ctrl.BatchAssign)
+		ticket.POST("/batchAssignV2", ctrl.BatchAssignV2)
 		ticket.POST("/transfer", ctrl.Transfer)
 		ticket.POST("/eggtartReply", ctrl.EggtartTicketReply)
 	}

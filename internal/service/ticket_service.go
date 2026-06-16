@@ -48,6 +48,7 @@ type TicketService interface {
 	Urge(ctx context.Context, req dto.UrgeTicketReq, operator string, operatorID uint64) error
 	Assign(ctx context.Context, req dto.AssignTicketReq, operator string, operatorID uint64) error
 	BatchAssign(ctx context.Context, req dto.BatchAssignTicketReq, operator string, operatorID uint64) (*dto.BatchAssignTicketResp, error)
+	BatchAssignV2(ctx context.Context, req dto.BatchAssignV2TicketReq, operator string, operatorID uint64) (*dto.BatchAssignTicketResp, error)
 	Transfer(ctx context.Context, req dto.TransferTicketReq, operator string, operatorID uint64) error
 	Link(ctx context.Context, req dto.LinkTicketReq, operatorID uint64) error
 	Unlink(ctx context.Context, req dto.UnlinkTicketReq, operatorID uint64) error
@@ -1953,6 +1954,42 @@ func (s *ticketService) BatchAssign(ctx context.Context, req dto.BatchAssignTick
 		if err := s.Assign(ctx, assignReq, operator, operatorID); err != nil {
 			failCount++
 			logger.Errorf(nil, "批量分配工单失败, ticketId: %d, err: %v", ticketID, err)
+		} else {
+			successCount++
+		}
+	}
+
+	return &dto.BatchAssignTicketResp{
+		SuccessCount: successCount,
+		FailCount:    failCount,
+	}, nil
+}
+
+// BatchAssignV2 批量分配工单（v2，支持多坐席按指定方式分配）
+func (s *ticketService) BatchAssignV2(ctx context.Context, req dto.BatchAssignV2TicketReq, operator string, operatorID uint64) (*dto.BatchAssignTicketResp, error) {
+	s.initRepos()
+
+	if len(req.AssigneeIDs) == 0 {
+		return nil, errors.New("处理人不能为空")
+	}
+	if req.AssignMode != dto.BatchAssignModeEven {
+		return nil, errors.New("不支持的分配方式")
+	}
+
+	successCount := 0
+	failCount := 0
+	assigneeCount := len(req.AssigneeIDs)
+
+	for i, ticketID := range req.TicketIDs {
+		assigneeID := req.AssigneeIDs[i%assigneeCount]
+		assignReq := dto.AssignTicketReq{
+			TicketID:   ticketID,
+			AssigneeID: assigneeID,
+			Remark:     req.Remark,
+		}
+		if err := s.Assign(ctx, assignReq, operator, operatorID); err != nil {
+			failCount++
+			logger.Errorf(nil, "批量分配工单失败(v2), ticketId: %d, assigneeId: %d, err: %v", ticketID, assigneeID, err)
 		} else {
 			successCount++
 		}

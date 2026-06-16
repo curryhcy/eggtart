@@ -298,6 +298,37 @@ func (c *UserController) Search(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// SearchSeats 搜索坐席（姓名、部门筛选，返回未完结工单数）
+// @Summary 搜索坐席
+// @Description 按姓名、部门搜索坐席，返回姓名及当前未完结工单数量；不传 role 默认二线客服(secondLineSeat)
+// @Tags 用户管理
+// @Produce json
+// @Param name query string false "姓名（模糊匹配）"
+// @Param departmentId query int false "部门ID（含子部门）"
+// @Param role query string false "角色编码筛选；all 表示全部；不传默认 secondLineSeat"
+// @Param page query int false "页码，默认1"
+// @Param pageSize query int false "每页数量，默认20"
+// @Success 200 {object} dto.Response{data=dto.PageResp[dto.SeatSearchItem]}
+// @Router /api/v1/users/searchSeats [get]
+func (c *UserController) SearchSeats(ctx *gin.Context) {
+	var req dto.SeatSearchReq
+	if err := ctx.ShouldBindQuery(&req); err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	reqCtx := ctx.Request.Context()
+	resp, err := c.userService.SearchSeats(reqCtx, req)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "搜索坐席失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // BatchImportUsers 批量导入用户
 // @Summary 批量导入用户(Excel)
 // @Tags 用户管理

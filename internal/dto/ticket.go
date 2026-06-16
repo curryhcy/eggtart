@@ -96,7 +96,7 @@ type TicketListReq struct {
 	Keyword            string   `form:"keyword"`            // 综合查询：投保人手机号/投诉电话/投保人姓名
 	PolicyholderPhone  string   `form:"policyholderPhone"`
 	PolicyholderName   string   `form:"policyholderName"`
-	IsLinked           *int     `form:"isLinked"` // 是否已关联投保人：1-是 0-否
+	IsLinked           *int     `form:"isLinked"`     // 是否已关联投保人：1-是 0-否
 	BusinessType       string   `form:"businessType"` // 业务主体
 	Source             int      `form:"source"`       // 工单来源
 	SourceList         []int    `form:"sourceList[]"` // 来源数组，支持多选
@@ -114,30 +114,30 @@ type TicketListResp struct {
 
 // TicketListItem 工单列表项
 type TicketListItem struct {
-	TicketID          uint64 `json:"ticketId"`
-	TicketNo          string `json:"ticketNo"`
-	BusinessType      string `json:"businessType"`
-	Source            int    `json:"source"`
-	SourceName        string `json:"sourceName"`
-	Status            int    `json:"status"`
-	StatusName        string `json:"statusName"`
-	ComplaintTime     string `json:"complaintTime"` // 投诉时间
-	ComplaintPhone    string `json:"complaintPhone"`
-	PolicyholderPhone string `json:"policyholderPhone"`
-	PolicyholderName  string `json:"policyholderName"`
-	IsLinked          bool   `json:"isLinked"`
+	TicketID                uint64 `json:"ticketId"`
+	TicketNo                string `json:"ticketNo"`
+	BusinessType            string `json:"businessType"`
+	Source                  int    `json:"source"`
+	SourceName              string `json:"sourceName"`
+	Status                  int    `json:"status"`
+	StatusName              string `json:"statusName"`
+	ComplaintTime           string `json:"complaintTime"` // 投诉时间
+	ComplaintPhone          string `json:"complaintPhone"`
+	PolicyholderPhone       string `json:"policyholderPhone"`
+	PolicyholderName        string `json:"policyholderName"`
+	IsLinked                bool   `json:"isLinked"`
 	LinkedPolicyholderPhone string `json:"linkedPolicyholderPhone,omitempty"`
 	LinkedPolicyholderName  string `json:"linkedPolicyholderName,omitempty"`
-	Category1         string `json:"category1"`
-	CategoryLabel1    string `json:"categoryLabel1"`
-	Category2         string `json:"category2"`
-	CategoryLabel2    string `json:"categoryLabel2"`
-	AssigneeID        uint64 `json:"assigneeId"`
-	AssigneeName      string `json:"assigneeName"`
-	CreatedBy         string `json:"createdBy"`
-	CreatorName       string `json:"creatorName"`
-	CreatedAt         string `json:"createdAt"`
-	UpdatedAt         string `json:"updatedAt"`
+	Category1               string `json:"category1"`
+	CategoryLabel1          string `json:"categoryLabel1"`
+	Category2               string `json:"category2"`
+	CategoryLabel2          string `json:"categoryLabel2"`
+	AssigneeID              uint64 `json:"assigneeId"`
+	AssigneeName            string `json:"assigneeName"`
+	CreatedBy               string `json:"createdBy"`
+	CreatorName             string `json:"creatorName"`
+	CreatedAt               string `json:"createdAt"`
+	UpdatedAt               string `json:"updatedAt"`
 }
 
 // TicketDetailReq 工单详情请求
@@ -308,6 +308,19 @@ type BatchAssignTicketReq struct {
 	TicketIDs  []uint64 `json:"ticketIds" binding:"required"`
 	AssigneeID uint64   `json:"assigneeId" binding:"required"`
 	Remark     string   `json:"remark"`
+}
+
+// 批量分配方式
+const (
+	BatchAssignModeEven = 1 // 平均分配
+)
+
+// BatchAssignV2TicketReq 批量分配工单请求（v2，支持多坐席与分配方式）
+type BatchAssignV2TicketReq struct {
+	TicketIDs   []uint64 `json:"ticketIds" binding:"required"`
+	AssigneeIDs []uint64 `json:"assigneeIds" binding:"required,min=1"`
+	AssignMode  int      `json:"assignMode" binding:"required,oneof=1"`
+	Remark      string   `json:"remark"`
 }
 
 // BatchAssignTicketResp 批量分配工单响应

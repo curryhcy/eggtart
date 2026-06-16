@@ -308,6 +308,8 @@ func (s *OperationLogService) getTicketDisplayActionName(log *model.OperationLog
 
 func getTicketActionNameFromURL(requestURL string) string {
 	switch {
+	case strings.Contains(requestURL, "/batchAssignV2"):
+		return actionNameBatchAssign
 	case strings.Contains(requestURL, "/batchAssign"):
 		return actionNameBatchAssign
 	case strings.Contains(requestURL, "/activate"):

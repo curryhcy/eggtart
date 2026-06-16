@@ -86,6 +86,8 @@ type UserService interface {
 	FindDepartmentByID(ctx context.Context, departmentID uint) (*model.Department, error)
 	// 搜索用户（用于工单分配下拉）
 	Search(ctx context.Context, req dto.UserSearchReq) (*dto.PageResp[dto.UserSearchItem], error)
+	// 搜索坐席（姓名、部门筛选，返回未完结工单数）
+	SearchSeats(ctx context.Context, req dto.SeatSearchReq) (*dto.PageResp[dto.SeatSearchItem], error)
 	// 批量导入创建用户
 	BatchCreate(ctx context.Context, items []dto.UserBatchImportItem) (*dto.UserBatchImportResponse, error)
 	// 从 Excel 文件批量导入创建用��
@@ -380,6 +382,7 @@ type userService struct {
 	agentProfileRepo dao.AgentProfileRepository
 	roleRepo         dao.RoleRepository
 	departmentRepo   dao.DepartmentRepository
+	ticketRepo       dao.TicketRepository
 	once             sync.Once
 }
 
@@ -404,6 +407,7 @@ func (s *userService) getRepo() dao.UserRepository {
 		s.agentProfileRepo = dao.NewAgentProfileRepository(database.GetDB())
 		s.roleRepo = dao.NewRoleRepository(database.GetDB())
 		s.departmentRepo = dao.NewDepartmentRepository(database.GetDB())
+		s.ticketRepo = dao.NewTicketRepository(database.GetDB())
 	})
 	return s.repo
 }
@@ -1433,6 +1437,102 @@ func (s *userService) Search(ctx context.Context, req dto.UserSearchReq) (*dto.P
 		Total:    total,
 		Page:     req.Page,
 		PageSize: req.PageSize,
+	}, nil
+}
+
+// SearchSeats 搜索坐席，支持按姓名、部门、角色筛选，返回未完结工单数
+func (s *userService) SearchSeats(ctx context.Context, req dto.SeatSearchReq) (*dto.PageResp[dto.SeatSearchItem], error) {
+	s.getRepo()
+
+	role := strings.TrimSpace(req.Role)
+	var (
+		users []model.User
+		err   error
+	)
+	switch {
+	case role == "":
+		users, err = s.roleRepo.FindUsersByRoleCode(ctx, "secondLineSeat")
+	case strings.EqualFold(role, "all"):
+		users, err = s.getRepo().FindAll(ctx)
+	default:
+		users, err = s.roleRepo.FindUsersByRoleCode(ctx, role)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	var departmentIDs []uint
+	if req.DepartmentID > 0 {
+		departmentIDs, err = s.collectDepartmentIDs(ctx, req.DepartmentID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	deptSet := make(map[uint]struct{}, len(departmentIDs))
+	for _, id := range departmentIDs {
+		deptSet[id] = struct{}{}
+	}
+
+	name := strings.TrimSpace(req.Name)
+	filtered := make([]model.User, 0, len(users))
+	for _, user := range users {
+		if name != "" && !strings.Contains(user.Nickname, name) {
+			continue
+		}
+		if len(deptSet) > 0 {
+			if _, ok := deptSet[user.DepartmentID]; !ok {
+				continue
+			}
+		}
+		filtered = append(filtered, user)
+	}
+
+	page := req.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := req.PageSize
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	if pageSize > dto.PageSizeMax {
+		pageSize = dto.PageSizeMax
+	}
+
+	total := int64(len(filtered))
+	start := (page - 1) * pageSize
+	if start > len(filtered) {
+		start = len(filtered)
+	}
+	end := start + pageSize
+	if end > len(filtered) {
+		end = len(filtered)
+	}
+	pageUsers := filtered[start:end]
+
+	assigneeIDs := make([]uint64, 0, len(pageUsers))
+	for _, user := range pageUsers {
+		assigneeIDs = append(assigneeIDs, uint64(user.ID))
+	}
+	countMap, err := s.ticketRepo.CountUnfinishedByAssignees(ctx, assigneeIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]dto.SeatSearchItem, 0, len(pageUsers))
+	for _, user := range pageUsers {
+		items = append(items, dto.SeatSearchItem{
+			ID:                    user.ID,
+			Nickname:              user.Nickname,
+			UnfinishedTicketCount: countMap[uint64(user.ID)],
+		})
+	}
+
+	return &dto.PageResp[dto.SeatSearchItem]{
+		List:     items,
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
 	}, nil
 }
 

@@ -27,6 +27,7 @@ type TicketRepository interface {
 	Activate(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
 	Close(ctx context.Context, ticket *model.Ticket, reason string, satisfaction int, updatedBy uint) error
 	CountPendingByAssignee(ctx context.Context, assigneeID uint64) (int64, error)
+	CountUnfinishedByAssignees(ctx context.Context, assigneeIDs []uint64) (map[uint64]int64, error)
 	ListPendingAssign(ctx context.Context) ([]*model.Ticket, error)
 }
 
@@ -345,6 +346,34 @@ func (r *ticketRepository) CountPendingByAssignee(ctx context.Context, assigneeI
 		Where("status IN ?", []model.TicketStatus{model.TicketStatusPending, model.TicketStatusProcessing}).
 		Count(&count).Error
 	return count, err
+}
+
+// CountUnfinishedByAssignees 批量统计处理人未完结工单数量（status != 已关闭）
+func (r *ticketRepository) CountUnfinishedByAssignees(ctx context.Context, assigneeIDs []uint64) (map[uint64]int64, error) {
+	result := make(map[uint64]int64, len(assigneeIDs))
+	if len(assigneeIDs) == 0 {
+		return result, nil
+	}
+
+	type countRow struct {
+		AssigneeID uint64 `gorm:"column:assignee_id"`
+		Count      int64  `gorm:"column:count"`
+	}
+	var rows []countRow
+	err := r.db.WithContext(ctx).
+		Model(&model.Ticket{}).
+		Select("assignee_id, COUNT(*) AS count").
+		Where("assignee_id IN ?", assigneeIDs).
+		Where("status != ?", model.TicketStatusClosed).
+		Group("assignee_id").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		result[row.AssigneeID] = row.Count
+	}
+	return result, nil
 }
 
 // ListPendingAssign 查询待分配工单列表

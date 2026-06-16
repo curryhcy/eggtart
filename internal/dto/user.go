@@ -193,6 +193,21 @@ type UserSearchItem struct {
 	Phone    string `json:"phone"`
 }
 
+// SeatSearchReq 搜索坐席请求
+type SeatSearchReq struct {
+	PageReq
+	Name         string `form:"name"`         // 姓名（模糊匹配昵称）
+	DepartmentID uint   `form:"departmentId"` // 部门ID（含子部门）
+	Role         string `form:"role"`         // 不传默认二线客服，all=全部，其他值按角色编码筛选
+}
+
+// SeatSearchItem 搜索坐席响应项
+type SeatSearchItem struct {
+	ID                    uint   `json:"id"`
+	Nickname              string `json:"nickname"`              // 姓名
+	UnfinishedTicketCount int64  `json:"unfinishedTicketCount"` // 未完结工单数
+}
+
 // UserBatchImportItem 批量导入单行数据
 type UserBatchImportItem struct {
 	RowNum        int    // 行号
