@@ -381,8 +381,8 @@ func (s *taskCallService) createTransferPhoneRiskTagByMainID(mainID string) erro
 }
 
 func (s *taskCallService) isIncomingTrunkNumber(reqBody milkteaapi.MarkUserRiskTagRequest) (bool, error) {
-	customerNumber := strings.TrimSpace(reqBody.CustomerNumber)
-	if customerNumber == "" {
+	numberTrunk := strings.TrimSpace(reqBody.NumberTrunk)
+	if numberTrunk == "" {
 		return false, nil
 	}
 
@@ -398,7 +398,7 @@ func (s *taskCallService) isIncomingTrunkNumber(reqBody milkteaapi.MarkUserRiskT
 	}
 
 	for _, trunkNumber := range list {
-		if strings.TrimSpace(trunkNumber) == customerNumber {
+		if strings.TrimSpace(trunkNumber) == numberTrunk {
 			return true, nil
 		}
 	}
