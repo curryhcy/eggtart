@@ -50,6 +50,7 @@ func SetupRouter() *gin.Engine {
 	commonCtrl := controller.NewCommonController()
 	internalMessageCtrl := controller.NewInternalMessageController()
 	customerServiceRuleCtrl := controller.NewCustomerServiceRuleController()
+	publicOpinionArticleCtrl := controller.NewPublicOpinionArticleController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -68,6 +69,7 @@ func SetupRouter() *gin.Engine {
 		public.POST("/tiRealtimeTranscribeCallBack", tiTaskCtrl.TiRealtimeTranscribeCallBack)
 		public.POST("/llm_analysis", tiTaskCtrl.LLMAnalysis)
 		public.POST("/internalMessage/notifyByMainId", internalMessageCtrl.OpenNotifyByMainID)
+		public.POST("/publicOpinion/article/receive", publicOpinionArticleCtrl.Receive)
 		public.POST("/tiChildCallBack", tiTaskCtrl.TiChildCallBack)
 		//来电推送回调
 		public.POST("/inComingCallBack", tiTaskCtrl.InComingCallBack)
