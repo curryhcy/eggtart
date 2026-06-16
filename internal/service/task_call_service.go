@@ -577,7 +577,6 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 			break
 		}
 
-		logger.Infof(nil, "异步新增呼损记录-获取话单详情重试: main_id=%s attempt=%d/%d err=%v detail_nil=%t", tiCall.MainUniqueId, attempt, maxRetry, err, cdrDetail == nil)
 		if attempt < maxRetry {
 			time.Sleep(retryInterval)
 		}
@@ -2676,7 +2675,6 @@ func getRecordURLWithRetry(mainID string) (string, string, error) {
 			}
 		}
 
-		logger.Infof(nil, "获取录音URL重试中: mainID=%s attempt=%d/%d err=%v", mainID, attempt, maxAttempts, lastErr)
 		if attempt < maxAttempts {
 			time.Sleep(retryInterval)
 		}
