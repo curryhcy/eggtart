@@ -1991,7 +1991,7 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 		updateData["queue_number"] = data.Queue
 	}
 
-	// 呼叫类型转换（Ti 挂机回调中的 callType 为字符串）
+	// 呼叫类型转换（Ti 的 callType 为 int）
 	switch data.CallType {
 	case "4":
 		updateData["call_type"] = 2 // 外呼 -> 2
@@ -2002,57 +2002,57 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	// 根据呼叫类型设置主叫和被叫号码
 	switch data.CallType {
 	case "1": // 呼入
-		if data.CustomerNumber != "" {
-			updateData["caller_phone"] = data.CustomerNumber
-		}
-		if data.Hotline != "" {
-			updateData["callee_phone"] = data.Hotline
-		}
+		updateData["caller_phone"] = data.CustomerNumber
+		updateData["callee_phone"] = data.NumberTrunk
+		updateData["caller_display_number"] = data.CustomerNumber //坐席侧外显号码
+		updateData["callee_display_number"] = data.Hotline        //客户侧外显号码
 	case "4": // 外呼
-		if data.Hotline != "" {
-			updateData["caller_phone"] = data.Hotline
-		} else if data.Clid != "" {
-			updateData["caller_phone"] = data.Clid
-		}
-		if data.CustomerNumber != "" {
-			updateData["callee_phone"] = data.CustomerNumber
-		}
+		updateData["caller_phone"] = data.Clid
+		updateData["callee_phone"] = data.CustomerNumber
+		updateData["caller_display_number"] = data.Clid           //坐席侧外显号码
+		updateData["callee_display_number"] = data.CustCalleeClid //客户侧外显号码
 	}
 
-	if data.Cno != "" {
-		updateData["seat_code"] = data.Cno
-	}
-
-	// 通话时间处理（挂机回调时间字段为字符串时间戳）
-	if startTime := convertTimestampStringToTimePtr(data.StartTime); startTime != nil {
-		updateData["call_start_time"] = startTime
-	}
-	if answerTime := convertTimestampStringToTimePtr(data.AnswerTime); answerTime != nil {
-		updateData["connect_time"] = answerTime
-	}
-	if bridgeTime := convertTimestampStringToTimePtr(data.BridgeTime); bridgeTime != nil {
-		updateData["ringing_time"] = bridgeTime
-	}
-	if endTime := convertTimestampStringToTimePtr(data.EndTime); endTime != nil {
-		updateData["call_end_time"] = endTime
-	}
-
-	if data.RecordFile1 != "" {
-		if seconds := diffTimestampSeconds(data.EndTime, data.StartTime); seconds > 0 {
-			updateData["duration_seconds"] = seconds
+	// 通话状态转换
+	if data.Status != 0 {
+		callStatus := mapCdrStatusToCallStatus(data.Status)
+		if callStatus == 0 {
+			callStatus = 1 // 未识别状态默认按未接通处理
 		}
-		if seconds := diffTimestampSeconds(data.EndTime, data.AnswerTime); seconds > 0 {
-			updateData["connect_duration"] = seconds
+		updateData["call_status"] = callStatus
+
+		// 计算队列到结果节点的秒数：
+		// - 已接通：bridgeTime - joinQueueTime
+		// - 未接通：endTime - joinQueueTime
+		var waitSeconds int
+
+		if callStatus == 2 {
+			waitSeconds = diffTimestampSeconds(data.BridgeTime, data.JoinQueueTime)
+		} else {
+			waitSeconds = diffTimestampSeconds(data.EndTime, data.JoinQueueTime)
+		}
+		if waitSeconds > 0 {
+			updateData["wait_queue_duration"] = waitSeconds
 		}
 	}
-	// 挂机回调结构中未提供 onHookSource，按现有字段不更新 hangup_by。
 
-	// 企业ID (int -> string)
-	//if data.EnterpriseId != 0 {
-	//	updateData["company_code"] = strconv.Itoa(data.EnterpriseId)
-	//}
+	// 号码类型转换
+	if data.CustomerNumberType != "" {
+		numberType := 1 // 默认手机号
+		switch data.CustomerNumberType {
+		case "2":
+			numberType = 1 // 手机号
+		case "3":
+			numberType = 2 // 固话
+		}
+		updateData["display_number_type"] = numberType
+	}
 
-	// 如果没有要更新的数据，直接返回（只有 updated_at 不作为需要更新）
+	// 企业ID
+	if data.EnterpriseId != "" {
+		updateData["company_code"] = data.EnterpriseId
+	}
+
 	if len(updateData) == 1 {
 		if _, ok := updateData["updated_at"]; ok {
 			return nil
