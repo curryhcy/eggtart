@@ -1356,9 +1356,19 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 	tagCode := ""
 	if subType == lawEnforcementSubType {
 		tagCode = subType
-	} else if category == haloMentionCategory || (category == complaintThreatCategory && subType != extremeBehaviorSubType) || category == payMentSubType {
+	} else if category == haloMentionCategory {
 		tagCode = category
+	} else if (category == complaintThreatCategory && subType != extremeBehaviorSubType) || category == payMentSubType {
+		hasBoth, err := s.repo.HasComplaintThreatAndPaymentCategoryByMainID(context.Background(), mainID, complaintThreatCategory, payMentSubType, extremeBehaviorSubType)
+		if err != nil {
+			logger.Errorf(nil, "LLM 投诉威胁标签推送跳过: main_id=%s 查询分类失败 err=%v", mainID, err)
+			return
+		}
+		if hasBoth {
+			tagCode = category
+		}
 	}
+
 	if tagCode == "" {
 		return
 	}

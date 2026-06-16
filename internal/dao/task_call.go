@@ -11,6 +11,8 @@ import (
 	"gorm.io/gorm"
 )
 
+const requiredRiskTagCategoryCount = 2
+
 type TaskCallLossCdrDetailsQuery struct {
 	CustomerNumber string
 	MainUniqueID   string
@@ -46,6 +48,7 @@ type TaskCallRepository interface {
 	CreateLLMAnalysisResult(ctx context.Context, data model.LLMAnalysisResult) error
 	CreateLLMAnalysisHitResult(ctx context.Context, data model.LLMAnalysisHitResult) error
 	CountLLMAnalysisResultsByMainID(ctx context.Context, mainID string) (int64, error)
+	HasComplaintThreatAndPaymentCategoryByMainID(ctx context.Context, mainID, complaintCategory, paymentCategory, excludedSubType string) (bool, error)
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCall, error)
@@ -213,6 +216,30 @@ func (t *taskCallRepository) CountLLMAnalysisResultsByMainID(ctx context.Context
 		return 0, err
 	}
 	return count, nil
+}
+
+// HasComplaintThreatAndPaymentCategoryByMainID 校验 main_id 下是否同时存在投诉威胁(排除指定 sub_type)和支付通道两类记录。
+func (t *taskCallRepository) HasComplaintThreatAndPaymentCategoryByMainID(ctx context.Context, mainID, complaintCategory, paymentCategory, excludedSubType string) (bool, error) {
+	mainID = strings.TrimSpace(mainID)
+	complaintCategory = strings.TrimSpace(complaintCategory)
+	paymentCategory = strings.TrimSpace(paymentCategory)
+	excludedSubType = strings.TrimSpace(excludedSubType)
+	if mainID == "" || complaintCategory == "" || paymentCategory == "" {
+		return false, nil
+	}
+
+	var categoryCount int64
+	err := t.db.WithContext(ctx).
+		Model(&model.LLMAnalysisResult{}).
+		Where("main_unique_id = ?", mainID).
+		Where("(category = ? AND (sub_type IS NULL OR sub_type = '' OR sub_type <> ?)) OR category = ?", complaintCategory, excludedSubType, paymentCategory).
+		Distinct("category").
+		Count(&categoryCount).Error
+	if err != nil {
+		return false, err
+	}
+
+	return categoryCount >= requiredRiskTagCategoryCount, nil
 }
 
 func (t *taskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error) {
