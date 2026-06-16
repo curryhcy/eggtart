@@ -1955,7 +1955,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 	}
 
 	if err := s.repo.CreateTaskCall(ctx.Request.Context(), taskCall); err != nil {
-		logger.Errorf(ctx, "创建任务通话记录task_call失败: MainUniqueId=%s, CustomerPhone=%s, 错误=%v", data.MainUniqueId, data.CustomerNumber, err)
+		//logger.Errorf(ctx, "创建任务通话记录task_call失败: MainUniqueId=%s, CustomerPhone=%s, 错误=%v", data.MainUniqueId, data.CustomerNumber, err)
 		return
 	}
 
@@ -2381,12 +2381,14 @@ func NewTaskCallService() TaskCallService {
 // TaskCallJobService 首呼未接通监控定时任务服务
 type TaskCallJobService interface {
 	CheckUnansweredCalls(ctx context.Context)
+	RetryUploadFailedRecordings(ctx context.Context)
 }
 
 // taskCallJobService 首呼未接通监控定时任务服务实现
 type taskCallJobService struct {
-	repo dao.TaskCallRepository
-	once sync.Once
+	repo               dao.TaskCallRepository
+	recordingRetryRepo dao.RecordingRetryTaskRepository
+	once               sync.Once
 }
 
 var (
@@ -2405,6 +2407,7 @@ func GetTaskCallJobService() TaskCallJobService {
 func (s *taskCallJobService) initRepo() {
 	s.once.Do(func() {
 		s.repo = dao.NewTaskCallRepository(database.GetDB())
+		s.recordingRetryRepo = dao.NewRecordingRetryTaskRepository(database.GetDB())
 	})
 }
 
@@ -2427,6 +2430,158 @@ func (s *taskCallJobService) CheckUnansweredCalls(ctx context.Context) {
 
 	if count >= callLostAlertMinCount {
 		s.sendAlert(ctx, count)
+	}
+}
+
+func (s *taskCallJobService) RetryUploadFailedRecordings(ctx context.Context) {
+	s.initRepo()
+	if s.recordingRetryRepo == nil {
+		logger.ErrorfCtxf(ctx, "RetryUploadFailedRecordings skipped: recordingRetryRepo is nil")
+		return
+	}
+
+	now := time.Now()
+	hourStart := time.Date(now.Year(), now.Month(), now.Day(), now.Hour(), 0, 0, 0, now.Location())
+
+	const batchSize = 200
+	rows, err := s.recordingRetryRepo.ListByStatusAndCreatedAtRange(ctx, 0, hourStart, now, batchSize)
+	if err != nil {
+		logger.ErrorCtx2f(ctx, err, "查询录音重试任务失败")
+		return
+	}
+	if len(rows) == 0 {
+		logger.InfofCtxf(ctx, "当前小时无待重试录音任务")
+		return
+	}
+
+	logger.InfofCtxf(ctx, "开始重试录音上传任务, hourStart=%s now=%s count=%d", hourStart.Format("2006-01-02 15:04:05"), now.Format("2006-01-02 15:04:05"), len(rows))
+	for i := range rows {
+		s.retryUploadSingleRecordingTask(ctx, rows[i])
+	}
+	logger.InfofCtxf(ctx, "重试录音上传任务完成, count=%d", len(rows))
+}
+
+func (s *taskCallJobService) retryUploadSingleRecordingTask(ctx context.Context, row model.RecordingRetryTask) {
+	mainID := strings.TrimSpace(row.MainID)
+	if mainID == "" {
+		return
+	}
+
+	taskCall, exists, err := s.repo.FindTaskCallByMainUniqueId(ctx, mainID)
+	if err != nil {
+		s.saveRetryFailure(mainID, row.RecordFile, "FIND_TASK_CALL_FAILED", err.Error(), map[string]interface{}{"stage": "find_task_call"})
+		logger.ErrorCtx2f(ctx, err, "重试录音任务查询通话记录失败, mainID=%s", mainID)
+		return
+	}
+
+	fileName := strings.TrimSpace(row.RecordFile)
+	if fileName == "" {
+		var data req.TiCallBackReq
+		data.MainUniqueId = mainID
+		if exists {
+			fileName = buildRecordingFileName(taskCall, data)
+		} else {
+			fileName = mainID + ".mp3"
+		}
+	}
+
+	recordURL, errCode, err := getRecordURLWithRetry(mainID)
+	if err != nil {
+		s.saveRetryFailure(mainID, row.RecordFile, errCode, err.Error(), map[string]interface{}{"stage": "get_record_url", "file_name": fileName})
+		logger.ErrorCtx2f(ctx, err, "重试录音任务获取录音URL失败, mainID=%s", mainID)
+		return
+	}
+
+	resp, err := http.Get(recordURL)
+	if err != nil {
+		s.saveRetryFailure(mainID, row.RecordFile, "DOWNLOAD_RECORD_FAILED", err.Error(), map[string]interface{}{"stage": "download_record", "record_url": recordURL, "file_name": fileName})
+		logger.ErrorCtx2f(ctx, err, "重试录音任务下载录音失败, mainID=%s", mainID)
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		errMsg := fmt.Sprintf("unexpected status code: %d", resp.StatusCode)
+		s.saveRetryFailure(mainID, row.RecordFile, "DOWNLOAD_RECORD_STATUS_INVALID", errMsg, map[string]interface{}{"stage": "download_record", "record_url": recordURL, "status_code": resp.StatusCode, "file_name": fileName})
+		logger.ErrorfCtxf(ctx, "重试录音任务下载录音状态异常, mainID=%s status=%d", mainID, resp.StatusCode)
+		return
+	}
+
+	dataBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		s.saveRetryFailure(mainID, row.RecordFile, "READ_RECORD_BYTES_FAILED", err.Error(), map[string]interface{}{"stage": "read_record_bytes", "record_url": recordURL, "file_name": fileName})
+		logger.ErrorCtx2f(ctx, err, "重试录音任务读取录音内容失败, mainID=%s", mainID)
+		return
+	}
+
+	ossClient := oss.GetClient()
+	if ossClient == nil {
+		s.saveRetryFailure(mainID, row.RecordFile, "OSS_CLIENT_NOT_INITIALIZED", "oss client is nil", map[string]interface{}{"stage": "upload_oss", "file_name": fileName})
+		logger.ErrorfCtxf(ctx, "重试录音任务上传失败: oss client is nil, mainID=%s", mainID)
+		return
+	}
+
+	var mainIDUint uint64
+	if id, parseErr := strconv.ParseUint(mainID, 10, 64); parseErr == nil {
+		mainIDUint = id
+	}
+	ossURL, _, err := ossClient.UploadRecordingFromBytes(dataBytes, UNKNOW, fileName, mainIDUint)
+	if err != nil {
+		s.saveRetryFailure(mainID, row.RecordFile, "UPLOAD_OSS_FAILED", err.Error(), map[string]interface{}{"stage": "upload_oss", "file_name": fileName})
+		logger.ErrorCtx2f(ctx, err, "重试录音任务上传OSS失败, mainID=%s", mainID)
+		return
+	}
+
+	rowsAffected, updateErr := s.repo.UpdateTaskCall(ctx, mainID, map[string]interface{}{"recording_url": ossURL, "has_oss_storage": 1})
+	if updateErr != nil {
+		s.saveRetryFailure(mainID, row.RecordFile, "UPDATE_TASK_CALL_FAILED", updateErr.Error(), map[string]interface{}{"stage": "update_task_call", "recording_url": ossURL, "rows_affected": rowsAffected, "file_name": fileName})
+		logger.ErrorCtx2f(ctx, updateErr, "重试录音任务回填t_task_call失败, mainID=%s", mainID)
+		return
+	}
+	if rowsAffected == 0 {
+		errMsg := "update task call affected 0 rows"
+		s.saveRetryFailure(mainID, row.RecordFile, "UPDATE_TASK_CALL_NO_ROWS", errMsg, map[string]interface{}{"stage": "update_task_call", "recording_url": ossURL, "file_name": fileName})
+		logger.ErrorfCtxf(ctx, "重试录音任务回填t_task_call未命中, mainID=%s", mainID)
+		return
+	}
+
+	if _, err = s.recordingRetryRepo.UpdateStatusByMainID(ctx, mainID, 2); err != nil {
+		logger.ErrorCtx2f(ctx, err, "更新录音重试任务状态失败, mainID=%s", mainID)
+		return
+	}
+	logger.InfofCtxf(ctx, "重试录音任务成功, mainID=%s recordingURL=%s", mainID, ossURL)
+}
+
+func (s *taskCallJobService) saveRetryFailure(mainID, recordFile, errorCode, errorMsg string, payload map[string]interface{}) {
+	if s.recordingRetryRepo == nil {
+		return
+	}
+	mainID = strings.TrimSpace(mainID)
+	recordFile = strings.TrimSpace(recordFile)
+	if mainID == "" {
+		return
+	}
+
+	var payloadText *string
+	if len(payload) > 0 {
+		if b, err := json.Marshal(payload); err == nil {
+			payloadStr := string(b)
+			payloadText = &payloadStr
+		}
+	}
+
+	now := time.Now()
+	row := &model.RecordingRetryTask{
+		MainID:        mainID,
+		RecordFile:    recordFile,
+		Status:        3,
+		LastErrorCode: strings.TrimSpace(errorCode),
+		LastErrorMsg:  strings.TrimSpace(errorMsg),
+		LastErrorAt:   &now,
+		Payload:       payloadText,
+	}
+
+	if err := s.recordingRetryRepo.CreateOrUpdateFailure(context.Background(), row); err != nil {
+		logger.Errorf(nil, "重试录音任务写入失败信息失败: mainID=%s err=%v", mainID, err)
 	}
 }
 
@@ -2646,8 +2801,8 @@ func convertTimestampStringToTimePtr(ts string) *time.Time {
 }
 
 func getRecordURLWithRetry(mainID string) (string, string, error) {
-	const maxAttempts = 5
-	const maxAttemptsNotReady = 5
+	const maxAttempts = 2
+	const maxAttemptsNotReady = 2
 	const retryInterval = 10 * time.Second
 
 	var lastErr error

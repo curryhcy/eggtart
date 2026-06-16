@@ -84,6 +84,8 @@ func (j *CronJob) Run() {
 	j.addTask("taskCallLossAlert", "17 */10 * * * *", j.taskCallLossAlert)
 	// 定时同步座席统计，每10分钟执行一次
 	j.addTask("syncStatClient", "0 */10 * * * *", j.syncStatClient)
+	// 定时重试录音拉取并上传OSS，每10分钟执行一次
+	j.addTask("retryUploadFailedRecordings", "5 */10 * * * *", j.retryUploadFailedRecordings)
 	//if cfg := databaseConfig(); cfg != nil && cfg.TranscribeRawCleanup.Enabled {
 	//	schedule := cfg.TranscribeRawCleanup.Schedule
 	//	if schedule == "" {
@@ -128,6 +130,20 @@ func (j *CronJob) syncStatClient() {
 		return
 	}
 	logger.InfofCtxf(ctx, "syncStatClient end, count=%d", len(resp.StatClient))
+}
+
+func (j *CronJob) retryUploadFailedRecordings() {
+	ctx, cf := context.WithTimeout(j.ctx, 9*time.Minute) //nolint:mnd
+	defer cf()
+
+	if j.taskCallJob == nil {
+		logger.ErrorfCtxf(ctx, "retryUploadFailedRecordings skipped: taskCallJob is nil")
+		return
+	}
+
+	logger.InfofCtxf(ctx, "retryUploadFailedRecordings start")
+	j.taskCallJob.RetryUploadFailedRecordings(ctx)
+	logger.InfofCtxf(ctx, "retryUploadFailedRecordings end")
 }
 
 //func (j *CronJob) cleanupRealtimeTranscribeRaw() {
