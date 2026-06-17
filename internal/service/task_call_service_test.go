@@ -87,6 +87,21 @@ func (m *MockTaskCallRepository) FindLatestTiCallRecordByMainUniqueID(ctx contex
 	return args.Get(0).(*model.TiCallRecord), args.Bool(1), args.Error(2)
 }
 
+func (m *MockTaskCallRepository) CountTaskCallTransfer(ctx context.Context, mainID, fromCno, toCno string, eventTime time.Time) (int64, error) {
+	args := m.Called(ctx, mainID, fromCno, toCno, eventTime)
+	return args.Get(0).(int64), args.Error(1)
+}
+
+func (m *MockTaskCallRepository) GetMaxTaskCallTransferRound(ctx context.Context, mainID string) (int, error) {
+	args := m.Called(ctx, mainID)
+	return args.Int(0), args.Error(1)
+}
+
+func (m *MockTaskCallRepository) CreateTaskCallTransfer(ctx context.Context, data model.TaskCallTransfer) error {
+	args := m.Called(ctx, data)
+	return args.Error(0)
+}
+
 func (m *MockTaskCallRepository) FindTaskCallByMainUniqueId(ctx context.Context, callId string) (*model.TaskCall, bool, error) {
 	args := m.Called(ctx, callId)
 	if args.Get(0) == nil {

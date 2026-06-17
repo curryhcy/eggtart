@@ -32,6 +32,9 @@ type TaskCallLossCdrDetailsQuery struct {
 type TaskCallRepository interface {
 	AddTaskRecordCall(ctx context.Context, data model.TiCallRecord) error
 	FindLatestTiCallRecordByMainUniqueID(ctx context.Context, mainUniqueID string) (*model.TiCallRecord, bool, error)
+	CountTaskCallTransfer(ctx context.Context, mainID, fromCno, toCno string, eventTime time.Time) (int64, error)
+	GetMaxTaskCallTransferRound(ctx context.Context, mainID string) (int, error)
+	CreateTaskCallTransfer(ctx context.Context, data model.TaskCallTransfer) error
 	FindTaskCallByMainUniqueId(ctx context.Context, callId string) (*model.TaskCall, bool, error)
 	CreateTaskCall(ctx context.Context, data model.TaskCall) error
 	CreateTaskCallLossCdrDetail(ctx context.Context, data model.TaskCallLossCdrDetail) error
@@ -82,6 +85,29 @@ func NewTaskCallRepository(db *gorm.DB) TaskCallRepository {
 }
 
 func (t *taskCallRepository) AddTaskRecordCall(ctx context.Context, data model.TiCallRecord) error {
+	return t.db.WithContext(ctx).Create(&data).Error
+}
+
+func (t *taskCallRepository) CountTaskCallTransfer(ctx context.Context, mainID, fromCno, toCno string, eventTime time.Time) (int64, error) {
+	var count int64
+	err := t.db.WithContext(ctx).
+		Model(&model.TaskCallTransfer{}).
+		Where("main_id = ? AND from_cno = ? AND to_cno = ? AND event_time = ?", mainID, fromCno, toCno, eventTime).
+		Count(&count).Error
+	return count, err
+}
+
+func (t *taskCallRepository) GetMaxTaskCallTransferRound(ctx context.Context, mainID string) (int, error) {
+	var maxRound int
+	err := t.db.WithContext(ctx).
+		Model(&model.TaskCallTransfer{}).
+		Select("COALESCE(MAX(transfer_round), 0)").
+		Where("main_id = ?", mainID).
+		Scan(&maxRound).Error
+	return maxRound, err
+}
+
+func (t *taskCallRepository) CreateTaskCallTransfer(ctx context.Context, data model.TaskCallTransfer) error {
 	return t.db.WithContext(ctx).Create(&data).Error
 }
 

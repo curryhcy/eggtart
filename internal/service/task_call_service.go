@@ -1340,7 +1340,14 @@ func (s *taskCallService) publishLLMAnalysisToSeat(ctx context.Context, data req
 
 	count := GetNotificationStreamHub().PublishToUser(userID, "llm_analysis", payload)
 	logger.Infof(nil, "LLM 分析流式推送完成: main_id=%s user_id=%d connections=%d", mainID, userID, count)
-	go s.asyncCreateComplaintThreatRiskTag(data, taskCall, userID)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				logger.Errorf(nil, "LLM 投诉威胁标签异步任务 panic: main_id=%s user_id=%d panic=%v", mainID, userID, r)
+			}
+		}()
+		s.asyncCreateComplaintThreatRiskTag(data, taskCall, userID)
+	}()
 
 }
 
@@ -1870,6 +1877,8 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 	transferTargetCno := ""
 	if strings.TrimSpace(data.Action) == tiActionRingingTransfer {
 		transferTargetCno = strings.TrimSpace(data.Cno)
+		// 异步存储关联关系
+		s.tryAsyncSaveTaskCallTransfer(data)
 	}
 
 	exists, err := s.checkTaskCallExists(ctx.Request.Context(), data.MainUniqueId)
@@ -2021,6 +2030,94 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 	}
 
 	logger.Infof(ctx, "创建任务通话记录task_call成功: MainUniqueId=%s, CustomerPhone=%s", data.MainUniqueId, data.CustomerNumber)
+}
+
+// 2) 新增方法（建议放在 handleTaskCallCreation 下方）
+
+func (s *taskCallService) tryAsyncSaveTaskCallTransfer(data model.TiCallRecord) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				logger.Errorf(nil, "异步保存转接关联panic: main_id=%s panic=%v", strings.TrimSpace(data.MainUniqueId), r)
+			}
+		}()
+		s.saveTaskCallTransfer(context.Background(), data)
+	}()
+}
+
+func (s *taskCallService) saveTaskCallTransfer(ctx context.Context, data model.TiCallRecord) {
+	mainID := strings.TrimSpace(data.MainUniqueId)
+	fromCno := strings.TrimSpace(data.TransferCno) // 转出坐席
+	toCno := strings.TrimSpace(data.Cno)           // 转入坐席
+
+	if mainID == "" || fromCno == "" || toCno == "" || fromCno == toCno {
+		return
+	}
+
+	// 转接发生时间：优先用 startTime（秒），没有则用当前时间
+	eventTime := time.Now()
+	if t, err := convertTimestampIntToTime(data.StartTime); err == nil && t != nil {
+		eventTime = *t
+	}
+	startTimeMillisAt := convertTimestampMillisToTimePtr(data.StartTimeMillis)
+	startTimeAt, _ := convertTimestampIntToTime(data.StartTime)
+
+	if s.repo == nil {
+		logger.Errorf(nil, "异步保存转接关联失败: repo为空, main_id=%s", mainID)
+		return
+	}
+
+	// 轻量幂等：避免重复消费导致重复插入
+	exists, err := s.repo.CountTaskCallTransfer(ctx, mainID, fromCno, toCno, eventTime)
+	if err != nil {
+		logger.Errorf(nil, "查询转接关联失败: main_id=%s from=%s to=%s err=%v", mainID, fromCno, toCno, err)
+		return
+	}
+	if exists > 0 {
+		return
+	}
+
+	// 计算 transfer_round（同一main_id递增）
+	maxRound, err := s.repo.GetMaxTaskCallTransferRound(ctx, mainID)
+	if err != nil {
+		logger.Errorf(nil, "查询transfer_round失败: main_id=%s err=%v", mainID, err)
+		return
+	}
+
+	extraBytes, _ := json.Marshal(map[string]any{
+		"action":      strings.TrimSpace(data.Action),
+		"event":       strings.TrimSpace(data.Event),
+		"uuid":        strings.TrimSpace(data.UUID),
+		"stateAction": strings.TrimSpace(data.StateAction),
+	})
+
+	loginDurationMillis := data.LoginDuration
+	if loginDurationMillis < 0 {
+		loginDurationMillis = 0
+	}
+
+	transfer := model.TaskCallTransfer{
+		MainID:          mainID,
+		TransferRound:   maxRound + 1,
+		FromCno:         fromCno,
+		ToCno:           toCno,
+		ClientName:      strings.TrimSpace(data.ClientName),
+		EventTime:       eventTime,
+		StartTimeMillis: startTimeMillisAt,
+		StartTime:       startTimeAt,
+		LoginDuration:   loginDurationMillis,
+		CustomerNumber:  strings.TrimSpace(data.CustomerNumber),
+		Source:          "add_task_call_async",
+		IsValid:         1,
+		Extra:           string(extraBytes),
+	}
+
+	if err := s.repo.CreateTaskCallTransfer(ctx, transfer); err != nil {
+		logger.Errorf(nil, "插入转接关联失败: main_id=%s from=%s to=%s err=%v", mainID, fromCno, toCno, err)
+		return
+	}
+
+	logger.Infof(nil, "插入转接关联成功: main_id=%s round=%d from=%s to=%s", mainID, maxRound+1, fromCno, toCno)
 }
 
 // checkTaskCallExists 检查任务通话是否存在
@@ -2820,6 +2917,14 @@ func convertTimestampIntToTime(ts int) (*time.Time, error) {
 		t = time.Unix(int64(ts), 0)
 	}
 	return &t, nil
+}
+
+func convertTimestampMillisToTimePtr(ts int64) *time.Time {
+	if ts <= 0 {
+		return nil
+	}
+	t := time.Unix(0, ts*int64(time.Millisecond))
+	return &t
 }
 
 func diffTimestampSeconds(endTS, startTS string) int {
