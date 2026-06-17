@@ -51,6 +51,7 @@ type WorkbenchService interface {
 	GetSMSInsurancePlaceholderQuery(*gin.Context, dto.WorkbenchSMSPlaceholderQueryRequest, *utils.Claims) (*dto.WorkbenchSMSPlaceholderQueryResponse, error)
 	GetSMSInsuranceSend(*gin.Context, dto.WorkbenchSMSInsuranceSendRequest, *utils.Claims) (*dto.WorkbenchSMSInsuranceSendResponse, error)
 	GetSMSSendExist(*gin.Context, dto.WorkbenchSMSSendExistRequest, *utils.Claims) (*dto.WorkbenchSMSSendExistResponse, error)
+	SaveSmsSendBatch(*gin.Context, dto.WorkbenchSmsSendBatchSaveRequest, *utils.Claims) (*dto.WorkbenchSmsSendBatchSaveResponse, error)
 	SaveCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationSaveRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationSaveResponse, error)
 	UpsertCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationUpsertRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationUpsertResponse, error)
 	QueryCallPhoneAssociation(*gin.Context, dto.WorkbenchCallPhoneAssociationQueryRequest, *utils.Claims) (*dto.WorkbenchCallPhoneAssociationQueryResponse, error)
@@ -65,6 +66,7 @@ type WorkbenchService interface {
 	GetInsuranceSignature(*gin.Context, map[string]any, *utils.Claims) (map[string]any, error)
 	GetLatestInsuranceSignature(*gin.Context, dto.WorkbenchGetLatestInsuranceSignatureRequest, *utils.Claims) (*dto.WorkbenchGetLatestInsuranceSignatureResponse, error)
 	GetIncomingCallTrunkList(*gin.Context, *utils.Claims) ([]string, error)
+	GetGigiDynamicConfigGetPage(*gin.Context, dto.WorkbenchGigiDynamicConfigGetPageRequest, *utils.Claims) (*dto.WorkbenchGigiDynamicConfigGetPageResponse, error)
 	InitSessionWithPaymentOrders(*gin.Context, dto.WorkbenchSessionInitRequest, *utils.Claims) (map[string]any, error)
 }
 
@@ -2619,6 +2621,81 @@ func (s *workbenchService) GetSMSSendExist(ctx *gin.Context, req dto.WorkbenchSM
 	return resp, nil
 }
 
+func (s *workbenchService) SaveSmsSendBatch(ctx *gin.Context, req dto.WorkbenchSmsSendBatchSaveRequest, claims *utils.Claims) (*dto.WorkbenchSmsSendBatchSaveResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		return nil, errors.New("name is required")
+	}
+	if len(req.PhoneNumbers) == 0 {
+		return nil, errors.New("phone_numbers is required")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "SaveSmsSendBatch 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "SaveSmsSendBatch third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	sendResp, err := client.SmsSendBatchSave(requestCtx, loginBody.Token, milkteaapi.SmsSendBatchSaveRequest{
+		ID:               req.ID,
+		Name:             req.Name,
+		SendPlatform:     strings.TrimSpace(req.SendPlatform),
+		IsCustomize:      req.IsCustomize,
+		SmsSignID:        req.SmsSignID,
+		TemplateID:       req.TemplateID,
+		SmsType:          strings.TrimSpace(req.SmsType),
+		Content:          req.Content,
+		SendTime:         req.SendTime,
+		PhoneNumbers:     req.PhoneNumbers,
+		OriginURL:        strings.TrimSpace(req.OriginURL),
+		ShortURLDomain:   strings.TrimSpace(req.ShortURLDomain),
+		ProductTag:       req.ProductTag,
+		MediaServiceID:   strings.TrimSpace(req.MediaServiceID),
+		MediaTemplateID:  strings.TrimSpace(req.MediaTemplateID),
+		Params:           req.Params,
+		DeliveryPlatform: strings.TrimSpace(req.DeliveryPlatform),
+		SmsSendGroup:     req.SmsSendGroup,
+		CompanyPaidID:    req.CompanyPaidID,
+		Title:            strings.TrimSpace(req.Title),
+		Extra: milkteaapi.SmsSendBatchSaveReqExtra{
+			ExpandContent:    req.Extra.ExpandContent,
+			ExpandTemplateID: req.Extra.ExpandTemplateID,
+			ExpandSmsType:    req.Extra.ExpandSmsType,
+		},
+	})
+	if err != nil {
+		logger.Errorf(ctx, "SaveSmsSendBatch third-party save failed: name=%s err=%v", req.Name, err)
+		return nil, err
+	}
+	if sendResp == nil {
+		return &dto.WorkbenchSmsSendBatchSaveResponse{Code: 0, Message: "操作成功"}, nil
+	}
+	return &dto.WorkbenchSmsSendBatchSaveResponse{Code: sendResp.Code, Message: sendResp.Message}, nil
+}
+
 func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.WorkbenchUpgradeTicketRequest, claims *utils.Claims) (*dto.CreateTicketResp, error) {
 	if claims == nil {
 		return nil, errors.New("claims is nil")
@@ -3333,4 +3410,74 @@ func (s *workbenchService) GetIncomingCallTrunkList(ctx *gin.Context, claims *ut
 		return []string{}, nil
 	}
 	return list, nil
+}
+
+func (s *workbenchService) GetGigiDynamicConfigGetPage(ctx *gin.Context, req dto.WorkbenchGigiDynamicConfigGetPageRequest, claims *utils.Claims) (*dto.WorkbenchGigiDynamicConfigGetPageResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetGigiDynamicConfigGetPage 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetGigiDynamicConfigGetPage third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	body, err := client.GigiDynamicConfigGetPage(requestCtx, loginBody.Token, milkteaapi.GigiDynamicConfigGetPageRequest{
+		Current:   req.Current,
+		PageSize:  req.PageSize,
+		Category:  strings.TrimSpace(req.Category),
+		ConfigKey: strings.TrimSpace(req.ConfigKey),
+		Doc:       strings.TrimSpace(req.Doc),
+	})
+	if err != nil {
+		logger.Errorf(ctx, "GetGigiDynamicConfigGetPage third-party request failed: err=%v", err)
+		return nil, err
+	}
+
+	resp := &dto.WorkbenchGigiDynamicConfigGetPageResponse{
+		List:       []dto.WorkbenchGigiDynamicConfigItem{},
+		Pagination: map[string]any{},
+	}
+	if body == nil {
+		return resp, nil
+	}
+	if body.Pagination != nil {
+		resp.Pagination = body.Pagination
+	}
+	for _, it := range body.List {
+		resp.List = append(resp.List, dto.WorkbenchGigiDynamicConfigItem{
+			ID:          it.ID,
+			Category:    it.Category,
+			ConfigKey:   it.ConfigKey,
+			ConfigValue: it.ConfigValue,
+			ConfigType:  it.ConfigType,
+			Doc:         it.Doc,
+			Operator:    it.Operator,
+			CreatedAt:   it.CreatedAt,
+			UpdatedAt:   it.UpdatedAt,
+			OperatorCn:  it.OperatorCn,
+		})
+	}
+	return resp, nil
 }

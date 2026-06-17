@@ -385,6 +385,75 @@ type WorkbenchSMSSendExistResponse struct {
 	SentIn1Day  bool `json:"sent_in_1_day"`
 }
 
+// WorkbenchSmsSendBatchSaveRequest 批量发送短信保存请求
+// 透传至奶茶 management-be-go /api/vip/sms_send_batch/save
+type WorkbenchSmsSendBatchSaveRequest struct {
+	ID               int64                             `json:"id"`
+	Name             string                            `json:"name"`          // 任务名称
+	SendPlatform     string                            `json:"send_platform"` // 发送平台
+	IsCustomize      bool                              `json:"is_customize"`  // 是否为自定义内容
+	SmsSignID        int64                             `json:"sms_sign_id"`   // 短信签名ID
+	TemplateID       int64                             `json:"template_id"`   // 模板ID
+	SmsType          string                            `json:"sms_type"`      // 短信类型
+	Content          string                            `json:"content"`       // 短信内容
+	SendTime         *string                           `json:"send_time"`     // 发送时间（立即发送时传null）
+	PhoneNumbers     []string                          `json:"phone_numbers"` // 手机号列表
+	OriginURL        string                            `json:"origin_url"`
+	ShortURLDomain   string                            `json:"short_url_domain"`
+	ProductTag       int8                              `json:"product_tag"`
+	MediaServiceID   string                            `json:"media_service_id"`
+	MediaTemplateID  string                            `json:"media_template_id"`
+	Params           map[string]string                 `json:"params"`
+	DeliveryPlatform string                            `json:"delivery_platform"`
+	SmsSendGroup     int64                             `json:"sms_send_group"`
+	CompanyPaidID    []int64                           `json:"company_paid_id"`
+	Title            string                            `json:"title"`
+	Extra            WorkbenchSmsSendBatchSaveReqExtra `json:"extra"`
+}
+
+// WorkbenchSmsSendBatchSaveReqExtra 批量发送短信扩展参数
+type WorkbenchSmsSendBatchSaveReqExtra struct {
+	ExpandContent    string `json:"expand_content"`     // 扩展短信内容
+	ExpandTemplateID int64  `json:"expand_template_id"` // 扩展模板ID
+	ExpandSmsType    string `json:"expand_sms_type"`    // 扩展短信类型
+}
+
+// WorkbenchSmsSendBatchSaveResponse 批量发送短信保存响应
+type WorkbenchSmsSendBatchSaveResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+// WorkbenchGigiDynamicConfigGetPageRequest 动态配置列表查询请求
+// 透传至奶茶 management-be-go /api/vip/gigi_dynamic_config/index
+type WorkbenchGigiDynamicConfigGetPageRequest struct {
+	Current   int    `json:"current"`
+	PageSize  int    `json:"pageSize"`
+	Category  string `json:"category"`
+	ConfigKey string `json:"config_key"`
+	Doc       string `json:"doc"`
+}
+
+// WorkbenchGigiDynamicConfigItem 动态配置项
+type WorkbenchGigiDynamicConfigItem struct {
+	ID          int    `json:"id"`
+	Category    string `json:"category"`
+	ConfigKey   string `json:"config_key"`
+	ConfigValue string `json:"config_value"`
+	ConfigType  string `json:"config_type"`
+	Doc         string `json:"doc"`
+	Operator    int64  `json:"operator"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+	OperatorCn  string `json:"operator_cn"`
+}
+
+// WorkbenchGigiDynamicConfigGetPageResponse 动态配置列表查询响应
+type WorkbenchGigiDynamicConfigGetPageResponse struct {
+	List       []WorkbenchGigiDynamicConfigItem `json:"list"`
+	Pagination map[string]any                   `json:"pagination"`
+}
+
 // WorkbenchCallPhoneAssociationSaveRequest 保存通话手机号关联请求
 // mainId 可选：传则优先使用；不传则按 incomingPhone 反查最新通话 mainId
 type WorkbenchCallPhoneAssociationSaveRequest struct {

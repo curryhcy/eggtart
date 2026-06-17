@@ -318,6 +318,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/smsInsurancePlaceholderQuery", ctrl.GetSMSInsurancePlaceholderQuery)
 		workbench.POST("/smsInsuranceSend", ctrl.GetSMSInsuranceSend)
 		workbench.POST("/smsSendExist", ctrl.GetSMSSendExist)
+		workbench.POST("/smsSendBatchSave", ctrl.SaveSmsSendBatch)
 		workbench.POST("/callPhoneAssociation", ctrl.SaveCallPhoneAssociation)
 		workbench.POST("/callPhoneAssociation/query", ctrl.QueryCallPhoneAssociation)
 		workbench.POST("/inboundCount", ctrl.InboundCount)
@@ -326,6 +327,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/insuranceSignature", ctrl.GetInsuranceSignature)
 		workbench.POST("/latestInsuranceSignature", ctrl.GetLatestInsuranceSignature)
 		workbench.GET("/incomingCallTrunkList", ctrl.GetIncomingCallTrunkList)
+		workbench.POST("/gigiDynamicConfig/index", ctrl.GetGigiDynamicConfigGetPage)
 	}
 }
 

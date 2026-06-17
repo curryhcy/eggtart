@@ -34,6 +34,7 @@ const (
 	defaultSMSInsurancePlaceholderQueryPath = "/api/vip/sms_send_record/kf/insurance_placeholder_query"
 	defaultSMSInsuranceSendPath             = "/api/vip/sms_send_record/kf/insurance_sms_send"
 	defaultSMSSendExistPath                 = "/api/vip/sms_send_record/kf/query_sms_send_exist"
+	defaultSmsSendBatchSavePath             = "/api/vip/sms_send_batch/save"
 	defaultCreateUserPath                   = "/api/user/create"
 	defaultBatchCreateUserPath              = "/api/user/batch_create"
 	defaultIndexUserPath                    = "/api/user/index"
@@ -48,6 +49,7 @@ const (
 	defaultGetCallRecordsByPhonePath        = "/api/vip/zhichi/get_call_records_by_phone"
 	defaultCallTranscriptDetailPath         = "/api/vip/quality_inspection/call_transcript/detail"
 	defaultIncomingCallTrunkListPath        = "/api/vip/gigi_dynamic_config/incoming_call_trunk_list"
+	defaultGigiDynamicConfigGetPagePath     = "/api/vip/gigi_dynamic_config/index"
 )
 
 // Client 奶茶第三方接口客户端
@@ -365,6 +367,28 @@ func (c *Client) IncomingCallTrunkList(ctx context.Context, bearerToken string) 
 	return resp.Body, nil
 }
 
+// GigiDynamicConfigGetPage 查询动态配置列表（转发到奶茶 management-be-go /api/vip/gigi_dynamic_config/index）
+func (c *Client) GigiDynamicConfigGetPage(ctx context.Context, bearerToken string, req GigiDynamicConfigGetPageRequest) (*GigiDynamicConfigGetPageBody, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if req.Current <= 0 {
+		req.Current = 1
+	}
+	if req.PageSize <= 0 {
+		req.PageSize = 50
+	}
+
+	var resp GigiDynamicConfigGetPageResponse
+	if err := c.doPostJSON(ctx, defaultGigiDynamicConfigGetPagePath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("gigi dynamic config get page failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp.Body, nil
+}
+
 // QuerySign 查询短信签名
 func (c *Client) QuerySign(ctx context.Context, bearerToken string, req QuerySignRequest) (*QuerySignBody, error) {
 	if strings.TrimSpace(bearerToken) == "" {
@@ -504,6 +528,28 @@ func (c *Client) SMSSendExist(ctx context.Context, bearerToken string, req SMSSe
 		return nil, fmt.Errorf("sms send exist query failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return &resp.Body, nil
+}
+
+// SmsSendBatchSave 批量发送短信保存（转发到奶茶 management-be-go /api/vip/sms_send_batch/save）
+func (c *Client) SmsSendBatchSave(ctx context.Context, bearerToken string, req SmsSendBatchSaveRequest) (*SmsSendBatchSaveResponse, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	if strings.TrimSpace(req.Name) == "" {
+		return nil, errors.New("name is required")
+	}
+	if len(req.PhoneNumbers) == 0 {
+		return nil, errors.New("phone_numbers is required")
+	}
+
+	var resp SmsSendBatchSaveResponse
+	if err := c.doPostJSON(ctx, defaultSmsSendBatchSavePath, bearerToken, req, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("sms send batch save failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp, nil
 }
 
 func (c *Client) doPostJSON(ctx context.Context, pathOrURL, bearerToken string, reqBody any, respObj any) error {

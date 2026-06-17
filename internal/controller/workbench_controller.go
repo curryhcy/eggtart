@@ -903,6 +903,42 @@ func (c *WorkbenchController) GetSMSSendExist(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// SaveSmsSendBatch POST /api/v1/workbench/smsSendBatchSave
+// 批量发送短信保存，转发到奶茶 management-be-go /api/vip/sms_send_batch/save
+func (c *WorkbenchController) SaveSmsSendBatch(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchSmsSendBatchSaveRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "SaveSmsSendBatch 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "请求参数错误"))
+		return
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "name 不能为空"))
+		return
+	}
+	if len(req.PhoneNumbers) == 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "phone_numbers 不能为空"))
+		return
+	}
+
+	resp, err := c.service.SaveSmsSendBatch(ctx, req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "SaveSmsSendBatch service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "批量发送短信保存失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // SaveCallPhoneAssociation POST /api/v1/workbench/callPhoneAssociation
 // 请求体: {"mainId":"可选","incomingPhone":"...","providedPhone":"..."}
 func (c *WorkbenchController) SaveCallPhoneAssociation(ctx *gin.Context) {
@@ -1237,6 +1273,45 @@ func (c *WorkbenchController) GetIncomingCallTrunkList(ctx *gin.Context) {
 	}
 	if resp == nil {
 		resp = []string{}
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetGigiDynamicConfigGetPage POST /api/v1/workbench/gigiDynamicConfig/index
+// 查询动态配置列表，转发到奶茶 management-be-go /api/vip/gigi_dynamic_config/index
+func (c *WorkbenchController) GetGigiDynamicConfigGetPage(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchGigiDynamicConfigGetPageRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "GetGigiDynamicConfigGetPage 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "请求参数错误"))
+		return
+	}
+
+	resp, err := c.service.GetGigiDynamicConfigGetPage(ctx, req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetGigiDynamicConfigGetPage service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询动态配置列表失败"))
+		return
+	}
+	if resp == nil {
+		resp = &dto.WorkbenchGigiDynamicConfigGetPageResponse{
+			List:       []dto.WorkbenchGigiDynamicConfigItem{},
+			Pagination: map[string]any{},
+		}
+	}
+	if resp.List == nil {
+		resp.List = []dto.WorkbenchGigiDynamicConfigItem{}
+	}
+	if resp.Pagination == nil {
+		resp.Pagination = map[string]any{}
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))

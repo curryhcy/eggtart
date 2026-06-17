@@ -446,6 +446,45 @@ type SMSSendExistBody struct {
 	SentIn1Day  bool `json:"sent_in_1_day"`
 }
 
+// SmsSendBatchSaveRequest 批量发送短信保存请求
+// 对应 management-be-go /api/vip/sms_send_batch/save 入参
+type SmsSendBatchSaveRequest struct {
+	ID               int64                    `json:"id"`
+	Name             string                   `json:"name"`          // 任务名称
+	SendPlatform     string                   `json:"send_platform"` // 发送平台
+	IsCustomize      bool                     `json:"is_customize"`  // 是否为自定义内容
+	SmsSignID        int64                    `json:"sms_sign_id"`   // 短信签名ID
+	TemplateID       int64                    `json:"template_id"`   // 模板ID
+	SmsType          string                   `json:"sms_type"`      // 短信类型
+	Content          string                   `json:"content"`       // 短信内容
+	SendTime         *string                  `json:"send_time"`     // 发送时间（立即发送时传null）
+	PhoneNumbers     []string                 `json:"phone_numbers"` // 手机号列表
+	OriginURL        string                   `json:"origin_url"`
+	ShortURLDomain   string                   `json:"short_url_domain"`
+	ProductTag       int8                     `json:"product_tag"`
+	MediaServiceID   string                   `json:"media_service_id"`
+	MediaTemplateID  string                   `json:"media_template_id"`
+	Params           map[string]string        `json:"params"`
+	DeliveryPlatform string                   `json:"delivery_platform"`
+	SmsSendGroup     int64                    `json:"sms_send_group"`
+	CompanyPaidID    []int64                  `json:"company_paid_id"`
+	Title            string                   `json:"title"`
+	Extra            SmsSendBatchSaveReqExtra `json:"extra"`
+}
+
+// SmsSendBatchSaveReqExtra 批量发送短信扩展参数
+type SmsSendBatchSaveReqExtra struct {
+	ExpandContent    string `json:"expand_content"`     // 扩展短信内容
+	ExpandTemplateID int64  `json:"expand_template_id"` // 扩展模板ID
+	ExpandSmsType    string `json:"expand_sms_type"`    // 扩展短信类型
+}
+
+// SmsSendBatchSaveResponse 批量发送短信保存响应
+type SmsSendBatchSaveResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
 // MilkTeaRole 奶茶用户角色枚举
 type MilkTeaRole string
 
@@ -511,31 +550,31 @@ type VisibleProducts struct {
 
 // IndexUserItem 用户列表项 (与 management-be-go resp.IndexUserItem 对齐)
 type IndexUserItem struct {
-	ID                         int64            `json:"id"`
-	Name                       string           `json:"name"`
-	Role                       string           `json:"role"`
-	KefuLevel                  int              `json:"kefu_level"`
-	Email                      string           `json:"email"`
-	PhoneNumber                string           `json:"phone_number"`
-	Pages                      []int            `json:"pages"`
-	IsValid                    bool             `json:"is_valid"`
-	IsAllProductsVisible       bool             `json:"is_all_products_visible"`
-	IsAllChannelsVisible       bool             `json:"is_all_channels_visible"`
-	IsAllPageVisible           bool             `json:"is_all_page_visible"`
-	Channels                   []string         `json:"channels"`
-	IsConfigAdx                bool             `json:"is_config_adx"`
-	IsCommission               bool             `json:"is_commission"`
-	IsDailyDataVisible         bool             `json:"is_daily_data_visible"`
-	VisibleProducts            VisibleProducts  `json:"visible_products"`
-	VisibleProductIDs          []int            `json:"visible_product_ids"`
-	CanAssignCompany           bool             `json:"can_assign_company"`
-	IsAllCompanyVisible        bool             `json:"is_all_company_visible"`
-	VisibleCompanyIDs          []int            `json:"visible_company_ids"`
-	Moor7Key                   string           `json:"moor7_key"`
-	CompanyCategory            []int            `json:"company_category"`
-	CompanyGroupIsolateIDs     []int            `json:"company_group_isolate_ids"`
-	KefuCompanyGroupIsolateIDs []int            `json:"kefu_company_group_isolate_ids"`
-	IsCustomerManager          int              `json:"is_customer_manager"`
+	ID                         int64           `json:"id"`
+	Name                       string          `json:"name"`
+	Role                       string          `json:"role"`
+	KefuLevel                  int             `json:"kefu_level"`
+	Email                      string          `json:"email"`
+	PhoneNumber                string          `json:"phone_number"`
+	Pages                      []int           `json:"pages"`
+	IsValid                    bool            `json:"is_valid"`
+	IsAllProductsVisible       bool            `json:"is_all_products_visible"`
+	IsAllChannelsVisible       bool            `json:"is_all_channels_visible"`
+	IsAllPageVisible           bool            `json:"is_all_page_visible"`
+	Channels                   []string        `json:"channels"`
+	IsConfigAdx                bool            `json:"is_config_adx"`
+	IsCommission               bool            `json:"is_commission"`
+	IsDailyDataVisible         bool            `json:"is_daily_data_visible"`
+	VisibleProducts            VisibleProducts `json:"visible_products"`
+	VisibleProductIDs          []int           `json:"visible_product_ids"`
+	CanAssignCompany           bool            `json:"can_assign_company"`
+	IsAllCompanyVisible        bool            `json:"is_all_company_visible"`
+	VisibleCompanyIDs          []int           `json:"visible_company_ids"`
+	Moor7Key                   string          `json:"moor7_key"`
+	CompanyCategory            []int           `json:"company_category"`
+	CompanyGroupIsolateIDs     []int           `json:"company_group_isolate_ids"`
+	KefuCompanyGroupIsolateIDs []int           `json:"kefu_company_group_isolate_ids"`
+	IsCustomerManager          int             `json:"is_customer_manager"`
 }
 
 // ToEditUserRequest 将 IndexUserItem 转换为 EditUserRequest，保留所有原有字段。
@@ -543,31 +582,31 @@ type IndexUserItem struct {
 // 避免 EditUser 接口因缺失字段而用零值覆盖原有数据。
 func (m *IndexUserItem) ToEditUserRequest() EditUserRequest {
 	return EditUserRequest{
-		UserID:                      m.ID,
-		Name:                        m.Name,
-		PhoneNumber:                 m.PhoneNumber,
-		Email:                       m.Email,
-		Role:                        MilkTeaRole(m.Role),
-		KefuLevel:                   m.KefuLevel,
-		IsValid:                     m.IsValid,
-		Pages:                       m.Pages,
-		IsAllProductsVisible:        m.IsAllProductsVisible,
-		IsAllChannelsVisible:        m.IsAllChannelsVisible,
-		IsAllPageVisible:            m.IsAllPageVisible,
-		Channels:                    m.Channels,
-		IsConfigAdx:                 m.IsConfigAdx,
-		IsCommission:                m.IsCommission,
-		IsDailyDataVisible:          m.IsDailyDataVisible,
-		VisibleProducts:             m.VisibleProducts,
-		VisibleProductIDs:           m.VisibleProductIDs,
-		CanAssignCompany:            m.CanAssignCompany,
-		IsAllCompanyVisible:         m.IsAllCompanyVisible,
-		VisibleCompanyIDs:           m.VisibleCompanyIDs,
-		Moor7Key:                    m.Moor7Key,
-		CompanyCategory:             m.CompanyCategory,
-		CompanyGroupIsolateIDs:      m.CompanyGroupIsolateIDs,
-		KefuCompanyGroupIsolateIDs:  m.KefuCompanyGroupIsolateIDs,
-		IsCustomerManager:           m.IsCustomerManager,
+		UserID:                     m.ID,
+		Name:                       m.Name,
+		PhoneNumber:                m.PhoneNumber,
+		Email:                      m.Email,
+		Role:                       MilkTeaRole(m.Role),
+		KefuLevel:                  m.KefuLevel,
+		IsValid:                    m.IsValid,
+		Pages:                      m.Pages,
+		IsAllProductsVisible:       m.IsAllProductsVisible,
+		IsAllChannelsVisible:       m.IsAllChannelsVisible,
+		IsAllPageVisible:           m.IsAllPageVisible,
+		Channels:                   m.Channels,
+		IsConfigAdx:                m.IsConfigAdx,
+		IsCommission:               m.IsCommission,
+		IsDailyDataVisible:         m.IsDailyDataVisible,
+		VisibleProducts:            m.VisibleProducts,
+		VisibleProductIDs:          m.VisibleProductIDs,
+		CanAssignCompany:           m.CanAssignCompany,
+		IsAllCompanyVisible:        m.IsAllCompanyVisible,
+		VisibleCompanyIDs:          m.VisibleCompanyIDs,
+		Moor7Key:                   m.Moor7Key,
+		CompanyCategory:            m.CompanyCategory,
+		CompanyGroupIsolateIDs:     m.CompanyGroupIsolateIDs,
+		KefuCompanyGroupIsolateIDs: m.KefuCompanyGroupIsolateIDs,
+		IsCustomerManager:          m.IsCustomerManager,
 	}
 }
 
@@ -581,32 +620,32 @@ type PaginationInfo struct {
 // EditUserRequest 更新用户请求 (调用奶茶 management-be-go /user/edit)
 // 必须传全部字段，否则缺失字段会以零值覆盖原有数据
 type EditUserRequest struct {
-	UserID                      int64            `json:"user_id"`
-	Name                        string           `json:"name"`
-	PhoneNumber                 string           `json:"phone_number"`
-	Email                       string           `json:"email"`
-	Password                    string           `json:"password,omitempty"`
-	Role                        MilkTeaRole      `json:"role"`
-	KefuLevel                   int              `json:"kefu_level"`
-	Pages                       []int            `json:"pages"`
-	IsValid                     bool             `json:"is_valid"`
-	IsAllProductsVisible        bool             `json:"is_all_products_visible"`
-	IsAllChannelsVisible        bool             `json:"is_all_channels_visible"`
-	IsAllPageVisible            bool             `json:"is_all_page_visible"`
-	Channels                    []string         `json:"channels"`
-	IsConfigAdx                 bool             `json:"is_config_adx"`
-	IsCommission                bool             `json:"is_commission"`
-	IsDailyDataVisible          bool             `json:"is_daily_data_visible"`
-	VisibleProducts             VisibleProducts  `json:"visible_products"`
-	VisibleProductIDs           []int            `json:"visible_product_ids"`
-	CanAssignCompany            bool             `json:"can_assign_company"`
-	IsAllCompanyVisible         bool             `json:"is_all_company_visible"`
-	VisibleCompanyIDs           []int            `json:"visible_company_ids"`
-	Moor7Key                    string           `json:"moor7_key"`
-	CompanyCategory             []int            `json:"company_category"`
-	CompanyGroupIsolateIDs      []int            `json:"company_group_isolate_ids"`
-	KefuCompanyGroupIsolateIDs  []int            `json:"kefu_company_group_isolate_ids"`
-	IsCustomerManager           int              `json:"is_customer_manager"`
+	UserID                     int64           `json:"user_id"`
+	Name                       string          `json:"name"`
+	PhoneNumber                string          `json:"phone_number"`
+	Email                      string          `json:"email"`
+	Password                   string          `json:"password,omitempty"`
+	Role                       MilkTeaRole     `json:"role"`
+	KefuLevel                  int             `json:"kefu_level"`
+	Pages                      []int           `json:"pages"`
+	IsValid                    bool            `json:"is_valid"`
+	IsAllProductsVisible       bool            `json:"is_all_products_visible"`
+	IsAllChannelsVisible       bool            `json:"is_all_channels_visible"`
+	IsAllPageVisible           bool            `json:"is_all_page_visible"`
+	Channels                   []string        `json:"channels"`
+	IsConfigAdx                bool            `json:"is_config_adx"`
+	IsCommission               bool            `json:"is_commission"`
+	IsDailyDataVisible         bool            `json:"is_daily_data_visible"`
+	VisibleProducts            VisibleProducts `json:"visible_products"`
+	VisibleProductIDs          []int           `json:"visible_product_ids"`
+	CanAssignCompany           bool            `json:"can_assign_company"`
+	IsAllCompanyVisible        bool            `json:"is_all_company_visible"`
+	VisibleCompanyIDs          []int           `json:"visible_company_ids"`
+	Moor7Key                   string          `json:"moor7_key"`
+	CompanyCategory            []int           `json:"company_category"`
+	CompanyGroupIsolateIDs     []int           `json:"company_group_isolate_ids"`
+	KefuCompanyGroupIsolateIDs []int           `json:"kefu_company_group_isolate_ids"`
+	IsCustomerManager          int             `json:"is_customer_manager"`
 }
 
 // EditUserResponse 更新用户响应
@@ -756,6 +795,42 @@ type GetCallTranscriptDetailResponse struct {
 // CallTranscriptDetailBody 转写详情响应体。
 type CallTranscriptDetailBody struct {
 	CallTranscript *CallTranscript `json:"call_transcript"`
+}
+
+// GigiDynamicConfigGetPageRequest 动态配置分页查询请求。
+type GigiDynamicConfigGetPageRequest struct {
+	Current   int    `json:"current"`
+	PageSize  int    `json:"pageSize"`
+	Category  string `json:"category"`
+	ConfigKey string `json:"config_key"`
+	Doc       string `json:"doc"`
+}
+
+// GigiDynamicConfigGetPageResponse 动态配置分页查询响应。
+type GigiDynamicConfigGetPageResponse struct {
+	Code    int                          `json:"code"`
+	Message string                       `json:"message"`
+	Body    GigiDynamicConfigGetPageBody `json:"body"`
+}
+
+// GigiDynamicConfigGetPageBody 动态配置分页查询响应体。
+type GigiDynamicConfigGetPageBody struct {
+	List       []GigiDynamicConfigItem `json:"list"`
+	Pagination map[string]any          `json:"pagination"`
+}
+
+// GigiDynamicConfigItem 动态配置项。
+type GigiDynamicConfigItem struct {
+	ID          int    `json:"id"`
+	Category    string `json:"category"`
+	ConfigKey   string `json:"config_key"`
+	ConfigValue string `json:"config_value"`
+	ConfigType  string `json:"config_type"`
+	Doc         string `json:"doc"`
+	Operator    int64  `json:"operator"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+	OperatorCn  string `json:"operator_cn"`
 }
 
 // CallTranscript 通话转写详情。
