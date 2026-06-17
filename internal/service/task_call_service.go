@@ -1309,7 +1309,7 @@ func (s *taskCallService) publishLLMAnalysisToSeat(ctx context.Context, data req
 		return
 	}
 
-	userID := s.resolveTaskCallSeatUserID(ctx, taskCall)
+	userID := s.resolveLatestTiCallRecordCnoUserID(ctx, mainID)
 	if userID == 0 {
 		logger.Infof(nil, "LLM 分析流式推送跳过: main_id=%s 未找到坐席用户", mainID)
 		return
@@ -1540,6 +1540,37 @@ func (s *taskCallService) resolveTaskCallSeatUserID(ctx context.Context, taskCal
 	}
 
 	return uint64(users[0].ID)
+}
+
+func (s *taskCallService) resolveLatestTiCallRecordCnoUserID(ctx context.Context, mainID string) uint64 {
+	mainID = strings.TrimSpace(mainID)
+	if mainID == "" || s.repo == nil {
+		return 0
+	}
+
+	record, found, err := s.repo.FindLatestTiCallRecordByMainUniqueID(ctx, mainID)
+	if err != nil {
+		logger.Errorf(nil, "LLM 分析流式推送查询最新坐席记录失败: main_id=%s err=%v", mainID, err)
+		return 0
+	}
+	if !found || record == nil {
+		logger.Infof(nil, "LLM 分析流式推送跳过: main_id=%s 未找到最新坐席记录", mainID)
+		return 0
+	}
+
+	cno := strings.TrimLeft(strings.TrimSpace(record.Cno), "0")
+	if cno == "" {
+		logger.Infof(nil, "LLM 分析流式推送跳过: main_id=%s 最新坐席记录 cno 为空", mainID)
+		return 0
+	}
+
+	userID, err := strconv.ParseUint(cno, 10, 64)
+	if err != nil || userID == 0 {
+		logger.Infof(nil, "LLM 分析流式推送跳过: main_id=%s 最新坐席记录 cno 非法: %s", mainID, record.Cno)
+		return 0
+	}
+
+	return userID
 }
 
 func buildFallbackSentenceID(data req.TiRealtimeTranscribeCallBackReq, rawBody string) string {

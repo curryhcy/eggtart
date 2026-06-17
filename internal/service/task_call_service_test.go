@@ -79,6 +79,14 @@ func (m *MockTaskCallRepository) AddTaskRecordCall(ctx context.Context, data mod
 	return args.Error(0)
 }
 
+func (m *MockTaskCallRepository) FindLatestTiCallRecordByMainUniqueID(ctx context.Context, mainUniqueID string) (*model.TiCallRecord, bool, error) {
+	args := m.Called(ctx, mainUniqueID)
+	if args.Get(0) == nil {
+		return nil, args.Bool(1), args.Error(2)
+	}
+	return args.Get(0).(*model.TiCallRecord), args.Bool(1), args.Error(2)
+}
+
 func (m *MockTaskCallRepository) FindTaskCallByMainUniqueId(ctx context.Context, callId string) (*model.TaskCall, bool, error) {
 	args := m.Called(ctx, callId)
 	if args.Get(0) == nil {
@@ -764,5 +772,19 @@ func TestRealtimeTranscribeRawCleanup_RejectsDuplicateStart(t *testing.T) {
 		status := svc.GetRealtimeTranscribeRawCleanupStatus(context.Background())
 		return status.Status == cleanupStatusSucceeded
 	}, time.Second, 10*time.Millisecond)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestResolveLatestTiCallRecordCnoUserID_TrimsLeadingZeros(t *testing.T) {
+	mockRepo := new(MockTaskCallRepository)
+	svc := &taskCallService{repo: mockRepo}
+
+	mockRepo.On("FindLatestTiCallRecordByMainUniqueID", mock.Anything, "medias_5-1781690306.104556").
+		Return(&model.TiCallRecord{Cno: "0049"}, true, nil).
+		Once()
+
+	userID := svc.resolveLatestTiCallRecordCnoUserID(context.Background(), "medias_5-1781690306.104556")
+
+	assert.Equal(t, uint64(49), userID)
 	mockRepo.AssertExpectations(t)
 }
