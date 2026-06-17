@@ -426,22 +426,22 @@ func (s *taskCallService) getSupportLoginTokenByMainUniqueID(mainUniqueID string
 		return "", fmt.Errorf("task call not found by main_unique_id=%s", mainUniqueID)
 	}
 
-	seatCode := strings.TrimSpace(taskCall.SeatCode)
-	if seatCode == "" {
+	seatName := strings.TrimSpace(taskCall.SeatName)
+	if seatName == "" {
 		return "", fmt.Errorf("seat_code is empty by main_unique_id=%s", mainUniqueID)
 	}
 
-	user, err := s.userRepo.FindByUsername(context.Background(), seatCode)
+	user, err := s.userRepo.FindByUsername(context.Background(), seatName)
 	if err != nil {
-		return "", fmt.Errorf("find user by username failed: username=%s err=%w", seatCode, err)
+		return "", fmt.Errorf("find user by username failed: username=%s err=%w", seatName, err)
 	}
 	if user == nil {
-		return "", fmt.Errorf("user not found by username=%s", seatCode)
+		return "", fmt.Errorf("user not found by username=%s", seatName)
 	}
 
 	email := strings.TrimSpace(user.Email)
 	if email == "" {
-		return "", fmt.Errorf("user email is empty: username=%s", seatCode)
+		return "", fmt.Errorf("user email is empty: username=%s", seatName)
 	}
 
 	loginBody, err := utils.GetCachedSupportLoginToken(context.Background(), email)
