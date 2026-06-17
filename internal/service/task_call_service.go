@@ -65,6 +65,7 @@ const (
 	callLossAlertChatID        = "oc_30cc64453d161104afa90b69ed62b90a"
 	callLostAlertMinCount      = 10
 	callLossAlertCooldownKey   = "eggtart:call_loss:last_alert"
+	tiActionRingingTransfer    = "ringingTransfer"
 	llmAnalysisURL             = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis"
 	llmAnalysisTimeout         = 5 * time.Second
 	complaintThreatCategory    = "COMPLAINT_THREAT"
@@ -475,7 +476,6 @@ func (s *taskCallService) asyncCreateTaskCallSubsidiary(tiCall req.TiCallBackReq
 	client := milkteaapi.NewClient("", nil)
 	resp, err := client.LatestUserRiskTag(context.Background(), phone)
 	if err != nil {
-		logger.Errorf(nil, "异步保存通话标签附属表失败: main_id=%s customer_phone=%s 请求三方失败 err=%v", mainID, phone, err)
 		return
 	}
 
@@ -1836,11 +1836,17 @@ func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallR
 //
 //nolint:mnd,maintidx
 func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.TiCallRecord) {
+	transferTargetCno := ""
+	if strings.TrimSpace(data.Action) == tiActionRingingTransfer {
+		transferTargetCno = strings.TrimSpace(data.Cno)
+	}
+
 	exists, err := s.checkTaskCallExists(ctx.Request.Context(), data.MainUniqueId)
 	if err != nil {
 		logger.Errorf(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, err)
 		return
 	}
+
 	if exists {
 		logger.Infof(ctx, "任务通话记录已存在，执行更新: MainUniqueId=%s", data.MainUniqueId)
 		// 如果存在根据data.Cno 更新 SeatId、SeatName、SeatCode、DepartCode
@@ -1891,6 +1897,9 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 			}
 			if data.TransferCno != "" {
 				updateData["transfer_cno"] = data.TransferCno
+			}
+			if transferTargetCno != "" {
+				updateData["transfer_target_cno"] = transferTargetCno
 			}
 			if len(updateData) == 0 {
 				return
@@ -1958,20 +1967,21 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 
 	// 创建新的任务通话记录
 	taskCall := model.TaskCall{
-		MainID:        data.MainUniqueId,
-		CustomerPhone: data.CustomerNumber,
-		ProviderCode:  "TI",
-		CallStatus:    callStatus,
-		SeatId:        strconv.Itoa(int(userID)),
-		SeatCode:      data.Cno,
-		SeatName:      username,
-		CallType:      callType,
-		TrunkNumber:   data.NumberTrunk,
-		CallStartTime: callStartTime,
-		DepartCode:    departCode,
-		StateAction:   data.StateAction,
-		State:         data.State,
-		TransferCno:   data.TransferCno,
+		MainID:            data.MainUniqueId,
+		CustomerPhone:     data.CustomerNumber,
+		ProviderCode:      "TI",
+		CallStatus:        callStatus,
+		SeatId:            strconv.Itoa(int(userID)),
+		SeatCode:          data.Cno,
+		SeatName:          username,
+		CallType:          callType,
+		TrunkNumber:       data.NumberTrunk,
+		CallStartTime:     callStartTime,
+		DepartCode:        departCode,
+		StateAction:       data.StateAction,
+		State:             data.State,
+		TransferCno:       data.TransferCno,
+		TransferTargetCno: transferTargetCno,
 	}
 
 	if err := s.repo.CreateTaskCall(ctx.Request.Context(), taskCall); err != nil {
