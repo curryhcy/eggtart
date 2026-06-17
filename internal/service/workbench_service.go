@@ -32,6 +32,7 @@ import (
 // WorkbenchService 提供座席与通话查询功能
 type WorkbenchService interface {
 	GetCustomerInfo(*gin.Context, dto.WorkbenchCustomerInfoQuery, *utils.Claims) (*dto.CustomerInfo, error)
+	GetCustomerInfoList(*gin.Context, dto.WorkbenchCustomerInfoQuery, *utils.Claims) ([]milkteaapi.CustomerInfo, error)
 	GetAllCallSummaries(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
 	AddCallFavorite(*gin.Context, dto.WorkbenchCallFavoriteAddRequest, *utils.Claims) error
 	RemoveCallFavorite(*gin.Context, dto.WorkbenchCallFavoriteRemoveRequest, *utils.Claims) error
@@ -581,6 +582,58 @@ func (s *workbenchService) GetCustomerInfo(ctx *gin.Context, q dto.WorkbenchCust
 		ComplaintInfo:       complaintInfo,
 	}
 	return resp, nil
+}
+
+// GetCustomerInfoList 查询客户信息列表，直接返回奶茶 customer_infos 原始数据
+func (s *workbenchService) GetCustomerInfoList(ctx *gin.Context, q dto.WorkbenchCustomerInfoQuery, claims *utils.Claims) ([]milkteaapi.CustomerInfo, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	tradeNo := strings.TrimSpace(q.TradeNo)
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetCustomerInfoList 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetCustomerInfoList third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	client := milkteaapi.NewClient("", nil)
+
+	customerBody, err := client.GetCustomerInfo(requestCtx, loginBody.Token, milkteaapi.GetCustomerInfoRequest{
+		TradeNo:            tradeNo,
+		PolicyholderName:   q.PolicyholderName,
+		PolicyholderIDCard: q.PolicyholderIDCard,
+		Status:             q.Status,
+	})
+	if err != nil {
+		logger.Errorf(ctx, "GetCustomerInfoList get_customer_info query failed: trade_no=%s err=%v", tradeNo, err)
+		return nil, err
+	}
+	logger.Infof(ctx, "GetCustomerInfoList third-party customerBody: %+v", customerBody)
+	if customerBody == nil || len(customerBody.CustomerInfos) == 0 {
+		return []milkteaapi.CustomerInfo{}, nil
+	}
+
+	return customerBody.CustomerInfos, nil
 }
 
 func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchFindPaymentsRequest, claims *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error) {

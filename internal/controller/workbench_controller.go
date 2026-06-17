@@ -53,6 +53,33 @@ func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetCustomerInfoList POST /api/v1/workbench/getCustomerInfolist
+// 请求体与 customerInfo 一致，返回奶茶 customer_infos 原始列表
+func (c *WorkbenchController) GetCustomerInfoList(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var body dto.WorkbenchCustomerInfoQuery
+	if err := ctx.ShouldBindJSON(&body); err != nil {
+		logger.Errorf(ctx, "GetCustomerInfoList 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "请求参数错误"))
+		return
+	}
+
+	resp, err := c.service.GetCustomerInfoList(ctx, body, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetCustomerInfoList service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询客户信息列表失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetCustomerRiskV2 POST /api/v1/workbench/customerRiskV2
 // 请求体: {"phone":"136..."}
 func (c *WorkbenchController) GetCustomerRiskV2(ctx *gin.Context) {
