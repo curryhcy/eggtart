@@ -1842,7 +1842,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		return
 	}
 	if exists {
-		logger.Infof(ctx, "任务通话记录已存在，跳过创建: MainUniqueId=%s", data.MainUniqueId)
+		logger.Infof(ctx, "任务通话记录已存在，执行更新: MainUniqueId=%s", data.MainUniqueId)
 		// 如果存在根据data.Cno 更新 SeatId、SeatName、SeatCode、DepartCode
 		seatID := ""
 		seatName := ""
@@ -1864,7 +1864,6 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 					seatLevel = strings.TrimSpace(user.SeatLevel)
 				}
 			}
-
 			updateData := make(map[string]interface{})
 			if seatID != "" {
 				updateData["seat_id"] = seatID
@@ -1884,7 +1883,15 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 			if data.NumberTrunk != "" {
 				updateData["trunk_number"] = data.NumberTrunk
 			}
-
+			if data.State != "" {
+				updateData["state"] = data.State
+			}
+			if data.StateAction != "" {
+				updateData["state_action"] = data.StateAction
+			}
+			if data.TransferCno != "" {
+				updateData["transfer_cno"] = data.TransferCno
+			}
 			if len(updateData) == 0 {
 				return
 			}
@@ -1962,6 +1969,9 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		TrunkNumber:   data.NumberTrunk,
 		CallStartTime: callStartTime,
 		DepartCode:    departCode,
+		StateAction:   data.StateAction,
+		State:         data.State,
+		TransferCno:   data.TransferCno,
 	}
 
 	if err := s.repo.CreateTaskCall(ctx.Request.Context(), taskCall); err != nil {

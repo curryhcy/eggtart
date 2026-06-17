@@ -36,16 +36,21 @@ type TiCallRecord struct {
 	IbClientAnsweredCount   int     `json:"ibClientAnsweredCount"`   // 呼入客户接听数量
 
 	// 以下为根据不同事件可能存在的字段
-	CustomerNumber        string    `json:"customerNumber,omitempty"`        // 客户号码（弹屏、预览外呼等事件中传递）
-	CustomerNumberEncrypt string    `json:"customerNumberEncrypt,omitempty"` // 加密的客户号码
-	WrapupTime            *int      `json:"wrapupTime,omitempty"`            // 整理时间（WRAPUP状态时）
-	IsHangup              *int      `json:"isHangup,omitempty"`              // 是否挂断
-	DisplayBusinessTag    *int      `json:"displayBusinessTag,omitempty"`    // 显示业务标签
-	DisplayTicketTag      *int      `json:"displayTicketTag,omitempty"`      // 显示工单标签
-	Remark                string    `json:"remark" gorm:"type:text;comment:备注"`
-	NumberTrunk           string    `json:"numberTrunk"  gorm:"-"` //中继号
-	CreatedAt             time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`
-	UpdatedAt             time.Time `json:"updated_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;comment:更新时间"`
+	CustomerNumber        string `json:"customerNumber,omitempty"`        // 客户号码（弹屏、预览外呼等事件中传递）
+	CustomerNumberEncrypt string `json:"customerNumberEncrypt,omitempty"` // 加密的客户号码
+	WrapupTime            *int   `json:"wrapupTime,omitempty"`            // 整理时间（WRAPUP状态时）
+	IsHangup              *int   `json:"isHangup,omitempty"`              // 是否挂断
+	DisplayBusinessTag    *int   `json:"displayBusinessTag,omitempty"`    // 显示业务标签
+	DisplayTicketTag      *int   `json:"displayTicketTag,omitempty"`      // 显示工单标签
+	Remark                string `json:"remark" gorm:"type:text;comment:备注"`
+	NumberTrunk           string `json:"numberTrunk"  gorm:"-"` //中继号
+
+	StateAction string `json:"stateAction,omitempty"` // 状态动作（与action可能不同，如busyTransfer）
+	State       string `json:"state,omitempty"`       // 状态描述（如：通话、空闲等）
+	TransferCno string `json:"transferCno,omitempty"` // 转接座席工号
+
+	CreatedAt time.Time `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`
+	UpdatedAt time.Time `json:"updated_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;comment:更新时间"`
 }
 
 // TableName 指定表名
