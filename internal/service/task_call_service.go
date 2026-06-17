@@ -1875,17 +1875,16 @@ func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallR
 //
 //nolint:mnd,maintidx
 func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.TiCallRecord) {
+	exists, err := s.checkTaskCallExists(ctx.Request.Context(), data.MainUniqueId)
+	if err != nil {
+		logger.Errorf(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, err)
+		return
+	}
 	transferTargetCno := ""
 	if strings.TrimSpace(data.Action) == tiActionRingingTransfer {
 		transferTargetCno = strings.TrimSpace(data.Cno)
 		// 异步存储关联关系
 		s.tryAsyncSaveTaskCallTransfer(data)
-	}
-
-	exists, err := s.checkTaskCallExists(ctx.Request.Context(), data.MainUniqueId)
-	if err != nil {
-		logger.Errorf(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, err)
-		return
 	}
 
 	if exists {
@@ -1958,6 +1957,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 			logger.Infof(ctx, "handleTaskCallCreation 更新已存在任务通话坐席信息成功: MainUniqueId=%s", data.MainUniqueId)
 			return
 		}
+		return
 	}
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
