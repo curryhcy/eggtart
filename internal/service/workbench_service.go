@@ -337,7 +337,8 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		}
 	}
 	if len(mainIDs) > 0 {
-		set, favoriteErr := s.getCallFavoriteRepo().FindActiveMainIDSet(requestCtx, userID, mainIDs)
+		readFavoriteRepo := dao.NewWorkbenchCallFavoriteRepository(database.GetReadDB())
+		set, favoriteErr := readFavoriteRepo.FindActiveMainIDSet(requestCtx, userID, mainIDs)
 		if favoriteErr != nil {
 			logger.Errorf(ctx, "GetAllCallSummaries query call favorites failed: user_id=%d err=%v", userID, favoriteErr)
 		} else {
@@ -365,7 +366,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		for id := range userIDSet {
 			userIDs = append(userIDs, id)
 		}
-		nicknameByUserID, findErr := dao.NewUserRepository(database.GetDB()).FindNicknamesByIDs(requestCtx, userIDs)
+		nicknameByUserID, findErr := dao.NewUserRepository(database.GetReadDB()).FindNicknamesByIDs(requestCtx, userIDs)
 		if findErr != nil {
 			logger.Errorf(ctx, "GetAllCallSummaries batch query users failed: err=%v", findErr)
 		} else {

@@ -773,12 +773,12 @@ func (s *userService) GetUsersByDepartment(ctx context.Context, req dto.UserGrou
 
 // GetByID 根据ID获取用户
 func (s *userService) GetByID(ctx context.Context, id uint) (*model.User, error) {
-	return s.getRepo().FindByID(ctx, id)
+	return dao.NewUserRepository(database.GetReadDB()).FindByID(ctx, id)
 }
 
 // FindByID 根据ID查找用户
 func (s *userService) FindByID(ctx context.Context, id uint) (*model.User, error) {
-	return s.getRepo().FindByID(ctx, id)
+	return dao.NewUserRepository(database.GetReadDB()).FindByID(ctx, id)
 }
 
 // FindByUsername 根据用户名查找用户

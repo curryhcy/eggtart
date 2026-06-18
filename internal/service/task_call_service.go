@@ -2579,7 +2579,7 @@ func (s *taskCallJobService) CheckUnansweredCalls(ctx context.Context) {
 	now := time.Now()
 	oneHourAgo := now.Add(-1 * time.Hour)
 
-	count, err := s.repo.CountUnansweredWithFirstCallByTimeRange(ctx, oneHourAgo, now)
+	count, err := dao.NewTaskCallRepository(database.GetReadDB()).CountUnansweredWithFirstCallByTimeRange(ctx, oneHourAgo, now)
 	if err != nil {
 		logger.Errorf(nil, "查询首呼未接通数量失败: %v", err)
 		return
@@ -2603,7 +2603,7 @@ func (s *taskCallJobService) RetryUploadFailedRecordings(ctx context.Context) {
 	hourStart := time.Date(now.Year(), now.Month(), now.Day(), now.Hour(), 0, 0, 0, now.Location())
 
 	const batchSize = 200
-	rows, err := s.recordingRetryRepo.ListByStatusAndCreatedAtRange(ctx, 0, hourStart, now, batchSize)
+	rows, err := dao.NewRecordingRetryTaskRepository(database.GetReadDB()).ListByStatusAndCreatedAtRange(ctx, 0, hourStart, now, batchSize)
 	if err != nil {
 		logger.ErrorCtx2f(ctx, err, "查询录音重试任务失败")
 		return
@@ -2626,7 +2626,7 @@ func (s *taskCallJobService) retryUploadSingleRecordingTask(ctx context.Context,
 		return
 	}
 
-	taskCall, exists, err := s.repo.FindTaskCallByMainUniqueId(ctx, mainID)
+	taskCall, exists, err := dao.NewTaskCallRepository(database.GetReadDB()).FindTaskCallByMainUniqueId(ctx, mainID)
 	if err != nil {
 		s.saveRetryFailure(mainID, row.RecordFile, "FIND_TASK_CALL_FAILED", err.Error(), map[string]interface{}{"stage": "find_task_call"})
 		logger.ErrorCtx2f(ctx, err, "重试录音任务查询通话记录失败, mainID=%s", mainID)
