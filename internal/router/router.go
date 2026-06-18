@@ -297,6 +297,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/customerInfo", ctrl.GetCustomerInfo)
 		workbench.POST("/customerInfolist", ctrl.GetCustomerInfoList)
 		workbench.POST("/customerRiskV2", ctrl.GetCustomerRiskV2)
+		workbench.POST("/addRisk", ctrl.AddRisk)
 		workbench.POST("/allCalls", ctrl.GetAllCalls)
 		workbench.POST("/callFavorite/operate", ctrl.OperateCallFavorite)
 		workbench.POST("/callFavorite/list", ctrl.GetCallFavoriteList)

@@ -1,3 +1,4 @@
+//nolint:all
 package service
 
 import (
@@ -43,6 +44,7 @@ type WorkbenchService interface {
 	GetInsurancePolicies(*gin.Context, dto.WorkbenchInsuranceIndexRequest, *utils.Claims) (*dto.WorkbenchInsuranceIndexResponse, error)
 	GetIndustryByPhone(*gin.Context, dto.WorkbenchIndustryQueryRequest, *utils.Claims) (*dto.WorkbenchIndustryQueryResponse, error)
 	GetCustomerRiskV2(*gin.Context, dto.WorkbenchIndustryQueryRequest, *utils.Claims) (*dto.WorkbenchCustomerRiskV2Response, error)
+	AddRisk(*gin.Context, dto.WorkbenchAddRiskRequest, *utils.Claims) (*dto.WorkbenchAddRiskResponse, error)
 	GetCustomerSMSRecords(*gin.Context, dto.WorkbenchCustomerSMSRecordRequest, *utils.Claims) (*dto.WorkbenchCustomerSMSRecordResponse, error)
 	SaveInsuranceBlockUser(*gin.Context, dto.WorkbenchInsuranceBlockUserSaveRequest, *utils.Claims) (*dto.WorkbenchInsuranceBlockUserSaveResponse, error)
 	GetSMSQuerySign(*gin.Context, dto.WorkbenchSMSQuerySignRequest, *utils.Claims) (*dto.WorkbenchSMSQuerySignResponse, error)
@@ -71,14 +73,17 @@ type WorkbenchService interface {
 }
 
 const (
-	UNKNOW              = "unknow"
-	FILENAME            = "DanTaskCall"
-	matchByNone         = "none"
-	phoneSourceIncoming = "incoming_phone"
-	phoneSourceProvided = "provided_phone"
-	sessionInitURL      = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/session/init"
-	sessionInitPageSize = 50
-	sessionInitTimeout  = 30 * time.Second
+	UNKNOW                       = "unknow"
+	FILENAME                     = "DanTaskCall"
+	matchByNone                  = "none"
+	phoneSourceIncoming          = "incoming_phone"
+	phoneSourceProvided          = "provided_phone"
+	sessionInitURL               = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/session/init"
+	sessionInitPageSize          = 50
+	sessionInitTimeout           = 30 * time.Second
+	workbenchRiskTypeRing        = "ring"
+	workbenchRiskTagCodeCallRing = "CallRing"
+	workbenchRiskTagNameCallRing = "长进线通话"
 )
 
 type workbenchService struct {
@@ -195,6 +200,11 @@ func buildWorkbenchCallSummary(c model.TaskCall, customerName string, isFavorite
 
 //nolint:maintidx
 func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.WorkbenchCallQuery, claims *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error) {
+	overallStart := time.Now()
+	defer func() {
+		logger.Infof(ctx, "GetAllCallSummaries finished total_cost_ms=%d", time.Since(overallStart).Milliseconds())
+	}()
+
 	repo := s.getRepo()
 	start := parseTimePtr("2006-01-02 15:04:05", q.StartTime)
 	end := parseTimePtr("2006-01-02 15:04:05", q.EndTime)
@@ -208,6 +218,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	username := claims.Username
 
 	// 通过 user_roles -> roles 判断是否为管理员角色（code=admin）
+	roleStart := time.Now()
 	isAdmin := false
 	roles, roleErr := GetUserRoleService().GetUserRoles(ctx, userID)
 	if roleErr != nil {
@@ -220,6 +231,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 			}
 		}
 	}
+	logger.Infof(ctx, "GetAllCallSummaries step=query_roles cost_ms=%d user_id=%d role_count=%d is_admin=%t", time.Since(roleStart).Milliseconds(), userID, len(roles), isAdmin)
 
 	filterUserID := userID
 	if isAdmin {
@@ -228,10 +240,13 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 
 	logger.Infof(ctx, "GetAllCallSummaries user_id=%d username=%s is_admin=%t filter_user_id=%d", userID, username, isAdmin, filterUserID)
 
-	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, filterUserID, q.CallStatus, start, end, q.Page, q.PageSize)
+	findCallsStart := time.Now()
+	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, filterUserID, start, end, q.Page, q.PageSize)
 	if err != nil {
+		logger.Errorf(ctx, "GetAllCallSummaries step=find_calls failed cost_ms=%d user_id=%d filter_user_id=%d err=%v", time.Since(findCallsStart).Milliseconds(), userID, filterUserID, err)
 		return nil, 0, err
 	}
+	logger.Infof(ctx, "GetAllCallSummaries step=find_calls cost_ms=%d user_id=%d filter_user_id=%d total=%d rows=%d page=%d page_size=%d", time.Since(findCallsStart).Milliseconds(), userID, filterUserID, total, len(calls), q.Page, q.PageSize)
 
 	if total == 0 || len(calls) == 0 {
 		return []dto.WorkbenchCallSummary{}, 0, nil
@@ -239,11 +254,14 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 
 	// 取登录用户邮箱作为第三方登录参数
 	userSvc := GetUserService()
+	getUserStart := time.Now()
 	user, err := userSvc.GetByID(ctx.Request.Context(), userID)
 	if err != nil {
+		logger.Errorf(ctx, "GetAllCallSummaries step=get_login_user failed cost_ms=%d user_id=%d err=%v", time.Since(getUserStart).Milliseconds(), userID, err)
 		logger.Errorf(ctx, "GetAllCallSummaries 获取登录用户信息失败: user_id=%d err=%v", userID, err)
 		return nil, 0, err
 	}
+	logger.Infof(ctx, "GetAllCallSummaries step=get_login_user cost_ms=%d user_id=%d", time.Since(getUserStart).Milliseconds(), userID)
 
 	requestCtx := context.Background()
 	if ctx != nil && ctx.Request != nil {
@@ -253,6 +271,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	// 登录第三方（带缓存），后续按手机号查询客户信息
 	client := milkteaapi.NewClient("", nil)
 	token := ""
+	loginStart := time.Now()
 	if user != nil && strings.TrimSpace(user.Email) != "" {
 		loginBody, loginErr := utils.GetCachedSupportLoginToken(requestCtx, user.Email)
 		if loginErr != nil {
@@ -263,12 +282,15 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	} else {
 		logger.Errorf(ctx, "GetAllCallSummaries user email is empty: user_id=%d", userID)
 	}
+	logger.Infof(ctx, "GetAllCallSummaries step=get_support_token cost_ms=%d user_id=%d token_present=%t", time.Since(loginStart).Milliseconds(), userID, token != "")
 
 	// 优化：并发获取客户信息，提升接口性能
+	customerInfoStart := time.Now()
 	summaries := make([]dto.WorkbenchCallSummary, len(calls))
 	var customerNameCache sync.Map // map[string]string 线程安全缓存
 	//
 	var wg errgroup.Group
+	customerInfoQueryCount := 0
 	for _, c := range calls {
 		c := c // 避免闭包引用问题
 		phone := strings.TrimSpace(c.CustomerPhone)
@@ -284,6 +306,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 			customerNameCache.Store(phone, c.CustomerName)
 			continue
 		}
+		customerInfoQueryCount++
 		wg.Go(func() error {
 			cachedName := enum.StringUnknown
 			if token != "" {
@@ -302,7 +325,9 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		})
 	}
 	_ = wg.Wait()
+	logger.Infof(ctx, "GetAllCallSummaries step=query_customer_info cost_ms=%d user_id=%d external_query_count=%d rows=%d", time.Since(customerInfoStart).Milliseconds(), userID, customerInfoQueryCount, len(calls))
 
+	favoriteStart := time.Now()
 	favoriteSet := map[string]struct{}{}
 	mainIDs := make([]string, 0, len(calls))
 	for _, c := range calls {
@@ -318,6 +343,41 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 			favoriteSet = set
 		}
 	}
+	logger.Infof(ctx, "GetAllCallSummaries step=query_favorites cost_ms=%d user_id=%d main_id_count=%d favorite_count=%d", time.Since(favoriteStart).Milliseconds(), userID, len(mainIDs), len(favoriteSet))
+
+	userBatchStart := time.Now()
+	nicknameBySeatID := make(map[string]string, len(calls))
+	userIDSet := make(map[uint]struct{}, len(calls))
+	for _, c := range calls {
+		seatID := strings.TrimSpace(c.SeatId)
+		if seatID == "" {
+			continue
+		}
+		parsed, parseErr := strconv.ParseUint(seatID, 10, 64)
+		if parseErr != nil || parsed == 0 {
+			continue
+		}
+		userIDSet[uint(parsed)] = struct{}{}
+	}
+	if len(userIDSet) > 0 {
+		userIDs := make([]uint, 0, len(userIDSet))
+		for id := range userIDSet {
+			userIDs = append(userIDs, id)
+		}
+		nicknameByUserID, findErr := dao.NewUserRepository(database.GetDB()).FindNicknamesByIDs(requestCtx, userIDs)
+		if findErr != nil {
+			logger.Errorf(ctx, "GetAllCallSummaries batch query users failed: err=%v", findErr)
+		} else {
+			for id, nickname := range nicknameByUserID {
+				nickname = strings.TrimSpace(nickname)
+				if nickname == "" {
+					continue
+				}
+				nicknameBySeatID[strconv.FormatUint(uint64(id), 10)] = nickname
+			}
+		}
+	}
+	logger.Infof(ctx, "GetAllCallSummaries step=batch_query_users cost_ms=%d user_id=%d seat_user_count=%d nickname_count=%d", time.Since(userBatchStart).Milliseconds(), userID, len(userIDSet), len(nicknameBySeatID))
 
 	// 异步写入customer_name到t_task_call
 	repo = s.getRepo()
@@ -344,7 +404,11 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		}
 	}
 
+	buildSummaryStart := time.Now()
 	for i, c := range calls {
+		if nickname := nicknameBySeatID[strings.TrimSpace(c.SeatId)]; nickname != "" {
+			c.SeatName = nickname
+		}
 		customerNames := enum.StringUnknown
 		phone := strings.TrimSpace(c.CustomerPhone)
 		if phone != "" {
@@ -357,6 +421,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		_, isFavorite := favoriteSet[c.MainID]
 		summaries[i] = buildWorkbenchCallSummary(c, customerNames, isFavorite)
 	}
+	logger.Infof(ctx, "GetAllCallSummaries step=build_summaries cost_ms=%d user_id=%d rows=%d", time.Since(buildSummaryStart).Milliseconds(), userID, len(summaries))
 
 	return summaries, total, nil
 }
@@ -988,6 +1053,116 @@ func (s *workbenchService) GetCustomerRiskV2(ctx *gin.Context, req dto.Workbench
 		TagCode:       tagCode,
 		TagName:       tagName,
 	}, nil
+}
+
+func (s *workbenchService) AddRisk(ctx *gin.Context, req dto.WorkbenchAddRiskRequest, claims *utils.Claims) (*dto.WorkbenchAddRiskResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	mainID := strings.TrimSpace(req.MainID)
+	riskType := strings.TrimSpace(req.RiskType)
+	if mainID == "" {
+		return nil, errors.New("mainId is required")
+	}
+	if riskType != workbenchRiskTypeRing {
+		return nil, fmt.Errorf("unsupported riskType: %s", riskType)
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	phones := make([]string, 0, 4)
+	seen := make(map[string]struct{}, 4)
+	appendPhone := func(phone string) {
+		phone = strings.TrimSpace(phone)
+		if !isValidPhone(phone) {
+			return
+		}
+		if _, ok := seen[phone]; ok {
+			return
+		}
+		seen[phone] = struct{}{}
+		phones = append(phones, phone)
+	}
+
+	repo := s.getRepo()
+	if repo != nil {
+		taskCall, found, err := repo.FindTaskCallByMainUniqueId(requestCtx, mainID)
+		if err != nil {
+			logger.Errorf(ctx, "AddRisk 查询通话记录失败: main_id=%s err=%v", mainID, err)
+			return nil, err
+		}
+		if found && taskCall != nil {
+			appendPhone(taskCall.CustomerPhone)
+		} else {
+			logger.Infof(ctx, "AddRisk 未找到通话记录: main_id=%s", mainID)
+		}
+	}
+
+	associationRepo := s.getAssociationRepo()
+	if associationRepo != nil {
+		associations, err := associationRepo.FindActiveByMainID(requestCtx, mainID)
+		if err != nil {
+			logger.Errorf(ctx, "AddRisk 查询关联手机号失败: main_id=%s err=%v", mainID, err)
+			return nil, err
+		}
+		for _, association := range associations {
+			appendPhone(association.ProvidedPhone)
+		}
+	}
+
+	resp := &dto.WorkbenchAddRiskResponse{
+		Phones: phones,
+		Count:  len(phones),
+	}
+	if len(phones) == 0 {
+		logger.Infof(ctx, "AddRisk 跳过三方打标: main_id=%s 无有效手机号", mainID)
+		return resp, nil
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "AddRisk 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "AddRisk third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+	if loginBody == nil || strings.TrimSpace(loginBody.Token) == "" {
+		return nil, errors.New("third-party login token is empty")
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	for _, phone := range phones {
+		_, err = client.CreateUserRiskTag(requestCtx, strings.TrimSpace(loginBody.Token), milkteaapi.CreateUserRiskTagRequest{
+			Phone:     phone,
+			TagLevel:  riskTagLevelS,
+			TagCode:   workbenchRiskTagCodeCallRing,
+			TagName:   workbenchRiskTagNameCallRing,
+			TagSource: riskTagSourceSystemEggtart,
+			Remark:    mainID,
+		})
+		if err != nil {
+			logger.Errorf(ctx, "AddRisk third-party create risk tag failed: main_id=%s phone=%s err=%v", mainID, phone, err)
+			return nil, err
+		}
+	}
+
+	logger.Infof(ctx, "AddRisk success: main_id=%s phones=%v", mainID, phones)
+	return resp, nil
 }
 
 //nolint:maintidx

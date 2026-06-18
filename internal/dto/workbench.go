@@ -143,6 +143,19 @@ type WorkbenchIndustryQueryRequest struct {
 	Phone string `json:"phone"`
 }
 
+// WorkbenchAddRiskRequest 添加风险标签请求
+type WorkbenchAddRiskRequest struct {
+	MainID        string `json:"mainId"`
+	CustomerPhone string `json:"customerPhone"`
+	RiskType      string `json:"riskType"`
+}
+
+// WorkbenchAddRiskResponse 添加风险标签响应
+type WorkbenchAddRiskResponse struct {
+	Phones []string `json:"phones"`
+	Count  int      `json:"count"`
+}
+
 // WorkbenchIndustryQueryResponse 行业信息查询响应
 type WorkbenchIndustryQueryResponse struct {
 	IndustryRiskGrade     string `json:"industry_risk_grade"`

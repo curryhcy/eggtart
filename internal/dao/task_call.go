@@ -54,7 +54,7 @@ type TaskCallRepository interface {
 	CountLLMAnalysisResultsByMainID(ctx context.Context, mainID string) (int64, error)
 	HasComplaintThreatAndPaymentCategoryByMainID(ctx context.Context, mainID, complaintCategory, paymentCategory, excludedSubType string) (bool, error)
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
-	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
+	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCall, error)
 	//nolint:lll
 	FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
@@ -491,30 +491,27 @@ func trimStringList(in []string) []string {
 }
 
 // FindCallsByFilters 实现按条件分页查询
-func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, callStatus int, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
+func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
 	var list []model.TaskCall
-	db := t.db.WithContext(ctx).
-		Table("t_task_call tc").
-		Select("tc.*, COALESCE(NULLIF(u.nickname, ''), tc.seat_name) AS seat_name").
-		Joins("LEFT JOIN users u ON u.id = CAST(tc.seat_id AS UNSIGNED) AND u.is_deleted = 0")
+	buildQuery := func() *gorm.DB {
+		db := t.db.WithContext(ctx).Table("t_task_call tc")
+		if startTime != nil {
+			db = db.Where("tc.call_start_time >= ?", *startTime)
+		}
+		if endTime != nil {
+			db = db.Where("tc.call_start_time <= ?", *endTime)
+		}
+		if userId != 0 {
+			db = db.Where("tc.seat_id = ?", userId)
+		}
+		if customerPhone != "" {
+			db = db.Where("tc.customer_phone = ?", customerPhone)
+		}
+		return db
+	}
 
-	if userId != 0 {
-		db = db.Where("tc.seat_id = ?", userId)
-	}
-	if customerPhone != "" {
-		db = db.Where("tc.customer_phone = ?", customerPhone)
-	}
-	if callStatus != 0 {
-		db = db.Where("tc.call_status = ?", callStatus)
-	}
-	if startTime != nil {
-		db = db.Where("tc.call_start_time >= ?", *startTime)
-	}
-	if endTime != nil {
-		db = db.Where("tc.call_start_time <= ?", *endTime)
-	}
 	var total int64
-	if err := db.Count(&total).Error; err != nil {
+	if err := buildQuery().Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
@@ -526,7 +523,7 @@ func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPho
 	}
 	offset := (page - 1) * pageSize
 
-	if err := db.Order("tc.call_start_time desc").Limit(pageSize).Offset(offset).Find(&list).Error; err != nil {
+	if err := buildQuery().Order("tc.call_start_time desc").Limit(pageSize).Offset(offset).Find(&list).Error; err != nil {
 		return nil, 0, err
 	}
 

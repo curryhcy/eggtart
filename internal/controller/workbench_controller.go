@@ -116,6 +116,45 @@ func (c *WorkbenchController) GetCustomerRiskV2(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// AddRisk POST /api/v1/workbench/addRisk
+// 请求体: {"mainId":"...","riskType":"ring"}
+func (c *WorkbenchController) AddRisk(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchAddRiskRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "AddRisk 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	req.MainID = strings.TrimSpace(req.MainID)
+	req.CustomerPhone = strings.TrimSpace(req.CustomerPhone)
+	req.RiskType = strings.TrimSpace(req.RiskType)
+	if req.MainID == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "mainId 不能为空"))
+		return
+	}
+	if req.RiskType != "ring" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "riskType 仅支持 ring"))
+		return
+	}
+
+	resp, err := c.service.AddRisk(ctx, req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "AddRisk service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetAllCalls POST /api/v1/workbench/calls
 func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 	var q dto.WorkbenchCallQuery
