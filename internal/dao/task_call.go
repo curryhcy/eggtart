@@ -494,14 +494,14 @@ func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPho
 	var list []model.TaskCall
 	buildQuery := func() *gorm.DB {
 		db := t.db.WithContext(ctx).Table("t_task_call tc")
+		if userId != 0 {
+			db = db.Where("tc.seat_id = ?", userId)
+		}
 		if startTime != nil {
 			db = db.Where("tc.call_start_time >= ?", *startTime)
 		}
 		if endTime != nil {
 			db = db.Where("tc.call_start_time <= ?", *endTime)
-		}
-		if userId != 0 {
-			db = db.Where("tc.seat_id = ?", userId)
 		}
 		if customerPhone != "" {
 			db = db.Where("tc.customer_phone = ?", customerPhone)
