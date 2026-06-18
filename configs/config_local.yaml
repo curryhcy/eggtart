@@ -15,6 +15,15 @@ database:
   max_idle_conns: 10
   max_open_conns: 100
 
+read_database:
+  host: 127.0.0.1
+  port: 33309
+  username: eggtart
+  password: REDACTED_DB_PASSWORD
+  dbname: eggtart
+  max_idle_conns: 10
+  max_open_conns: 100
+
 conf_db:
   host: 127.0.0.1
   port: 33307

@@ -15,6 +15,15 @@ database:
   max_idle_conns: 10
   max_open_conns: 100
 
+read_database:
+  host: 10.206.171.139
+  port: 3306
+  username: eggtart
+  password: REDACTED_DB_PASSWORD
+  dbname: eggtart
+  max_idle_conns: 10
+  max_open_conns: 100
+
 conf_db:
   host: biz-ro1.mysql.butnoice.com
   port: 3306

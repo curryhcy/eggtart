@@ -149,16 +149,56 @@ func (s *departmentSettlementPolicyService) GetByID(ctx context.Context, id uint
 }
 
 func (s *departmentSettlementPolicyService) List(ctx context.Context, req dto.DepartmentSettlementPolicyListRequest) (*dto.PageResp[dto.DepartmentSettlementPolicyItem], error) {
-	list, total, err := s.getRepo().List(ctx, req.DepartmentIDs, req.Status, req.Page, req.PageSize)
+	readRepo := dao.NewDepartmentSettlementPolicyRepository(database.GetReadDB())
+	list, total, err := readRepo.List(ctx, req.DepartmentIDs, req.Status, req.Page, req.PageSize)
 	if err != nil {
 		return nil, err
 	}
-
 	items := make([]dto.DepartmentSettlementPolicyItem, 0, len(list))
 	for i := range list {
 		items = append(items, *toDepartmentSettlementPolicyItem(&list[i]))
 	}
-	s.fillDepartmentNames(ctx, items)
+
+	// List 接口的部门名称补充也走读库，避免把查询压力打到主库。
+	if len(items) > 0 {
+		ids := make([]uint, 0)
+		seen := make(map[uint]struct{})
+		for i := range items {
+			for _, id := range items[i].DepartmentIDs {
+				if id == 0 {
+					continue
+				}
+				if _, ok := seen[id]; ok {
+					continue
+				}
+				seen[id] = struct{}{}
+				ids = append(ids, id)
+			}
+		}
+
+		if len(ids) > 0 {
+			readDepartmentRepo := dao.NewDepartmentRepository(database.GetReadDB())
+			departments, err := readDepartmentRepo.FindByIDs(ctx, ids)
+			if err != nil {
+				logger.ErrorfCtxf(ctx, "batch query departments from read db failed: %v", err)
+			} else {
+				nameByID := make(map[uint]string, len(departments))
+				for _, department := range departments {
+					nameByID[department.ID] = department.Name
+				}
+
+				for i := range items {
+					names := make([]string, 0, len(items[i].DepartmentIDs))
+					for _, id := range items[i].DepartmentIDs {
+						if name, ok := nameByID[id]; ok && name != "" {
+							names = append(names, name)
+						}
+					}
+					items[i].DepartmentNames = names
+				}
+			}
+		}
+	}
 
 	page := req.Page
 	if page <= 0 {

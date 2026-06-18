@@ -265,6 +265,13 @@ database:
   username: root
   password: your-password
   dbname: eggtart
+
+read_database:
+  host: 127.0.0.1
+  port: 3306
+  username: root
+  password: your-password
+  dbname: eggtart
 ```
 
 执行 `docs/ticket_sql.sql` 建表语句创建数据库表结构。
@@ -306,6 +313,15 @@ database:
   dbname: eggtart
   max_idle_conns: 10        # 最大空闲连接
   max_open_conns: 100       # 最大打开连接
+
+read_database:
+  host: localhost           # 读库地址，未配置时读取会回退主库
+  port: 3306
+  username: eggtart
+  password: your-password
+  dbname: eggtart
+  max_idle_conns: 10
+  max_open_conns: 100
 
 redis:
   host: localhost

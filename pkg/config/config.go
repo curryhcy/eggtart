@@ -12,6 +12,7 @@ type Config struct {
 	Server               ServerConfig               `mapstructure:"server"`
 	JWT                  JWTConfig                  `mapstructure:"jwt"`
 	Database             DatabaseConfig             `mapstructure:"database"`
+	ReadDatabase         DatabaseConfig             `mapstructure:"read_database"`
 	ConfDB               ConfDBConfig               `mapstructure:"conf_db"`
 	Doris                DorisConfig                `mapstructure:"doris"`
 	Redis                RedisConfig                `mapstructure:"redis"`

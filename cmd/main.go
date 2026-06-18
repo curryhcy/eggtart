@@ -39,6 +39,17 @@ func main() {
 		defer database.CloseDB() //nolint:errcheck
 	}
 
+	if err := database.InitReadDB(cfg); err != nil {
+		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to connect to read database: %v", err))
+		// 注意：这里不 panic，读库不可用时 GetReadDB 会回退主库
+	} else {
+		defer func() {
+			if err := database.CloseReadDB(); err != nil {
+				logger.Errorf(nil, "%s", fmt.Sprintf("Failed to close read database: %v", err))
+			}
+		}()
+	}
+
 	if err := database.InitDorisDB(cfg); err != nil {
 		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to connect to doris: %v", err))
 		// 注意：这里不 panic，让应用继续启动
@@ -105,6 +116,12 @@ func main() {
 		WriteTimeout: 0,                 // SSE streams must outlive the default 30s write deadline.
 		IdleTimeout:  120 * time.Second, //nolint:mnd
 	}
+	readDatabaseHost := cfg.ReadDatabase.Host
+	readDatabasePort := cfg.ReadDatabase.Port
+	if readDatabaseHost == "" {
+		readDatabaseHost = cfg.Database.Host
+		readDatabasePort = cfg.Database.Port
+	}
 
 	// 记录启动信息
 	startupMsg := fmt.Sprintf(`
@@ -114,6 +131,7 @@ func main() {
 📡 Port: %d
 🔧 Mode: %s
 🖥️  Database: %s:%d
+📖 Read Database: %s:%d
 📊 Doris: %s:%d
 🗃️  Redis: %s:%d
 ----------------------------------------
@@ -130,6 +148,8 @@ func main() {
 		cfg.Server.Mode,
 		cfg.Database.Host,
 		cfg.Database.Port,
+		readDatabaseHost,
+		readDatabasePort,
 		cfg.Doris.Host,
 		cfg.Doris.Port,
 		cfg.Redis.Host,

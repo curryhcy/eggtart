@@ -173,6 +173,15 @@ database:
   dbname: lighthouse
   max_idle_conns: 10
   max_open_conns: 100
+
+read_database:
+  host: localhost
+  port: 3306
+  username: root
+  password: 123456
+  dbname: lighthouse
+  max_idle_conns: 10
+  max_open_conns: 100
 ```
 
 ## 🚀 下一步建议
