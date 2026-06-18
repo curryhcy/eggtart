@@ -3154,7 +3154,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		requestCtx = ctx.Request.Context()
 	}
 
-	repo := s.getRepo()
+	readCallRepo := dao.NewTaskCallRepository(database.GetReadDB())
 	departCodes := make([]string, 0, len(q.DepartmentIDs))
 	for _, id := range q.DepartmentIDs {
 		if id > 0 {
@@ -3173,7 +3173,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 	}
 	trunkNumber := strings.TrimSpace(q.TrunkNumber)
 
-	calls, total, err := repo.FindCallsForCallDataPage(
+	calls, total, err := readCallRepo.FindCallsForCallDataPage(
 		requestCtx,
 		strings.TrimSpace(q.CustomerPhone),
 		relatedPhone,
