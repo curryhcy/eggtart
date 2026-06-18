@@ -4,6 +4,7 @@ import (
 	"context"
 	"eggtart-backend/internal/model"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -495,7 +496,7 @@ func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPho
 	buildQuery := func() *gorm.DB {
 		db := t.db.WithContext(ctx).Table("t_task_call tc")
 		if userId != 0 {
-			db = db.Where("tc.seat_id = ?", userId)
+			db = db.Where("tc.seat_id = ?", strconv.Itoa(int(userId)))
 		}
 		if startTime != nil {
 			db = db.Where("tc.call_start_time >= ?", *startTime)
