@@ -492,7 +492,8 @@ func (s *workbenchService) GetCallFavoriteList(ctx *gin.Context, q dto.Workbench
 		return []dto.WorkbenchCallSummary{}, 0, nil
 	}
 
-	calls, err := s.getRepo().FindCallsByMainIDs(requestCtx, mainIDs)
+	readCallRepo := dao.NewTaskCallRepository(database.GetReadDB())
+	calls, err := readCallRepo.FindCallsByMainIDs(requestCtx, mainIDs)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -500,8 +501,44 @@ func (s *workbenchService) GetCallFavoriteList(ctx *gin.Context, q dto.Workbench
 		return []dto.WorkbenchCallSummary{}, total, nil
 	}
 
+	// FindCallsByMainIDs 只查 t_task_call；昵称改为在 service 层批量查 users 后回填。
+	nicknameBySeatID := make(map[string]string, len(calls))
+	userIDSet := make(map[uint]struct{}, len(calls))
+	for _, c := range calls {
+		seatID := strings.TrimSpace(c.SeatId)
+		if seatID == "" {
+			continue
+		}
+		parsed, parseErr := strconv.ParseUint(seatID, 10, 64)
+		if parseErr != nil || parsed == 0 {
+			continue
+		}
+		userIDSet[uint(parsed)] = struct{}{}
+	}
+	if len(userIDSet) > 0 {
+		userIDs := make([]uint, 0, len(userIDSet))
+		for id := range userIDSet {
+			userIDs = append(userIDs, id)
+		}
+		nicknameByUserID, findErr := dao.NewUserRepository(database.GetDB()).FindNicknamesByIDs(requestCtx, userIDs)
+		if findErr != nil {
+			logger.Errorf(ctx, "GetCallFavoriteList batch query users failed: err=%v", findErr)
+		} else {
+			for id, nickname := range nicknameByUserID {
+				nickname = strings.TrimSpace(nickname)
+				if nickname == "" {
+					continue
+				}
+				nicknameBySeatID[strconv.FormatUint(uint64(id), 10)] = nickname
+			}
+		}
+	}
+
 	callMap := make(map[string]model.TaskCall, len(calls))
 	for _, c := range calls {
+		if nickname := nicknameBySeatID[strings.TrimSpace(c.SeatId)]; nickname != "" {
+			c.SeatName = nickname
+		}
 		callMap[c.MainID] = c
 	}
 
@@ -1966,7 +2003,6 @@ func dedupIncomingPhonesFromAssociationRows(rows []model.CallPhoneAssociation) [
 
 //nolint:maintidx
 func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error) {
-	repo := s.getRepo()
 	associationRepo := s.getAssociationRepo()
 	paramNum := strings.TrimSpace(req.ParamNum)
 	mainID := strings.TrimSpace(req.MainID)
@@ -1985,6 +2021,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 	if ctx != nil && ctx.Request != nil {
 		requestCtx = ctx.Request.Context()
 	}
+	readCallRepo := dao.NewTaskCallRepository(database.GetReadDB())
 
 	var phones []string
 	useMainID := false
@@ -2041,15 +2078,48 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 	var total int64
 	var err error
 	if useMainID {
-		calls, total, err = repo.FindCallsByPhonesWithMainID(requestCtx, phones, mainID, req.Page, req.PageSize)
+		calls, total, err = readCallRepo.FindCallsByPhonesWithMainID(requestCtx, phones, mainID, req.Page, req.PageSize)
 	} else {
-		calls, total, err = repo.FindCallsByPhones(requestCtx, phones, req.Page, req.PageSize)
+		calls, total, err = readCallRepo.FindCallsByPhones(requestCtx, phones, req.Page, req.PageSize)
 	}
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 || len(calls) == 0 {
 		return []dto.WorkbenchCallHistoryItem{}, 0, nil
+	}
+
+	// FindCallsByPhones* 仅查 t_task_call；坐席昵称改为在 service 层批量查询 users 后回填。
+	nicknameBySeatID := make(map[string]string, len(calls))
+	userIDSet := make(map[uint]struct{}, len(calls))
+	for _, c := range calls {
+		seatID := strings.TrimSpace(c.SeatId)
+		if seatID == "" {
+			continue
+		}
+		parsed, parseErr := strconv.ParseUint(seatID, 10, 64)
+		if parseErr != nil || parsed == 0 {
+			continue
+		}
+		userIDSet[uint(parsed)] = struct{}{}
+	}
+	if len(userIDSet) > 0 {
+		userIDs := make([]uint, 0, len(userIDSet))
+		for id := range userIDSet {
+			userIDs = append(userIDs, id)
+		}
+		nicknameByUserID, findErr := dao.NewUserRepository(database.GetDB()).FindNicknamesByIDs(requestCtx, userIDs)
+		if findErr != nil {
+			logger.Errorf(ctx, "GetCallHistoryByParam batch query users failed: err=%v", findErr)
+		} else {
+			for id, nickname := range nicknameByUserID {
+				nickname = strings.TrimSpace(nickname)
+				if nickname == "" {
+					continue
+				}
+				nicknameBySeatID[strconv.FormatUint(uint64(id), 10)] = nickname
+			}
+		}
 	}
 
 	summaryRepo := dao.NewTaskCallServiceSummaryRepository(database.GetDB())
@@ -2115,7 +2185,9 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 		}
 
 		answerSeat := "-"
-		if strings.TrimSpace(c.SeatName) != "" {
+		if nickname := nicknameBySeatID[strings.TrimSpace(c.SeatId)]; nickname != "" {
+			answerSeat = nickname
+		} else if strings.TrimSpace(c.SeatName) != "" {
 			answerSeat = strings.TrimSpace(c.SeatName)
 		}
 
