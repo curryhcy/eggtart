@@ -694,6 +694,7 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 	departmentNameByCode := s.loadExportDepartmentNames(ctx, tickets)
 
 	buf := &bytes.Buffer{}
+	buf.WriteString("\xEF\xBB\xBF") // UTF-8 BOM，避免 Excel 打开大文件时中文乱码
 	writer := csv.NewWriter(buf)
 	if err := writer.Write([]string{
 		"工单号", "业务主体", "来源", "状态", "投诉时间", "投诉电话", "一级分类", "二级分类", "处理人", "部门",
