@@ -58,7 +58,6 @@ type TaskCallRepository interface {
 	FindCallsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCall, error)
 	//nolint:lll
 	FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
-	FindCallsByPhone(ctx context.Context, phone string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhones(ctx context.Context, phones []string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhonesWithMainID(ctx context.Context, phones []string, mainID string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindLatestByCustomerPhone(ctx context.Context, customerPhone string) (*model.TaskCall, bool, error)
@@ -628,35 +627,6 @@ func (t *taskCallRepository) FindCallsForCallDataPage(ctx context.Context, custo
 
 	if err := group.Wait(); err != nil {
 		return nil, 0, fmt.Errorf("find calls for call data page: %w", err)
-	}
-
-	return list, total, nil
-}
-
-func (t *taskCallRepository) FindCallsByPhone(ctx context.Context, phone string, page, pageSize int) ([]model.TaskCall, int64, error) {
-	var list []model.TaskCall
-
-	db := t.db.WithContext(ctx).
-		Table("t_task_call tc").
-		Select("tc.*, COALESCE(NULLIF(u.nickname, ''), tc.seat_name) AS seat_name").
-		Joins("LEFT JOIN users u ON u.id = CAST(tc.seat_id AS UNSIGNED) AND u.is_deleted = 0").
-		Where("tc.customer_phone = ?", phone)
-
-	var total int64
-	if err := db.Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = 20
-	}
-	offset := (page - 1) * pageSize
-
-	if err := db.Order("tc.call_start_time desc").Limit(pageSize).Offset(offset).Find(&list).Error; err != nil {
-		return nil, 0, err
 	}
 
 	return list, total, nil
