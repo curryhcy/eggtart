@@ -241,7 +241,8 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	logger.Infof(ctx, "GetAllCallSummaries user_id=%d username=%s is_admin=%t filter_user_id=%d", userID, username, isAdmin, filterUserID)
 
 	findCallsStart := time.Now()
-	calls, total, err := repo.FindCallsByFilters(ctx, q.CustomerPhone, filterUserID, start, end, q.Page, q.PageSize)
+	readCallRepo := dao.NewTaskCallRepository(database.GetReadDB())
+	calls, total, err := readCallRepo.FindCallsByFilters(ctx, q.CustomerPhone, filterUserID, start, end, q.Page, q.PageSize)
 	if err != nil {
 		logger.Errorf(ctx, "GetAllCallSummaries step=find_calls failed cost_ms=%d user_id=%d filter_user_id=%d err=%v", time.Since(findCallsStart).Milliseconds(), userID, filterUserID, err)
 		return nil, 0, err
