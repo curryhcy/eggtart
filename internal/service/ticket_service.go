@@ -957,6 +957,7 @@ func plainTextFromHTML(s string) string {
 	return strings.TrimSpace(html.UnescapeString(s))
 }
 
+//nolint:maintidx // 列表筛选字段较多，保持单函数便于对照请求参数
 func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketListQuery {
 	statusList := req.StatusList
 	if len(statusList) == 0 {
@@ -1017,6 +1018,16 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 		updatedAtEndTime = &t
 	}
 
+	var resolveTimelinessCreatedBefore *time.Time
+	switch model.TicketResolveTimeliness(req.ResolveTimeliness) {
+	case model.TicketResolveTimelinessAbout48H:
+		t := time.Now().In(loc).Add(-time.Duration(model.TicketResolveTimelinessAbout48Hours) * time.Hour)
+		resolveTimelinessCreatedBefore = &t
+	case model.TicketResolveTimelinessOver72H:
+		t := time.Now().In(loc).Add(-time.Duration(model.TicketResolveTimelinessOver72Hours) * time.Hour)
+		resolveTimelinessCreatedBefore = &t
+	}
+
 	return dao.TicketListQuery{
 		TicketNo:           req.TicketNo,
 		ComplaintPhone:     req.ComplaintPhone,
@@ -1042,7 +1053,8 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 		Keyword:            req.Keyword,
 		PolicyholderPhone:  req.PolicyholderPhone,
 		PolicyholderName:   req.PolicyholderName,
-		IsLinked:           req.IsLinked,
+		IsLinked:                       req.IsLinked,
+		ResolveTimelinessCreatedBefore: resolveTimelinessCreatedBefore,
 	}
 }
 

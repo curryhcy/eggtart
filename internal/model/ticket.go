@@ -25,6 +25,25 @@ const (
 	TicketStatusHandover TicketStatus = 6
 )
 
+// TicketResolveTimeliness 解决时效筛选
+type TicketResolveTimeliness int
+
+const (
+	// TicketResolveTimelinessAbout48H 大约48小时未处理（>=48h，含72h以上）
+	TicketResolveTimelinessAbout48H TicketResolveTimeliness = 1
+	// TicketResolveTimelinessOver72H 大于72小时未处理（>=72h）
+	TicketResolveTimelinessOver72H TicketResolveTimeliness = 2
+
+	TicketResolveTimelinessAbout48Hours = 48
+	TicketResolveTimelinessOver72Hours  = 72
+)
+
+// ResolveTimelinessStatuses 解决时效筛选适用的工单状态：待处理、处理中
+var ResolveTimelinessStatuses = []TicketStatus{
+	TicketStatusPending,
+	TicketStatusProcessing,
+}
+
 // TicketSource 工单来源
 type TicketSource int
 

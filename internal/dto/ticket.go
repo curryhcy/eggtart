@@ -102,6 +102,7 @@ type TicketListReq struct {
 	SourceList         []int    `form:"sourceList[]"` // 来源数组，支持多选
 	SourceMulti        []int    `form:"sourceList"`   // 兼容无[]传参
 	DepartmentIDs      []uint   `form:"departmentIds[]" json:"departmentIds"`
+	ResolveTimeliness  int      `form:"resolveTimeliness"` // 解决时效：1-大约48小时未处理(>=48h) 2-大于72小时未处理(>=72h)，仅待处理/处理中
 }
 
 // TicketListResp 工单列表响应

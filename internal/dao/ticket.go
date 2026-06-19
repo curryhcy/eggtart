@@ -57,7 +57,8 @@ type TicketListQuery struct {
 	IsLinked           *int
 	BusinessType       string   // 业务主体
 	Source             int      // 工单来源
-	DepartCodeList     []string // 由 departmentIds 转换而来
+	DepartCodeList                 []string // 由 departmentIds 转换而来
+	ResolveTimelinessCreatedBefore *time.Time // 解决时效：created_at 上限（代码层按 48h/72h 计算）
 }
 
 // TicketCategoryPair 工单列表筛选结果中出现的一级、二级分类 value 组合（SQL DISTINCT）
@@ -205,6 +206,10 @@ func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQue
 	}
 	if len(req.DepartCodeList) > 0 {
 		db = db.Where("depart_code IN ?", req.DepartCodeList)
+	}
+	if req.ResolveTimelinessCreatedBefore != nil {
+		db = db.Where("status IN ?", model.ResolveTimelinessStatuses).
+			Where("created_at <= ?", *req.ResolveTimelinessCreatedBefore)
 	}
 	return db
 }
