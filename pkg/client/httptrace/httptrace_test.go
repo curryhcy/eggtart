@@ -325,6 +325,42 @@ func TestAlertSkipsFeishuAlertProvider(t *testing.T) {
 	}
 }
 
+func TestExcludedPathSkipsLogAndAlert(t *testing.T) {
+	buf := captureLogs(t)
+	alerter := configureAlertTest(t, 1)
+	client := WrapClient("demo", &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			time.Sleep(2 * time.Millisecond)
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       http.NoBody,
+				Header:     make(http.Header),
+				Request:    req,
+			}, nil
+		}),
+	})
+
+	req, err := http.NewRequest(http.MethodGet, "https://example.com/cc/stat_client", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("do request: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	if got := buf.String(); strings.Contains(got, `"event":"third_party_http_call"`) {
+		t.Fatalf("excluded path should not be logged: %s", got)
+	}
+
+	select {
+	case event := <-alerter.ch:
+		t.Fatalf("excluded path should not alert: %+v", event)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
 func TestFeishuAlertClientSendsToJoinedChatsAndCachesTokenAndChats(t *testing.T) {
 	var tokenCalls atomic.Int64
 	var chatCalls atomic.Int64

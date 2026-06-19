@@ -15,6 +15,7 @@ const eventName = "third_party_http_call"
 
 var excludedLogPaths = map[string]struct{}{
 	"/cc/describe_record_file_url": {},
+	"/cc/stat_client":              {},
 }
 
 type transport struct {
@@ -110,7 +111,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		event.Msg(eventName)
 	}
 
-	if req != nil {
+	if req != nil && !shouldSkipLogCollection(path) {
 		maybeAlert(req.Context(), AlertEvent{
 			Provider:   t.provider,
 			Method:     method,
