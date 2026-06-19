@@ -13,6 +13,10 @@ import (
 
 const eventName = "third_party_http_call"
 
+var excludedLogPaths = map[string]struct{}{
+	"/cc/describe_record_file_url": {},
+}
+
 type transport struct {
 	provider string
 	base     http.RoundTripper
@@ -65,10 +69,6 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	success := err == nil && statusCode >= http.StatusOK && statusCode < http.StatusBadRequest
-	event := log.Info()
-	if !success {
-		event = log.Error()
-	}
 
 	path := ""
 	host := ""
@@ -86,22 +86,29 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 
-	event = event.
-		Str("event", eventName).
-		Str("provider", t.provider).
-		Str("method", method).
-		Str("host", host).
-		Str("path", path).
-		Int("status_code", statusCode).
-		Int64("duration_ms", durationMS).
-		Bool("success", success)
-	if traceID != "" {
-		event = event.Str("trace_id", traceID)
+	if !shouldSkipLogCollection(path) {
+		event := log.Info()
+		if !success {
+			event = log.Error()
+		}
+
+		event = event.
+			Str("event", eventName).
+			Str("provider", t.provider).
+			Str("method", method).
+			Str("host", host).
+			Str("path", path).
+			Int("status_code", statusCode).
+			Int64("duration_ms", durationMS).
+			Bool("success", success)
+		if traceID != "" {
+			event = event.Str("trace_id", traceID)
+		}
+		if err != nil {
+			event = event.Err(err)
+		}
+		event.Msg(eventName)
 	}
-	if err != nil {
-		event = event.Err(err)
-	}
-	event.Msg(eventName)
 
 	if req != nil {
 		maybeAlert(req.Context(), AlertEvent{
@@ -129,4 +136,9 @@ func normalizeProvider(provider string) string {
 		return "unknown"
 	}
 	return provider
+}
+
+func shouldSkipLogCollection(path string) bool {
+	_, ok := excludedLogPaths[path]
+	return ok
 }

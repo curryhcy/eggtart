@@ -52,8 +52,10 @@ type internalMessageService struct {
 	repo           dao.InternalMessageRepository
 	userLoginRepo  dao.UserLoginInfoRepository
 	userRepo       dao.UserRepository
+	readUserRepo   dao.UserRepository
 	taskCallRepo   dao.TaskCallRepository
 	departmentRepo dao.DepartmentRepository
+	readDeptRepo   dao.DepartmentRepository
 	once           sync.Once
 }
 
@@ -72,11 +74,14 @@ func GetInternalMessageService() InternalMessageService {
 func (s *internalMessageService) initRepo() {
 	s.once.Do(func() {
 		db := database.GetDB()
+		readDB := database.GetReadDB()
 		s.repo = dao.NewInternalMessageRepository(db)
 		s.userLoginRepo = dao.NewUserLoginInfoRepository(db)
 		s.userRepo = dao.NewUserRepository(db)
+		s.readUserRepo = dao.NewUserRepository(readDB)
 		s.taskCallRepo = dao.NewTaskCallRepository(db)
 		s.departmentRepo = dao.NewDepartmentRepository(db)
+		s.readDeptRepo = dao.NewDepartmentRepository(readDB)
 	})
 }
 
@@ -554,11 +559,20 @@ func (s *internalMessageService) resolveUserDepartment(ctx context.Context, user
 
 	var departmentID uint
 	var departmentName string
-	if s.userRepo != nil {
-		if user, err := s.userRepo.FindByID(ctx, uint(userID)); err == nil && user != nil {
+	userRepo := s.readUserRepo
+	if userRepo == nil {
+		userRepo = s.userRepo
+	}
+	deptRepo := s.readDeptRepo
+	if deptRepo == nil {
+		deptRepo = s.departmentRepo
+	}
+
+	if userRepo != nil {
+		if user, err := userRepo.FindByID(ctx, uint(userID)); err == nil && user != nil {
 			departmentID = user.DepartmentID
-			if s.departmentRepo != nil && departmentID > 0 {
-				if department, depErr := s.departmentRepo.FindByID(ctx, departmentID); depErr == nil && department != nil {
+			if deptRepo != nil && departmentID > 0 {
+				if department, depErr := deptRepo.FindByID(ctx, departmentID); depErr == nil && department != nil {
 					departmentName = department.Name
 				}
 			}
