@@ -103,6 +103,20 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	event.Msg(eventName)
 
+	if req != nil {
+		maybeAlert(req.Context(), AlertEvent{
+			Provider:   t.provider,
+			Method:     method,
+			Host:       host,
+			Path:       path,
+			StatusCode: statusCode,
+			DurationMS: durationMS,
+			Success:    success,
+			TraceID:    traceID,
+			OccurredAt: start,
+		})
+	}
+
 	if err != nil {
 		return resp, fmt.Errorf("third-party http request failed: provider=%s method=%s host=%s path=%s: %w", t.provider, method, host, path, err)
 	}

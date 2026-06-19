@@ -22,6 +22,7 @@ type Config struct {
 	FaceCheck            FaceCheckConfig            `mapstructure:"facecheck"`
 	TranscribeRawCleanup TranscribeRawCleanupConfig `mapstructure:"transcribe_raw_cleanup"`
 	NegativePRCollector  NegativePRCollectorConfig  `mapstructure:"negative_pr_collector"`
+	ThirdPartyAlert      ThirdPartyAlertConfig      `mapstructure:"third_party_alert"`
 }
 
 type ServerConfig struct {
@@ -90,6 +91,19 @@ type NegativePRCollectorConfig struct {
 	WatchChatIDs           []string `mapstructure:"watch_chat_ids"`
 	Schedule               string   `mapstructure:"schedule"`
 	InitialLookbackSeconds int      `mapstructure:"initial_lookback_seconds"`
+}
+
+type ThirdPartyAlertConfig struct {
+	Enabled         bool                  `mapstructure:"enabled"`
+	TimeoutMS       int64                 `mapstructure:"timeout_ms"`
+	CooldownSeconds int64                 `mapstructure:"cooldown_seconds"`
+	Feishu          ThirdPartyAlertFeishu `mapstructure:"feishu"`
+}
+
+type ThirdPartyAlertFeishu struct {
+	AppID            string `mapstructure:"app_id"`
+	AppSecret        string `mapstructure:"app_secret"`
+	ChatCacheSeconds int64  `mapstructure:"chat_cache_seconds"`
 }
 
 type LogConfig struct {

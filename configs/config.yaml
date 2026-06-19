@@ -73,6 +73,15 @@ negative_pr_collector:
   schedule: "0 * * * * *"
   initial_lookback_seconds: 3600
 
+third_party_alert:
+  enabled: true
+  timeout_ms: 3000
+  cooldown_seconds: 300
+  feishu:
+    app_id: "cli_aaa5050014fa1bee"
+    app_secret: "REDACTED_LARK_SECRET_2"
+    chat_cache_seconds: 600
+
 # server:
 #   port: 3000
 #   mode: dev # 开发环境使用 dev 模式
