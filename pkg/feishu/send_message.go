@@ -10,11 +10,15 @@ import (
 	"net/http"
 	"time"
 
+	"eggtart-backend/pkg/client/httptrace"
+
 	lark "github.com/larksuite/oapi-sdk-go/v3"
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
 	"github.com/pkg/errors"
 	"github.com/redis/go-redis/v9"
 )
+
+var httpClient = httptrace.NewClient("feishu", 0)
 
 // SendRobotWebHookMsg 飞书机器人消息
 func SendRobotWebHookMsg(ctx context.Context, agent, msg string) error {
@@ -168,7 +172,7 @@ func sendWebHookMsg(ctx context.Context, url string, data []byte) error {
 		req.Header.Set(k, v)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("send HTTP request failed %w", err)
 	}
@@ -329,7 +333,7 @@ func updateSpreadsheets(ctx context.Context, path string, body []byte, redis *re
 		req.Header.Set(k, v)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 
 	if err != nil {
 		return errors.Wrap(err, "send HTTP request failed")
@@ -393,7 +397,7 @@ func sendHTTPRequest(method string, path string, headers map[string]string, body
 		req.Header.Set(k, v)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, errors.Wrap(err, "send HTTP request failed")
 	}
@@ -432,7 +436,7 @@ func GetSpreadsheets(ctx context.Context, docToken, sheetID string, redis *redis
 		req.Header.Set(k, v)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 
 	if err != nil {
 		return nil, errors.Wrap(err, "send HTTP request failed")
@@ -481,7 +485,7 @@ func GetSpreadsheetMetaInfo(ctx context.Context, redis *redis.Client, appID, app
 		req.Header.Set(k, v)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 
 	if err != nil {
 		return nil, errors.Wrap(err, "send HTTP request failed")

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/url"
 
+	"eggtart-backend/pkg/client/httptrace"
+
 	"github.com/tencentyun/cos-go-sdk-v5"
 )
 
@@ -19,10 +21,10 @@ func PutNewRealizationUI(ctx context.Context, URL, cosSecretID, cosSecretKey, ti
 	b := &cos.BaseURL{BucketURL: u}
 
 	c := cos.NewClient(b, &http.Client{
-		Transport: &cos.AuthorizationTransport{
+		Transport: httptrace.WrapTransport("tencentyun_cos", &cos.AuthorizationTransport{
 			SecretID:  cosSecretID,
 			SecretKey: cosSecretKey,
-		},
+		}),
 	})
 
 	_, err = c.Object.Put(ctx, title, file, nil)
@@ -43,10 +45,10 @@ func DelNewRealizationUI(ctx context.Context, URL, cosSecretID, cosSecretKey, ti
 	b := &cos.BaseURL{BucketURL: u}
 
 	c := cos.NewClient(b, &http.Client{
-		Transport: &cos.AuthorizationTransport{
+		Transport: httptrace.WrapTransport("tencentyun_cos", &cos.AuthorizationTransport{
 			SecretID:  cosSecretID,
 			SecretKey: cosSecretKey,
-		},
+		}),
 	})
 
 	_, err = c.Object.Delete(ctx, title, nil)
@@ -66,10 +68,10 @@ func PutFile(ctx context.Context, URL, cosSecretID, cosSecretKey, title string, 
 	b := &cos.BaseURL{BucketURL: u}
 
 	c := cos.NewClient(b, &http.Client{
-		Transport: &cos.AuthorizationTransport{
+		Transport: httptrace.WrapTransport("tencentyun_cos", &cos.AuthorizationTransport{
 			SecretID:  cosSecretID,
 			SecretKey: cosSecretKey,
-		},
+		}),
 	})
 
 	_, err = c.Object.Put(ctx, title, file, &cos.ObjectPutOptions{
@@ -90,10 +92,10 @@ func PutFileWithContentType(ctx context.Context, URL, cosSecretID, cosSecretKey,
 	b := &cos.BaseURL{BucketURL: u}
 
 	c := cos.NewClient(b, &http.Client{
-		Transport: &cos.AuthorizationTransport{
+		Transport: httptrace.WrapTransport("tencentyun_cos", &cos.AuthorizationTransport{
 			SecretID:  cosSecretID,
 			SecretKey: cosSecretKey,
-		},
+		}),
 	})
 
 	var options *cos.ObjectPutOptions
@@ -120,10 +122,10 @@ func GetFileBytes(ctx context.Context, URL, cosSecretID, cosSecretKey, filePath 
 	b := &cos.BaseURL{BucketURL: u}
 
 	c := cos.NewClient(b, &http.Client{
-		Transport: &cos.AuthorizationTransport{
+		Transport: httptrace.WrapTransport("tencentyun_cos", &cos.AuthorizationTransport{
 			SecretID:  cosSecretID,
 			SecretKey: cosSecretKey,
-		},
+		}),
 	})
 
 	resp, err := c.Object.Get(ctx, filePath, nil)
@@ -148,10 +150,10 @@ func IsExistWithPrefix(ctx context.Context, URL, cosSecretID, cosSecretKey, file
 	b := &cos.BaseURL{BucketURL: u}
 
 	c := cos.NewClient(b, &http.Client{
-		Transport: &cos.AuthorizationTransport{
+		Transport: httptrace.WrapTransport("tencentyun_cos", &cos.AuthorizationTransport{
 			SecretID:  cosSecretID,
 			SecretKey: cosSecretKey,
-		},
+		}),
 	})
 
 	result, _, err := c.Bucket.Get(ctx, &cos.BucketGetOptions{
@@ -174,10 +176,10 @@ func DeleteFile(ctx context.Context, URL, cosSecretID, cosSecretKey, title strin
 	b := &cos.BaseURL{BucketURL: u}
 
 	c := cos.NewClient(b, &http.Client{
-		Transport: &cos.AuthorizationTransport{
+		Transport: httptrace.WrapTransport("tencentyun_cos", &cos.AuthorizationTransport{
 			SecretID:  cosSecretID,
 			SecretKey: cosSecretKey,
-		},
+		}),
 	})
 
 	_, err = c.Object.Delete(ctx, title)

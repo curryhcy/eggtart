@@ -11,6 +11,8 @@ import (
 	"net/http/httputil"
 	"strings"
 	"time"
+
+	"eggtart-backend/pkg/client/httptrace"
 )
 
 const (
@@ -97,7 +99,7 @@ func SendTemplate(ctx context.Context, req SendTemplateReq) (string, error) {
 	httpReq.Header.Set("Content-Type", "application/json")
 	log.Printf("SendTemplate request method=%s url=%s header=%v payload=%s", httpReq.Method, httpReq.URL.String(), httpReq.Header, string(payload))
 
-	httpResp, err := http.DefaultClient.Do(httpReq)
+	httpResp, err := httptrace.NewClient("sms", 0).Do(httpReq)
 	if err != nil {
 		return "", fmt.Errorf("request failed: %w", err)
 	}

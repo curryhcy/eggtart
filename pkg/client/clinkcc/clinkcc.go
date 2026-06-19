@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/hmac"
 	"crypto/sha1"
-	"eggtart-backend/pkg/logger"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -16,6 +15,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"eggtart-backend/pkg/client/httptrace"
+	"eggtart-backend/pkg/logger"
 )
 
 type Client struct {
@@ -38,7 +40,7 @@ func Init(accessKeyId, accessKeySecret, baseURL string) {
 			AccessKeyId:     accessKeyId,
 			AccessKeySecret: accessKeySecret,
 			BaseURL:         baseURL,
-			HttpClient:      &http.Client{Timeout: 10 * time.Second}, //nolint:mnd
+			HttpClient:      httptrace.NewClient("clinkcc", 10*time.Second), //nolint:mnd
 		}
 	})
 }

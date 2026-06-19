@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"eggtart-backend/pkg/client/httptrace"
 	"eggtart-backend/pkg/logger"
 
 	"github.com/tencentyun/cos-go-sdk-v5"
@@ -58,10 +59,10 @@ func (c *Client) newCOSClient() (*cos.Client, error) {
 
 	b := &cos.BaseURL{BucketURL: u}
 	client := cos.NewClient(b, &http.Client{
-		Transport: &cos.AuthorizationTransport{
+		Transport: httptrace.WrapTransport("tencentyun_cos", &cos.AuthorizationTransport{
 			SecretID:  c.secretID,
 			SecretKey: c.secretKey,
-		},
+		}),
 	})
 
 	return client, nil

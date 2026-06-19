@@ -4,17 +4,6 @@ package service
 import (
 	"bytes"
 	"context"
-	"eggtart-backend/internal/dao"
-	"eggtart-backend/internal/dto"
-	"eggtart-backend/internal/dto/enum"
-	"eggtart-backend/internal/model"
-	"eggtart-backend/internal/pkg/gormplugin"
-	"eggtart-backend/pkg/client/clinkcc"
-	"eggtart-backend/pkg/client/milkteaapi"
-	"eggtart-backend/pkg/database"
-	"eggtart-backend/pkg/logger"
-	oss "eggtart-backend/pkg/oss"
-	"eggtart-backend/pkg/utils"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +14,19 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"eggtart-backend/internal/dao"
+	"eggtart-backend/internal/dto"
+	"eggtart-backend/internal/dto/enum"
+	"eggtart-backend/internal/model"
+	"eggtart-backend/internal/pkg/gormplugin"
+	"eggtart-backend/pkg/client/clinkcc"
+	"eggtart-backend/pkg/client/httptrace"
+	"eggtart-backend/pkg/client/milkteaapi"
+	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/logger"
+	oss "eggtart-backend/pkg/oss"
+	"eggtart-backend/pkg/utils"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/sync/errgroup"
@@ -869,7 +871,7 @@ func (s *workbenchService) InitSessionWithPaymentOrders(ctx *gin.Context, req dt
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
 
-	httpClient := &http.Client{Timeout: sessionInitTimeout}
+	httpClient := httptrace.NewClient("session_init", sessionInitTimeout)
 	httpResp, err := httpClient.Do(httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("session init http request failed: %w", err)

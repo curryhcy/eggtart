@@ -5,18 +5,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha1"
-	"eggtart-backend/internal/dao"
-	"eggtart-backend/internal/dto"
-	"eggtart-backend/internal/dto/req"
-	"eggtart-backend/internal/model"
-	"eggtart-backend/pkg/client/clinkcc"
-	"eggtart-backend/pkg/client/milkteaapi"
-	"eggtart-backend/pkg/database"
-	"eggtart-backend/pkg/errno"
-	"eggtart-backend/pkg/feishu"
-	"eggtart-backend/pkg/logger"
-	oss "eggtart-backend/pkg/oss"
-	"eggtart-backend/pkg/utils"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -29,6 +17,20 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"eggtart-backend/internal/dao"
+	"eggtart-backend/internal/dto"
+	"eggtart-backend/internal/dto/req"
+	"eggtart-backend/internal/model"
+	"eggtart-backend/pkg/client/clinkcc"
+	"eggtart-backend/pkg/client/httptrace"
+	"eggtart-backend/pkg/client/milkteaapi"
+	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/errno"
+	"eggtart-backend/pkg/feishu"
+	"eggtart-backend/pkg/logger"
+	oss "eggtart-backend/pkg/oss"
+	"eggtart-backend/pkg/utils"
 
 	"github.com/gin-gonic/gin"
 )
@@ -1217,7 +1219,7 @@ func forwardRealtimeTranscribeToLLMAnalysis(ctx context.Context, data req.TiReal
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 
-	resp, err := http.DefaultClient.Do(httpReq)
+	resp, err := httptrace.NewClient("llm_analysis", llmAnalysisTimeout).Do(httpReq)
 	if err != nil {
 		return fmt.Errorf("请求失败: %w", err)
 	}

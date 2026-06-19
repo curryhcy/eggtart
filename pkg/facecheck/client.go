@@ -12,12 +12,13 @@ import (
 	"strings"
 	"time"
 
+	"eggtart-backend/pkg/client/httptrace"
 	"eggtart-backend/pkg/config"
 )
 
 const (
-	httpTimeout    = 30 * time.Second
-	maxImageBytes  = 10 * 1024 * 1024
+	httpTimeout     = 30 * time.Second
+	maxImageBytes   = 10 * 1024 * 1024
 	formFieldPhoto1 = "photo_1"
 	formFieldPhoto2 = "photo_2"
 	formFieldFile   = "file"
@@ -52,7 +53,7 @@ func fetchImageBytes(ctx context.Context, imageURL string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("facecheck: build image request: %w", err)
 	}
-	client := &http.Client{Timeout: httpTimeout}
+	client := httptrace.NewClient("facecheck", httpTimeout)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("facecheck: fetch image: %w", err)
@@ -138,7 +139,7 @@ func CompareBytesWithURL(ctx context.Context, imgBytes []byte, imageURL string) 
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 
-	client := &http.Client{Timeout: httpTimeout}
+	client := httptrace.NewClient("facecheck", httpTimeout)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("facecheck compare: http do: %w", err)
@@ -196,7 +197,7 @@ func HasFaceBytes(ctx context.Context, img []byte) (bool, int, error) {
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 
-	client := &http.Client{Timeout: httpTimeout}
+	client := httptrace.NewClient("facecheck", httpTimeout)
 	resp, err := client.Do(req)
 	if err != nil {
 		return false, 0, fmt.Errorf("facecheck detect: http do: %w", err)

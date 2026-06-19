@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"eggtart-backend/pkg/client/httptrace"
 )
 
 const (
@@ -36,7 +38,7 @@ type Option func(*Client)
 func WithHTTPClient(httpClient *http.Client) Option {
 	return func(c *Client) {
 		if httpClient != nil {
-			c.httpClient = httpClient
+			c.httpClient = httptrace.WrapClient("feishuopen", httpClient)
 		}
 	}
 }
@@ -54,7 +56,7 @@ func NewClient(appID, appSecret string, opts ...Option) *Client {
 		appID:      appID,
 		appSecret:  appSecret,
 		baseURL:    defaultBaseURL,
-		httpClient: &http.Client{Timeout: defaultHTTPTimeout},
+		httpClient: httptrace.NewClient("feishuopen", defaultHTTPTimeout),
 	}
 	for _, opt := range opts {
 		opt(c)
