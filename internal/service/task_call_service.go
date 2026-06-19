@@ -102,6 +102,7 @@ var (
 
 type taskCallService struct {
 	repo                   dao.TaskCallRepository
+	readRepo               dao.TaskCallRepository
 	ticketRecordRepo       dao.TicketRecordRepository
 	userRepo               dao.UserRepository
 	dictRepo               dao.DictRepository
@@ -124,6 +125,7 @@ func GetTaskCallService() TaskCallService {
 	taskCallOnce.Do(func() {
 		taskCallServiceInstance = &taskCallService{
 			repo:                   dao.NewTaskCallRepository(database.GetDB()),
+			readRepo:               dao.NewTaskCallRepository(database.GetReadDB()),
 			ticketRecordRepo:       dao.NewTicketRecordRepository(database.GetDB()),
 			userRepo:               dao.NewUserRepository(database.GetDB()),
 			dictRepo:               dao.NewDictRepository(database.GetDB()),
@@ -182,7 +184,7 @@ func (s *taskCallService) asyncBindPolicyPhoneBySummary(summaryReq dto.SaveTaskC
 			continue
 		}
 		// 查询主通话 customerPhone
-		taskCall, exists, _ := s.repo.FindTaskCallByMainUniqueId(context.Background(), mainID)
+		taskCall, exists, _ := s.readRepo.FindTaskCallByMainUniqueId(context.Background(), mainID)
 		if !exists || taskCall == nil {
 			continue
 		}
@@ -275,7 +277,7 @@ func (s *taskCallService) asyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskC
 	}
 
 	mainID := strings.TrimSpace(summaryReq.MainID)
-	taskCall, exists, _ := s.repo.FindTaskCallByMainUniqueId(context.Background(), mainID)
+	taskCall, exists, _ := s.readRepo.FindTaskCallByMainUniqueId(context.Background(), mainID)
 	if !exists || taskCall == nil {
 		logger.Infof(nil, "异步标记用户风险标签跳过: main_id=%s 任务通话记录不存在", mainID)
 		return
@@ -421,7 +423,7 @@ func (s *taskCallService) getSupportLoginTokenByMainUniqueID(mainUniqueID string
 		return "", errors.New("main_unique_id is empty")
 	}
 
-	taskCall, exists, err := s.repo.FindTaskCallByMainUniqueId(context.Background(), mainUniqueID)
+	taskCall, exists, err := s.readRepo.FindTaskCallByMainUniqueId(context.Background(), mainUniqueID)
 	if err != nil {
 		return "", fmt.Errorf("find task call by main_unique_id failed: %w", err)
 	}
@@ -602,7 +604,7 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 
 	for _, record := range records {
 		//实际只会循环一次
-		nextCallMissCount, countErr := s.repo.GetNextCallMissCountByCustomerPhone(context.Background(), record.CustomerNumber)
+		nextCallMissCount, countErr := s.readRepo.GetNextCallMissCountByCustomerPhone(context.Background(), record.CustomerNumber)
 		if countErr != nil {
 			logger.Errorf(nil, "异步新增呼损记录-计算call_miss_count失败: main_id=%s customer_phone=%s err=%v", record.MainUniqueID, record.CustomerNumber, countErr)
 			continue
@@ -623,7 +625,7 @@ func (s *taskCallService) ListCallLossDetails(ctx context.Context, req dto.TaskC
 		return nil, 0, err
 	}
 
-	rows, total, err := s.repo.FindTaskCallLossCdrDetails(ctx, query)
+	rows, total, err := s.readRepo.FindTaskCallLossCdrDetails(ctx, query)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -641,7 +643,7 @@ func (s *taskCallService) ListMyCallLossDetails(ctx context.Context, userID uint
 		return nil, 0, err
 	}
 
-	rows, total, err := s.repo.FindTaskCallLossCdrDetails(ctx, query)
+	rows, total, err := s.readRepo.FindTaskCallLossCdrDetails(ctx, query)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -661,7 +663,7 @@ func (s *taskCallService) AssignCallLossDetails(ctx context.Context, req dto.Tas
 			return nil, err
 		}
 
-		ids, err := s.repo.FindTaskCallLossCdrDetailIDs(ctx, query)
+		ids, err := s.readRepo.FindTaskCallLossCdrDetailIDs(ctx, query)
 		if err != nil {
 			return nil, err
 		}
@@ -1302,7 +1304,7 @@ func (s *taskCallService) publishLLMAnalysisToSeat(ctx context.Context, data req
 		return
 	}
 
-	taskCall, exists, err := s.repo.FindTaskCallByMainUniqueId(ctx, mainID)
+	taskCall, exists, err := s.readRepo.FindTaskCallByMainUniqueId(ctx, mainID)
 	if err != nil {
 		logger.Errorf(nil, "LLM 分析流式推送查询通话失败: main_id=%s err=%v", mainID, err)
 		return
@@ -1369,7 +1371,7 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 	} else if category == haloMentionCategory {
 		tagCode = category
 	} else if (category == complaintThreatCategory && subType != extremeBehaviorSubType) || category == payMentSubType {
-		hasBoth, err := s.repo.HasComplaintThreatAndPaymentCategoryByMainID(context.Background(), mainID, complaintThreatCategory, payMentSubType, extremeBehaviorSubType)
+		hasBoth, err := s.readRepo.HasComplaintThreatAndPaymentCategoryByMainID(context.Background(), mainID, complaintThreatCategory, payMentSubType, extremeBehaviorSubType)
 		if err != nil {
 			logger.Errorf(nil, "LLM 投诉威胁标签推送跳过: main_id=%s 查询分类失败 err=%v", mainID, err)
 			return
@@ -1558,7 +1560,7 @@ func (s *taskCallService) resolveLatestTiCallRecordCnoUserID(ctx context.Context
 		return 0
 	}
 
-	record, found, err := s.repo.FindLatestTiCallRecordByMainUniqueID(ctx, mainID)
+	record, found, err := s.readRepo.FindLatestTiCallRecordByMainUniqueID(ctx, mainID)
 	if err != nil {
 		logger.Errorf(nil, "LLM 分析流式推送查询最新坐席记录失败: main_id=%s err=%v", mainID, err)
 		return 0
@@ -1651,7 +1653,7 @@ func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.T
 
 //nolint:all
 func (s *taskCallService) GetIncomingCallNumberTrunkByMainID(ctx context.Context, mainId string) (*dto.IncomingCallNumberTrunkResp, error) {
-	numberTrunk, found, err := s.repo.FindIncomingNumberTrunkByMainID(ctx, strings.TrimSpace(mainId))
+	numberTrunk, found, err := s.readRepo.FindIncomingNumberTrunkByMainID(ctx, strings.TrimSpace(mainId))
 	if err != nil {
 		return nil, err
 	}
@@ -2071,7 +2073,7 @@ func (s *taskCallService) saveTaskCallTransfer(ctx context.Context, data model.T
 	}
 
 	// 轻量幂等：避免重复消费导致重复插入
-	exists, err := s.repo.CountTaskCallTransfer(ctx, mainID, fromCno, toCno, eventTime)
+	exists, err := s.readRepo.CountTaskCallTransfer(ctx, mainID, fromCno, toCno, eventTime)
 	if err != nil {
 		logger.Errorf(nil, "查询转接关联失败: main_id=%s from=%s to=%s err=%v", mainID, fromCno, toCno, err)
 		return
@@ -2081,7 +2083,7 @@ func (s *taskCallService) saveTaskCallTransfer(ctx context.Context, data model.T
 	}
 
 	// 计算 transfer_round（同一main_id递增）
-	maxRound, err := s.repo.GetMaxTaskCallTransferRound(ctx, mainID)
+	maxRound, err := s.readRepo.GetMaxTaskCallTransferRound(ctx, mainID)
 	if err != nil {
 		logger.Errorf(nil, "查询transfer_round失败: main_id=%s err=%v", mainID, err)
 		return
@@ -2133,7 +2135,7 @@ func (s *taskCallService) checkTaskCallExists(ctx context.Context, mainUniqueId 
 }
 
 func (s *taskCallService) getTaskCallByMainUniqueId(ctx context.Context, mainUniqueId string) (*model.TaskCall, bool, error) {
-	return s.repo.FindTaskCallByMainUniqueId(ctx, mainUniqueId)
+	return s.readRepo.FindTaskCallByMainUniqueId(ctx, mainUniqueId)
 }
 
 //nolint:maintidx,mnd
@@ -2807,7 +2809,7 @@ func (s *taskCallService) GetRealtimeTranscribeByCno(ctx context.Context, cno st
 		return nil, fmt.Errorf("cno 不能为空")
 	}
 
-	mainID, found, err := s.repo.FindLatestMainIDBySeatCode(ctx, cno)
+	mainID, found, err := s.readRepo.FindLatestMainIDBySeatCode(ctx, cno)
 	if err != nil {
 		return nil, fmt.Errorf("查询最新通话记录失败: %w", err)
 	}
@@ -2818,7 +2820,7 @@ func (s *taskCallService) GetRealtimeTranscribeByCno(ctx context.Context, cno st
 		}, nil
 	}
 
-	records, err := s.repo.FindTranscribeRecordsByMainID(ctx, mainID)
+	records, err := s.readRepo.FindTranscribeRecordsByMainID(ctx, mainID)
 	if err != nil {
 		return nil, fmt.Errorf("查询实时转写记录失败: %w", err)
 	}
@@ -2837,7 +2839,7 @@ func (s *taskCallService) GetRealtimeTranscribeByCno(ctx context.Context, cno st
 		beginTimestamps = append(beginTimestamps, beginTimestamp)
 	}
 
-	analysisResults, err := s.repo.FindLLMAnalysisResultsByMainIDAndBeginTimestamps(ctx, mainID, beginTimestamps)
+	analysisResults, err := s.readRepo.FindLLMAnalysisResultsByMainIDAndBeginTimestamps(ctx, mainID, beginTimestamps)
 	if err != nil {
 		return nil, fmt.Errorf("查询 LLM 分析结果失败: %w", err)
 	}
