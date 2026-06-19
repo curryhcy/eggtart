@@ -90,6 +90,7 @@ const (
 
 type workbenchService struct {
 	repo             dao.TaskCallRepository
+	readRepo         dao.TaskCallRepository
 	associationRepo  dao.CallPhoneAssociationRepository
 	callFavoriteRepo dao.WorkbenchCallFavoriteRepository
 	ticketRepo       dao.TicketRepository
@@ -115,7 +116,9 @@ func (s *workbenchService) getRepo() dao.TaskCallRepository {
 	}
 	s.once.Do(func() {
 		db := database.GetDB()
+		readDB := database.GetReadDB()
 		s.repo = dao.NewTaskCallRepository(db)
+		s.readRepo = dao.NewTaskCallRepository(readDB)
 		s.associationRepo = dao.NewCallPhoneAssociationRepository(db)
 		s.callFavoriteRepo = dao.NewWorkbenchCallFavoriteRepository(db)
 		s.ticketRepo = dao.NewTicketRepository(db)
@@ -125,6 +128,14 @@ func (s *workbenchService) getRepo() dao.TaskCallRepository {
 		}
 	})
 	return s.repo
+}
+
+func (s *workbenchService) getReadRepo() dao.TaskCallRepository {
+	if s.readRepo != nil {
+		return s.readRepo
+	}
+	s.getRepo()
+	return s.readRepo
 }
 
 func (s *workbenchService) getAssociationRepo() dao.CallPhoneAssociationRepository {
@@ -243,8 +254,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	logger.Infof(ctx, "GetAllCallSummaries user_id=%d username=%s is_admin=%t filter_user_id=%d", userID, username, isAdmin, filterUserID)
 
 	findCallsStart := time.Now()
-	readCallRepo := dao.NewTaskCallRepository(database.GetReadDB())
-	calls, total, err := readCallRepo.FindCallsByFilters(ctx, q.CustomerPhone, filterUserID, start, end, q.Page, q.PageSize)
+	calls, total, err := s.getReadRepo().FindCallsByFilters(ctx, q.CustomerPhone, filterUserID, start, end, q.Page, q.PageSize)
 	if err != nil {
 		logger.Errorf(ctx, "GetAllCallSummaries step=find_calls failed cost_ms=%d user_id=%d filter_user_id=%d err=%v", time.Since(findCallsStart).Milliseconds(), userID, filterUserID, err)
 		return nil, 0, err
@@ -445,7 +455,7 @@ func (s *workbenchService) AddCallFavorite(ctx *gin.Context, req dto.WorkbenchCa
 	}
 
 	// 收藏前校验 mainId 存在，避免脏收藏数据。
-	_, found, err := s.getRepo().FindTaskCallByMainUniqueId(requestCtx, mainID)
+	_, found, err := s.getReadRepo().FindTaskCallByMainUniqueId(requestCtx, mainID)
 	if err != nil {
 		return err
 	}
@@ -495,8 +505,7 @@ func (s *workbenchService) GetCallFavoriteList(ctx *gin.Context, q dto.Workbench
 		return []dto.WorkbenchCallSummary{}, 0, nil
 	}
 
-	readCallRepo := dao.NewTaskCallRepository(database.GetReadDB())
-	calls, err := readCallRepo.FindCallsByMainIDs(requestCtx, mainIDs)
+	calls, err := s.getReadRepo().FindCallsByMainIDs(requestCtx, mainIDs)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -523,7 +532,7 @@ func (s *workbenchService) GetCallFavoriteList(ctx *gin.Context, q dto.Workbench
 		for id := range userIDSet {
 			userIDs = append(userIDs, id)
 		}
-		nicknameByUserID, findErr := dao.NewUserRepository(database.GetDB()).FindNicknamesByIDs(requestCtx, userIDs)
+		nicknameByUserID, findErr := dao.NewUserRepository(database.GetReadDB()).FindNicknamesByIDs(requestCtx, userIDs)
 		if findErr != nil {
 			logger.Errorf(ctx, "GetCallFavoriteList batch query users failed: err=%v", findErr)
 		} else {
@@ -1129,9 +1138,9 @@ func (s *workbenchService) AddRisk(ctx *gin.Context, req dto.WorkbenchAddRiskReq
 		phones = append(phones, phone)
 	}
 
-	repo := s.getRepo()
-	if repo != nil {
-		taskCall, found, err := repo.FindTaskCallByMainUniqueId(requestCtx, mainID)
+	readRepo := s.getReadRepo()
+	if readRepo != nil {
+		taskCall, found, err := readRepo.FindTaskCallByMainUniqueId(requestCtx, mainID)
 		if err != nil {
 			logger.Errorf(ctx, "AddRisk 查询通话记录失败: main_id=%s err=%v", mainID, err)
 			return nil, err
@@ -1143,9 +1152,9 @@ func (s *workbenchService) AddRisk(ctx *gin.Context, req dto.WorkbenchAddRiskReq
 		}
 	}
 
-	associationRepo := s.getAssociationRepo()
-	if associationRepo != nil {
-		associations, err := associationRepo.FindActiveByMainID(requestCtx, mainID)
+	readAssociationRepo := dao.NewCallPhoneAssociationRepository(database.GetReadDB())
+	if readAssociationRepo != nil {
+		associations, err := readAssociationRepo.FindActiveByMainID(requestCtx, mainID)
 		if err != nil {
 			logger.Errorf(ctx, "AddRisk 查询关联手机号失败: main_id=%s err=%v", mainID, err)
 			return nil, err
@@ -1406,7 +1415,7 @@ func (s *workbenchService) SaveCallPhoneAssociation(ctx *gin.Context, req dto.Wo
 		return nil, errors.New("providedPhone is required")
 	}
 	if mainID == "" {
-		taskCall, exists, err := s.getRepo().FindLatestByCustomerPhone(ctx.Request.Context(), incomingPhone)
+		taskCall, exists, err := s.getReadRepo().FindLatestByCustomerPhone(ctx.Request.Context(), incomingPhone)
 		if err != nil {
 			return nil, err
 		}
@@ -1416,8 +1425,8 @@ func (s *workbenchService) SaveCallPhoneAssociation(ctx *gin.Context, req dto.Wo
 		mainID = strings.TrimSpace(taskCall.MainID)
 	}
 
-	repo := s.getAssociationRepo()
-	existed, err := repo.FindActiveByUniqueKey(ctx.Request.Context(), mainID, incomingPhone, providedPhone)
+	readRepo := dao.NewCallPhoneAssociationRepository(database.GetReadDB())
+	existed, err := readRepo.FindActiveByUniqueKey(ctx.Request.Context(), mainID, incomingPhone, providedPhone)
 	if err != nil {
 		return nil, err
 	}
@@ -1425,6 +1434,7 @@ func (s *workbenchService) SaveCallPhoneAssociation(ctx *gin.Context, req dto.Wo
 		return nil, errors.New("该关联记录已存在，不可重复添加")
 	}
 
+	repo := s.getAssociationRepo()
 	operator := strconv.FormatUint(uint64(claims.UserID), 10)
 	row := &model.CallPhoneAssociation{
 		MainID:        mainID,
@@ -1457,6 +1467,7 @@ func (s *workbenchService) UpsertCallPhoneAssociation(ctx *gin.Context, req dto.
 	req.MainID = strings.TrimSpace(req.MainID)
 	req.IncomingPhone = strings.TrimSpace(req.IncomingPhone)
 	repo := s.getAssociationRepo()
+	readRepo := dao.NewCallPhoneAssociationRepository(database.GetReadDB())
 	operator := strconv.FormatUint(uint64(claims.UserID), 10)
 	nonMobileScopedUpsert := req.MainID != "" && req.IncomingPhone != "" && !isMobilePhone(req.IncomingPhone)
 	if len(req.List) == 0 {
@@ -1465,7 +1476,7 @@ func (s *workbenchService) UpsertCallPhoneAssociation(ctx *gin.Context, req dto.
 		}
 
 		if req.MainID != "" && req.IncomingPhone != "" && !isMobilePhone(req.IncomingPhone) {
-			rowsByMainID, err := repo.FindActiveByMainID(ctx.Request.Context(), req.MainID)
+			rowsByMainID, err := readRepo.FindActiveByMainID(ctx.Request.Context(), req.MainID)
 			if err != nil {
 				return nil, err
 			}
@@ -1482,12 +1493,12 @@ func (s *workbenchService) UpsertCallPhoneAssociation(ctx *gin.Context, req dto.
 			return &dto.WorkbenchCallPhoneAssociationUpsertResponse{List: []dto.WorkbenchCallPhoneAssociationUpsertResult{}, DeletedCount: len(ids)}, nil
 		}
 
-		rows, err := repo.FindActiveByMainID(ctx.Request.Context(), req.MainID)
+		rows, err := readRepo.FindActiveByMainID(ctx.Request.Context(), req.MainID)
 		if err != nil {
 			return nil, err
 		}
 		if req.MainID == "" {
-			rows, err = repo.FindActiveByIncomingPhone(ctx.Request.Context(), req.IncomingPhone)
+			rows, err = readRepo.FindActiveByIncomingPhone(ctx.Request.Context(), req.IncomingPhone)
 			if err != nil {
 				return nil, err
 			}
@@ -1586,7 +1597,7 @@ func (s *workbenchService) UpsertCallPhoneAssociation(ctx *gin.Context, req dto.
 	}
 
 	for mainID, group := range mainGroups {
-		existingRows, err := repo.FindActiveByMainID(ctx.Request.Context(), mainID)
+		existingRows, err := readRepo.FindActiveByMainID(ctx.Request.Context(), mainID)
 		if err != nil {
 			return nil, err
 		}
@@ -1730,7 +1741,7 @@ func (s *workbenchService) UpsertCallPhoneAssociation(ctx *gin.Context, req dto.
 			keepProvidedByMain[mainID] = set
 		}
 
-		rowsByIncoming, err := repo.FindActiveByIncomingPhone(ctx.Request.Context(), req.IncomingPhone)
+		rowsByIncoming, err := readRepo.FindActiveByIncomingPhone(ctx.Request.Context(), req.IncomingPhone)
 		if err != nil {
 			return nil, err
 		}
@@ -1791,7 +1802,8 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 
 	mainID := strings.TrimSpace(req.MainID)
 	incomingPhone := strings.TrimSpace(req.IncomingPhone)
-	repo := s.getAssociationRepo()
+	//repo := s.getAssociationRepo()
+	readAssociationRepo := dao.NewCallPhoneAssociationRepository(database.GetReadDB())
 
 	result := &dto.WorkbenchCallPhoneAssociationQueryResponse{
 		ProvidedPhones: []string{},
@@ -1799,7 +1811,7 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 	}
 
 	if isMobilePhone(incomingPhone) {
-		rows, err := repo.FindActiveByIncomingPhone(ctx.Request.Context(), incomingPhone)
+		rows, err := readAssociationRepo.FindActiveByIncomingPhone(ctx.Request.Context(), incomingPhone)
 		if err != nil {
 			return nil, err
 		}
@@ -1813,7 +1825,7 @@ func (s *workbenchService) QueryCallPhoneAssociation(ctx *gin.Context, req dto.W
 		return result, nil
 	}
 
-	rows, err := repo.FindActiveByMainID(ctx.Request.Context(), mainID)
+	rows, err := readAssociationRepo.FindActiveByMainID(ctx.Request.Context(), mainID)
 	if err != nil {
 		return nil, err
 	}
@@ -1835,7 +1847,8 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 
 	mainID := strings.TrimSpace(req.MainID)
 	incomingPhone := strings.TrimSpace(req.IncomingPhone)
-	repo := s.getAssociationRepo()
+	//repo := s.getAssociationRepo()
+	readAssociationRepo := dao.NewCallPhoneAssociationRepository(database.GetReadDB())
 
 	result := &dto.WorkbenchCallPhoneAssociationQueryAllResponse{
 		List:    []dto.WorkbenchCallPhoneAssociationQueryAllItem{},
@@ -1848,7 +1861,7 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 		err  error
 	)
 	if isMobilePhone(incomingPhone) {
-		rows, err = repo.FindActiveByIncomingPhone(ctx.Request.Context(), incomingPhone)
+		rows, err = readAssociationRepo.FindActiveByIncomingPhone(ctx.Request.Context(), incomingPhone)
 		if err != nil {
 			return nil, err
 		}
@@ -1856,7 +1869,7 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 			result.MatchBy = "incomingPhone"
 		}
 	} else {
-		rows, err = repo.FindActiveByMainID(ctx.Request.Context(), mainID)
+		rows, err = readAssociationRepo.FindActiveByMainID(ctx.Request.Context(), mainID)
 		if err != nil {
 			return nil, err
 		}
@@ -1953,35 +1966,6 @@ func (s *workbenchService) QueryCallPhoneAssociationAll(ctx *gin.Context, req dt
 	return result, nil
 }
 
-// filterProvidedPhones 规则：如果结果中存在非手机号，则剔除所有手机号，仅返回非手机号。
-//
-//	func filterProvidedPhones(phones []string) []string {
-//		if len(phones) == 0 {
-//			return phones
-//		}
-//		hasNonMobile := false
-//		for _, p := range phones {
-//			if !isMobilePhone(strings.TrimSpace(p)) {
-//				hasNonMobile = true
-//				break
-//			}
-//		}
-//		if !hasNonMobile {
-//			return phones
-//		}
-//		out := make([]string, 0, len(phones))
-//		for _, p := range phones {
-//			p = strings.TrimSpace(p)
-//			if p == "" {
-//				continue
-//			}
-//			if !isMobilePhone(p) {
-//				out = append(out, p)
-//			}
-//		}
-//		return out
-//	}
-//
 //nolint:mnd
 func dedupIncomingPhonesFromAssociationRows(rows []model.CallPhoneAssociation) []string {
 	seen := make(map[string]struct{}, len(rows)*2)
@@ -2006,7 +1990,9 @@ func dedupIncomingPhonesFromAssociationRows(rows []model.CallPhoneAssociation) [
 
 //nolint:maintidx
 func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.WorkbenchCallHistoryRequest) ([]dto.WorkbenchCallHistoryItem, int64, error) {
-	associationRepo := s.getAssociationRepo()
+	//associationRepo := s.getAssociationRepo()
+	readAssociationRepo := dao.NewCallPhoneAssociationRepository(database.GetReadDB())
+
 	paramNum := strings.TrimSpace(req.ParamNum)
 	mainID := strings.TrimSpace(req.MainID)
 	logger.Infof(ctx, "GetCallHistoryByParam start: paramNum=%s mainId=%s page=%d pageSize=%d", paramNum, mainID, req.Page, req.PageSize)
@@ -2024,19 +2010,19 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 	if ctx != nil && ctx.Request != nil {
 		requestCtx = ctx.Request.Context()
 	}
-	readCallRepo := dao.NewTaskCallRepository(database.GetReadDB())
+	readCallRepo := s.getReadRepo()
 
 	var phones []string
 	useMainID := false
 	if isLikelyPhone(paramNum) {
 		logger.Infof(ctx, "GetCallHistoryByParam branch=phone paramNum=%s", paramNum)
 		// paramNum 为手机号：按 incoming_phone 查所有关联，并将 incoming/provided 一并去重后查询
-		rows, err := associationRepo.FindActiveByIncomingPhone(requestCtx, paramNum)
+		rows, err := readAssociationRepo.FindActiveByIncomingPhone(requestCtx, paramNum)
 		if err != nil {
 			return nil, 0, err
 		}
 		// 注意：这里不能直接用 rows 了，因为还要加上 provided_phone 查到的关联，最终要对两者的 incoming_phone 和 provided_phone 一起去重后查询通话记录
-		providedRows, err := associationRepo.FindActiveByProvidedPhone(requestCtx, paramNum)
+		providedRows, err := readAssociationRepo.FindActiveByProvidedPhone(requestCtx, paramNum)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -2050,7 +2036,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 		if mainID == "" {
 			return []dto.WorkbenchCallHistoryItem{}, 0, errors.New("mainId is required when paramNum is not a phone number")
 		}
-		rows, err := associationRepo.FindActiveByMainID(requestCtx, mainID)
+		rows, err := readAssociationRepo.FindActiveByMainID(requestCtx, mainID)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -2111,7 +2097,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 		for id := range userIDSet {
 			userIDs = append(userIDs, id)
 		}
-		nicknameByUserID, findErr := dao.NewUserRepository(database.GetDB()).FindNicknamesByIDs(requestCtx, userIDs)
+		nicknameByUserID, findErr := dao.NewUserRepository(database.GetReadDB()).FindNicknamesByIDs(requestCtx, userIDs)
 		if findErr != nil {
 			logger.Errorf(ctx, "GetCallHistoryByParam batch query users failed: err=%v", findErr)
 		} else {
@@ -2125,7 +2111,7 @@ func (s *workbenchService) GetCallHistoryByParam(ctx *gin.Context, req dto.Workb
 		}
 	}
 
-	summaryRepo := dao.NewTaskCallServiceSummaryRepository(database.GetDB())
+	summaryRepo := dao.NewTaskCallServiceSummaryRepository(database.GetReadDB())
 	type summaryDisplay struct {
 		TemplateName string
 		Remark       string
@@ -3050,51 +3036,6 @@ func (s *workbenchService) GetRecordURLByMainID(ctx *gin.Context, req dto.Workbe
 	if err != nil {
 		return nil, err
 	}
-
-	//// 异步上传录音到OSS（使用字节流方式）
-	//go func(recordURL, mainID string) {
-	//	defer func() {
-	//		 if r := recover(); r != nil {
-	//			logger.Errorf(nil, "异步上传录音到OSS发生panic: %v", r)
-	//		}
-	//	}()
-	//	resp, err := http.Get(recordURL)
-	//	if err != nil {
-	//		logger.Errorf(nil, "下载录音文件失败: %v", err)
-	//		return
-	//	}
-	//	defer func() {
-	//		_ = resp.Body.Close()
-	//	}()
-	//	if resp.StatusCode != http.StatusOK {
-	//		logger.Errorf(nil, "下载录音文件失败，状态码: %d", resp.StatusCode)
-	//		return
-	//	}
-	//	data, err := io.ReadAll(resp.Body)
-	//	if err != nil {
-	//		logger.Errorf(nil, "读取录音文件内容失败: %v", err)
-	//		return
-	//	}
-	//	ossClient := oss.GetClient()
-	//	if ossClient == nil {
-	//		logger.Errorf(nil, "OSS客户端未初始化")
-	//		return
-	//	}
-	//	var mainIDUint uint64
-	//	if id, err := strconv.ParseUint(mainID, 10, 64); err == nil {
-	//		mainIDUint = id
-	//	}
-	//	ossURL, _, err := ossClient.UploadRecordingFromBytes(data, mainID+".mp3", mainIDUint)
-	//	if err != nil {
-	//		logger.Errorf(nil, "上传录音到OSS失败: %v", err)
-	//		return
-	//	}
-	//	logger.Infof(nil, "录音异步上传OSS成功: %s", ossURL)
-	//	// 可选：写回数据库
-	//	// repo := s.getRepo()
-	//	// _, _ = repo.UpdateTaskCall(context.Background(), mainID, map[string]interface{}{ "recording_url": ossURL })
-	//}(url, mainID)
-
 	return &dto.WorkbenchRecordURLResponse{
 		MainID:    mainID,
 		RecordURL: strings.TrimSpace(url),
@@ -3157,7 +3098,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		requestCtx = ctx.Request.Context()
 	}
 
-	readCallRepo := dao.NewTaskCallRepository(database.GetReadDB())
+	readCallRepo := s.getReadRepo()
 	departCodes := make([]string, 0, len(q.DepartmentIDs))
 	for _, id := range q.DepartmentIDs {
 		if id > 0 {
@@ -3196,9 +3137,9 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		return nil, 0, err
 	}
 	filtered := make([]dto.WorkbenchCallDataItem, 0, len(calls))
-	assocRepo := s.getAssociationRepo()
-	summaryRepo := dao.NewTaskCallServiceSummaryRepository(database.GetDB())
-	userRepo := dao.NewUserRepository(database.GetDB())
+	readAssociationRepo := dao.NewCallPhoneAssociationRepository(database.GetReadDB())
+	summaryRepo := dao.NewTaskCallServiceSummaryRepository(database.GetReadDB())
+	userRepo := dao.NewUserRepository(database.GetReadDB())
 	type summaryDisplay struct {
 		TemplateName string
 		Remark       string
@@ -3259,7 +3200,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 
 		go func() {
 			defer wg.Done()
-			rows, err := assocRepo.ListGroupedProvidedPhonesByMainIDs(requestCtx, mainIDs)
+			rows, err := readAssociationRepo.ListGroupedProvidedPhonesByMainIDs(requestCtx, mainIDs)
 			if err != nil {
 				logger.Errorf(ctx, "queryCallDataPage list grouped related phones failed: err=%v", err)
 				return
@@ -3497,7 +3438,7 @@ func (s *workbenchService) CountInboundCalls(ctx *gin.Context, req dto.Workbench
 	s.getRepo()
 	// 蛋挞数据库查询
 	var eggtartInboundCallCount int64
-	eggtartInboundCallCount, err = s.repo.CountInboundByPhoneAndTime(requestCtx, phone, startTime)
+	eggtartInboundCallCount, err = s.readRepo.CountInboundByPhoneAndTime(requestCtx, phone, startTime)
 	if err != nil {
 		logger.Errorf(ctx, "CountInboundCalls query eggtart inbound calls error: phone=%s err=%v", phone, err)
 		eggtartInboundCallCount = 0
@@ -3519,7 +3460,7 @@ func (s *workbenchService) GetLatestPendingMainID(ctx *gin.Context, claims *util
 	}
 
 	since := time.Now().Add(-5 * time.Minute)
-	return s.getRepo().FindLatestPendingMainIDBySeatID(requestCtx, claims.UserID, since)
+	return s.readRepo.FindLatestPendingMainIDBySeatID(requestCtx, claims.UserID, since)
 }
 
 func (s *workbenchService) GetInsuranceSignature(ctx *gin.Context, reqBody map[string]any, claims *utils.Claims) (map[string]any, error) {
