@@ -75,7 +75,7 @@ negative_pr_collector:
 
 third_party_alert:
   enabled: true
-  timeout_ms: 3000
+  timeout_ms: 10000
   cooldown_seconds: 300
   feishu:
     app_id: "cli_aaa5050014fa1bee"
