@@ -69,6 +69,7 @@ type ticketService struct {
 	departmentRepo          dao.DepartmentRepository
 	logDAO                  *dao.OperationLogDAO
 	summaryRepo             dao.TaskCallServiceSummaryRepository
+	readSummaryRepo         dao.TaskCallServiceSummaryRepository
 	templateRepo            dao.ServiceSummaryTemplateRepository
 	internalMessageService  InternalMessageService
 	once                    sync.Once
@@ -103,6 +104,7 @@ func (s *ticketService) initRepos() {
 		s.departmentRepo = dao.NewDepartmentRepository(db)
 		s.logDAO = dao.NewOperationLogDAO(db)
 		s.summaryRepo = dao.NewTaskCallServiceSummaryRepository(db)
+		s.readSummaryRepo = dao.NewTaskCallServiceSummaryRepository(database.GetReadDB())
 		s.templateRepo = dao.NewServiceSummaryTemplateRepository(db)
 		s.internalMessageService = GetInternalMessageService()
 	})
@@ -876,7 +878,11 @@ func (s *ticketService) loadExportSummaryByMainIDs(ctx context.Context, mainIDs 
 	if len(mainIDs) == 0 {
 		return out
 	}
-	rows, err := s.summaryRepo.ListHistorySummaryDisplayByMainIDs(ctx, mainIDs)
+	repo := s.readSummaryRepo
+	if repo == nil {
+		repo = s.summaryRepo
+	}
+	rows, err := repo.ListHistorySummaryDisplayByMainIDs(ctx, mainIDs)
 	if err != nil {
 		logger.Errorf(nil, "导出批量查询服务总结失败: %v", err)
 		return out
@@ -1029,30 +1035,30 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 	}
 
 	return dao.TicketListQuery{
-		TicketNo:           req.TicketNo,
-		ComplaintPhone:     req.ComplaintPhone,
-		ComplaintTime:      req.ComplaintTime,
-		Status:             req.Status,
-		StatusList:         statusList,
-		AssigneeID:         req.AssigneeID,
-		AssigneeIDList:     assigneeIDList,
-		BusinessType:       req.BusinessType,
-		Source:             req.Source,
-		SourceList:         sourceList,
-		DepartCodeList:     departCodeList,
-		Category1:          req.Category1,
-		Category1List:      category1List,
-		Category2:          req.Category2,
-		Category2List:      category2List,
-		StartTime:          startTime,
-		EndTime:            endTime,
-		UpdatedAtStartTime: updatedAtStartTime,
-		UpdatedAtEndTime:   updatedAtEndTime,
-		Page:               req.Page,
-		PageSize:           req.PageSize,
-		Keyword:            req.Keyword,
-		PolicyholderPhone:  req.PolicyholderPhone,
-		PolicyholderName:   req.PolicyholderName,
+		TicketNo:                       req.TicketNo,
+		ComplaintPhone:                 req.ComplaintPhone,
+		ComplaintTime:                  req.ComplaintTime,
+		Status:                         req.Status,
+		StatusList:                     statusList,
+		AssigneeID:                     req.AssigneeID,
+		AssigneeIDList:                 assigneeIDList,
+		BusinessType:                   req.BusinessType,
+		Source:                         req.Source,
+		SourceList:                     sourceList,
+		DepartCodeList:                 departCodeList,
+		Category1:                      req.Category1,
+		Category1List:                  category1List,
+		Category2:                      req.Category2,
+		Category2List:                  category2List,
+		StartTime:                      startTime,
+		EndTime:                        endTime,
+		UpdatedAtStartTime:             updatedAtStartTime,
+		UpdatedAtEndTime:               updatedAtEndTime,
+		Page:                           req.Page,
+		PageSize:                       req.PageSize,
+		Keyword:                        req.Keyword,
+		PolicyholderPhone:              req.PolicyholderPhone,
+		PolicyholderName:               req.PolicyholderName,
 		IsLinked:                       req.IsLinked,
 		ResolveTimelinessCreatedBefore: resolveTimelinessCreatedBefore,
 	}
@@ -1566,7 +1572,7 @@ func (s *ticketService) querySummaryInfo(ctx context.Context, mainID string) (st
 		return "", ""
 	}
 
-	summary, err := s.summaryRepo.FindLatestByMainID(ctx, mainID)
+	summary, err := s.readSummaryRepo.FindLatestByMainID(ctx, mainID)
 	if err != nil || summary == nil {
 		return "", ""
 	}
