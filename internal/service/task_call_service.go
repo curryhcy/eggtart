@@ -69,6 +69,7 @@ const (
 	callLossAlertCooldownKey   = "eggtart:call_loss:last_alert"
 	tiActionRingingTransfer    = "ringingTransfer"
 	tiEventRinging             = "ringing"
+	tiBusyIb                   = "busyIb"
 	llmAnalysisURL             = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis"
 	llmAnalysisTimeout         = 5 * time.Second
 	complaintThreatCategory    = "COMPLAINT_THREAT"
@@ -1976,7 +1977,8 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		seatLevel := ""
 		departCode := ""
 		seatCode := strings.TrimSpace(data.Cno)
-		if strings.TrimSpace(data.Event) == tiEventRinging && seatCode != "" && s.userRepo != nil {
+		if strings.TrimSpace(data.Action) == tiBusyIb && seatCode != "" && s.userRepo != nil {
+
 			userID, parseErr := strconv.ParseUint(seatCode, 10, 64)
 			if parseErr != nil {
 				logger.Errorf(nil, "解析 cno 失败: cno=%s err=%v", seatCode, parseErr)

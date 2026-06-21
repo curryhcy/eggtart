@@ -183,7 +183,7 @@ func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 		return
 	}
 
-	summaries, total, err := c.service.GetAllCallSummaries(ctx, q, claims)
+	summaries, total, err := c.service.GetAllCallSummariesV2(ctx, q, claims)
 	if err != nil {
 		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询通话记录失败"))
