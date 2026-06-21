@@ -570,7 +570,7 @@ func (t *taskCallRepository) FindCallsByFiltersV2(ctx context.Context, customerP
 				UNION DISTINCT
 				SELECT tc2.main_id
 				FROM t_task_call_transfer tct
-				JOIN t_task_call tc2 ON tc2.main_id COLLATE utf8mb4_general_ci = tct.main_id COLLATE utf8mb4_general_ci
+				JOIN t_task_call tc2 ON tc2.main_id  = tct.main_id 
 				WHERE ` + transferWhere
 
 			joinArgs := make([]any, 0, len(directSeatArgs)+len(transferArgs))
@@ -579,7 +579,7 @@ func (t *taskCallRepository) FindCallsByFiltersV2(ctx context.Context, customerP
 
 			// 先裁剪 main_id，再回表查明细；比 OR 条件更容易命中索引。
 			db = db.Joins(
-				"JOIN ("+seatMainIDsSQL+") seat_main_ids ON seat_main_ids.main_id COLLATE utf8mb4_general_ci = tc.main_id COLLATE utf8mb4_general_ci",
+				"JOIN ("+seatMainIDsSQL+") seat_main_ids ON seat_main_ids.main_id  = tc.main_id",
 				joinArgs...,
 			)
 		}
