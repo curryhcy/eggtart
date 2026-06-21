@@ -29,7 +29,6 @@ import (
 	"eggtart-backend/pkg/utils"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/sync/errgroup"
 )
 
 // WorkbenchService 提供座席与通话查询功能
@@ -218,7 +217,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		logger.Infof(ctx, "GetAllCallSummaries finished total_cost_ms=%d", time.Since(overallStart).Milliseconds())
 	}()
 
-	repo := s.getRepo()
+	//repo := s.getRepo()
 	start := parseTimePtr("2006-01-02 15:04:05", q.StartTime)
 	end := parseTimePtr("2006-01-02 15:04:05", q.EndTime)
 
@@ -265,80 +264,12 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		return []dto.WorkbenchCallSummary{}, 0, nil
 	}
 
-	// 取登录用户邮箱作为第三方登录参数
-	userSvc := GetUserService()
-	getUserStart := time.Now()
-	user, err := userSvc.GetByID(ctx.Request.Context(), userID)
-	if err != nil {
-		logger.Errorf(ctx, "GetAllCallSummaries step=get_login_user failed cost_ms=%d user_id=%d err=%v", time.Since(getUserStart).Milliseconds(), userID, err)
-		logger.Errorf(ctx, "GetAllCallSummaries 获取登录用户信息失败: user_id=%d err=%v", userID, err)
-		return nil, 0, err
-	}
-	logger.Infof(ctx, "GetAllCallSummaries step=get_login_user cost_ms=%d user_id=%d", time.Since(getUserStart).Milliseconds(), userID)
-
 	requestCtx := context.Background()
 	if ctx != nil && ctx.Request != nil {
 		requestCtx = ctx.Request.Context()
 	}
 
-	// 登录第三方（带缓存），后续按手机号查询客户信息
-	client := milkteaapi.NewClient("", nil)
-	token := ""
-	loginStart := time.Now()
-	if user != nil && strings.TrimSpace(user.Email) != "" {
-		loginBody, loginErr := utils.GetCachedSupportLoginToken(requestCtx, user.Email)
-		if loginErr != nil {
-			logger.Errorf(ctx, "GetAllCallSummaries third-party login failed: email=%s err=%v", user.Email, loginErr)
-		} else {
-			token = loginBody.Token
-		}
-	} else {
-		logger.Errorf(ctx, "GetAllCallSummaries user email is empty: user_id=%d", userID)
-	}
-	logger.Infof(ctx, "GetAllCallSummaries step=get_support_token cost_ms=%d user_id=%d token_present=%t", time.Since(loginStart).Milliseconds(), userID, token != "")
-
-	// 优化：并发获取客户信息，提升接口性能
-	customerInfoStart := time.Now()
 	summaries := make([]dto.WorkbenchCallSummary, len(calls))
-	var customerNameCache sync.Map // map[string]string 线程安全缓存
-	//
-	var wg errgroup.Group
-	customerInfoQueryCount := 0
-	for _, c := range calls {
-		c := c // 避免闭包引用问题
-		phone := strings.TrimSpace(c.CustomerPhone)
-		if phone == "" {
-			continue
-		}
-		// 只对未缓存的手机号并发查
-		if _, ok := customerNameCache.Load(phone); ok {
-			continue
-		}
-		// 优先用数据库已有的customer_name
-		if c.CustomerName != "" && c.CustomerName != enum.StringUnknown {
-			customerNameCache.Store(phone, c.CustomerName)
-			continue
-		}
-		customerInfoQueryCount++
-		wg.Go(func() error {
-			cachedName := enum.StringUnknown
-			if token != "" {
-				customerBody, customerErr := client.GetCustomerInfo(requestCtx, token, milkteaapi.GetCustomerInfoRequest{TradeNo: phone})
-				if customerErr != nil {
-					logger.Errorf(ctx, "GetAllCallSummaries query customer info failed: phone=%s err=%v", phone, customerErr)
-				} else if customerBody != nil && len(customerBody.CustomerInfos) > 0 {
-					info := customerBody.CustomerInfos[0]
-					if strings.TrimSpace(info.CustomerName) != "" {
-						cachedName = info.CustomerName
-					}
-				}
-			}
-			customerNameCache.Store(phone, cachedName)
-			return nil
-		})
-	}
-	_ = wg.Wait()
-	logger.Infof(ctx, "GetAllCallSummaries step=query_customer_info cost_ms=%d user_id=%d external_query_count=%d rows=%d", time.Since(customerInfoStart).Milliseconds(), userID, customerInfoQueryCount, len(calls))
 
 	favoriteStart := time.Now()
 	favoriteSet := map[string]struct{}{}
@@ -393,44 +324,14 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 	}
 	logger.Infof(ctx, "GetAllCallSummaries step=batch_query_users cost_ms=%d user_id=%d seat_user_count=%d nickname_count=%d", time.Since(userBatchStart).Milliseconds(), userID, len(userIDSet), len(nicknameBySeatID))
 
-	// 异步写入customer_name到t_task_call
-	repo = s.getRepo()
-	for _, c := range calls {
-		phone := strings.TrimSpace(c.CustomerPhone)
-		if phone == "" {
-			continue
-		}
-		cachedNameAny, ok := customerNameCache.Load(phone)
-		if !ok {
-			continue
-		}
-		cachedName, ok := cachedNameAny.(string)
-		if !ok {
-			continue
-		}
-		// 只有当数据库字段为空且查到的名字非空且不是默认值时才写入
-		if c.CustomerName == "" && cachedName != enum.StringUnknown && cachedName != "" {
-			mainID := c.MainID
-			go func(mainID, name string) {
-				// 用context.Background防止阻塞主流程
-				_, _ = repo.UpdateTaskCall(context.Background(), mainID, map[string]interface{}{"customer_name": name})
-			}(mainID, cachedName)
-		}
-	}
-
 	buildSummaryStart := time.Now()
 	for i, c := range calls {
 		if nickname := nicknameBySeatID[strings.TrimSpace(c.SeatId)]; nickname != "" {
 			c.SeatName = nickname
 		}
 		customerNames := enum.StringUnknown
-		phone := strings.TrimSpace(c.CustomerPhone)
-		if phone != "" {
-			if cachedName, ok := customerNameCache.Load(phone); ok {
-				if name, ok := cachedName.(string); ok {
-					customerNames = name
-				}
-			}
+		if name := strings.TrimSpace(c.CustomerName); name != "" {
+			customerNames = name
 		}
 		_, isFavorite := favoriteSet[c.MainID]
 		summaries[i] = buildWorkbenchCallSummary(c, customerNames, isFavorite)

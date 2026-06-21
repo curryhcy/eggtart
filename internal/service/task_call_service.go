@@ -1870,25 +1870,100 @@ func (s *taskCallService) AddTaskRecordCall(ctx *gin.Context, data model.TiCallR
 	// 当uuid和mainUniqueId都不为空时，处理任务通话创建
 	if data.UUID != "" && data.MainUniqueId != "" {
 		s.handleTaskCallCreation(ctx, data)
+		s.tryAsyncUpdateTaskCallCustomerName(ctx, data)
 	}
 
 	return nil
+}
+
+func (s *taskCallService) tryAsyncUpdateTaskCallCustomerName(ctx *gin.Context, data model.TiCallRecord) {
+	mainID := strings.TrimSpace(data.MainUniqueId)
+	phone := strings.TrimSpace(data.CustomerNumber)
+	if mainID == "" || phone == "" {
+		return
+	}
+
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil || claims == nil || claims.UserID == 0 {
+		logger.Errorf(ctx, "异步更新客户姓名跳过: MainUniqueId=%s, CustomerNumber=%s, claims无效: %v", mainID, phone, err)
+		return
+	}
+	userID := claims.UserID
+
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				logger.Errorf(nil, "异步更新客户姓名panic: MainUniqueId=%s, CustomerNumber=%s, panic=%v", mainID, phone, r)
+			}
+		}()
+
+		if s.repo == nil || s.userRepo == nil {
+			logger.Errorf(nil, "异步更新客户姓名失败: repo为空, MainUniqueId=%s", mainID)
+			return
+		}
+
+		bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+
+		user, err := s.userRepo.FindByID(bgCtx, userID)
+		if err != nil {
+			logger.Errorf(nil, "异步更新客户姓名查询用户失败: MainUniqueId=%s, user_id=%d, err=%v", mainID, userID, err)
+			return
+		}
+		if user == nil || strings.TrimSpace(user.Email) == "" {
+			logger.Errorf(nil, "异步更新客户姓名跳过: MainUniqueId=%s, user_id=%d, email为空", mainID, userID)
+			return
+		}
+
+		loginBody, err := utils.GetCachedSupportLoginToken(bgCtx, strings.TrimSpace(user.Email))
+		if err != nil {
+			logger.Errorf(nil, "异步更新客户姓名三方登录失败: MainUniqueId=%s, email=%s, err=%v", mainID, user.Email, err)
+			return
+		}
+		if loginBody == nil || strings.TrimSpace(loginBody.Token) == "" {
+			logger.Errorf(nil, "异步更新客户姓名三方登录失败: MainUniqueId=%s, email=%s, token为空", mainID, user.Email)
+			return
+		}
+
+		client := milkteaapi.NewClient("", nil)
+		customerBody, err := client.GetCustomerInfo(bgCtx, strings.TrimSpace(loginBody.Token), milkteaapi.GetCustomerInfoRequest{TradeNo: phone})
+		if err != nil {
+			logger.Errorf(nil, "异步更新客户姓名查询三方客户信息失败: MainUniqueId=%s, CustomerNumber=%s, err=%v", mainID, phone, err)
+			return
+		}
+		if customerBody == nil || len(customerBody.CustomerInfos) == 0 {
+			return
+		}
+
+		name := strings.TrimSpace(customerBody.CustomerInfos[0].CustomerName)
+		if name == "" {
+			return
+		}
+
+		rowsAffected, err := s.repo.UpdateTaskCall(bgCtx, mainID, map[string]interface{}{"customer_name": name})
+		if err != nil {
+			logger.Errorf(nil, "异步更新客户姓名写入失败: MainUniqueId=%s, CustomerNumber=%s, name=%s, err=%v", mainID, phone, name, err)
+			return
+		}
+		logger.Infof(nil, "异步更新客户姓名完成: MainUniqueId=%s, CustomerNumber=%s, rows=%d", mainID, phone, rowsAffected)
+	}()
 }
 
 // handleTaskCallCreation 处理任务通话创建
 //
 //nolint:mnd,maintidx
 func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.TiCallRecord) {
-	exists, err := s.checkTaskCallExists(ctx.Request.Context(), data.MainUniqueId)
-	if err != nil {
-		logger.Errorf(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, err)
-		return
-	}
 	transferTargetCno := ""
 	if strings.TrimSpace(data.Action) == tiActionRingingTransfer {
 		transferTargetCno = strings.TrimSpace(data.Cno)
 		// 异步存储关联关系
 		s.tryAsyncSaveTaskCallTransfer(data)
+	}
+
+	exists, err := s.checkTaskCallExists(ctx.Request.Context(), data.MainUniqueId)
+	if err != nil {
+		logger.Errorf(ctx, "检查任务通话记录失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, err)
+		return
 	}
 
 	if exists {
@@ -1963,6 +2038,13 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		}
 		return
 	}
+
+	// 仅在code为空字符串时执行新增，例如: "code":""
+	if strings.TrimSpace(data.Code) != "" {
+		logger.Infof(ctx, "跳过创建任务通话记录: MainUniqueId=%s, code=%s", data.MainUniqueId, data.Code)
+		return
+	}
+
 	claims, err := utils.ParseClaimsFromGin(ctx)
 	if err != nil {
 		logger.Errorf(ctx, "Parse token failed: %v", err)
