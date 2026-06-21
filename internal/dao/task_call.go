@@ -56,6 +56,7 @@ type TaskCallRepository interface {
 	HasComplaintThreatAndPaymentCategoryByMainID(ctx context.Context, mainID, complaintCategory, paymentCategory, excludedSubType string) (bool, error)
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
+	FindCallsByFiltersV2(ctx context.Context, customerPhone string, userId uint, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCall, error)
 	//nolint:lll
 	FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
@@ -524,6 +525,90 @@ func (t *taskCallRepository) FindCallsByFilters(ctx context.Context, customerPho
 	offset := (page - 1) * pageSize
 
 	if err := buildQuery().Order("tc.call_start_time desc").Limit(pageSize).Offset(offset).Find(&list).Error; err != nil {
+		return nil, 0, err
+	}
+
+	return list, total, nil
+}
+
+// FindCallsByFiltersV2 在原有 allCalls 逻辑基础上，补充当前坐席参与过转接(main_id)的通话查询。
+func (t *taskCallRepository) FindCallsByFiltersV2(ctx context.Context, customerPhone string, userId uint, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
+	var list []model.TaskCall
+	buildQuery := func() *gorm.DB {
+		db := t.db.WithContext(ctx).Table("t_task_call tc")
+		if userId != 0 {
+			seatID := strconv.FormatUint(uint64(userId), 10)
+
+			directSeatWhere := "tca.seat_id = ?"
+			directSeatArgs := []any{seatID}
+			transferWhere := "tct.is_valid = 1 AND (tct.from_seat_id = ? OR tct.to_seat_id = ?)"
+			transferArgs := []any{seatID, seatID}
+
+			if startTime != nil {
+				directSeatWhere += " AND tca.call_start_time >= ?"
+				directSeatArgs = append(directSeatArgs, *startTime)
+				transferWhere += " AND tc2.call_start_time >= ?"
+				transferArgs = append(transferArgs, *startTime)
+			}
+			if endTime != nil {
+				directSeatWhere += " AND tca.call_start_time <= ?"
+				directSeatArgs = append(directSeatArgs, *endTime)
+				transferWhere += " AND tc2.call_start_time <= ?"
+				transferArgs = append(transferArgs, *endTime)
+			}
+			if customerPhone != "" {
+				directSeatWhere += " AND tca.customer_phone = ?"
+				directSeatArgs = append(directSeatArgs, customerPhone)
+				transferWhere += " AND tc2.customer_phone = ?"
+				transferArgs = append(transferArgs, customerPhone)
+			}
+
+			seatMainIDsSQL := `
+				SELECT tca.main_id
+				FROM t_task_call tca
+				WHERE ` + directSeatWhere + `
+				UNION DISTINCT
+				SELECT tc2.main_id
+				FROM t_task_call_transfer tct
+				JOIN t_task_call tc2 ON tc2.main_id COLLATE utf8mb4_general_ci = tct.main_id COLLATE utf8mb4_general_ci
+				WHERE ` + transferWhere
+
+			joinArgs := make([]any, 0, len(directSeatArgs)+len(transferArgs))
+			joinArgs = append(joinArgs, directSeatArgs...)
+			joinArgs = append(joinArgs, transferArgs...)
+
+			// 先裁剪 main_id，再回表查明细；比 OR 条件更容易命中索引。
+			db = db.Joins(
+				"JOIN ("+seatMainIDsSQL+") seat_main_ids ON seat_main_ids.main_id COLLATE utf8mb4_general_ci = tc.main_id COLLATE utf8mb4_general_ci",
+				joinArgs...,
+			)
+		}
+		if startTime != nil {
+			db = db.Where("tc.call_start_time >= ?", *startTime)
+		}
+		if endTime != nil {
+			db = db.Where("tc.call_start_time <= ?", *endTime)
+		}
+		if customerPhone != "" {
+			db = db.Where("tc.customer_phone = ?", customerPhone)
+		}
+		return db
+	}
+
+	var total int64
+	if err := buildQuery().Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	offset := (page - 1) * pageSize
+
+	if err := buildQuery().Order("tc.call_start_time DESC, tc.id DESC").Limit(pageSize).Offset(offset).Find(&list).Error; err != nil {
 		return nil, 0, err
 	}
 

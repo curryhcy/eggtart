@@ -36,6 +36,7 @@ type WorkbenchService interface {
 	GetCustomerInfo(*gin.Context, dto.WorkbenchCustomerInfoQuery, *utils.Claims) (*dto.CustomerInfo, error)
 	GetCustomerInfoList(*gin.Context, dto.WorkbenchCustomerInfoQuery, *utils.Claims) ([]milkteaapi.CustomerInfo, error)
 	GetAllCallSummaries(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
+	GetAllCallSummariesV2(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
 	AddCallFavorite(*gin.Context, dto.WorkbenchCallFavoriteAddRequest, *utils.Claims) error
 	RemoveCallFavorite(*gin.Context, dto.WorkbenchCallFavoriteRemoveRequest, *utils.Claims) error
 	GetCallFavoriteList(*gin.Context, dto.WorkbenchCallFavoriteListQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
@@ -337,6 +338,136 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		summaries[i] = buildWorkbenchCallSummary(c, customerNames, isFavorite)
 	}
 	logger.Infof(ctx, "GetAllCallSummaries step=build_summaries cost_ms=%d user_id=%d rows=%d", time.Since(buildSummaryStart).Milliseconds(), userID, len(summaries))
+
+	return summaries, total, nil
+}
+
+//nolint:maintidx
+func (s *workbenchService) GetAllCallSummariesV2(ctx *gin.Context, q dto.WorkbenchCallQuery, claims *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error) {
+	overallStart := time.Now()
+	defer func() {
+		logger.Infof(ctx, "GetAllCallSummariesV2 finished total_cost_ms=%d", time.Since(overallStart).Milliseconds())
+	}()
+
+	start := parseTimePtr("2006-01-02 15:04:05", q.StartTime)
+	end := parseTimePtr("2006-01-02 15:04:05", q.EndTime)
+
+	if claims == nil {
+		logger.Errorf(ctx, "GetAllCallSummariesV2 claims is nil")
+		return []dto.WorkbenchCallSummary{}, 0, nil
+	}
+
+	userID := claims.UserID
+	username := claims.Username
+
+	roleStart := time.Now()
+	isAdmin := false
+	roles, roleErr := GetUserRoleService().GetUserRoles(ctx, userID)
+	if roleErr != nil {
+		logger.Errorf(ctx, "GetAllCallSummariesV2 query user roles failed: user_id=%d err=%v", userID, roleErr)
+	} else {
+		for _, r := range roles {
+			if strings.EqualFold(r.Code, "admin") {
+				isAdmin = true
+				break
+			}
+		}
+	}
+	logger.Infof(ctx, "GetAllCallSummariesV2 step=query_roles cost_ms=%d user_id=%d role_count=%d is_admin=%t", time.Since(roleStart).Milliseconds(), userID, len(roles), isAdmin)
+	if isAdmin {
+		logger.Infof(ctx, "GetAllCallSummariesV2 admin blocked: user_id=%d username=%s", userID, username)
+		return []dto.WorkbenchCallSummary{}, 0, nil
+	}
+
+	filterUserID := userID
+
+	logger.Infof(ctx, "GetAllCallSummariesV2 user_id=%d username=%s is_admin=%t filter_user_id=%d", userID, username, isAdmin, filterUserID)
+
+	findCallsStart := time.Now()
+	calls, total, err := s.getReadRepo().FindCallsByFiltersV2(ctx, q.CustomerPhone, filterUserID, start, end, q.Page, q.PageSize)
+	if err != nil {
+		logger.Errorf(ctx, "GetAllCallSummariesV2 step=find_calls failed cost_ms=%d user_id=%d filter_user_id=%d err=%v", time.Since(findCallsStart).Milliseconds(), userID, filterUserID, err)
+		return nil, 0, err
+	}
+	logger.Infof(ctx, "GetAllCallSummariesV2 step=find_calls cost_ms=%d user_id=%d filter_user_id=%d total=%d rows=%d page=%d page_size=%d", time.Since(findCallsStart).Milliseconds(), userID, filterUserID, total, len(calls), q.Page, q.PageSize)
+
+	if total == 0 || len(calls) == 0 {
+		return []dto.WorkbenchCallSummary{}, 0, nil
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	summaries := make([]dto.WorkbenchCallSummary, len(calls))
+
+	favoriteStart := time.Now()
+	favoriteSet := map[string]struct{}{}
+	mainIDs := make([]string, 0, len(calls))
+	for _, c := range calls {
+		if strings.TrimSpace(c.MainID) != "" {
+			mainIDs = append(mainIDs, c.MainID)
+		}
+	}
+	if len(mainIDs) > 0 {
+		readFavoriteRepo := dao.NewWorkbenchCallFavoriteRepository(database.GetReadDB())
+		set, favoriteErr := readFavoriteRepo.FindActiveMainIDSet(requestCtx, userID, mainIDs)
+		if favoriteErr != nil {
+			logger.Errorf(ctx, "GetAllCallSummariesV2 query call favorites failed: user_id=%d err=%v", userID, favoriteErr)
+		} else {
+			favoriteSet = set
+		}
+	}
+	logger.Infof(ctx, "GetAllCallSummariesV2 step=query_favorites cost_ms=%d user_id=%d main_id_count=%d favorite_count=%d", time.Since(favoriteStart).Milliseconds(), userID, len(mainIDs), len(favoriteSet))
+
+	userBatchStart := time.Now()
+	nicknameBySeatID := make(map[string]string, len(calls))
+	userIDSet := make(map[uint]struct{}, len(calls))
+	for _, c := range calls {
+		seatID := strings.TrimSpace(c.SeatId)
+		if seatID == "" {
+			continue
+		}
+		parsed, parseErr := strconv.ParseUint(seatID, 10, 64)
+		if parseErr != nil || parsed == 0 {
+			continue
+		}
+		userIDSet[uint(parsed)] = struct{}{}
+	}
+	if len(userIDSet) > 0 {
+		userIDs := make([]uint, 0, len(userIDSet))
+		for id := range userIDSet {
+			userIDs = append(userIDs, id)
+		}
+		nicknameByUserID, findErr := dao.NewUserRepository(database.GetReadDB()).FindNicknamesByIDs(requestCtx, userIDs)
+		if findErr != nil {
+			logger.Errorf(ctx, "GetAllCallSummariesV2 batch query users failed: err=%v", findErr)
+		} else {
+			for id, nickname := range nicknameByUserID {
+				nickname = strings.TrimSpace(nickname)
+				if nickname == "" {
+					continue
+				}
+				nicknameBySeatID[strconv.FormatUint(uint64(id), 10)] = nickname
+			}
+		}
+	}
+	logger.Infof(ctx, "GetAllCallSummariesV2 step=batch_query_users cost_ms=%d user_id=%d seat_user_count=%d nickname_count=%d", time.Since(userBatchStart).Milliseconds(), userID, len(userIDSet), len(nicknameBySeatID))
+
+	buildSummaryStart := time.Now()
+	for i, c := range calls {
+		if nickname := nicknameBySeatID[strings.TrimSpace(c.SeatId)]; nickname != "" {
+			c.SeatName = nickname
+		}
+		customerNames := enum.StringUnknown
+		if name := strings.TrimSpace(c.CustomerName); name != "" {
+			customerNames = name
+		}
+		_, isFavorite := favoriteSet[c.MainID]
+		summaries[i] = buildWorkbenchCallSummary(c, customerNames, isFavorite)
+	}
+	logger.Infof(ctx, "GetAllCallSummariesV2 step=build_summaries cost_ms=%d user_id=%d rows=%d", time.Since(buildSummaryStart).Milliseconds(), userID, len(summaries))
 
 	return summaries, total, nil
 }

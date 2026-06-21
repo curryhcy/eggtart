@@ -198,6 +198,46 @@ func (c *WorkbenchController) GetAllCalls(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetAllCallsV2 POST /api/v1/workbench/allCalls_v2
+func (c *WorkbenchController) GetAllCallsV2(ctx *gin.Context) {
+	var q dto.WorkbenchCallQuery
+	if err := ctx.ShouldBindJSON(&q); err != nil {
+		if err2 := ctx.ShouldBindQuery(&q); err2 != nil {
+			logger.Errorf(ctx, err2.Error())
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "请求参数错误"))
+			return
+		}
+	}
+
+	if q.Page <= 0 {
+		q.Page = 1
+	}
+	if q.PageSize <= 0 {
+		q.PageSize = 20
+	}
+
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	summaries, total, err := c.service.GetAllCallSummariesV2(ctx, q, claims)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询通话记录失败"))
+		return
+	}
+	resp := dto.PageResp[dto.WorkbenchCallSummary]{
+		List:     summaries,
+		Total:    total,
+		Page:     q.Page,
+		PageSize: q.PageSize,
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // OperateCallFavorite POST /api/v1/workbench/callFavorite/operate
 // 请求体: {"mainId":"xxx","type":1} type: 1=收藏, 2=取消收藏
 func (c *WorkbenchController) OperateCallFavorite(ctx *gin.Context) {
