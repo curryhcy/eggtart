@@ -105,6 +105,7 @@ type taskCallService struct {
 	readRepo               dao.TaskCallRepository
 	ticketRecordRepo       dao.TicketRecordRepository
 	userRepo               dao.UserRepository
+	readUserRepo           dao.UserRepository
 	dictRepo               dao.DictRepository
 	associationRepo        dao.CallPhoneAssociationRepository
 	ticketFeedbackLineRepo dao.TicketFeedbackFirstLineRepository
@@ -128,6 +129,7 @@ func GetTaskCallService() TaskCallService {
 			readRepo:               dao.NewTaskCallRepository(database.GetReadDB()),
 			ticketRecordRepo:       dao.NewTicketRecordRepository(database.GetDB()),
 			userRepo:               dao.NewUserRepository(database.GetDB()),
+			readUserRepo:           dao.NewUserRepository(database.GetReadDB()),
 			dictRepo:               dao.NewDictRepository(database.GetDB()),
 			associationRepo:        dao.NewCallPhoneAssociationRepository(database.GetDB()),
 			ticketFeedbackLineRepo: dao.NewTicketFeedbackFirstLineRepository(database.GetDB()),
@@ -1979,7 +1981,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 			if parseErr != nil {
 				logger.Errorf(nil, "解析 cno 失败: cno=%s err=%v", seatCode, parseErr)
 			} else if userID > 0 {
-				user, findErr := s.userRepo.FindByID(ctx, uint(userID))
+				user, findErr := s.readUserRepo.FindByID(ctx, uint(userID))
 				if findErr != nil {
 					logger.Errorf(nil, "根据 cno 查询用户失败: cno=%s user_id=%d err=%v", seatCode, userID, findErr)
 				} else if user != nil {
@@ -2154,6 +2156,9 @@ func (s *taskCallService) saveTaskCallTransfer(ctx context.Context, data model.T
 		return
 	}
 
+	fromSeatID, fromSeatName := s.resolveSeatInfoByCno(ctx, fromCno)
+	toSeatID, toSeatName := s.resolveSeatInfoByCno(ctx, toCno)
+
 	// 轻量幂等：避免重复消费导致重复插入
 	exists, err := s.readRepo.CountTaskCallTransfer(ctx, mainID, fromCno, toCno, eventTime)
 	if err != nil {
@@ -2187,7 +2192,11 @@ func (s *taskCallService) saveTaskCallTransfer(ctx context.Context, data model.T
 		MainID:          mainID,
 		TransferRound:   maxRound + 1,
 		FromCno:         fromCno,
+		FromSeatID:      fromSeatID,
+		FromSeatName:    fromSeatName,
 		ToCno:           toCno,
+		ToSeatID:        toSeatID,
+		ToSeatName:      toSeatName,
 		ClientName:      strings.TrimSpace(data.ClientName),
 		EventTime:       eventTime,
 		StartTimeMillis: startTimeMillisAt,
@@ -2205,6 +2214,43 @@ func (s *taskCallService) saveTaskCallTransfer(ctx context.Context, data model.T
 	}
 
 	logger.Infof(nil, "插入转接关联成功: main_id=%s round=%d from=%s to=%s", mainID, maxRound+1, fromCno, toCno)
+}
+
+func (s *taskCallService) resolveSeatInfoByCno(ctx context.Context, cno string) (string, string) {
+	if s.readUserRepo == nil && s.userRepo == nil {
+		return "", ""
+	}
+
+	trimmedCno := strings.TrimSpace(cno)
+	if trimmedCno == "" {
+		return "", ""
+	}
+
+	userID, parseErr := strconv.ParseUint(trimmedCno, 10, 64)
+	if parseErr != nil || userID == 0 {
+		logger.Infof(nil, "根据cno解析seat_id失败: cno=%s err=%v", trimmedCno, parseErr)
+		return "", ""
+	}
+
+	queryRepo := s.readUserRepo
+	if queryRepo == nil {
+		queryRepo = s.userRepo
+	}
+
+	user, err := queryRepo.FindByID(ctx, uint(userID))
+	if err != nil || user == nil {
+		if err != nil {
+			logger.Errorf(nil, "根据seat_id查询用户失败: cno=%s seat_id=%d err=%v", trimmedCno, userID, err)
+		}
+		return "", ""
+	}
+
+	seatName := strings.TrimSpace(user.Nickname)
+	if seatName == "" {
+		seatName = strings.TrimSpace(user.Username)
+	}
+
+	return strconv.FormatUint(uint64(user.ID), 10), seatName
 }
 
 // checkTaskCallExists 检查任务通话是否存在

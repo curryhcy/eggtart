@@ -8,7 +8,11 @@ type TaskCallTransfer struct {
 	MainID          string     `json:"main_id" gorm:"type:varchar(128);not null;index:idx_main_time,priority:1;index:idx_main_round,priority:1;comment:通话主ID"`
 	TransferRound   int        `json:"transfer_round" gorm:"type:int unsigned;not null;default:1;index:idx_main_round,priority:2;comment:同一main_id下的第几次转接"`
 	FromCno         string     `json:"from_cno" gorm:"type:varchar(32);not null;index:idx_from_cno_time,priority:1;comment:转出坐席工号"`
+	FromSeatID      string     `json:"from_seat_id" gorm:"column:from_seat_id;type:varchar(16);default:null;comment:转出坐席seat_id(users.id)"`
+	FromSeatName    string     `json:"from_seat_name" gorm:"column:from_seat_name;type:varchar(64);not null;default:'';comment:转出坐席名称(users.nickname)"`
 	ToCno           string     `json:"to_cno" gorm:"type:varchar(32);not null;index:idx_to_cno_time,priority:1;comment:转入坐席工号"`
+	ToSeatID        string     `json:"to_seat_id" gorm:"column:to_seat_id;type:varchar(16);default:null;comment:转入坐席seat_id(users.id)"`
+	ToSeatName      string     `json:"to_seat_name" gorm:"column:to_seat_name;type:varchar(64);not null;default:'';comment:转入坐席名称(users.nickname)"`
 	ClientName      string     `json:"clientName" gorm:"column:client_name;type:varchar(64);not null;default:'';comment:坐席名称(clientName)"`
 	EventTime       time.Time  `json:"event_time" gorm:"type:datetime;not null;index:idx_main_time,priority:2;index:idx_from_cno_time,priority:2;index:idx_to_cno_time,priority:2;comment:转接发生时间"`
 	StartTimeMillis *time.Time `json:"startTimeMillis" gorm:"column:start_time_millis;type:datetime;default:null;comment:startTimeMillis转换时间"`
