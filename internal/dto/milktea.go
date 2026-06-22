@@ -30,3 +30,9 @@ type MilkTeaCallTranscriptDetailRequest struct {
 	Source string `json:"source" binding:"required"`
 	CallID string `json:"call_id" binding:"required"`
 }
+
+// MilkTeaUnsignByPhoneRequest 按手机号解约请求。
+type MilkTeaUnsignByPhoneRequest struct {
+	Phone  string `json:"phone" binding:"required"`
+	Remark string `json:"remark" binding:"required"`
+}

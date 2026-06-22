@@ -16,6 +16,7 @@ type MilkTeaService interface {
 	PlaceOrder(ctx context.Context, req dto.MilkTeaOrderRequest) (*dto.MilkTeaOrderResponse, error)
 	GetCallRecordsByPhone(ctx context.Context, req dto.MilkTeaCallRecordsByPhoneRequest, claims *utils.Claims) (*milkteaapi.GetCallRecordsByPhoneResponse, error)
 	GetCallTranscriptDetail(ctx context.Context, req dto.MilkTeaCallTranscriptDetailRequest, claims *utils.Claims) (*milkteaapi.GetCallTranscriptDetailResponse, error)
+	UnsignByPhone(ctx context.Context, req dto.MilkTeaUnsignByPhoneRequest, claims *utils.Claims) error
 }
 
 type milkteaService struct{}
@@ -82,6 +83,38 @@ func (s *milkteaService) GetCallTranscriptDetail(ctx context.Context, req dto.Mi
 		Source: source,
 		CallID: callID,
 	})
+}
+
+func (s *milkteaService) UnsignByPhone(ctx context.Context, req dto.MilkTeaUnsignByPhoneRequest, claims *utils.Claims) error {
+	phone := strings.TrimSpace(req.Phone)
+	remark := strings.TrimSpace(req.Remark)
+	if phone == "" {
+		return errors.New("phone is required")
+	}
+	if remark == "" {
+		return errors.New("remark is required")
+	}
+
+	token, err := s.getMilkTeaToken(ctx, claims)
+	if err != nil {
+		return err
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	resp, err := client.UnsignByPhone(ctx, token, milkteaapi.UnsignByPhoneRequest{
+		Phone:  phone,
+		Remark: remark,
+	})
+	if err != nil {
+		return err
+	}
+	if resp == nil {
+		return errors.New("unsign by phone returned empty response")
+	}
+	if resp.Code != 0 {
+		return fmt.Errorf("unsign by phone failed: code=%d msg=%s", resp.Code, resp.MessageText())
+	}
+	return nil
 }
 
 func (s *milkteaService) getMilkTeaToken(ctx context.Context, claims *utils.Claims) (string, error) {

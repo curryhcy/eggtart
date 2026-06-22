@@ -734,6 +734,27 @@ type EggtartTicketReplyResponse struct {
 	Message string `json:"message"`
 }
 
+// UnsignByPhoneRequest 按手机号解约请求。
+type UnsignByPhoneRequest struct {
+	Phone  string `json:"phone"`
+	Remark string `json:"remark"`
+}
+
+// UnsignByPhoneResponse 按手机号解约响应。
+type UnsignByPhoneResponse struct {
+	Code    int             `json:"code"`
+	Msg     string          `json:"msg"`
+	Message string          `json:"message"`
+	Data    json.RawMessage `json:"data"`
+}
+
+func (r UnsignByPhoneResponse) MessageText() string {
+	if r.Msg != "" {
+		return r.Msg
+	}
+	return r.Message
+}
+
 // MarkFaceVerifyPassRequest 通知奶茶人脸验证通过
 type MarkFaceVerifyPassRequest struct {
 	Email string `json:"email"`

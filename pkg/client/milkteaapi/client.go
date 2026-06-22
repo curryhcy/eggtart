@@ -47,6 +47,7 @@ const (
 	defaultCreateUserRiskTagPath            = "/api/api/zhichi/create_user_risk_tag"
 	defaultLatestUserRiskTagPath            = "/api/api/zhichi/latest_user_risk_tag"
 	defaultEggtartTicketReplyPath           = "/api/api/eggtart/ticket/reply"
+	defaultUnsignByPhonePath                = "/api/api/eggtart/unsign_by_phone"
 	defaultMarkFaceVerifyPassPath           = "/api/mark_face_verify_pass"
 	defaultGetCallRecordsByPhonePath        = "/api/vip/zhichi/get_call_records_by_phone"
 	defaultCallTranscriptDetailPath         = "/api/vip/quality_inspection/call_transcript/detail"
@@ -826,6 +827,27 @@ func (c *Client) EggtartTicketReply(ctx context.Context, req EggtartTicketReplyR
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("eggtart ticket reply failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	return &resp, nil
+}
+
+// UnsignByPhone 按手机号发起解约。
+func (c *Client) UnsignByPhone(ctx context.Context, bearerToken string, req UnsignByPhoneRequest) (*UnsignByPhoneResponse, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+	req.Phone = strings.TrimSpace(req.Phone)
+	req.Remark = strings.TrimSpace(req.Remark)
+	if req.Phone == "" {
+		return nil, errors.New("phone is required")
+	}
+	if req.Remark == "" {
+		return nil, errors.New("remark is required")
+	}
+
+	var resp UnsignByPhoneResponse
+	if err := c.doPostJSON(ctx, defaultUnsignByPhonePath, bearerToken, req, &resp); err != nil {
+		return nil, err
 	}
 	return &resp, nil
 }
