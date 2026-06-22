@@ -669,6 +669,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 			CreatorName:             creatorNameMap[ticket.CreatedBy],
 			CreatedAt:               dto.FormatTime(&ticket.CreatedAt),
 			UpdatedAt:               dto.FormatTime(&ticket.UpdatedAt),
+			CloseTime:               dto.FormatTime(ticket.CloseTime),
 		})
 	}
 

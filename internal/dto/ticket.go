@@ -140,6 +140,7 @@ type TicketListItem struct {
 	CreatorName             string `json:"creatorName"`
 	CreatedAt               string `json:"createdAt"`
 	UpdatedAt               string `json:"updatedAt"`
+	CloseTime               string `json:"closeTime"`
 }
 
 // TicketDetailReq 工单详情请求
@@ -216,7 +217,7 @@ type TicketFeedbackItem struct {
 }
 
 type LinkTicketReq struct {
-	TicketID          uint64 `json:"ticketId" binding:"required"`        // 主工单ID
+	TicketID          uint64 `json:"ticketId" binding:"required"`          // 主工单ID
 	PolicyholderPhone string `json:"policyholderPhone" binding:"required"` // 投保人手机号
 	PolicyholderName  string `json:"policyholderName" binding:"required"`  // 投保人姓名
 }
