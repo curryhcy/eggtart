@@ -374,16 +374,20 @@ func (s *workbenchService) GetAllCallSummariesV2(ctx *gin.Context, q dto.Workben
 		}
 	}
 	logger.Infof(ctx, "GetAllCallSummariesV2 step=query_roles cost_ms=%d user_id=%d role_count=%d is_admin=%t", time.Since(roleStart).Milliseconds(), userID, len(roles), isAdmin)
-	if isAdmin {
+	//todo 临时，后续查配置
+	if isAdmin && userID != 31 && userID != 310 {
 		logger.Infof(ctx, "GetAllCallSummariesV2 admin blocked: user_id=%d username=%s", userID, username)
 		return []dto.WorkbenchCallSummary{}, 0, nil
 	}
-
 	filterUserID := userID
+	if isAdmin {
+		filterUserID = 0
+	}
 
 	logger.Infof(ctx, "GetAllCallSummariesV2 user_id=%d username=%s is_admin=%t filter_user_id=%d", userID, username, isAdmin, filterUserID)
 
 	findCallsStart := time.Now()
+
 	calls, total, err := s.getReadRepo().FindCallsByFiltersV2(ctx, q.CustomerPhone, filterUserID, start, end, q.Page, q.PageSize)
 	if err != nil {
 		logger.Errorf(ctx, "GetAllCallSummariesV2 step=find_calls failed cost_ms=%d user_id=%d filter_user_id=%d err=%v", time.Since(findCallsStart).Milliseconds(), userID, filterUserID, err)
