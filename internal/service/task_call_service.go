@@ -2454,11 +2454,6 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 			updateData["call_end_time"] = endTime
 		}
 	}
-
-	// 仅在已接通时计算通话时长
-	//if taskCall != nil && taskCall.CallStatus == 2 {
-	// 通话时长计算 (秒)
-
 	if data.RecordFile != "" {
 		if data.StartTime != 0 && data.EndTime != 0 {
 			start := int64(data.StartTime)
@@ -2476,7 +2471,6 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 			}
 		}
 	}
-	//}
 
 	// 挂断方处理 (OnHookSource)
 	if data.OnHookSource != 0 {
@@ -2495,12 +2489,10 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 		}
 		updateData["hangup_by"] = hangupBy
 	}
-
 	// 企业ID (int -> string)
 	//if data.EnterpriseId != 0 {
 	//	updateData["company_code"] = strconv.Itoa(data.EnterpriseId)
 	//}
-
 	// 如果没有要更新的数据，直接返回（只有 updated_at 不作为需要更新）
 	if len(updateData) == 1 {
 		if _, ok := updateData["updated_at"]; ok {
