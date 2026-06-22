@@ -3191,6 +3191,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 	}
 	relatedPhonesMap := make(map[string]string, len(mainIDs))
 	summaryDisplayByMainID := make(map[string]summaryDisplay, len(mainIDs))
+	transferRecordByMainID := make(map[string]string, len(mainIDs))
 	nicknameBySeatID := make(map[string]string, len(calls))
 	userIDSet := make(map[uint]struct{}, len(calls))
 	addUserIDFromRaw := func(raw string) {
@@ -3226,7 +3227,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		}
 	}
 	if len(mainIDs) > 0 {
-		const asyncQueryWorkers = 2
+		const asyncQueryWorkers = 3
 		var wg sync.WaitGroup
 		wg.Add(asyncQueryWorkers)
 
@@ -3269,6 +3270,52 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 					remark = "-"
 				}
 				summaryDisplayByMainID[mid] = summaryDisplay{TemplateName: templateName, Remark: remark}
+			}
+		}()
+
+		go func() {
+			defer wg.Done()
+			rows, err := readCallRepo.ListTransferSeatRoutesByMainIDs(requestCtx, mainIDs)
+			if err != nil {
+				logger.Errorf(ctx, "queryCallDataPage list transfer records failed: err=%v", err)
+				return
+			}
+			segmentsByMainID := make(map[string][]string, len(mainIDs))
+			for _, row := range rows {
+				mid := strings.TrimSpace(row.MainID)
+				if mid == "" {
+					continue
+				}
+
+				fromSeatName := strings.TrimSpace(row.FromSeatName)
+				toSeatName := strings.TrimSpace(row.ToSeatName)
+
+				segments := segmentsByMainID[mid]
+				if len(segments) == 0 {
+					if fromSeatName != "" {
+						segments = append(segments, fromSeatName)
+					}
+					if toSeatName != "" && (len(segments) == 0 || segments[len(segments)-1] != toSeatName) {
+						segments = append(segments, toSeatName)
+					}
+					segmentsByMainID[mid] = segments
+					continue
+				}
+
+				if fromSeatName != "" && segments[len(segments)-1] != fromSeatName {
+					segments = append(segments, fromSeatName)
+				}
+				if toSeatName != "" && segments[len(segments)-1] != toSeatName {
+					segments = append(segments, toSeatName)
+				}
+				segmentsByMainID[mid] = segments
+			}
+
+			for mid, segments := range segmentsByMainID {
+				if len(segments) == 0 {
+					continue
+				}
+				transferRecordByMainID[mid] = strings.Join(segments, " 转接至 ")
 			}
 		}()
 
@@ -3339,6 +3386,10 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		}
 
 		recPlay := strings.TrimSpace(c.RecordingURL)
+		transferRecord := "-"
+		if v := strings.TrimSpace(transferRecordByMainID[strings.TrimSpace(c.MainID)]); v != "" {
+			transferRecord = v
+		}
 		nickname := "-"
 		if v := resolveNicknameByRawID(c.SeatId); v != "" {
 			nickname = v
@@ -3360,6 +3411,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 			CustomerPhone:       c.CustomerPhone,
 			TrunkNumber:         trunk,
 			AnswerSeat:          seat,
+			TransferRecord:      transferRecord,
 			FirstNickName:       firstNickName,
 			Nickname:            nickname,
 			CallResult:          callResult,
@@ -3383,7 +3435,7 @@ func buildCallDataPageExcel(items []dto.WorkbenchCallDataItem) ([]byte, error) {
 	buf.WriteString("\xEF\xBB\xBF")
 	buf.WriteString("<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\"></head><body>")
 	buf.WriteString("<table border=\"1\"><tr>")
-	headers := []string{"通话时间", "通话ID", "主通话ID", "呼叫类型", "客户手机号", "中继号码", "接听坐席", "通话结果", "服务分类", "关联手机号", "通话时长(秒)", "录音URL"}
+	headers := []string{"通话时间", "通话ID", "主通话ID", "呼叫类型", "客户手机号", "中继号码", "接听坐席", "转接记录", "通话结果", "服务分类", "关联手机号", "通话时长(秒)", "录音URL"}
 	for _, h := range headers {
 		buf.WriteString("<th>")
 		buf.WriteString(html.EscapeString(h))
@@ -3400,6 +3452,7 @@ func buildCallDataPageExcel(items []dto.WorkbenchCallDataItem) ([]byte, error) {
 			item.CustomerPhone,
 			item.TrunkNumber,
 			item.AnswerSeat,
+			item.TransferRecord,
 			item.CallResult,
 			item.ServiceCategory,
 			item.RelatedPhones,
