@@ -304,7 +304,7 @@ func (c *UserController) Search(ctx *gin.Context) {
 // @Tags 用户管理
 // @Produce json
 // @Param name query string false "姓名（模糊匹配）"
-// @Param departmentId query int false "部门ID（含子部门）"
+// @Param departmentIds query []int false "部门ID列表（含子部门），支持多选" collectionFormat(multi)
 // @Param role query string false "角色编码筛选；all 表示全部；不传默认 secondLineSeat"
 // @Param page query int false "页码，默认1"
 // @Param pageSize query int false "每页数量，默认20"

@@ -196,9 +196,9 @@ type UserSearchItem struct {
 // SeatSearchReq 搜索坐席请求
 type SeatSearchReq struct {
 	PageReq
-	Name         string `form:"name"`         // 姓名（模糊匹配昵称）
-	DepartmentID uint   `form:"departmentId"` // 部门ID（含子部门）
-	Role         string `form:"role"`         // 不传默认二线客服，all=全部，其他值按角色编码筛选
+	Name          string `form:"name"`            // 姓名（模糊匹配昵称）
+	DepartmentIDs []uint `form:"departmentIds[]"` // 部门ID数组（含子部门），支持多选
+	Role          string `form:"role"`            // 不传默认二线客服，all=全部，其他值按角色编码筛选
 }
 
 // SeatSearchItem 搜索坐席响应项

@@ -1461,16 +1461,18 @@ func (s *userService) SearchSeats(ctx context.Context, req dto.SeatSearchReq) (*
 		return nil, err
 	}
 
-	var departmentIDs []uint
-	if req.DepartmentID > 0 {
-		departmentIDs, err = s.collectDepartmentIDs(ctx, req.DepartmentID)
+	deptSet := make(map[uint]struct{})
+	for _, rootID := range req.DepartmentIDs {
+		if rootID == 0 {
+			continue
+		}
+		subIDs, err := s.collectDepartmentIDs(ctx, rootID)
 		if err != nil {
 			return nil, err
 		}
-	}
-	deptSet := make(map[uint]struct{}, len(departmentIDs))
-	for _, id := range departmentIDs {
-		deptSet[id] = struct{}{}
+		for _, id := range subIDs {
+			deptSet[id] = struct{}{}
+		}
 	}
 
 	name := strings.TrimSpace(req.Name)
