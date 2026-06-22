@@ -2480,14 +2480,18 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 
 	// 挂断方处理 (OnHookSource)
 	if data.OnHookSource != 0 {
-		hangupBy := 4 // 默认系统挂断
+		hangupBy := 0 // 默认系统挂断
 		switch data.OnHookSource {
-		case 1001:
+		case 1000:
 			hangupBy = 1
-		case 1002:
+		case 1001:
 			hangupBy = 2
-		case 1003:
+		case 1002:
 			hangupBy = 3
+		case 1003:
+			hangupBy = 4
+		case 1004:
+			hangupBy = 5
 		}
 		updateData["hangup_by"] = hangupBy
 	}
