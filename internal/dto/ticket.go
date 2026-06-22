@@ -83,6 +83,7 @@ type TicketListReq struct {
 	AssigneeID         uint64   `form:"assigneeId"`
 	AssigneeIDList     []uint64 `form:"assigneeIdList[]"` // 处理人数组，支持多选
 	AssigneeMulti      []uint64 `form:"assigneeIdList"`   // 兼容无[]传参
+	CreatorIDList      []uint64 `form:"creatorIds[]"`     // 创建人数组，支持多选
 	Category1          string   `form:"category1"`
 	Category2          string   `form:"category2"`
 	Category1List      []string `form:"category1List[]"`    // 一级分类数组，支持多选

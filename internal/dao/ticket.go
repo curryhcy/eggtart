@@ -41,6 +41,7 @@ type TicketListQuery struct {
 	ComplaintTime      string // 格式：2006-01-02 15:04:05
 	AssigneeID         uint64
 	AssigneeIDList     []uint64
+	CreatorIDList      []uint64
 	Category1          string
 	Category2          string
 	Category1List      []string
@@ -154,6 +155,9 @@ func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQue
 		db = db.Where("assignee_id IN ?", req.AssigneeIDList)
 	} else if req.AssigneeID > 0 {
 		db = db.Where("assignee_id = ?", req.AssigneeID)
+	}
+	if len(req.CreatorIDList) > 0 {
+		db = db.Where("created_by IN ?", req.CreatorIDList)
 	}
 	if len(req.Category1List) > 0 {
 		db = db.Where("category_1 IN ?", req.Category1List)

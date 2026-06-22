@@ -695,11 +695,31 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 	feedbackContentByTicket := s.loadExportTicketFeedbackContents(ctx, tickets)
 	departmentNameByCode := s.loadExportDepartmentNames(ctx, tickets)
 
+	creatorIDSet := make(map[uint]struct{})
+	for _, ticket := range tickets {
+		if ticket.CreatedBy > 0 {
+			creatorIDSet[ticket.CreatedBy] = struct{}{}
+		}
+	}
+	creatorNameMap := make(map[uint]string)
+	if len(creatorIDSet) > 0 {
+		creatorIDs := make([]uint, 0, len(creatorIDSet))
+		for id := range creatorIDSet {
+			creatorIDs = append(creatorIDs, id)
+		}
+		users, err := s.userRepo.FindByIDs(ctx, creatorIDs)
+		if err == nil {
+			for _, u := range users {
+				creatorNameMap[u.ID] = u.Nickname
+			}
+		}
+	}
+
 	buf := &bytes.Buffer{}
 	buf.WriteString("\xEF\xBB\xBF") // UTF-8 BOM，避免 Excel 打开大文件时中文乱码
 	writer := csv.NewWriter(buf)
 	if err := writer.Write([]string{
-		"工单号", "业务主体", "来源", "状态", "投诉时间", "投诉电话", "一级分类", "二级分类", "处理人", "部门",
+		"工单号", "业务主体", "来源", "状态", "投诉时间", "投诉电话", "一级分类", "二级分类", "处理人", "部门", "创建人",
 		"创建时间", "更新时间", "关单原因", "记录时间", "人工记录", "记录更新人", "反馈内容",
 	}); err != nil {
 		return "", nil, fmt.Errorf("write csv header failed: %w", err)
@@ -728,6 +748,7 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 			label2,
 			ticket.AssigneeName,
 			departmentNameByCode[ticket.DepartCode],
+			creatorNameMap[ticket.CreatedBy],
 			dto.FormatTime(&ticket.CreatedAt),
 			dto.FormatTime(&ticket.UpdatedAt),
 			ticket.CloseReason,
@@ -1042,6 +1063,7 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 		StatusList:                     statusList,
 		AssigneeID:                     req.AssigneeID,
 		AssigneeIDList:                 assigneeIDList,
+		CreatorIDList:                  req.CreatorIDList,
 		BusinessType:                   req.BusinessType,
 		Source:                         req.Source,
 		SourceList:                     sourceList,
