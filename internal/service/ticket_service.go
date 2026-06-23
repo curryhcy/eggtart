@@ -144,6 +144,21 @@ func (s *ticketService) generateTicketNo(ctx context.Context) (string, error) {
 func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, operator string, operatorID uint64) (*dto.CreateTicketResp, error) {
 	s.initRepos()
 
+	// 查重：用投保/投诉手机号交叉匹配历史未关闭工单，命中则追加反馈而非新建
+	phones := dedupeStringsKeepOrder([]string{
+		strings.TrimSpace(req.PolicyholderPhone),
+		strings.TrimSpace(req.ComplaintPhone),
+	})
+	if len(phones) > 0 {
+		existing, findErr := s.ticketRepo.FindLatestOpenByPhones(ctx, phones)
+		if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return nil, findErr
+		}
+		if existing != nil {
+			return s.appendToExistingTicket(ctx, existing, req, operator, operatorID)
+		}
+	}
+
 	// 生成工单编号
 	ticketNo, err := s.generateTicketNo(ctx)
 	if err != nil {
@@ -204,41 +219,9 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 	}
 
 	// 创建反馈内容
-	if req.Source == 1 { // 一线升级
-		loc, _ := time.LoadLocation("Asia/Shanghai")
-		callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
-		feedback := &model.TicketFeedbackFirstLine{
-			AuditModel: model.AuditModel{
-				CreatedBy: uint(operatorID),
-				UpdatedBy: uint(operatorID),
-			},
-			TicketID:      uint64(ticket.ID),
-			MainID:        req.MainID,
-			CallTime:      &callTime,
-			CallPhone:     req.CallPhone,
-			UpgradeReason: req.UpgradeReason,
-			RelatedPolicy: req.RelatedPolicy,
-			SeatName:      req.SeatName,
-			SeatID:        req.SeatID,
-			Remark:        req.Remark,
-		}
-		if err := s.feedbackFirstLineRepo.Create(ctx, feedback); err != nil {
-			logger.Errorf(nil, "创建反馈内容失败: %v", err)
-			return nil, err
-		}
-	} else { // 其他来源
-		feedback := &model.TicketFeedbackText{
-			AuditModel: model.AuditModel{
-				CreatedBy: uint(operatorID),
-				UpdatedBy: uint(operatorID),
-			},
-			TicketID: uint64(ticket.ID),
-			Content:  req.FeedbackContent,
-		}
-		if err := s.feedbackTextRepo.Create(ctx, feedback); err != nil {
-			logger.Errorf(nil, "创建反馈内容失败: %v", err)
-			return nil, err
-		}
+	if err := s.appendFeedbackByReqSource(ctx, uint64(ticket.ID), req, operatorID); err != nil {
+		logger.Errorf(nil, "创建反馈内容失败: %v", err)
+		return nil, err
 	}
 
 	// 构建反馈列表
@@ -291,6 +274,97 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		UpdatedAt:       ticket.UpdatedAt.Format("2006-01-02 15:04:05"),
 		FeedbackList:    feedbackList,
 		FeedbackContent: req.FeedbackContent,
+	}, nil
+}
+
+// appendFeedbackByReqSource 按「本次请求 source」创建反馈到指定工单：
+// source=1（一线升级）写 TicketFeedbackFirstLine，其余写 TicketFeedbackText。
+// 与 AppendFeedback（按目标工单 source）不同，此处以本次 req.Source 为准。
+func (s *ticketService) appendFeedbackByReqSource(ctx context.Context, ticketID uint64, req dto.CreateTicketReq, operatorID uint64) error {
+	if req.Source == int(model.TicketSourceFirstLine) { // 一线升级
+		loc, _ := time.LoadLocation("Asia/Shanghai")
+		callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
+		feedback := &model.TicketFeedbackFirstLine{
+			AuditModel: model.AuditModel{
+				CreatedBy: uint(operatorID),
+				UpdatedBy: uint(operatorID),
+			},
+			TicketID:      ticketID,
+			MainID:        req.MainID,
+			CallTime:      &callTime,
+			CallPhone:     req.CallPhone,
+			UpgradeReason: req.UpgradeReason,
+			RelatedPolicy: req.RelatedPolicy,
+			SeatName:      req.SeatName,
+			SeatID:        req.SeatID,
+			Remark:        req.Remark,
+		}
+		return s.feedbackFirstLineRepo.Create(ctx, feedback)
+	}
+
+	feedback := &model.TicketFeedbackText{
+		AuditModel: model.AuditModel{
+			CreatedBy: uint(operatorID),
+			UpdatedBy: uint(operatorID),
+		},
+		TicketID: ticketID,
+		Content:  req.FeedbackContent,
+	}
+	return s.feedbackTextRepo.Create(ctx, feedback)
+}
+
+// appendToExistingTicket 把本次反馈追加到已存在的未关闭工单，并组装创建响应（响应主体为老工单信息）。
+func (s *ticketService) appendToExistingTicket(ctx context.Context, existing *model.Ticket, req dto.CreateTicketReq, operator string, operatorID uint64) (*dto.CreateTicketResp, error) {
+	if err := s.appendFeedbackByReqSource(ctx, uint64(existing.ID), req, operatorID); err != nil {
+		logger.Errorf(nil, "追加反馈内容失败: %v", err)
+		return nil, err
+	}
+
+	// 构建本次反馈用于响应（沿用 Create 的组装规则：source=1 填 feedbackList，其余填 feedbackContent）
+	var feedbackList []dto.TicketFeedbackItem
+	var feedbackContent string
+	if req.Source == int(model.TicketSourceFirstLine) {
+		loc, _ := time.LoadLocation("Asia/Shanghai")
+		callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
+		var relatedPolicys []string
+		if req.RelatedPolicy != "" {
+			relatedPolicys = strings.Split(req.RelatedPolicy, ",")
+		}
+		feedbackList = append(feedbackList, dto.TicketFeedbackItem{
+			MainID:        req.MainID,
+			CallTime:      callTime.Format("2006-01-02 15:04:05"),
+			CallPhone:     req.CallPhone,
+			UpgradeReason: req.UpgradeReason,
+			RelatedPolicy: relatedPolicys,
+			SeatName:      req.SeatName,
+			CreatedBy:     operator,
+			CreatedAt:     time.Now().Format("2006-01-02 15:04:05"),
+		})
+	} else {
+		feedbackContent = req.FeedbackContent
+	}
+
+	return &dto.CreateTicketResp{
+		TicketID:        uint64(existing.ID),
+		TicketNo:        existing.TicketNo,
+		BusinessType:    existing.BusinessType,
+		Source:          int(existing.Source),
+		SourceName:      existing.Source.GetSourceName(),
+		CreateType:      int(existing.CreateType),
+		CreateTypeName:  s.getCreateTypeName(existing.CreateType),
+		Status:          int(existing.Status),
+		StatusName:      existing.Status.GetStatusName(),
+		ComplaintTime:   dto.FormatTime(existing.ComplaintTime),
+		ComplaintPhone:  existing.ComplaintPhone,
+		Category1:       existing.Category1,
+		Category2:       existing.Category2,
+		Remark:          existing.Remark,
+		CreatedBy:       operator,
+		CreatorID:       operatorID,
+		CreatedAt:       existing.CreatedAt.Format("2006-01-02 15:04:05"),
+		UpdatedAt:       existing.UpdatedAt.Format("2006-01-02 15:04:05"),
+		FeedbackList:    feedbackList,
+		FeedbackContent: feedbackContent,
 	}, nil
 }
 

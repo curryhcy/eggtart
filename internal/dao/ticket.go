@@ -16,6 +16,10 @@ type TicketRepository interface {
 	FindByTicketNo(ctx context.Context, ticketNo string) (*model.Ticket, error)
 	FindByComplaintPhone(ctx context.Context, phone string) (*model.Ticket, error)
 	FindByPolicyholderPhone(ctx context.Context, phone string) (*model.Ticket, error)
+	// FindLatestOpenByPhones 用一组手机号交叉匹配 complaint_phone / policyholder_phone，
+	// 返回最新一条「未删除且未关闭」的工单；未命中返回 gorm.ErrRecordNotFound（与 FindBy* 一致）。
+	// phones 由调用方保证非空。
+	FindLatestOpenByPhones(ctx context.Context, phones []string) (*model.Ticket, error)
 	List(ctx context.Context, req TicketListQuery) ([]*model.Ticket, int64, error)
 	// ListDistinctCategories 在列表相同筛选条件下 SQL 去重 category_1/category_2；Page>0 且 PageSize>0 时仅统计当前页
 	ListDistinctCategories(ctx context.Context, req TicketListQuery) ([]TicketCategoryPair, error)
@@ -33,32 +37,32 @@ type TicketRepository interface {
 
 // TicketListQuery 工单列表查询条件
 type TicketListQuery struct {
-	TicketNo           string
-	ComplaintPhone     string
-	Status             int
-	StatusList         []int
-	SourceList         []int
-	ComplaintTime      string // 格式：2006-01-02 15:04:05
-	AssigneeID         uint64
-	AssigneeIDList     []uint64
-	CreatorIDList      []uint64
-	Category1          string
-	Category2          string
-	Category1List      []string
-	Category2List      []string
-	StartTime          *time.Time
-	EndTime            *time.Time
-	UpdatedAtStartTime *time.Time
-	UpdatedAtEndTime   *time.Time
-	Page               int
-	PageSize           int
-	Keyword            string
-	PolicyholderPhone  string
-	PolicyholderName   string
-	IsLinked           *int
-	BusinessType       string   // 业务主体
-	Source             int      // 工单来源
-	DepartCodeList                 []string // 由 departmentIds 转换而来
+	TicketNo                       string
+	ComplaintPhone                 string
+	Status                         int
+	StatusList                     []int
+	SourceList                     []int
+	ComplaintTime                  string // 格式：2006-01-02 15:04:05
+	AssigneeID                     uint64
+	AssigneeIDList                 []uint64
+	CreatorIDList                  []uint64
+	Category1                      string
+	Category2                      string
+	Category1List                  []string
+	Category2List                  []string
+	StartTime                      *time.Time
+	EndTime                        *time.Time
+	UpdatedAtStartTime             *time.Time
+	UpdatedAtEndTime               *time.Time
+	Page                           int
+	PageSize                       int
+	Keyword                        string
+	PolicyholderPhone              string
+	PolicyholderName               string
+	IsLinked                       *int
+	BusinessType                   string     // 业务主体
+	Source                         int        // 工单来源
+	DepartCodeList                 []string   // 由 departmentIds 转换而来
 	ResolveTimelinessCreatedBefore *time.Time // 解决时效：created_at 上限（代码层按 48h/72h 计算）
 }
 
@@ -128,6 +132,23 @@ func (r *ticketRepository) FindByPolicyholderPhone(ctx context.Context, phone st
 	err := r.db.WithContext(ctx).
 		Where("policyholder_phone = ?", phone).
 		Where("status != ?", model.TicketStatusClosed).
+		Order("created_at DESC").
+		First(&ticket).Error
+	if err != nil {
+		return nil, err
+	}
+	return &ticket, nil
+}
+
+// FindLatestOpenByPhones 用一组手机号交叉匹配 complaint_phone / policyholder_phone，
+// 返回最新一条「未删除且未关闭」的工单；未命中返回 gorm.ErrRecordNotFound（与 FindBy* 一致）。
+// 注意：BaseModel 为手写软删除（IsDeleted），GORM 不会自动过滤，需显式排除 is_deleted。
+func (r *ticketRepository) FindLatestOpenByPhones(ctx context.Context, phones []string) (*model.Ticket, error) {
+	var ticket model.Ticket
+	err := r.db.WithContext(ctx).
+		Where("is_deleted = ?", 0).
+		Where("status <> ?", model.TicketStatusClosed).
+		Where("complaint_phone IN ? OR policyholder_phone IN ?", phones, phones).
 		Order("created_at DESC").
 		First(&ticket).Error
 	if err != nil {
