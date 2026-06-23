@@ -126,6 +126,58 @@ func TestWrapClientLogsNetworkError(t *testing.T) {
 	}
 }
 
+func TestWrapClientLogsRequestAndResponseParams(t *testing.T) {
+	buf := captureLogs(t)
+	client := WrapClient("demo", &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			reqBody, err := io.ReadAll(req.Body)
+			if err != nil {
+				t.Fatalf("read request body: %v", err)
+			}
+			if !strings.Contains(string(reqBody), `"name":"alice"`) {
+				t.Fatalf("request body was not preserved: %s", string(reqBody))
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(`{"code":0,"token":"secret","data":{"ok":true}}`)),
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Request:    req,
+			}, nil
+		}),
+	})
+
+	req, err := http.NewRequest(
+		http.MethodPost,
+		"https://example.com/api/demo?token=secret&page=1",
+		strings.NewReader(`{"name":"alice","password":"secret"}`),
+	)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("do request: %v", err)
+	}
+	_, _ = io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+
+	logLine := buf.String()
+	for _, want := range []string{
+		`"request_query":"page=1&token=%2A%2A%2A"`,
+		`"request_body":"{\"name\":\"alice\",\"password\":\"***\"}"`,
+		`"response_body":"{\"code\":0,\"data\":{\"ok\":true},\"token\":\"***\"}"`,
+	} {
+		if !strings.Contains(logLine, want) {
+			t.Fatalf("log missing %s: %s", want, logLine)
+		}
+	}
+	if strings.Contains(logLine, "token=secret") || strings.Contains(logLine, `"password":"secret"`) {
+		t.Fatalf("log should redact sensitive params: %s", logLine)
+	}
+}
+
 func TestWrapClientPreservesExistingTransport(t *testing.T) {
 	called := false
 	client := WrapClient("demo", &http.Client{
