@@ -22,6 +22,7 @@ type TaskCallTransfer struct {
 	FromCallID      string     `json:"from_call_id" gorm:"type:varchar(128);default:null;comment:转出侧call_id"`
 	ToCallID        string     `json:"to_call_id" gorm:"type:varchar(128);default:null;comment:转入侧call_id"`
 	Source          string     `json:"source" gorm:"type:varchar(32);not null;default:'add_task_call_async';comment:写入来源"`
+	Action          string     `json:"action" gorm:"type:varchar(64);not null;default:'';comment:动作类型(data.Action)"`
 	IsValid         int8       `json:"is_valid" gorm:"type:tinyint;not null;default:1;comment:是否有效:1-有效,0-无效/撤销"`
 	Extra           string     `json:"extra" gorm:"type:json;default:null;comment:扩展字段"`
 	CreatedAt       time.Time  `json:"created_at" gorm:"type:datetime;not null;default:CURRENT_TIMESTAMP;comment:创建时间"`

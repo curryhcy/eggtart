@@ -68,6 +68,7 @@ const (
 	callLostAlertMinCount      = 10
 	callLossAlertCooldownKey   = "eggtart:call_loss:last_alert"
 	tiActionRingingTransfer    = "ringingTransfer"
+	tiActionBusyTransfer       = "busyTransfer"
 	tiEventRinging             = "ringing"
 	tiBusyIb                   = "busyIb"
 	llmAnalysisURL             = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/llm_analysis"
@@ -1964,9 +1965,9 @@ func (s *taskCallService) tryAsyncUpdateTaskCallCustomerName(ctx *gin.Context, d
 //nolint:mnd,maintidx
 func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.TiCallRecord) {
 	transferTargetCno := ""
-	if strings.TrimSpace(data.Action) == tiActionRingingTransfer {
+	if strings.TrimSpace(data.Action) == tiActionRingingTransfer || strings.TrimSpace(data.Action) == tiActionBusyTransfer {
 		transferTargetCno = strings.TrimSpace(data.Cno)
-		// 异步存储关联关系
+		// 异步存储转接关系
 		s.tryAsyncSaveTaskCallTransfer(data)
 	}
 
@@ -2019,7 +2020,7 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 			if data.NumberTrunk != "" {
 				updateData["trunk_number"] = data.NumberTrunk
 			}
-			if data.State != "" {
+			if data.State != "" && strings.TrimSpace(data.Action) == tiActionBusyTransfer {
 				updateData["state"] = data.State
 			}
 			if data.StateAction != "" {
@@ -2213,6 +2214,7 @@ func (s *taskCallService) saveTaskCallTransfer(ctx context.Context, data model.T
 		LoginDuration:   loginDurationMillis,
 		CustomerNumber:  strings.TrimSpace(data.CustomerNumber),
 		Source:          "add_task_call_async",
+		Action:          strings.TrimSpace(data.Action),
 		IsValid:         1,
 		Extra:           string(extraBytes),
 	}
