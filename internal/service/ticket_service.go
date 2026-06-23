@@ -29,6 +29,9 @@ import (
 // ruleCondInNestedPathSlotsPerRow 嵌套路径型 in 条件：每条路径最多展开为「全路径 + 末段」两条
 const ruleCondInNestedPathSlotsPerRow = 2
 
+// dispatchWorkTypeCategoryCount 分单 work_type 条件最多匹配一级、二级两个分类字段
+const dispatchWorkTypeCategoryCount = 2
+
 // TicketService 工单服务接口
 type TicketService interface {
 	Create(ctx context.Context, req dto.CreateTicketReq, operator string, operatorID uint64) (*dto.CreateTicketResp, error)
@@ -324,9 +327,17 @@ func matchDispatchRule(rule model.CustomerServiceRule, input ticketDispatchMatch
 }
 
 func matchDispatchRuleCondition(cond ticketDispatchRuleCondition, input ticketDispatchMatchInput) bool {
-	left := dispatchFieldValue(cond.Field, input)
+	field := strings.ToLower(strings.TrimSpace(cond.Field))
 	op := strings.ToLower(strings.TrimSpace(cond.Operator))
-	if op == "" || left == nil {
+	if op == "" {
+		return false
+	}
+	if field == "work_type" {
+		return matchWorkTypeCondition(op, cond.Value, input)
+	}
+
+	left := dispatchFieldValue(cond.Field, input)
+	if left == nil {
 		return false
 	}
 
@@ -362,7 +373,7 @@ func dispatchFieldValue(field string, input ticketDispatchMatchInput) any {
 		return 0
 	case "customer_level":
 		return ""
-	case "work_type", "category2":
+	case "category2":
 		return input.Category2
 	case "category1":
 		return input.Category1
@@ -379,7 +390,99 @@ func dispatchFieldValue(field string, input ticketDispatchMatchInput) any {
 	}
 }
 
+func matchWorkTypeCondition(op string, value any, input ticketDispatchMatchInput) bool {
+	candidates := make([]string, 0, dispatchWorkTypeCategoryCount)
+	for _, c := range []string{input.Category1, input.Category2} {
+		if s := strings.TrimSpace(c); s != "" {
+			candidates = append(candidates, s)
+		}
+	}
+	if len(candidates) == 0 {
+		return false
+	}
+
+	switch op {
+	case "eq":
+		return compareAnyEqual(candidates, value)
+	case "neq":
+		return compareAnyNotEqual(candidates, value)
+	case "in":
+		return compareAnyIn(candidates, value, false)
+	case "not_in":
+		return compareAnyIn(candidates, value, true)
+	default:
+		return false
+	}
+}
+
+func compareAnyEqual(candidates []string, value any) bool {
+	if isRuleCondListValue(value) {
+		return compareAnyIn(candidates, value, false)
+	}
+	target := strings.TrimSpace(ruleCondToString(value))
+	if target == "" {
+		return false
+	}
+	for _, c := range candidates {
+		if c == target {
+			return true
+		}
+	}
+	return false
+}
+
+func compareAnyNotEqual(candidates []string, value any) bool {
+	if isRuleCondListValue(value) {
+		return compareAnyIn(candidates, value, true)
+	}
+	target := strings.TrimSpace(ruleCondToString(value))
+	if target == "" {
+		return false
+	}
+	for _, c := range candidates {
+		if c == target {
+			return false
+		}
+	}
+	return true
+}
+
+func compareAnyIn(candidates []string, value any, negate bool) bool {
+	items := normalizeToList(value)
+	if len(items) == 0 {
+		return false
+	}
+	found := false
+	for _, c := range candidates {
+		for _, item := range items {
+			if c == strings.TrimSpace(item) {
+				found = true
+				break
+			}
+		}
+		if found {
+			break
+		}
+	}
+	if negate {
+		return !found
+	}
+	return found
+}
+
+func isRuleCondListValue(value any) bool {
+	switch value.(type) {
+	case []any, []string:
+		return true
+	default:
+		return false
+	}
+}
+
 func compareEqual(left any, right any) bool {
+	if isRuleCondListValue(right) {
+		return compareIn(left, right, false)
+	}
 	lf, lok := ruleCondToFloat(left)
 	rf, rok := ruleCondToFloat(right)
 	if lok && rok {
