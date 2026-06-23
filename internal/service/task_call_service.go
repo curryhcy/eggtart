@@ -2448,6 +2448,10 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 		if bridgeTime, err := convertTimestampIntToTime(data.BridgeTime); err == nil {
 			updateData["ringing_time"] = bridgeTime
 		}
+		if bridgeTime, err := convertTimestampIntToTime(data.BridgeTime); err == nil {
+			updateData["bridge_time"] = bridgeTime
+		}
+
 	}
 	if data.EndTime != 0 {
 		if endTime, err := convertTimestampIntToTime(data.EndTime); err == nil {

@@ -35,6 +35,7 @@ type TaskCall struct {
 
 	CallStartTime *time.Time `json:"call_start_time" gorm:"type:datetime;index:idx_call_time;comment:呼叫开始时间"`
 	RingingTime   *time.Time `json:"ringing_time" gorm:"type:datetime;comment:客户振铃时间"`
+	BridgeTime    *time.Time `json:"bridge_time" gorm:"type:datetime;comment:桥接时间"`
 	ConnectTime   *time.Time `json:"connect_time" gorm:"type:datetime;comment:接通时间"`
 	CallEndTime   *time.Time `json:"call_end_time" gorm:"type:datetime;comment:通话结束时间"`
 

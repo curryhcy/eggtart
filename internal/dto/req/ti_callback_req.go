@@ -9,7 +9,7 @@ type TiCallBackReq struct {
 	CallType         int    `json:"callType"`         // 呼叫类型
 	StartTime        int    `json:"startTime"`        // 开始时间 (时间戳)
 	AnswerTime       int    `json:"answerTime"`       // 应答时间 (时间戳)
-	BridgeTime       int    `json:"bridgeTime"`       // 桥接时间 (时间戳)
+	BridgeTime       int    `json:"bridgeTime"`       // 桥接时间/接通时间 (时间戳)
 	EndTime          int    `json:"endTime"`          // 结束时间 (时间戳)
 	CustomerNumber   string `json:"customerNumber"`   // 客户号码
 	CustomerAreaCode string `json:"customerAreaCode"` // 客户号码区号
