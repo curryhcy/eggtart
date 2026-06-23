@@ -3093,6 +3093,112 @@ func (s *workbenchService) ExportCallDataPage(ctx *gin.Context, q dto.WorkbenchC
 	return fileName, content, nil
 }
 
+type callDataPageSummaryDisplay struct {
+	TemplateName string
+	Remark       string
+}
+
+func (s *workbenchService) loadCallDataPageAsyncData(ctx *gin.Context, requestCtx context.Context, mainIDs []string, readCallRepo dao.TaskCallRepository) (map[string]string, map[string]callDataPageSummaryDisplay, map[string][]dto.WorkbenchCallTransferRecordItem) {
+	relatedPhonesMap := make(map[string]string, len(mainIDs))
+	summaryDisplayByMainID := make(map[string]callDataPageSummaryDisplay, len(mainIDs))
+	transferRecordListByMainID := make(map[string][]dto.WorkbenchCallTransferRecordItem, len(mainIDs))
+	if len(mainIDs) == 0 {
+		return relatedPhonesMap, summaryDisplayByMainID, transferRecordListByMainID
+	}
+
+	readAssociationRepo := dao.NewCallPhoneAssociationRepository(database.GetReadDB())
+	summaryRepo := dao.NewTaskCallServiceSummaryRepository(database.GetReadDB())
+
+	const asyncQueryWorkers = 3
+	var wg sync.WaitGroup
+	wg.Add(asyncQueryWorkers)
+
+	go func() {
+		defer wg.Done()
+		rows, err := readAssociationRepo.ListGroupedProvidedPhonesByMainIDs(requestCtx, mainIDs)
+		if err != nil {
+			logger.Errorf(ctx, "queryCallDataPage list grouped related phones failed: err=%v", err)
+			return
+		}
+		for _, row := range rows {
+			mid := strings.TrimSpace(row.MainID)
+			if mid == "" {
+				continue
+			}
+			if phones := strings.TrimSpace(row.ProvidedPhones); phones != "" {
+				relatedPhonesMap[mid] = phones
+			}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		rows, err := summaryRepo.ListHistorySummaryDisplayByMainIDs(requestCtx, mainIDs)
+		if err != nil {
+			logger.Errorf(ctx, "queryCallDataPage list summary display failed: err=%v", err)
+			return
+		}
+		for _, row := range rows {
+			mid := strings.TrimSpace(row.MainID)
+			if mid == "" {
+				continue
+			}
+			templateName := strings.TrimSpace(row.TemplateName)
+			if templateName == "" {
+				templateName = "-"
+			}
+			remark := strings.TrimSpace(row.Remark)
+			if remark == "" {
+				remark = "-"
+			}
+			summaryDisplayByMainID[mid] = callDataPageSummaryDisplay{TemplateName: templateName, Remark: remark}
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		rows, err := readCallRepo.ListTransferRecordsByMainIDs(requestCtx, mainIDs)
+		if err != nil {
+			logger.Errorf(ctx, "queryCallDataPage list transfer records failed: err=%v", err)
+			return
+		}
+		for _, row := range rows {
+			mid := strings.TrimSpace(row.MainID)
+			if mid == "" {
+				continue
+			}
+			transferRecordListByMainID[mid] = append(transferRecordListByMainID[mid], dto.WorkbenchCallTransferRecordItem{
+				ID:              row.ID,
+				MainID:          row.MainID,
+				TransferRound:   row.TransferRound,
+				FromCno:         row.FromCno,
+				FromSeatID:      row.FromSeatID,
+				FromSeatName:    row.FromSeatName,
+				ToCno:           row.ToCno,
+				ToSeatID:        row.ToSeatID,
+				ToSeatName:      row.ToSeatName,
+				ClientName:      row.ClientName,
+				EventTime:       row.EventTime,
+				StartTimeMillis: row.StartTimeMillis,
+				StartTime:       row.StartTime,
+				LoginDuration:   row.LoginDuration,
+				CustomerNumber:  row.CustomerNumber,
+				FromCallID:      row.FromCallID,
+				ToCallID:        row.ToCallID,
+				Source:          row.Source,
+				Action:          row.Action,
+				IsValid:         row.IsValid,
+				Extra:           row.Extra,
+				CreatedAt:       row.CreatedAt,
+				UpdatedAt:       row.UpdatedAt,
+			})
+		}
+	}()
+
+	wg.Wait()
+	return relatedPhonesMap, summaryDisplayByMainID, transferRecordListByMainID
+}
+
 //nolint:maintidx
 func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCallDataPageRequest, claims *utils.Claims, pageSizeOverride int) ([]dto.WorkbenchCallDataItem, int64, error) {
 	if claims == nil {
@@ -3173,13 +3279,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		return nil, 0, err
 	}
 	filtered := make([]dto.WorkbenchCallDataItem, 0, len(calls))
-	readAssociationRepo := dao.NewCallPhoneAssociationRepository(database.GetReadDB())
-	summaryRepo := dao.NewTaskCallServiceSummaryRepository(database.GetReadDB())
 	userRepo := dao.NewUserRepository(database.GetReadDB())
-	type summaryDisplay struct {
-		TemplateName string
-		Remark       string
-	}
 	mainIDs := make([]string, 0, len(calls))
 	mainIDSeen := make(map[string]struct{}, len(calls))
 	for _, c := range calls {
@@ -3193,9 +3293,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		mainIDSeen[mid] = struct{}{}
 		mainIDs = append(mainIDs, mid)
 	}
-	relatedPhonesMap := make(map[string]string, len(mainIDs))
-	summaryDisplayByMainID := make(map[string]summaryDisplay, len(mainIDs))
-	transferRecordByMainID := make(map[string]string, len(mainIDs))
+	relatedPhonesMap, summaryDisplayByMainID, transferRecordListByMainID := s.loadCallDataPageAsyncData(ctx, requestCtx, mainIDs, readCallRepo)
 	nicknameBySeatID := make(map[string]string, len(calls))
 	userIDSet := make(map[uint]struct{}, len(calls))
 	addUserIDFromRaw := func(raw string) {
@@ -3229,101 +3327,6 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 				nicknameBySeatID[strconv.FormatUint(uint64(id), 10)] = nickname
 			}
 		}
-	}
-	if len(mainIDs) > 0 {
-		const asyncQueryWorkers = 3
-		var wg sync.WaitGroup
-		wg.Add(asyncQueryWorkers)
-
-		go func() {
-			defer wg.Done()
-			rows, err := readAssociationRepo.ListGroupedProvidedPhonesByMainIDs(requestCtx, mainIDs)
-			if err != nil {
-				logger.Errorf(ctx, "queryCallDataPage list grouped related phones failed: err=%v", err)
-				return
-			}
-			for _, row := range rows {
-				mid := strings.TrimSpace(row.MainID)
-				if mid == "" {
-					continue
-				}
-				if phones := strings.TrimSpace(row.ProvidedPhones); phones != "" {
-					relatedPhonesMap[mid] = phones
-				}
-			}
-		}()
-
-		go func() {
-			defer wg.Done()
-			rows, err := summaryRepo.ListHistorySummaryDisplayByMainIDs(requestCtx, mainIDs)
-			if err != nil {
-				logger.Errorf(ctx, "queryCallDataPage list summary display failed: err=%v", err)
-				return
-			}
-			for _, row := range rows {
-				mid := strings.TrimSpace(row.MainID)
-				if mid == "" {
-					continue
-				}
-				templateName := strings.TrimSpace(row.TemplateName)
-				if templateName == "" {
-					templateName = "-"
-				}
-				remark := strings.TrimSpace(row.Remark)
-				if remark == "" {
-					remark = "-"
-				}
-				summaryDisplayByMainID[mid] = summaryDisplay{TemplateName: templateName, Remark: remark}
-			}
-		}()
-
-		go func() {
-			defer wg.Done()
-			rows, err := readCallRepo.ListTransferSeatRoutesByMainIDs(requestCtx, mainIDs)
-			if err != nil {
-				logger.Errorf(ctx, "queryCallDataPage list transfer records failed: err=%v", err)
-				return
-			}
-			segmentsByMainID := make(map[string][]string, len(mainIDs))
-			for _, row := range rows {
-				mid := strings.TrimSpace(row.MainID)
-				if mid == "" {
-					continue
-				}
-
-				fromSeatName := strings.TrimSpace(row.FromSeatName)
-				toSeatName := strings.TrimSpace(row.ToSeatName)
-
-				segments := segmentsByMainID[mid]
-				if len(segments) == 0 {
-					if fromSeatName != "" {
-						segments = append(segments, fromSeatName)
-					}
-					if toSeatName != "" && (len(segments) == 0 || segments[len(segments)-1] != toSeatName) {
-						segments = append(segments, toSeatName)
-					}
-					segmentsByMainID[mid] = segments
-					continue
-				}
-
-				if fromSeatName != "" && segments[len(segments)-1] != fromSeatName {
-					segments = append(segments, fromSeatName)
-				}
-				if toSeatName != "" && segments[len(segments)-1] != toSeatName {
-					segments = append(segments, toSeatName)
-				}
-				segmentsByMainID[mid] = segments
-			}
-
-			for mid, segments := range segmentsByMainID {
-				if len(segments) == 0 {
-					continue
-				}
-				transferRecordByMainID[mid] = strings.Join(segments, " 转接至 ")
-			}
-		}()
-
-		wg.Wait()
 	}
 	resolveNicknameByRawID := func(raw string) string {
 		raw = strings.TrimSpace(raw)
@@ -3390,9 +3393,9 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		}
 
 		recPlay := strings.TrimSpace(c.RecordingURL)
-		transferRecord := "-"
-		if v := strings.TrimSpace(transferRecordByMainID[strings.TrimSpace(c.MainID)]); v != "" {
-			transferRecord = v
+		transferRecordList := transferRecordListByMainID[strings.TrimSpace(c.MainID)]
+		if transferRecordList == nil {
+			transferRecordList = make([]dto.WorkbenchCallTransferRecordItem, 0)
 		}
 		nickname := "-"
 		if v := resolveNicknameByRawID(c.SeatId); v != "" {
@@ -3415,7 +3418,8 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 			CustomerPhone:       c.CustomerPhone,
 			TrunkNumber:         trunk,
 			AnswerSeat:          seat,
-			TransferRecord:      transferRecord,
+			TransferRecord:      "",
+			TransferRecordList:  transferRecordList,
 			FirstNickName:       firstNickName,
 			Nickname:            nickname,
 			CallResult:          callResult,

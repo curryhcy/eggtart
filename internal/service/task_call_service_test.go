@@ -244,6 +244,14 @@ func (m *MockTaskCallRepository) ListTransferSeatRoutesByMainIDs(ctx context.Con
 	return args.Get(0).([]dao.TaskCallTransferSeatRoute), args.Error(1)
 }
 
+func (m *MockTaskCallRepository) ListTransferRecordsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCallTransfer, error) {
+	args := m.Called(ctx, mainIDs)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]model.TaskCallTransfer), args.Error(1)
+}
+
 func (m *MockTaskCallRepository) FindLatestByCustomerPhone(ctx context.Context, customerPhone string) (*model.TaskCall, bool, error) {
 	args := m.Called(ctx, customerPhone)
 	if args.Get(0) == nil {

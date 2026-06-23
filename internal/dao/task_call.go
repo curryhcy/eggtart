@@ -65,6 +65,7 @@ type TaskCallRepository interface {
 	FindCallsByFiltersV2(ctx context.Context, customerPhone string, userId uint, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCall, error)
 	ListTransferSeatRoutesByMainIDs(ctx context.Context, mainIDs []string) ([]TaskCallTransferSeatRoute, error)
+	ListTransferRecordsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCallTransfer, error)
 	//nolint:lll
 	FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhones(ctx context.Context, phones []string, page, pageSize int) ([]model.TaskCall, int64, error)
@@ -652,6 +653,24 @@ func (t *taskCallRepository) ListTransferSeatRoutesByMainIDs(ctx context.Context
 	err := t.db.WithContext(ctx).
 		Table("t_task_call_transfer").
 		Select("main_id, from_seat_name, to_seat_name").
+		Where("is_valid = 1 AND main_id IN ?", mainIDs).
+		Order("main_id ASC, transfer_round ASC, event_time ASC, id ASC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return rows, nil
+}
+
+func (t *taskCallRepository) ListTransferRecordsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCallTransfer, error) {
+	if len(mainIDs) == 0 {
+		return []model.TaskCallTransfer{}, nil
+	}
+
+	var rows []model.TaskCallTransfer
+	err := t.db.WithContext(ctx).
+		Table("t_task_call_transfer").
 		Where("is_valid = 1 AND main_id IN ?", mainIDs).
 		Order("main_id ASC, transfer_round ASC, event_time ASC, id ASC").
 		Find(&rows).Error

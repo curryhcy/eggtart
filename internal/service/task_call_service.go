@@ -2020,9 +2020,6 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 			if data.NumberTrunk != "" {
 				updateData["trunk_number"] = data.NumberTrunk
 			}
-			if data.State != "" && strings.TrimSpace(data.Action) == tiActionBusyTransfer {
-				updateData["state"] = data.State
-			}
 			if data.StateAction != "" {
 				updateData["state_action"] = data.StateAction
 			}
@@ -2046,6 +2043,24 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 				return
 			}
 			logger.Infof(ctx, "handleTaskCallCreation 更新已存在任务通话坐席信息成功: MainUniqueId=%s", data.MainUniqueId)
+			return
+
+		} else if strings.TrimSpace(data.Action) == tiActionBusyTransfer {
+			updateData := make(map[string]interface{})
+			updateData["state"] = data.State
+			if len(updateData) == 0 {
+				return
+			}
+			rowsAffected, updateErr := s.repo.UpdateTaskCall(ctx.Request.Context(), data.MainUniqueId, updateData)
+			if updateErr != nil {
+				logger.Errorf(ctx, "handleTaskCallCreation 更新已存在任务通话转接信息失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, updateErr)
+				return
+			}
+			if rowsAffected == 0 {
+				logger.Infof(ctx, "handleTaskCallCreation 更新已存在任务通话转接信息未命中记录: MainUniqueId=%s", data.MainUniqueId)
+				return
+			}
+			logger.Infof(ctx, "handleTaskCallCreation 更新已存在任务通话转接信息成功: MainUniqueId=%s", data.MainUniqueId)
 			return
 		}
 		return

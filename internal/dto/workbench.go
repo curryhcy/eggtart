@@ -5,6 +5,7 @@ import (
 	"eggtart-backend/internal/model"
 	"encoding/json"
 	"strings"
+	"time"
 )
 
 // FlexibleString 兼容前端传字符串或数字的请求字段。
@@ -604,28 +605,55 @@ type WorkbenchCallDataPageRequest struct {
 }
 
 // WorkbenchCallDataItem 通话数据列表项
+type WorkbenchCallTransferRecordItem struct {
+	ID              uint64     `json:"id"`
+	MainID          string     `json:"mainId"`
+	TransferRound   int        `json:"transferRound"`
+	FromCno         string     `json:"fromCno"`
+	FromSeatID      string     `json:"fromSeatId"`
+	FromSeatName    string     `json:"fromSeatName"`
+	ToCno           string     `json:"toCno"`
+	ToSeatID        string     `json:"toSeatId"`
+	ToSeatName      string     `json:"toSeatName"`
+	ClientName      string     `json:"clientName"`
+	EventTime       time.Time  `json:"eventTime"`
+	StartTimeMillis *time.Time `json:"startTimeMillis"`
+	StartTime       *time.Time `json:"startTime"`
+	LoginDuration   int        `json:"loginDuration"`
+	CustomerNumber  string     `json:"customerNumber"`
+	FromCallID      string     `json:"fromCallId"`
+	ToCallID        string     `json:"toCallId"`
+	Source          string     `json:"source"`
+	Action          string     `json:"action"`
+	IsValid         int8       `json:"isValid"`
+	Extra           string     `json:"extra"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+}
+
 type WorkbenchCallDataItem struct {
-	CallTime            string `json:"callTime"`
-	CallStartTime       string `json:"callStartTime"`
-	RingingTime         string `json:"ringingTime"`
-	ConnectTime         string `json:"connectTime"`
-	CallEndTime         string `json:"callEndTime"`
-	CallID              string `json:"callId"`
-	CallType            int    `json:"callType"`
-	CallTypeName        string `json:"callTypeName"`
-	CustomerPhone       string `json:"customerPhone"`
-	TrunkNumber         string `json:"trunkNumber"`
-	AnswerSeat          string `json:"answerSeat"`
-	TransferRecord      string `json:"transferRecord"`
-	FirstNickName       string `json:"firstNickName"`
-	Nickname            string `json:"nickname"`
-	CallResult          string `json:"callResult"`
-	ServiceCategory     string `json:"serviceCategory"`
-	RelatedPhones       string `json:"relatedPhones"`
-	SummaryExtendFields string `json:"summaryExtendFields"`
-	CallDuration        int    `json:"callDuration"`
-	RecordingPlayURL    string `json:"recordingPlayUrl"`
-	MainID              string `json:"mainId"`
+	CallTime            string                            `json:"callTime"`
+	CallStartTime       string                            `json:"callStartTime"`
+	RingingTime         string                            `json:"ringingTime"`
+	ConnectTime         string                            `json:"connectTime"`
+	CallEndTime         string                            `json:"callEndTime"`
+	CallID              string                            `json:"callId"`
+	CallType            int                               `json:"callType"`
+	CallTypeName        string                            `json:"callTypeName"`
+	CustomerPhone       string                            `json:"customerPhone"`
+	TrunkNumber         string                            `json:"trunkNumber"`
+	AnswerSeat          string                            `json:"answerSeat"`
+	TransferRecord      string                            `json:"transferRecord"`
+	TransferRecordList  []WorkbenchCallTransferRecordItem `json:"transferRecordList"`
+	FirstNickName       string                            `json:"firstNickName"`
+	Nickname            string                            `json:"nickname"`
+	CallResult          string                            `json:"callResult"`
+	ServiceCategory     string                            `json:"serviceCategory"`
+	RelatedPhones       string                            `json:"relatedPhones"`
+	SummaryExtendFields string                            `json:"summaryExtendFields"`
+	CallDuration        int                               `json:"callDuration"`
+	RecordingPlayURL    string                            `json:"recordingPlayUrl"`
+	MainID              string                            `json:"mainId"`
 }
 
 // WorkbenchInboundCountRequest 进线次数统计请求
