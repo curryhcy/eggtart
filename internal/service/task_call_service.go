@@ -2446,15 +2446,12 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 			updateData["call_start_time"] = startTime
 		}
 	}
-	if data.AnswerTime != 0 {
-		if answerTime, err := convertTimestampIntToTime(data.AnswerTime); err == nil {
-			updateData["connect_time"] = answerTime
+	if data.BridgeTime != 0 {
+		if connectTime, err := convertTimestampIntToTime(data.BridgeTime); err == nil {
+			updateData["connect_time"] = connectTime
 		}
 	}
 	if data.BridgeTime != 0 {
-		if bridgeTime, err := convertTimestampIntToTime(data.BridgeTime); err == nil {
-			updateData["ringing_time"] = bridgeTime
-		}
 		if bridgeTime, err := convertTimestampIntToTime(data.BridgeTime); err == nil {
 			updateData["bridge_time"] = bridgeTime
 		}
@@ -2474,8 +2471,8 @@ func (s *taskCallService) updateExistingTaskCall(ctx context.Context, taskCall *
 			}
 		}
 
-		if data.AnswerTime != 0 && data.EndTime != 0 {
-			answer := int64(data.AnswerTime)
+		if data.BridgeTime != 0 && data.EndTime != 0 {
+			answer := int64(data.BridgeTime)
 			end := int64(data.EndTime)
 			if end > answer {
 				updateData["connect_duration"] = int(end - answer)
