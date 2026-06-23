@@ -1610,6 +1610,7 @@ func buildFallbackSentenceID(data req.TiRealtimeTranscribeCallBackReq, rawBody s
 func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.TiIncomingCallBackReq) error {
 	mainID := data.GetMainID()
 	numberTrunk := data.GetNumberTrunk()
+	ringTimeUnix := req.IncomingValueToInt64(data.RingTime)
 	if mainID == "" {
 		return fmt.Errorf("mainUniqueId 不能为空")
 	}
@@ -1643,7 +1644,13 @@ func (s *taskCallService) InComingCallBackHandle(ctx context.Context, data req.T
 
 	time.Sleep(callbackUpdateDelay)
 
-	rowsAffected, err := s.repo.UpdateTaskCallTrunkNumberByMainID(ctx, mainID, numberTrunk)
+	var ringingTime *time.Time
+	if ringTimeUnix != nil && *ringTimeUnix > 0 {
+		t := time.Unix(*ringTimeUnix, 0)
+		ringingTime = &t
+	}
+
+	rowsAffected, err := s.repo.UpdateTaskCallTrunkNumberByMainID(ctx, mainID, numberTrunk, ringingTime)
 	if err != nil {
 		return fmt.Errorf("更新任务通话中继号失败: %w", err)
 	}

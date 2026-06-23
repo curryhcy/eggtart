@@ -198,8 +198,8 @@ func (m *MockTaskCallRepository) HasComplaintThreatAndPaymentCategoryByMainID(ct
 	return args.Bool(0), args.Error(1)
 }
 
-func (m *MockTaskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error) {
-	args := m.Called(ctx, mainID, numberTrunk)
+func (m *MockTaskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string, ringingTime *time.Time) (int64, error) {
+	args := m.Called(ctx, mainID, numberTrunk, ringingTime)
 	return args.Get(0).(int64), args.Error(1)
 }
 

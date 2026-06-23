@@ -60,7 +60,7 @@ type TaskCallRepository interface {
 	CreateLLMAnalysisHitResult(ctx context.Context, data model.LLMAnalysisHitResult) error
 	CountLLMAnalysisResultsByMainID(ctx context.Context, mainID string) (int64, error)
 	HasComplaintThreatAndPaymentCategoryByMainID(ctx context.Context, mainID, complaintCategory, paymentCategory, excludedSubType string) (bool, error)
-	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error)
+	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string, ringingTime *time.Time) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByFiltersV2(ctx context.Context, customerPhone string, userId uint, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCall, error)
@@ -298,14 +298,18 @@ func (t *taskCallRepository) HasComplaintThreatAndPaymentCategoryByMainID(ctx co
 	return categoryCount >= requiredRiskTagCategoryCount, nil
 }
 
-func (t *taskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string) (int64, error) {
+func (t *taskCallRepository) UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string, ringingTime *time.Time) (int64, error) {
 	if mainID == "" || numberTrunk == "" {
 		return 0, nil
+	}
+	updates := map[string]any{"trunk_number": numberTrunk}
+	if ringingTime != nil {
+		updates["ringing_time"] = *ringingTime
 	}
 	result := t.db.WithContext(ctx).
 		Model(&model.TaskCall{}).
 		Where("main_id = ?", mainID).
-		Updates(map[string]any{"trunk_number": numberTrunk})
+		Updates(updates)
 	if result.Error != nil {
 		return 0, result.Error
 	}
