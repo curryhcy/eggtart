@@ -324,6 +324,15 @@ func (c *Client) ListQueues() (*ListQueuesResponse, error) {
 	return &resp, nil
 }
 
+// ListIVRNodes 获取 IVR 节点列表。
+func (c *Client) ListIVRNodes(req *ListIVRNodesRequest) (*ListIVRNodesResponse, error) {
+	var resp ListIVRNodesResponse
+	if err := c.doGet("/cc/list_ivr_nodes", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
 // 获取队列状态
 func (c *Client) QueueStatus(req *QueueStatusRequest) (*QueueStatusResponse, error) {
 	var resp QueueStatusResponse

@@ -28,6 +28,15 @@ type ClinkListQueuesResponse struct {
 	Total     int             `json:"total"`
 }
 
+type ClinkListIVRNodesRequest struct {
+	IVRName string `form:"ivrName" json:"ivrName"`
+}
+
+type ClinkListIVRNodesResponse struct {
+	RequestID string            `json:"requestId"`
+	IVRNodes  []clinkcc.IVRNode `json:"ivrNodes"`
+}
+
 // AgentStatusDetail 坐席电话条状态
 type AgentStatusDetail struct {
 	EnterpriseID  int    `json:"enterpriseId"`  // 企业id

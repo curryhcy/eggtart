@@ -179,6 +179,25 @@ type Queue struct {
 	ChatClientNum int    `json:"chatClientNum"`
 }
 
+// ListIVRNodesRequest 查询 IVR 节点请求。
+type ListIVRNodesRequest struct {
+	IVRName string `json:"ivrName"`
+}
+
+// ListIVRNodesResponse 查询 IVR 节点响应。
+type ListIVRNodesResponse struct {
+	RequestID string    `json:"requestId"`
+	IVRNodes  []IVRNode `json:"ivrNodes"`
+}
+
+type IVRNode struct {
+	Endpoint       string `json:"endpoint"`
+	FrequentlyPath string `json:"frequentlyPath"`
+	ID             int    `json:"id"`
+	Name           string `json:"name"`
+	Statistic      int    `json:"statistic"`
+}
+
 // 查询队列状态
 type QueueStatusRequest struct {
 	Qnos        []string `json:"qnos,omitempty"`

@@ -47,7 +47,7 @@ type listIVRNodesManualRequest struct {
 func TestManualListIVRNodes(t *testing.T) {
 	initManualClinkClient(t)
 
-	const ivrName = "叮咚优化版本导航"
+	const ivrName = "一线升二线队列导航"
 
 	var resp map[string]any
 	if err := GetClient().doGet("/cc/list_ivr_nodes", &listIVRNodesManualRequest{

@@ -122,6 +122,21 @@ func (cc *ClinkController) ListQueues(ctx *gin.Context) {
 	}))
 }
 
+// ListIVRNodes 获取 IVR 节点列表
+func (cc *ClinkController) ListIVRNodes(ctx *gin.Context) {
+	const ivrName = "一线升二线队列导航"
+
+	resp, err := cc.clinkService.ListIVRNodes(ctx.Request.Context(), &dto.ClinkListIVRNodesRequest{
+		IVRName: ivrName,
+	})
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取IVR节点列表失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetQueueStatus 获取队列状态
 func (cc *ClinkController) GetQueueStatus(ctx *gin.Context) {
 	var req dto.ClinkQueueStatusQuery

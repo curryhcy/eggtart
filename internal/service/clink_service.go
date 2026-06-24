@@ -22,6 +22,8 @@ type ClinkService interface {
 	GetAgentToken(ctx context.Context, req *dto.GetClinkAgentTokenRequest) (*dto.GetClinkAgentTokenResponse, error)
 	// 获取队列列表
 	ListQueues(ctx context.Context) (*clinkcc.ListQueuesResponse, error)
+	// 获取 IVR 节点列表
+	ListIVRNodes(ctx context.Context, req *dto.ClinkListIVRNodesRequest) (*dto.ClinkListIVRNodesResponse, error)
 	// 获取队列状态
 	GetQueueStatus(ctx context.Context, req *dto.ClinkQueueStatusQuery) (*clinkcc.QueueStatusResponse, error)
 	// 新队列统计
@@ -138,6 +140,26 @@ func (s *clinkService) ListQueues(ctx context.Context) (*clinkcc.ListQueuesRespo
 		return nil, fmt.Errorf("list clink queues: %w", err)
 	}
 	return resp, nil
+}
+
+func (s *clinkService) ListIVRNodes(ctx context.Context, req *dto.ClinkListIVRNodesRequest) (*dto.ClinkListIVRNodesResponse, error) {
+	if req == nil {
+		return nil, fmt.Errorf("list clink ivr nodes: request is nil")
+	}
+	ivrName := strings.TrimSpace(req.IVRName)
+	if ivrName == "" {
+		return nil, fmt.Errorf("list clink ivr nodes: ivrName is empty")
+	}
+
+	clinkccClient := clinkcc.GetClient()
+	resp, err := clinkccClient.ListIVRNodes(&clinkcc.ListIVRNodesRequest{IVRName: ivrName})
+	if err != nil {
+		return nil, fmt.Errorf("list clink ivr nodes: %w", err)
+	}
+	return &dto.ClinkListIVRNodesResponse{
+		RequestID: resp.RequestID,
+		IVRNodes:  resp.IVRNodes,
+	}, nil
 }
 
 func (s *clinkService) GetQueueStatus(ctx context.Context, req *dto.ClinkQueueStatusQuery) (*clinkcc.QueueStatusResponse, error) {
