@@ -1364,7 +1364,7 @@ func (s *ticketService) getPolicyholderLinkMapByTickets(ctx context.Context, tic
 const (
 	ticketDictKeyCategoryL1      = "serviceCategoryL1"
 	ticketDictKeyCategoryL2      = "serviceCategoryL2"
-	ticketDictKeyComplaintSource = "complaint_source"
+	ticketDictKeyComplaintSource = "complain_source"
 
 	dictDataTypeInt     = "int"
 	dictDataTypeInteger = "integer"
