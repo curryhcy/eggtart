@@ -39,6 +39,7 @@ type OperationEffectivenessService interface {
 	GetUserCaliberMetrics(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
 	GetUserCaliberMetricsV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
 	GetComplaintInfoList(*gin.Context, *utils.Claims, dto.OperationEffectivenessComplaintInfoRequest) (*dto.OperationEffectivenessComplaintInfoResponse, error)
+	GetComplaintInfoPage(*gin.Context, *utils.Claims, dto.OperationEffectivenessComplaintInfoPageRequest) (*dto.OperationEffectivenessComplaintInfoPageResponse, error)
 }
 
 type complaintInfoPayloadItem struct {
@@ -1212,6 +1213,31 @@ func complaintRankingDateWindow(now time.Time, rankType string) (string, string)
 	return start.Format("2006-01-02"), endExclusive.Format("2006-01-02")
 }
 
+func buildComplaintInfoItems(ctx *gin.Context, email string, complaintInfos []string) []dto.OperationEffectivenessComplaintInfoItem {
+	list := make([]dto.OperationEffectivenessComplaintInfoItem, 0)
+	for _, raw := range complaintInfos {
+		payload := make([]complaintInfoPayloadItem, 0)
+		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+			logger.Errorf(ctx, "buildComplaintInfoItems complaint_info 解析失败: email=%s raw=%s err=%v", email, raw, err)
+			continue
+		}
+		for _, item := range payload {
+			relatedID := strings.TrimSpace(item.RelatedID)
+			source := "zhichi"
+			if strings.HasPrefix(relatedID, "medias") {
+				source = "eggtart"
+			}
+			list = append(list, dto.OperationEffectivenessComplaintInfoItem{
+				Phone:                 strings.TrimSpace(item.Phone),
+				RelatedID:             relatedID,
+				PrimaryClassification: strings.TrimSpace(item.PrimaryClassification),
+				Source:                source,
+			})
+		}
+	}
+	return list
+}
+
 func (s *operationEffectivenessService) GetComplaintInfoList(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessComplaintInfoRequest) (*dto.OperationEffectivenessComplaintInfoResponse, error) {
 	if claims == nil {
 		return nil, errors.New("claims is nil")
@@ -1238,31 +1264,61 @@ func (s *operationEffectivenessService) GetComplaintInfoList(ctx *gin.Context, c
 		return nil, err
 	}
 
-	list := make([]dto.OperationEffectivenessComplaintInfoItem, 0)
-	for _, raw := range complaintInfos {
-		payload := make([]complaintInfoPayloadItem, 0)
-		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
-			logger.Errorf(ctx, "GetComplaintInfoList complaint_info 解析失败: email=%s raw=%s err=%v", email, raw, err)
-			continue
-		}
-		for _, item := range payload {
-			relatedID := strings.TrimSpace(item.RelatedID)
-			source := "zhichi"
-			if strings.HasPrefix(relatedID, "medias") {
-				source = "eggtart"
-			}
-			list = append(list, dto.OperationEffectivenessComplaintInfoItem{
-				Phone:                 strings.TrimSpace(item.Phone),
-				RelatedID:             relatedID,
-				PrimaryClassification: strings.TrimSpace(item.PrimaryClassification),
-				Source:                source,
-			})
-		}
-	}
+	list := buildComplaintInfoItems(ctx, email, complaintInfos)
 
 	return &dto.OperationEffectivenessComplaintInfoResponse{
 		List:  list,
 		Total: len(list),
+	}, nil
+}
+
+func (s *operationEffectivenessService) GetComplaintInfoPage(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessComplaintInfoPageRequest) (*dto.OperationEffectivenessComplaintInfoPageResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	email, err := s.resolveTargetEmail(requestCtx, claims, req.Email)
+	if err != nil {
+		logger.Errorf(ctx, "GetComplaintInfoPage 解析目标邮箱失败: user_id=%d override_email=%s err=%v", claims.UserID, req.Email, err)
+		return nil, err
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Now().In(loc)
+	startDate, endDateExclusive, err := parseReportOperateDateRangeInShanghai(req.StartDate, req.EndDate, now)
+	if err != nil {
+		return nil, err
+	}
+
+	complaintInfos, err := s.getDorisRepo().FindComplaintInfoByOperateDateAndUserEmail(requestCtx, startDate, endDateExclusive, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetComplaintInfoPage 查询Doris失败: email=%s startDate=%s endDateExclusive=%s err=%v", email, startDate, endDateExclusive, err)
+		return nil, err
+	}
+
+	list := buildComplaintInfoItems(ctx, email, complaintInfos)
+	total := len(list)
+	page, pageSize := normalizePage(req.Page, req.PageSize)
+
+	startIdx := (page - 1) * pageSize
+	if startIdx > total {
+		startIdx = total
+	}
+	endIdx := startIdx + pageSize
+	if endIdx > total {
+		endIdx = total
+	}
+
+	return &dto.OperationEffectivenessComplaintInfoPageResponse{
+		List:     list[startIdx:endIdx],
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
 	}, nil
 }
 

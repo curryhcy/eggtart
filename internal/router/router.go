@@ -354,6 +354,7 @@ func operationEffectivenessRoutes(group *gin.RouterGroup, ctrl *controller.Opera
 		op.POST("/v2/rankings", ctrl.GetRankingV2)
 		op.POST("/v2/userCaliberMetrics", ctrl.GetUserCaliberMetricsV2)
 		op.POST("/complaintInfo/list", ctrl.GetComplaintInfoList)
+		op.POST("/complaintInfo/page", ctrl.GetComplaintInfoPage)
 		op.POST("/departmentReport", ctrl.GetDepartmentReport)
 		op.POST("/departmentReport/export", ctrl.ExportDepartmentReport)
 		op.POST("/seatReport", ctrl.GetSeatReport)

@@ -36,6 +36,13 @@ func bindOptionalJSON(ctx *gin.Context, obj any) error {
 	return nil
 }
 
+func resolveEmailOverrideFromRequest(ctx *gin.Context, bodyEmail string) string {
+	if trimmed := strings.TrimSpace(bodyEmail); trimmed != "" {
+		return trimmed
+	}
+	return strings.TrimSpace(ctx.Query("email"))
+}
+
 func isOperationEffectivenessBadRequest(err error) bool {
 	if err == nil {
 		return false
@@ -223,6 +230,37 @@ func (c *OperationEffectivenessController) GetComplaintInfoList(ctx *gin.Context
 	resp, err := c.service.GetComplaintInfoList(ctx, claims, req)
 	if err != nil {
 		logger.Errorf(ctx, "GetComplaintInfoList service failed: %v", err)
+		if isOperationEffectivenessBadRequest(err) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+			return
+		}
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询投诉明细失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetComplaintInfoPage POST /api/v1/operationEffectiveness/v2/complaintInfo/page
+// 查询当前登录用户投诉明细分页列表（支持日期区间）。
+func (c *OperationEffectivenessController) GetComplaintInfoPage(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.OperationEffectivenessComplaintInfoPageRequest
+	if err := bindOptionalJSON(ctx, &req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	req.Email = resolveEmailOverrideFromRequest(ctx, req.Email)
+
+	resp, err := c.service.GetComplaintInfoPage(ctx, claims, req)
+	if err != nil {
+		logger.Errorf(ctx, "GetComplaintInfoPage service failed: %v", err)
 		if isOperationEffectivenessBadRequest(err) {
 			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 			return
