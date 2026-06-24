@@ -1382,7 +1382,7 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 			return
 		}
 		if hasBoth {
-			tagCode = complaintThreatCategory + "&&" + payMentSubType
+			tagCode = payMentSubType
 		} else if category == complaintThreatCategory {
 			tagCode = complaintThreatCategory
 		}
