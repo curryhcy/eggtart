@@ -33,9 +33,9 @@ const ruleCondInNestedPathSlotsPerRow = 2
 const dispatchWorkTypeCategoryCount = 2
 
 const (
-	roleCodeAdmin             = "admin"           // 系统管理员
-	roleCodeSecondLineManager = "exkfgl"          // 二线客服管理
-	roleCodeSecondLineSeat    = "secondLineSeat"  // 二线客服
+	roleCodeAdmin             = "admin"          // 系统管理员
+	roleCodeSecondLineManager = "exkfgl"         // 二线客服管理
+	roleCodeSecondLineSeat    = "secondLineSeat" // 二线客服
 )
 
 // TicketService 工单服务接口
@@ -815,6 +815,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 	}
 
 	catIdx, _ := s.loadTicketCategoryLabelIndexByQuery(ctx, query)
+	complaintSourceLabelMap := s.loadExportComplaintSourceLabels(ctx, tickets)
 
 	// 批量查询创建人姓名
 	creatorIDSet := make(map[uint]struct{})
@@ -858,6 +859,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 			ComplaintTime:           dto.FormatTime(ticket.ComplaintTime),
 			ComplaintPhone:          ticket.ComplaintPhone,
 			ComplaintSource:         ticket.ComplaintSource,
+			ComplaintSourceLabel:    complaintSourceLabelMap[ticket.ComplaintSource],
 			Initiator:               int(ticket.Initiator),
 			InitiatorName:           ticket.Initiator.GetInitiatorName(),
 			PolicyholderPhone:       ticket.PolicyholderPhone,
@@ -1984,9 +1986,7 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	if req.Remark != "" {
 		ticket.Remark = req.Remark
 	}
-	if req.ComplaintSource != "" {
-		ticket.ComplaintSource = req.ComplaintSource
-	}
+	ticket.ComplaintSource = req.ComplaintSource
 	// 设置更新人
 	ticket.UpdatedBy = uint(operatorID)
 
