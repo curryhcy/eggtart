@@ -12,7 +12,11 @@ import (
 	"gorm.io/gorm"
 )
 
-const requiredRiskTagCategoryCount = 2
+const (
+	requiredRiskTagCategoryCount = 2
+	inboundCallType              = 1
+	answeredCallStatus           = 2
+)
 
 type TaskCallLossCdrDetailsQuery struct {
 	CustomerNumber string
@@ -73,6 +77,7 @@ type TaskCallRepository interface {
 	FindLatestByCustomerPhone(ctx context.Context, customerPhone string) (*model.TaskCall, bool, error)
 	FindLatestPendingMainIDBySeatID(ctx context.Context, seatID uint, since time.Time) (string, bool, error)
 	CountInboundByPhone(ctx context.Context, phone string, since time.Time) (int, error)
+	CountAnsweredInboundByPhones(ctx context.Context, phones []string) (int64, error)
 	CountInboundByPhoneAndTime(ctx context.Context, phone string, startTime time.Time) (int64, error)
 	CountUnansweredWithFirstCallByTimeRange(ctx context.Context, startTime, endTime time.Time) (int64, error)
 	// FindLatestMainIDBySeatCode 根据 cno 查询最新通话的 main_unique_id
@@ -882,12 +887,41 @@ func (t *taskCallRepository) CountInboundByPhone(ctx context.Context, phone stri
 	var count int64
 	err := t.db.WithContext(ctx).
 		Model(&model.TaskCall{}).
-		Where("customer_phone = ? AND call_type = 1 AND call_status = 2 AND call_start_time >= ?", phone, since).
+		Where("customer_phone = ? AND call_type = ? AND call_status = ? AND call_start_time >= ?", phone, inboundCallType, answeredCallStatus, since).
 		Count(&count).Error
 	if err != nil {
 		return 0, err
 	}
 	return int(count), nil
+}
+
+// CountAnsweredInboundByPhones 统计手机号集合的呼入已接通次数。
+func (t *taskCallRepository) CountAnsweredInboundByPhones(ctx context.Context, phones []string) (int64, error) {
+	cleanedPhones := make([]string, 0, len(phones))
+	seen := make(map[string]struct{}, len(phones))
+	for _, phone := range phones {
+		trimmed := strings.TrimSpace(phone)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		cleanedPhones = append(cleanedPhones, trimmed)
+	}
+	if len(cleanedPhones) == 0 {
+		return 0, nil
+	}
+
+	var count int64
+	err := t.db.WithContext(ctx).
+		Table("t_task_call").
+		Where("customer_phone IN ?", cleanedPhones).
+		Where("call_type = ?", inboundCallType).
+		Where("call_status = ?", answeredCallStatus).
+		Count(&count).Error
+	return count, err
 }
 
 // CountInboundByPhoneAndTime 统计手机号在指定时间之后的呼入次数
@@ -896,7 +930,7 @@ func (t *taskCallRepository) CountInboundByPhoneAndTime(ctx context.Context, pho
 	err := t.db.WithContext(ctx).
 		Table("t_task_call").
 		Where("customer_phone = ?", phone).
-		Where("call_type = ?", 1).
+		Where("call_type = ?", inboundCallType).
 		Where("call_start_time >= ?", startTime).
 		Count(&count).Error
 	return count, err

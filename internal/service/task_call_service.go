@@ -78,6 +78,7 @@ const (
 	lawEnforcementSubType      = "LAW_ENFORCEMENT"
 	payMentSubType             = "PAYMENT_CHANNEL"
 	extremeBehaviorSubType     = "EXTREME_BEHAVIOR"
+	complaintThreatInboundMin  = 2
 	riskTagLevelS              = "S"
 	riskTagNameComplaint       = "LLM检测投诉"
 	riskTagCodeTransferPhone   = "TransferPhone"
@@ -1381,7 +1382,9 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 			return
 		}
 		if hasBoth {
-			tagCode = category
+			tagCode = complaintThreatCategory + "&&" + payMentSubType
+		} else if category == complaintThreatCategory {
+			tagCode = complaintThreatCategory
 		}
 	}
 
@@ -1395,6 +1398,18 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 	if len(phones) == 0 {
 		logger.Infof(nil, "LLM 投诉威胁标签推送跳过: main_id=%s customer_phone=%s 无可用手机号", mainID, phone)
 		return
+	}
+
+	if tagCode == complaintThreatCategory {
+		answeredInboundCount, err := s.readRepo.CountAnsweredInboundByPhones(context.Background(), phones)
+		if err != nil {
+			logger.Errorf(nil, "LLM 投诉威胁标签推送跳过: main_id=%s phones=%v 查询呼入已接通次数失败 err=%v", mainID, phones, err)
+			return
+		}
+		if answeredInboundCount < complaintThreatInboundMin {
+			logger.Infof(nil, "LLM 投诉威胁标签推送跳过: main_id=%s phones=%v 呼入已接通次数不足 count=%d required=%d", mainID, phones, answeredInboundCount, complaintThreatInboundMin)
+			return
+		}
 	}
 
 	token, err := s.resolveCreateRiskTagToken(context.Background(), userID)
