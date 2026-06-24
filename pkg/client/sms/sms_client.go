@@ -19,11 +19,13 @@ const (
 	sendTemplateAPI = "https://sapi.tianjinzhaofa.cn/v1/external_sms/send_template"
 	apiSuccessCode  = 0
 
-	defaultSendPlatform  = "zhutong"
-	defaultSMSSignature  = "华民保"
-	resetTemplateID      = 264
-	defaultBusinessScene = 57
-	apiPassword          = "CWFy!8gwH@j$PYSr!w96d&OKsFwUcPGWly1lqhuF32d2bpJkhO$Bp2O51OYZHy&k"
+	defaultSendPlatform    = "zhutong"
+	defaultSMSSignature    = "华民保"
+	defaultNewSMSSignature = "风祥保"
+	resetTemplateID        = 264
+	outboundFailTemplateID = 295
+	defaultBusinessScene   = 57
+	apiPassword            = "CWFy!8gwH@j$PYSr!w96d&OKsFwUcPGWly1lqhuF32d2bpJkhO$Bp2O51OYZHy&k"
 )
 
 // Param 模板变量
@@ -72,7 +74,29 @@ func SendPasswordResetSMS(ctx context.Context, phoneNumber, vfcode string) (stri
 	return SendTemplate(ctx, req)
 }
 
-// SendTemplate 发送善信模板短信
+// SendOutboundFailFollowupSMS 发送外呼失败回访短信，模板变量为 policyholder_name 和 sex。
+func SendOutboundFailFollowupSMS(ctx context.Context, phoneNumber, policyholderName, sex string) (string, error) {
+	name := strings.TrimSpace(policyholderName)
+	if name == "" {
+		name = "客户"
+	}
+
+	req := SendTemplateReq{
+		SendPlatform:  defaultSendPlatform,
+		SMSSignature:  defaultNewSMSSignature,
+		TemplateID:    outboundFailTemplateID,
+		PhoneNumber:   strings.TrimSpace(phoneNumber),
+		BusinessScene: defaultBusinessScene,
+		Params: []Param{
+			{Key: "policyholder_name", Value: name},
+			{Key: "sex", Value: strings.TrimSpace(sex)},
+		},
+		Password: apiPassword,
+	}
+	return SendTemplate(ctx, req)
+}
+
+// SendTemplate 发送模板短信
 func SendTemplate(ctx context.Context, req SendTemplateReq) (string, error) {
 	if strings.TrimSpace(req.PhoneNumber) == "" {
 		return "", fmt.Errorf("phone_number is required")

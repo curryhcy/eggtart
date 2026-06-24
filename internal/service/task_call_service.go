@@ -25,6 +25,7 @@ import (
 	"eggtart-backend/pkg/client/clinkcc"
 	"eggtart-backend/pkg/client/httptrace"
 	"eggtart-backend/pkg/client/milkteaapi"
+	"eggtart-backend/pkg/client/sms"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/feishu"
@@ -52,6 +53,7 @@ type TaskCallService interface {
 	GetOutboundCallDetailFromClinkByMainID(ctx context.Context, mainId string) (*clinkcc.CdrObDetailsResponse, error)
 	TryAsyncCreateCallLossRecord(tiCall req.TiCallBackReq)
 	TryAsyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq)
+	TryAsyncHandleOutboundFailSMS(hangupReq req.TiCallHangUpReq)
 	TryAsyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq)
 	// GetRealtimeTranscribeByCno 根据 cno 查询最新通话的实时转写记录
 	GetRealtimeTranscribeByCno(ctx context.Context, cno string) (*dto.RealtimeTranscribeResp, error)
@@ -256,9 +258,8 @@ func (s *taskCallService) TryAsyncUpdateUserRiskTag(hangupReq req.TiCallHangUpRe
 	go s.asyncUpdateUserRiskTag(hangupReq)
 }
 
-func (s *taskCallService) TryAsyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq) {
-
-	go s.asyncMarkUserRiskTagBySummary(summaryReq)
+func (s *taskCallService) TryAsyncHandleOutboundFailSMS(hangupReq req.TiCallHangUpReq) {
+	go s.asyncHandleOutboundFailSMS(hangupReq)
 }
 
 func (s *taskCallService) asyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq) {
@@ -268,6 +269,142 @@ func (s *taskCallService) asyncUpdateUserRiskTag(hangupReq req.TiCallHangUpReq) 
 		CustomerNumber: strings.TrimSpace(hangupReq.CustomerNumber),
 		MainUniqueID:   strings.TrimSpace(hangupReq.MainUniqueId),
 	})
+}
+
+func (s *taskCallService) asyncHandleOutboundFailSMS(hangupReq req.TiCallHangUpReq) {
+	defer func() {
+		if r := recover(); r != nil {
+			logger.Errorf(nil, "异步外呼失败短信处理panic: main_id=%s panic=%v", strings.TrimSpace(hangupReq.MainUniqueId), r)
+		}
+	}()
+	mainID := strings.TrimSpace(hangupReq.MainUniqueId)
+	if mainID == "" || s.userRepo == nil {
+		return
+	}
+
+	if strings.TrimSpace(hangupReq.CallType) != "4" {
+		logger.Infof(nil, "异步外呼失败短信处理跳过: main_id=%s call_type=%s 非外呼", mainID, strings.TrimSpace(hangupReq.CallType))
+		return
+	}
+
+	callStatus := mapCdrStatusToCallStatus(hangupReq.Status)
+	if callStatus != 1 {
+		logger.Infof(nil, "异步外呼失败短信处理跳过: main_id=%s cdr_status=%d call_status=%d 非失败", mainID, hangupReq.Status, callStatus)
+		return
+	}
+
+	phone := strings.TrimSpace(hangupReq.CustomerNumber)
+	if !isValidPhone(phone) {
+		logger.Infof(nil, "异步外呼失败短信处理跳过: main_id=%s customer_number=%s 非手机号", mainID, phone)
+		return
+	}
+
+	cno := strings.TrimSpace(hangupReq.Cno)
+	if cno == "" {
+		logger.Infof(nil, "异步外呼失败短信处理跳过: main_id=%s cdr_cno为空", mainID)
+		return
+	}
+
+	bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	users, err := s.userRepo.FindByCnos(bgCtx, []string{cno})
+	if err != nil {
+		logger.Errorf(nil, "异步外呼失败短信处理查询用户失败: main_id=%s cdr_cno=%s err=%v", mainID, cno, err)
+		return
+	}
+	if len(users) == 0 {
+		logger.Infof(nil, "异步外呼失败短信处理跳过: main_id=%s cdr_cno=%s 用户不存在", mainID, cno)
+		return
+	}
+
+	user := users[0]
+	if !containsQno(user.Qnos, "0002") {
+		logger.Infof(nil, "异步外呼失败短信处理跳过: main_id=%s cdr_cno=%s qnos=%v 非二线员工组", mainID, cno, user.Qnos)
+		return
+	}
+
+	operatorEmail := strings.TrimSpace(user.Email)
+	if operatorEmail == "" {
+		logger.Infof(nil, "异步外呼失败短信处理跳过: main_id=%s cdr_cno=%s email为空", mainID, cno)
+		return
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(bgCtx, operatorEmail)
+	if err != nil {
+		logger.Errorf(nil, "异步外呼失败短信处理登录失败: main_id=%s email=%s err=%v", mainID, operatorEmail, err)
+		return
+	}
+	if loginBody == nil || strings.TrimSpace(loginBody.Token) == "" {
+		logger.Errorf(nil, "异步外呼失败短信处理登录失败: main_id=%s email=%s token为空", mainID, operatorEmail)
+		return
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	customerBody, err := client.GetCustomerInfo(bgCtx, strings.TrimSpace(loginBody.Token), milkteaapi.GetCustomerInfoRequest{TradeNo: phone})
+	if err != nil {
+		logger.Errorf(nil, "异步外呼失败短信处理查询客户信息失败: main_id=%s customer_number=%s err=%v", mainID, phone, err)
+		return
+	}
+
+	customerName := ""
+	customerGender := ""
+	if customerBody != nil && len(customerBody.CustomerInfos) > 0 {
+		customerName = strings.TrimSpace(customerBody.CustomerInfos[0].CustomerName)
+		customerGender = strings.TrimSpace(customerBody.CustomerInfos[0].CustomerSex)
+	}
+
+	s.sendOutboundFailSMSPlaceholder(mainID, phone, cno, customerName, customerGender)
+}
+
+func containsQno(qnos []string, target string) bool {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return false
+	}
+	for _, qno := range qnos {
+		if strings.TrimSpace(qno) == target {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *taskCallService) sendOutboundFailSMSPlaceholder(mainID, customerPhone, cno, customerName, customerGender string) {
+	name := strings.TrimSpace(customerName)
+	if name == "" {
+		name = "客户"
+	}
+
+	sex := normalizeSMSGender(customerGender)
+	msgID, err := sms.SendOutboundFailFollowupSMS(context.Background(), strings.TrimSpace(customerPhone), name, sex)
+	if err != nil {
+		logger.Errorf(nil, "异步外呼失败短信发送失败: main_id=%s customer_phone=%s cdr_cno=%s customer_name=%s customer_gender=%s err=%v", mainID, customerPhone, cno, name, sex, err)
+		return
+	}
+
+	logger.Infof(nil, "异步外呼失败短信发送成功: main_id=%s customer_phone=%s cdr_cno=%s customer_name=%s customer_gender=%s msg_id=%s", mainID, customerPhone, cno, name, sex, msgID)
+}
+
+func normalizeSMSGender(gender string) string {
+	g := strings.TrimSpace(gender)
+	if g == "" {
+		return ""
+	}
+
+	switch strings.ToLower(g) {
+	case "1", "m", "male", "man", "男", "先生":
+		return "先生"
+	case "2", "f", "female", "woman", "女", "女士":
+		return "女士"
+	default:
+		return ""
+	}
+}
+
+func (s *taskCallService) TryAsyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq) {
+
+	go s.asyncMarkUserRiskTagBySummary(summaryReq)
 }
 
 func (s *taskCallService) asyncMarkUserRiskTagBySummary(summaryReq dto.SaveTaskCallServiceSummaryReq) {
@@ -1521,7 +1658,7 @@ func (s *taskCallService) resolveCreateRiskTagToken(ctx context.Context, userID 
 		return "", err
 	}
 	if loginBody == nil || strings.TrimSpace(loginBody.Token) == "" {
-		return "", fmt.Errorf("login token is empty: email=%s", email)
+		return "", fmt.Errorf("support login token is empty: email=%s", email)
 	}
 
 	return strings.TrimSpace(loginBody.Token), nil
@@ -2323,7 +2460,7 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 		updateData["queue_number"] = data.Queue
 	}
 
-	// 呼叫类型转换（Ti 的 callType 为 int）
+	// 呼叫类型转换（Ti 的 callType 为 string）
 	switch data.CallType {
 	case "4":
 		updateData["call_type"] = 2 // 外呼 -> 2
@@ -2384,7 +2521,7 @@ func (s *taskCallService) updateHangUpTaskCall(ctx context.Context, data req.TiC
 	if data.EnterpriseId != "" {
 		updateData["company_code"] = data.EnterpriseId
 	}
-
+	// 如果没有要更新的数据，直接返回（只有 updated_at 不作为需要更新）
 	if len(updateData) == 1 {
 		if _, ok := updateData["updated_at"]; ok {
 			return nil

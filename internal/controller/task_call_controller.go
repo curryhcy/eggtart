@@ -244,6 +244,8 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 			return
 		}
 
+		//TODO 临时注释 等短信模板报备成功启用
+		//service.GetTaskCallService().TryAsyncHandleOutboundFailSMS(hangUpData)
 		duration := time.Since(start)
 		logger.Infof(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
 	case callBackTypeHangUpGeneral:

@@ -277,6 +277,7 @@ func testRouters(group *gin.RouterGroup, ctrl *controller.ClinkController) {
 	t := group.Group("/test")
 	{
 		t.GET("/detailCdrIntelligentAgent", ctrl.GetDetailCdrIntelligentAgent)
+		t.POST("/triggerOutboundFailSMS", ctrl.TriggerOutboundFailSMSTest)
 	}
 }
 

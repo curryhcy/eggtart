@@ -3,6 +3,7 @@ package controller
 
 import (
 	"eggtart-backend/internal/dto"
+	taskreq "eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
@@ -423,4 +424,17 @@ func (cc *ClinkController) GetDetailCdrIntelligentAgent(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// TriggerOutboundFailSMSTest 异步触发“外呼失败发短信”前置判断逻辑（测试路由）。
+func (cc *ClinkController) TriggerOutboundFailSMSTest(ctx *gin.Context) {
+	var body taskreq.TiCallHangUpReq
+	if err := ctx.ShouldBindJSON(&body); err != nil {
+		logger.Errorf(ctx, "TriggerOutboundFailSMSTest bind body failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	service.GetTaskCallService().TryAsyncHandleOutboundFailSMS(body)
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]string{"message": "triggered"}))
 }
