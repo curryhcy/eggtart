@@ -42,7 +42,11 @@ type TicketListQuery struct {
 	Status                         int
 	StatusList                     []int
 	SourceList                     []int
-	ComplaintTime                  string // 格式：2006-01-02 15:04:05
+	ComplaintSource                string   // 投诉来源（字典value）
+	ComplaintSourceList            []string // 投诉来源数组
+	Initiator                      int      // 发起方:1-内部,2-外部
+	InitiatorList                  []int    // 发起方数组
+	ComplaintTime                  string   // 格式：2006-01-02 15:04:05
 	AssigneeID                     uint64
 	AssigneeIDList                 []uint64
 	CreatorIDList                  []uint64
@@ -158,6 +162,7 @@ func (r *ticketRepository) FindLatestOpenByPhones(ctx context.Context, phones []
 	return &ticket, nil
 }
 
+//nolint:maintidx // 列表筛选条件较多，属历史复杂度；拆分需单独评估回归风险
 func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQuery) *gorm.DB {
 	if req.TicketNo != "" {
 		db = db.Where("ticket_no = ?", req.TicketNo)
@@ -229,6 +234,16 @@ func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQue
 		db = db.Where("source IN ?", req.SourceList)
 	} else if req.Source > 0 {
 		db = db.Where("source = ?", req.Source)
+	}
+	if len(req.ComplaintSourceList) > 0 {
+		db = db.Where("complaint_source IN ?", req.ComplaintSourceList)
+	} else if req.ComplaintSource != "" {
+		db = db.Where("complaint_source = ?", req.ComplaintSource)
+	}
+	if len(req.InitiatorList) > 0 {
+		db = db.Where("initiator IN ?", req.InitiatorList)
+	} else if req.Initiator > 0 {
+		db = db.Where("initiator = ?", req.Initiator)
 	}
 	if req.ScopeDenyAll {
 		db = db.Where("1 = 0")

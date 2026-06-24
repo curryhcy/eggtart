@@ -6,14 +6,15 @@ import (
 
 // CreateTicketReq 创建工单请求
 type CreateTicketReq struct {
-	BusinessType   string `json:"businessType"`
-	Source         int    `json:"source" binding:"required"`
-	CreateType     int    `json:"createType" binding:"required,oneof=1 2"`
-	ComplaintTime  string `json:"complaintTime"` // 格式：2006-01-02 15:04:05
-	ComplaintPhone string `json:"complaintPhone"`
-	Category1      string `json:"category1"`
-	Category2      string `json:"category2"`
-	Remark         string `json:"remark"`
+	BusinessType    string `json:"businessType"`
+	Source          int    `json:"source" binding:"required"`
+	CreateType      int    `json:"createType" binding:"required,oneof=1 2"`
+	ComplaintTime   string `json:"complaintTime"` // 格式：2006-01-02 15:04:05
+	ComplaintPhone  string `json:"complaintPhone"`
+	ComplaintSource string `json:"complaintSource"` // 投诉来源（字典value）
+	Category1       string `json:"category1"`
+	Category2       string `json:"category2"`
+	Remark          string `json:"remark"`
 
 	// 一线升级专用字段
 	MainID            string `json:"mainId"`        // 主通话ID
@@ -46,6 +47,9 @@ type CreateTicketResp struct {
 	StatusName      string               `json:"statusName"`
 	ComplaintTime   string               `json:"complaintTime"`
 	ComplaintPhone  string               `json:"complaintPhone"`
+	ComplaintSource string               `json:"complaintSource"`
+	Initiator       int                  `json:"initiator"`
+	InitiatorName   string               `json:"initiatorName"`
 	Category1       string               `json:"category1"`
 	Category2       string               `json:"category2"`
 	Remark          string               `json:"remark"`
@@ -74,36 +78,42 @@ type CheckTicketExistResp struct {
 // TicketListReq 工单列表请求
 type TicketListReq struct {
 	PageReq
-	TicketNo           string   `form:"ticketNo"`
-	ComplaintPhone     string   `form:"complaintPhone"`
-	ComplaintTime      string   `form:"complaintTime"` // 格式：2006-01-02 15:04:05
-	Status             int      `form:"status"`
-	StatusList         []int    `form:"statusList[]"` // 状态数组，支持多选
-	StatusMulti        []int    `form:"statusList"`   // 兼容无[]传参
-	AssigneeID         uint64   `form:"assigneeId"`
-	AssigneeIDList     []uint64 `form:"assigneeIdList[]"` // 处理人数组，支持多选
-	AssigneeMulti      []uint64 `form:"assigneeIdList"`   // 兼容无[]传参
-	CreatorIDList      []uint64 `form:"creatorIds[]"`     // 创建人数组，支持多选
-	Category1          string   `form:"category1"`
-	Category2          string   `form:"category2"`
-	Category1List      []string `form:"category1List[]"`    // 一级分类数组，支持多选
-	Category1Multi     []string `form:"category1List"`      // 兼容无[]传参
-	Category2List      []string `form:"category2List[]"`    // 二级分类数组，支持多选
-	Category2Multi     []string `form:"category2List"`      // 兼容无[]传参
-	StartTime          string   `form:"startTime"`          // 创建时间范围-开始，格式：2006-01-02
-	EndTime            string   `form:"endTime"`            // 创建时间范围-结束，格式：2006-01-02
-	UpdatedAtStartTime string   `form:"updatedAtStartTime"` // 更新时间范围-开始，格式：2006-01-02
-	UpdatedAtEndTime   string   `form:"updatedAtEndTime"`   // 更新时间范围-结束，格式：2006-01-02
-	Keyword            string   `form:"keyword"`            // 综合查询：投保人手机号/投诉电话/投保人姓名
-	PolicyholderPhone  string   `form:"policyholderPhone"`
-	PolicyholderName   string   `form:"policyholderName"`
-	IsLinked           *int     `form:"isLinked"`     // 是否已关联投保人：1-是 0-否
-	BusinessType       string   `form:"businessType"` // 业务主体
-	Source             int      `form:"source"`       // 工单来源
-	SourceList         []int    `form:"sourceList[]"` // 来源数组，支持多选
-	SourceMulti        []int    `form:"sourceList"`   // 兼容无[]传参
-	DepartmentIDs      []uint   `form:"departmentIds[]" json:"departmentIds"`
-	ResolveTimeliness  int      `form:"resolveTimeliness"` // 解决时效：1-大约48小时未处理(>=48h) 2-大于72小时未处理(>=72h)，仅待处理/处理中
+	TicketNo             string   `form:"ticketNo"`
+	ComplaintPhone       string   `form:"complaintPhone"`
+	ComplaintTime        string   `form:"complaintTime"` // 格式：2006-01-02 15:04:05
+	Status               int      `form:"status"`
+	StatusList           []int    `form:"statusList[]"` // 状态数组，支持多选
+	StatusMulti          []int    `form:"statusList"`   // 兼容无[]传参
+	AssigneeID           uint64   `form:"assigneeId"`
+	AssigneeIDList       []uint64 `form:"assigneeIdList[]"` // 处理人数组，支持多选
+	AssigneeMulti        []uint64 `form:"assigneeIdList"`   // 兼容无[]传参
+	CreatorIDList        []uint64 `form:"creatorIds[]"`     // 创建人数组，支持多选
+	Category1            string   `form:"category1"`
+	Category2            string   `form:"category2"`
+	Category1List        []string `form:"category1List[]"`    // 一级分类数组，支持多选
+	Category1Multi       []string `form:"category1List"`      // 兼容无[]传参
+	Category2List        []string `form:"category2List[]"`    // 二级分类数组，支持多选
+	Category2Multi       []string `form:"category2List"`      // 兼容无[]传参
+	StartTime            string   `form:"startTime"`          // 创建时间范围-开始，格式：2006-01-02
+	EndTime              string   `form:"endTime"`            // 创建时间范围-结束，格式：2006-01-02
+	UpdatedAtStartTime   string   `form:"updatedAtStartTime"` // 更新时间范围-开始，格式：2006-01-02
+	UpdatedAtEndTime     string   `form:"updatedAtEndTime"`   // 更新时间范围-结束，格式：2006-01-02
+	Keyword              string   `form:"keyword"`            // 综合查询：投保人手机号/投诉电话/投保人姓名
+	PolicyholderPhone    string   `form:"policyholderPhone"`
+	PolicyholderName     string   `form:"policyholderName"`
+	IsLinked             *int     `form:"isLinked"`              // 是否已关联投保人：1-是 0-否
+	BusinessType         string   `form:"businessType"`          // 业务主体
+	Source               int      `form:"source"`                // 工单来源
+	SourceList           []int    `form:"sourceList[]"`          // 来源数组，支持多选
+	SourceMulti          []int    `form:"sourceList"`            // 兼容无[]传参
+	ComplaintSource      string   `form:"complaintSource"`       // 投诉来源（字典value）
+	ComplaintSourceList  []string `form:"complaintSourceList[]"` // 投诉来源数组，支持多选
+	ComplaintSourceMulti []string `form:"complaintSourceList"`   // 兼容无[]传参
+	Initiator            int      `form:"initiator"`             // 发起方:1-内部,2-外部
+	InitiatorList        []int    `form:"initiatorList[]"`       // 发起方数组，支持多选
+	InitiatorMulti       []int    `form:"initiatorList"`         // 兼容无[]传参
+	DepartmentIDs        []uint   `form:"departmentIds[]" json:"departmentIds"`
+	ResolveTimeliness    int      `form:"resolveTimeliness"` // 解决时效：1-大约48小时未处理(>=48h) 2-大于72小时未处理(>=72h)，仅待处理/处理中
 }
 
 // TicketListResp 工单列表响应
@@ -125,6 +135,9 @@ type TicketListItem struct {
 	StatusName              string `json:"statusName"`
 	ComplaintTime           string `json:"complaintTime"` // 投诉时间
 	ComplaintPhone          string `json:"complaintPhone"`
+	ComplaintSource         string `json:"complaintSource"`
+	Initiator               int    `json:"initiator"`
+	InitiatorName           string `json:"initiatorName"`
 	PolicyholderPhone       string `json:"policyholderPhone"`
 	PolicyholderName        string `json:"policyholderName"`
 	IsLinked                bool   `json:"isLinked"`
@@ -172,6 +185,9 @@ type TicketDetailResp struct {
 	StatusName              string                      `json:"statusName"`
 	ComplaintTime           string                      `json:"complaintTime"`
 	ComplaintPhone          string                      `json:"complaintPhone"`
+	ComplaintSource         string                      `json:"complaintSource"`
+	Initiator               int                         `json:"initiator"`
+	InitiatorName           string                      `json:"initiatorName"`
 	PolicyholderPhone       string                      `json:"policyholderPhone"`
 	PolicyholderName        string                      `json:"policyholderName"`
 	LinkedPolicyholderPhone string                      `json:"linkedPolicyholderPhone,omitempty"`
@@ -228,11 +244,12 @@ type UnlinkTicketReq struct {
 
 // UpdateTicketReq 修改工单请求
 type UpdateTicketReq struct {
-	TicketID     uint64 `json:"ticketId" binding:"required"`
-	BusinessType string `json:"businessType"`
-	Category1    string `json:"category1"`
-	Category2    string `json:"category2"`
-	Remark       string `json:"remark"`
+	TicketID        uint64 `json:"ticketId" binding:"required"`
+	BusinessType    string `json:"businessType"`
+	Category1       string `json:"category1"`
+	Category2       string `json:"category2"`
+	ComplaintSource string `json:"complaintSource"`
+	Remark          string `json:"remark"`
 }
 
 // HandoverTicketReq 交接工单请求

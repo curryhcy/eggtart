@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -82,6 +83,25 @@ const (
 	SuspendTypeAbnormal SuspendType = 2
 )
 
+// Initiator 发起方（两级编码：十位=一级 1内部/2外部，个位=二级细分）。
+// 由 DetermineInitiator 根据「工单来源 + 一级分类」自动判定，不应由前端直接传入。
+type Initiator int
+
+const (
+	// InitiatorInternalFirstLine 内部-一线升级
+	InitiatorInternalFirstLine Initiator = 11
+	// InitiatorInternalAI 内部-AI升级
+	InitiatorInternalAI Initiator = 12
+	// InitiatorInternalOther 内部-其他
+	InitiatorInternalOther Initiator = 13
+	// InitiatorExternalAI 外部-AI升级
+	InitiatorExternalAI Initiator = 21
+	// InitiatorExternalEmail 外部-邮件
+	InitiatorExternalEmail Initiator = 22
+	// InitiatorExternalOther 外部-其他
+	InitiatorExternalOther Initiator = 23
+)
+
 // Ticket 工单主表
 type Ticket struct {
 	AuditModel
@@ -109,6 +129,12 @@ type Ticket struct {
 	// 投诉信息
 	ComplaintTime  *time.Time `json:"complaint_time" gorm:"type:datetime;comment:投诉时间"`
 	ComplaintPhone string     `json:"complaint_phone" gorm:"type:varchar(32);not null;index:idx_complaint_phone;comment:投诉电话"`
+
+	// 投诉来源（存储字典value）
+	ComplaintSource string `json:"complaint_source" gorm:"type:varchar(64);comment:投诉来源（字典value）"`
+
+	// 发起方（两级编码:11-内部一线升级,12-内部AI升级,13-内部其他,21-外部AI升级,22-外部邮件,23-外部其他；由 source+category1 自动判定）
+	Initiator Initiator `json:"initiator" gorm:"type:tinyint;comment:发起方:11-内部一线升级,12-内部AI升级,13-内部其他,21-外部AI升级,22-外部邮件,23-外部其他"`
 
 	// 投保人信息
 	PolicyholderPhone string `json:"policyholder_phone" gorm:"column:policyholder_phone;type:varchar(32);index:idx_policyholder_phone;comment:投保人手机号"`
@@ -248,6 +274,91 @@ func (s SuspendType) GetSuspendTypeName() string {
 	default:
 		return StringUnknown
 	}
+}
+
+// GetInitiatorName 获取发起方（二级）全名
+func (i Initiator) GetInitiatorName() string {
+	switch i {
+	case InitiatorInternalFirstLine:
+		return "内部-一线升级"
+	case InitiatorInternalAI:
+		return "内部-AI升级"
+	case InitiatorInternalOther:
+		return "内部-其他"
+	case InitiatorExternalAI:
+		return "外部-AI升级"
+	case InitiatorExternalEmail:
+		return "外部-邮件"
+	case InitiatorExternalOther:
+		return "外部-其他"
+	default:
+		return StringUnknown
+	}
+}
+
+const (
+	// initiatorLevelDivisor 发起方编码由一级(十位)与二级(个位)组成：编码 = 一级*initiatorLevelDivisor + 二级。
+	initiatorLevelDivisor = 10
+	// initiatorLevel1Internal 一级编码：内部
+	initiatorLevel1Internal = 1
+	// initiatorLevel1External 一级编码：外部
+	initiatorLevel1External = 2
+)
+
+// Level1 返回发起方一级编码（initiatorLevel1Internal-内部，initiatorLevel1External-外部）。
+func (i Initiator) Level1() int {
+	return int(i) / initiatorLevelDivisor
+}
+
+// GetInitiatorLevel1Name 获取发起方一级名称（内部/外部）。
+func (i Initiator) GetInitiatorLevel1Name() string {
+	switch i.Level1() {
+	case initiatorLevel1Internal:
+		return "内部"
+	case initiatorLevel1External:
+		return "外部"
+	default:
+		return StringUnknown
+	}
+}
+
+// initiatorAICategoryValues 触发「内部-AI升级」的一级分类集合（字典 value）。
+var initiatorAICategoryValues = map[string]struct{}{
+	"official_call":        {},
+	"refund_err":           {},
+	"ai_question_callback": {},
+}
+
+// DetermineInitiator 按「3.3 完整枚举判定规则」由工单来源与一级分类计算发起方：
+//  1. 一线升级 → 内部-一线升级
+//  2. 机器人   → 外部-AI升级
+//  3. 调单     → 外部-邮件
+//  4. 其余来源且 category1 命中 AI 升级集合 → 内部-AI升级
+//  5. 系统/手动创建（category1 未命中集合）→ 内部-其他
+//  6. 兜底 → 外部-其他
+func DetermineInitiator(source TicketSource, category1 string) Initiator {
+	// 规则1：一线升级 → 内部-一线升级
+	if source == TicketSourceFirstLine {
+		return InitiatorInternalFirstLine
+	}
+	// 规则2：机器人 → 外部-AI升级
+	if source == TicketSourceRobot {
+		return InitiatorExternalAI
+	}
+	// 规则3：调单（调单邮件）→ 外部-邮件
+	if source == TicketSourceRefunder {
+		return InitiatorExternalEmail
+	}
+	// 规则4：其余来源且 category1 命中 AI 升级集合 → 内部-AI升级
+	if _, ok := initiatorAICategoryValues[strings.TrimSpace(category1)]; ok {
+		return InitiatorInternalAI
+	}
+	// 规则5：系统/手动创建（命中集合的已被规则4拦截）→ 内部-其他
+	if source == TicketSourceSystem || source == TicketSourceManual {
+		return InitiatorInternalOther
+	}
+	// 规则6：兜底 → 外部-其他
+	return InitiatorExternalOther
 }
 
 // ==================== 实现 Loggable 接口 ====================

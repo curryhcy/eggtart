@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS `t_ticket` (
     `assignee_name` VARCHAR(64) DEFAULT NULL COMMENT '处理人姓名',
     `complaint_time` DATETIME DEFAULT NULL COMMENT '投诉时间',
     `complaint_phone` VARCHAR(32) NOT NULL COMMENT '投诉电话',
+    `complaint_source` VARCHAR(64) DEFAULT NULL COMMENT '投诉来源（字典value）',
+    `initiator` TINYINT DEFAULT NULL COMMENT '发起方:11-内部一线升级,12-内部AI升级,13-内部其他,21-外部AI升级,22-外部邮件,23-外部其他',
     `policyholder_phone` VARCHAR(32) DEFAULT NULL COMMENT '投保人手机号',
     `policyholder_name` VARCHAR(64) DEFAULT NULL COMMENT '投保人姓名',
     `category_1` VARCHAR(64) DEFAULT NULL COMMENT '一级分类（字典value）',
@@ -64,6 +66,11 @@ CREATE TABLE IF NOT EXISTS `t_ticket` (
     -- 软删除索引
     KEY `idx_is_deleted` (`is_deleted`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '工单主表';
+
+-- 存量库升级：新增投诉来源、发起方字段
+-- ALTER TABLE `t_ticket`
+--     ADD COLUMN `complaint_source` VARCHAR(64) DEFAULT NULL COMMENT '投诉来源（字典value）' AFTER `complaint_phone`,
+--     ADD COLUMN `initiator` TINYINT DEFAULT NULL COMMENT '发起方:11-内部一线升级,12-内部AI升级,13-内部其他,21-外部AI升级,22-外部邮件,23-外部其他' AFTER `complaint_source`;
 
 -- =====================================================
 -- 2. 一线升级工单反馈内容表 t_ticket_feedback_firstline
@@ -697,6 +704,24 @@ VALUES
         12,
         0,
         1
+    ),
+    (
+        'serviceCategoryL1',
+        '退款异常',
+        'refund_err',
+        '',
+        13,
+        0,
+        1
+    ),
+    (
+        'serviceCategoryL1',
+        'AI问题回访',
+        'ai_question_callback',
+        '',
+        14,
+        0,
+        1
     );
 
 -- 11. 服务分类（二级分类）
@@ -995,6 +1020,22 @@ VALUES
         0,
         1
     );
+
+-- 12. 投诉来源（取值由业务在前端字典维护，此处仅初始化字典主体；label/value 请按业务实际补充）
+INSERT INTO
+    `sys_dict` (
+        `name`,
+        `dict_key`,
+        `data_type`,
+        `status`,
+        `operator`
+    )
+VALUES
+    ('投诉来源', 'complaint_source', 'string', 1, 0);
+
+-- 投诉来源字典项示例（请按业务实际取值调整后启用）：
+-- INSERT INTO `sys_dict_items` (`dict_key`, `label`, `value`, `group`, `sorts`, `operator`, `enable`)
+-- VALUES ('complaint_source', '电话', 'phone', '', 1, 0, 1);
 
 -- =====================================================
 -- 性能优化建议

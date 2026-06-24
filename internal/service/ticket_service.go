@@ -194,6 +194,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		CreateType:        model.TicketCreateType(req.CreateType),
 		ComplaintTime:     complaintTime,
 		ComplaintPhone:    req.ComplaintPhone,
+		ComplaintSource:   req.ComplaintSource,
+		Initiator:         model.DetermineInitiator(model.TicketSource(req.Source), req.Category1),
 		Category1:         req.Category1,
 		Category2:         req.Category2,
 		Remark:            req.Remark,
@@ -278,6 +280,9 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		StatusName:      ticket.Status.GetStatusName(),
 		ComplaintTime:   complaintTimeStr,
 		ComplaintPhone:  ticket.ComplaintPhone,
+		ComplaintSource: ticket.ComplaintSource,
+		Initiator:       int(ticket.Initiator),
+		InitiatorName:   ticket.Initiator.GetInitiatorName(),
 		Category1:       ticket.Category1,
 		Category2:       ticket.Category2,
 		Remark:          ticket.Remark,
@@ -369,6 +374,9 @@ func (s *ticketService) appendToExistingTicket(ctx context.Context, existing *mo
 		StatusName:      existing.Status.GetStatusName(),
 		ComplaintTime:   dto.FormatTime(existing.ComplaintTime),
 		ComplaintPhone:  existing.ComplaintPhone,
+		ComplaintSource: existing.ComplaintSource,
+		Initiator:       int(existing.Initiator),
+		InitiatorName:   existing.Initiator.GetInitiatorName(),
 		Category1:       existing.Category1,
 		Category2:       existing.Category2,
 		Remark:          existing.Remark,
@@ -849,6 +857,9 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 			StatusName:              ticket.Status.GetStatusName(),
 			ComplaintTime:           dto.FormatTime(ticket.ComplaintTime),
 			ComplaintPhone:          ticket.ComplaintPhone,
+			ComplaintSource:         ticket.ComplaintSource,
+			Initiator:               int(ticket.Initiator),
+			InitiatorName:           ticket.Initiator.GetInitiatorName(),
 			PolicyholderPhone:       ticket.PolicyholderPhone,
 			PolicyholderName:        ticket.PolicyholderName,
 			IsLinked:                linked,
@@ -892,6 +903,7 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 	}
 
 	catIdx, _ := s.loadTicketCategoryLabelIndex(ctx, collectTicketCategoryKeys(tickets))
+	complaintSourceLabelMap := s.loadExportComplaintSourceLabels(ctx, tickets)
 	lastRecordByTicket, recordUpdaterNames := s.loadExportLastTicketRecords(ctx, tickets)
 	feedbackContentByTicket := s.loadExportTicketFeedbackContents(ctx, tickets)
 	departmentNameByCode := s.loadExportDepartmentNames(ctx, tickets)
@@ -920,7 +932,7 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 	buf.WriteString("\xEF\xBB\xBF") // UTF-8 BOM，避免 Excel 打开大文件时中文乱码
 	writer := csv.NewWriter(buf)
 	if err := writer.Write([]string{
-		"工单号", "业务主体", "来源", "状态", "投诉时间", "投诉电话", "一级分类", "二级分类", "处理人", "部门", "创建人",
+		"工单号", "业务主体", "来源", "状态", "投诉时间", "投诉电话", "投诉来源", "发起方", "一级分类", "二级分类", "处理人", "部门", "创建人",
 		"创建时间", "更新时间", "关单原因", "记录时间", "人工记录", "记录更新人", "反馈内容",
 	}); err != nil {
 		return "", nil, fmt.Errorf("write csv header failed: %w", err)
@@ -945,6 +957,8 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 			ticket.Status.GetStatusName(),
 			dto.FormatTime(ticket.ComplaintTime),
 			ticket.ComplaintPhone,
+			complaintSourceLabelMap[ticket.ComplaintSource],
+			ticket.Initiator.GetInitiatorName(),
 			label1,
 			label2,
 			ticket.AssigneeName,
@@ -967,6 +981,34 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 	}
 	fileName := fmt.Sprintf("ticket_list_%s.csv", time.Now().Format("20060102150405"))
 	return fileName, buf.Bytes(), nil
+}
+
+// loadExportComplaintSourceLabels 加载本批工单投诉来源 value→label 映射（字典 complaint_source）。
+func (s *ticketService) loadExportComplaintSourceLabels(ctx context.Context, tickets []*model.Ticket) map[string]string {
+	values := make(map[string]struct{})
+	for _, t := range tickets {
+		if v := strings.TrimSpace(t.ComplaintSource); v != "" {
+			values[v] = struct{}{}
+		}
+	}
+	m := make(map[string]string)
+	if len(values) == 0 {
+		return m
+	}
+	dictType, err := s.dictRepo.GetDictType(ctx, ticketDictKeyComplaintSource)
+	if err != nil {
+		return m
+	}
+	items, err := s.dictRepo.ListByDictKey(ctx, ticketDictKeyComplaintSource)
+	if err != nil {
+		return m
+	}
+	for _, item := range items {
+		if dictItemMatchesAnyTicketValue(item.Value, values, dictType.DataType, s.compareDictValue) {
+			fillDictLabelEntry(m, item.Value, item.Label, dictType.DataType)
+		}
+	}
+	return m
 }
 
 func (s *ticketService) loadExportLastTicketRecords(ctx context.Context, tickets []*model.Ticket) (map[uint64]*model.TicketRecord, map[uint]string) {
@@ -1214,6 +1256,14 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 	if len(category2List) == 0 {
 		category2List = req.Category2Multi
 	}
+	complaintSourceList := req.ComplaintSourceList
+	if len(complaintSourceList) == 0 {
+		complaintSourceList = req.ComplaintSourceMulti
+	}
+	initiatorList := req.InitiatorList
+	if len(initiatorList) == 0 {
+		initiatorList = req.InitiatorMulti
+	}
 
 	var startTime, endTime, updatedAtStartTime, updatedAtEndTime *time.Time
 	loc, _ := time.LoadLocation("Asia/Shanghai")
@@ -1268,6 +1318,10 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 		BusinessType:                   req.BusinessType,
 		Source:                         req.Source,
 		SourceList:                     sourceList,
+		ComplaintSource:                req.ComplaintSource,
+		ComplaintSourceList:            complaintSourceList,
+		Initiator:                      req.Initiator,
+		InitiatorList:                  initiatorList,
 		DepartCodeList:                 departCodeList,
 		Category1:                      req.Category1,
 		Category1List:                  category1List,
@@ -1306,8 +1360,9 @@ func (s *ticketService) getPolicyholderLinkMapByTickets(ctx context.Context, tic
 }
 
 const (
-	ticketDictKeyCategoryL1 = "serviceCategoryL1"
-	ticketDictKeyCategoryL2 = "serviceCategoryL2"
+	ticketDictKeyCategoryL1      = "serviceCategoryL1"
+	ticketDictKeyCategoryL2      = "serviceCategoryL2"
+	ticketDictKeyComplaintSource = "complaint_source"
 
 	dictDataTypeInt     = "int"
 	dictDataTypeInteger = "integer"
@@ -1722,6 +1777,9 @@ func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Tic
 		StatusName:              ticket.Status.GetStatusName(),
 		ComplaintTime:           dto.FormatTime(ticket.ComplaintTime),
 		ComplaintPhone:          ticket.ComplaintPhone,
+		ComplaintSource:         ticket.ComplaintSource,
+		Initiator:               int(ticket.Initiator),
+		InitiatorName:           ticket.Initiator.GetInitiatorName(),
 		PolicyholderPhone:       ticket.PolicyholderPhone,
 		PolicyholderName:        ticket.PolicyholderName,
 		LinkedPolicyholderPhone: linkedPolicyholderPhone,
@@ -1918,11 +1976,16 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	if req.Category1 != "" {
 		ticket.Category1 = req.Category1
 		ticket.Category2 = req.Category2
+		// 一级分类变更后按规则重算发起方（source 不可改，沿用工单现有来源）
+		ticket.Initiator = model.DetermineInitiator(ticket.Source, ticket.Category1)
 	} else if req.Category2 != "" {
 		ticket.Category2 = req.Category2
 	}
 	if req.Remark != "" {
 		ticket.Remark = req.Remark
+	}
+	if req.ComplaintSource != "" {
+		ticket.ComplaintSource = req.ComplaintSource
 	}
 	// 设置更新人
 	ticket.UpdatedBy = uint(operatorID)
