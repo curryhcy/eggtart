@@ -93,7 +93,8 @@ type Ticket struct {
 	BusinessType string `json:"business_type" gorm:"type:varchar(32);not null;comment:业务主体，如车险业务、健康险业务等"`
 
 	// 部门
-	DepartCode string `json:"depart_code" gorm:"column:depart_code;type:varchar(16);comment:部门code"`
+	DepartCode        string `json:"depart_code" gorm:"column:depart_code;type:varchar(16);comment:部门code"`
+	CreatorDepartCode string `json:"creator_depart_code" gorm:"column:creator_depart_code;type:varchar(16);comment:创建人部门code"`
 
 	// 工单来源
 	Source TicketSource `json:"source" gorm:"type:tinyint;not null;default:1;comment:工单来源:1-一线升级,2-系统自动创建,3-手动创建"`

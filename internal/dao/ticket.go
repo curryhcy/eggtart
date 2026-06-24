@@ -64,6 +64,7 @@ type TicketListQuery struct {
 	Source                         int        // 工单来源
 	DepartCodeList                 []string   // 由 departmentIds 转换而来
 	ResolveTimelinessCreatedBefore *time.Time // 解决时效：created_at 上限（代码层按 48h/72h 计算）
+	ScopeDenyAll                   bool       // 数据权限：无可见范围时为 true
 }
 
 // TicketCategoryPair 工单列表筛选结果中出现的一级、二级分类 value 组合（SQL DISTINCT）
@@ -229,8 +230,10 @@ func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQue
 	} else if req.Source > 0 {
 		db = db.Where("source = ?", req.Source)
 	}
-	if len(req.DepartCodeList) > 0 {
-		db = db.Where("depart_code IN ?", req.DepartCodeList)
+	if req.ScopeDenyAll {
+		db = db.Where("1 = 0")
+	} else if len(req.DepartCodeList) > 0 {
+		db = db.Where("depart_code IN ? OR creator_depart_code IN ?", req.DepartCodeList, req.DepartCodeList)
 	}
 	if req.ResolveTimelinessCreatedBefore != nil {
 		db = db.Where("status IN ?", model.ResolveTimelinessStatuses).

@@ -32,6 +32,12 @@ const ruleCondInNestedPathSlotsPerRow = 2
 // dispatchWorkTypeCategoryCount 分单 work_type 条件最多匹配一级、二级两个分类字段
 const dispatchWorkTypeCategoryCount = 2
 
+const (
+	roleCodeAdmin             = "admin"           // 系统管理员
+	roleCodeSecondLineManager = "exkfgl"          // 二线客服管理
+	roleCodeSecondLineSeat    = "secondLineSeat"  // 二线客服
+)
+
 // TicketService 工单服务接口
 type TicketService interface {
 	Create(ctx context.Context, req dto.CreateTicketReq, operator string, operatorID uint64) (*dto.CreateTicketResp, error)
@@ -193,6 +199,13 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		Remark:            req.Remark,
 		PolicyholderPhone: req.PolicyholderPhone,
 		PolicyholderName:  req.PolicyholderName,
+	}
+
+	if operatorID > 0 {
+		creator, creatorErr := s.userRepo.FindByID(ctx, uint(operatorID))
+		if creatorErr == nil && creator != nil {
+			ticket.CreatorDepartCode = model.DepartCodeFromDepartmentID(creator.DepartmentID)
+		}
 	}
 
 	// 如果指定了处理人，设置处理人信息并设置状态为待处理
@@ -778,6 +791,11 @@ func (s *ticketService) CheckExist(ctx context.Context, req dto.CheckTicketExist
 func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID uint, username string) (*dto.TicketListResp, error) {
 	s.initRepos()
 	query := s.buildTicketListQuery(req)
+	var err error
+	query, err = s.applyTicketListAccessScope(ctx, query, userID)
+	if err != nil {
+		return nil, err
+	}
 	tickets, total, err := s.ticketRepo.List(ctx, query)
 	if err != nil {
 		return nil, err
@@ -861,6 +879,11 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, userID uint, username string) (string, []byte, error) {
 	s.initRepos()
 	query := s.buildTicketListQuery(req)
+	var err error
+	query, err = s.applyTicketListAccessScope(ctx, query, userID)
+	if err != nil {
+		return "", nil, err
+	}
 	query.Page = 1
 	query.PageSize = 10000
 	tickets, _, err := s.ticketRepo.List(ctx, query)
@@ -1572,7 +1595,7 @@ func (s *ticketService) isAdmin(ctx context.Context, userID uint) bool {
 	return false
 }
 
-// canViewAllTickets 检查用户是否有查看全量工单的权限（管理员或二线客服）
+// canViewAllTickets 检查用户是否可执行关联/解除关联投保人等管理操作（系统管理员或二线客服）
 func (s *ticketService) canViewAllTickets(ctx context.Context, userID uint) bool {
 	roles, err := s.roleRepo.FindRolesByUserID(ctx, userID)
 	if err != nil {
@@ -1581,12 +1604,62 @@ func (s *ticketService) canViewAllTickets(ctx context.Context, userID uint) bool
 	}
 
 	for _, role := range roles {
-		// 管理员或二线客服都可以查看全量工单
-		if role.Code == "admin" || role.Code == "secondLineSeat" {
+		if role.Code == roleCodeAdmin || role.Code == roleCodeSecondLineSeat {
 			return true
 		}
 	}
 	return false
+}
+
+// canViewAllTicketList 检查用户是否可查看全量工单列表（系统管理员或二线客服管理）
+func (s *ticketService) canViewAllTicketList(ctx context.Context, userID uint) bool {
+	roles, err := s.roleRepo.FindRolesByUserID(ctx, userID)
+	if err != nil {
+		logger.Errorf(nil, "获取用户角色失败: %v", err)
+		return false
+	}
+
+	for _, role := range roles {
+		if role.Code == roleCodeAdmin || role.Code == roleCodeSecondLineManager {
+			return true
+		}
+	}
+	return false
+}
+
+// applyTicketListAccessScope 计算数据权限可见的部门集合，与前端 departmentIds 取交集后再参与列表筛选。
+// 其他条件（状态、处理人、创建人等）在可见集合之上继续 AND 过滤。
+func (s *ticketService) applyTicketListAccessScope(ctx context.Context, query dao.TicketListQuery, userID uint) (dao.TicketListQuery, error) {
+	if s.canViewAllTicketList(ctx, userID) {
+		return query, nil
+	}
+
+	user, err := s.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		return query, err
+	}
+	visibleDeptCode := model.DepartCodeFromDepartmentID(user.DepartmentID)
+	if visibleDeptCode == "" {
+		query.ScopeDenyAll = true
+		return query, nil
+	}
+
+	if len(query.DepartCodeList) > 0 {
+		filtered := make([]string, 0, len(query.DepartCodeList))
+		for _, code := range query.DepartCodeList {
+			if code == visibleDeptCode {
+				filtered = append(filtered, code)
+			}
+		}
+		if len(filtered) == 0 {
+			query.ScopeDenyAll = true
+			return query, nil
+		}
+		query.DepartCodeList = filtered
+	} else {
+		query.DepartCodeList = []string{visibleDeptCode}
+	}
+	return query, nil
 }
 
 // Detail 工单详情
