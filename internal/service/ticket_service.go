@@ -480,6 +480,8 @@ func dispatchFieldValue(field string, input ticketDispatchMatchInput) any {
 		return input.PolicyholderName
 	case "create_type":
 		return input.CreateType
+	case "complaint_source":
+		return input.ComplaintSource
 	default:
 		return nil
 	}
