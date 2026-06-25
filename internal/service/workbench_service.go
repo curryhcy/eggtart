@@ -3036,6 +3036,8 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 		SeatID:            strconv.Itoa(int(claims.UserID)),
 		MainID:            req.MainId,
 	}
+	// 根据升级原因映射工单一、二级分类（字典 value）；未命中则留空
+	mappedReq.Category1, mappedReq.Category2 = mapUpgradeReasonToCategory(req.UpgradeReason)
 	if req.IsOwner != nil && *req.IsOwner {
 		mappedReq.AssigneeID = uint64(claims.UserID)
 	}
