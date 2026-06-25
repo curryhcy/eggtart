@@ -161,6 +161,16 @@ type GetAgentTokenResponse struct {
 	AgentToken string `json:"agentToken"`
 }
 
+type TransferRequest struct {
+	Cno            string `json:"cno"`
+	TransferType   int    `json:"transferType"`
+	TransferNumber string `json:"transferNumber"`
+}
+
+type TransferResponse struct {
+	RequestID string `json:"requestId"`
+}
+
 // 查询队列列表
 type ListQueuesResponse struct {
 	RequestID  string  `json:"requestId"`

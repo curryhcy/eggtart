@@ -263,6 +263,7 @@ func clinkRoutes(group *gin.RouterGroup, ctrl *controller.ClinkController) {
 	{
 		clinkcc.POST("/authToken", ctrl.GetAuthToken)
 		clinkcc.POST("/agentToken", ctrl.GetAgentToken)
+		clinkcc.POST("/transferToIdleManager", ctrl.TransferToIdleManager)
 		clinkcc.GET("/listQueues", ctrl.ListQueues)
 		clinkcc.GET("/listIvrNodes", ctrl.ListIVRNodes)
 		clinkcc.POST("/queueStatus", ctrl.GetQueueStatus)
