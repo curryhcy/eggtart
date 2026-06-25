@@ -3260,6 +3260,9 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		mainIDFilter = strings.TrimSpace(q.CallID)
 	}
 	trunkNumber := strings.TrimSpace(q.TrunkNumber)
+	if q.IsTransfer != nil && *q.IsTransfer != 1 && *q.IsTransfer != 2 {
+		return nil, 0, errors.New("isTransfer 仅支持 1 或 2")
+	}
 
 	calls, total, err := readCallRepo.FindCallsForCallDataPage(
 		requestCtx,
@@ -3271,6 +3274,7 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 		mainIDFilter,
 		q.CallType,
 		q.CallStatus,
+		q.IsTransfer,
 		departCodes,
 		startTime,
 		endTime,

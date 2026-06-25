@@ -16,6 +16,9 @@ const (
 	requiredRiskTagCategoryCount = 2
 	inboundCallType              = 1
 	answeredCallStatus           = 2
+	callDataPageNonTransfer      = 1
+	callDataPageTransfer         = 2
+	stateActionBusyTransfer      = "busyTransfer"
 )
 
 type TaskCallLossCdrDetailsQuery struct {
@@ -71,7 +74,7 @@ type TaskCallRepository interface {
 	ListTransferSeatRoutesByMainIDs(ctx context.Context, mainIDs []string) ([]TaskCallTransferSeatRoute, error)
 	ListTransferRecordsByMainIDs(ctx context.Context, mainIDs []string) ([]model.TaskCallTransfer, error)
 	//nolint:lll
-	FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
+	FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, isTransfer *int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhones(ctx context.Context, phones []string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindCallsByPhonesWithMainID(ctx context.Context, phones []string, mainID string, page, pageSize int) ([]model.TaskCall, int64, error)
 	FindLatestByCustomerPhone(ctx context.Context, customerPhone string) (*model.TaskCall, bool, error)
@@ -690,7 +693,7 @@ func (t *taskCallRepository) ListTransferRecordsByMainIDs(ctx context.Context, m
 // 支持：手机号、关联手机号、服务总结模板、部门(depart_code)、坐席(seat_id)过滤。
 //
 //nolint:lll
-func (t *taskCallRepository) FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
+func (t *taskCallRepository) FindCallsForCallDataPage(ctx context.Context, customerPhone, relatedPhone, templateID, seatID, trunkNumber, mainID string, callType, callStatus int, isTransfer *int, departCodes []string, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error) {
 	buildQuery := func() *gorm.DB {
 		db := t.db.WithContext(ctx).
 			Table("t_task_call tc").
@@ -724,6 +727,14 @@ func (t *taskCallRepository) FindCallsForCallDataPage(ctx context.Context, custo
 		}
 		if callStatus == 1 || callStatus == 2 {
 			db = db.Where("tc.call_status = ?", callStatus)
+		}
+		if isTransfer != nil {
+			switch *isTransfer {
+			case callDataPageNonTransfer:
+				db = db.Where("(tc.state_action IS NULL OR tc.state_action = '' OR tc.state_action <> ?)", stateActionBusyTransfer)
+			case callDataPageTransfer:
+				db = db.Where("tc.state_action = ?", stateActionBusyTransfer)
+			}
 		}
 		if trunkNumber != "" {
 			db = db.Where("tc.trunk_number = ?", trunkNumber)
