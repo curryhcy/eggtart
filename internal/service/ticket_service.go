@@ -399,7 +399,9 @@ func (s *ticketService) appendToExistingTicket(ctx context.Context, existing *mo
 	feedbackCount := s.countFeedbackByTicketID(ctx, uint64(existing.ID))
 	newPriority := escalatePriority(getPriorityLevel(existing.Category1), feedbackCount)
 	if newPriority != existing.PriorityLevel {
+		beforeData := *existing
 		existing.PriorityLevel = newPriority
+		ctx = gormplugin.WithBeforeData(ctx, &beforeData)
 		if err := s.ticketRepo.Update(ctx, existing); err != nil {
 			logger.Errorf(nil, "更新工单优先级失败: %v", err)
 		}
