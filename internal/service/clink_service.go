@@ -365,7 +365,7 @@ func selectFirstIdleManager(candidates []model.User, idleItems []clinkcc.AgentSt
 		if cno == "" {
 			continue
 		}
-		if strings.TrimSpace(item.AgentStatus) != "IDLE" {
+		if strings.TrimSpace(item.AgentStatus) != "空闲" {
 			continue
 		}
 		idleByCno[cno] = struct{}{}
