@@ -46,6 +46,7 @@ type TicketListQuery struct {
 	ComplaintSourceList            []string // 投诉来源数组
 	Initiator                      int      // 发起方:1-内部,2-外部
 	InitiatorList                  []int    // 发起方数组
+	PriorityLevel                  int      // 优先级:1-普通,2-紧急,3-特急
 	ComplaintTime                  string   // 格式：2006-01-02 15:04:05
 	AssigneeID                     uint64
 	AssigneeIDList                 []uint64
@@ -195,6 +196,9 @@ func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQue
 		db = db.Where("category_2 IN ?", req.Category2List)
 	} else if req.Category2 != "" {
 		db = db.Where("category_2 = ?", req.Category2)
+	}
+	if req.PriorityLevel > 0 {
+		db = db.Where("priority_level = ?", req.PriorityLevel)
 	}
 	if req.StartTime != nil {
 		db = db.Where("created_at >= ?", req.StartTime)

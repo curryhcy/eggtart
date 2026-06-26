@@ -36,29 +36,31 @@ type CreateTicketReq struct {
 
 // CreateTicketResp 创建工单响应
 type CreateTicketResp struct {
-	TicketID        uint64               `json:"ticketId"`
-	TicketNo        string               `json:"ticketNo"`
-	BusinessType    string               `json:"businessType"`
-	Source          int                  `json:"source"`
-	SourceName      string               `json:"sourceName"`
-	CreateType      int                  `json:"createType"`
-	CreateTypeName  string               `json:"createTypeName"`
-	Status          int                  `json:"status"`
-	StatusName      string               `json:"statusName"`
-	ComplaintTime   string               `json:"complaintTime"`
-	ComplaintPhone  string               `json:"complaintPhone"`
-	ComplaintSource string               `json:"complaintSource"`
-	Initiator       int                  `json:"initiator"`
-	InitiatorName   string               `json:"initiatorName"`
-	Category1       string               `json:"category1"`
-	Category2       string               `json:"category2"`
-	Remark          string               `json:"remark"`
-	CreatedBy       string               `json:"createdBy"`
-	CreatorID       uint64               `json:"creatorId"`
-	CreatedAt       string               `json:"createdAt"`
-	UpdatedAt       string               `json:"updatedAt"`
-	FeedbackList    []TicketFeedbackItem `json:"feedbackList"`
-	FeedbackContent string               `json:"feedbackContent,omitempty"`
+	TicketID          uint64               `json:"ticketId"`
+	TicketNo          string               `json:"ticketNo"`
+	BusinessType      string               `json:"businessType"`
+	Source            int                  `json:"source"`
+	SourceName        string               `json:"sourceName"`
+	CreateType        int                  `json:"createType"`
+	CreateTypeName    string               `json:"createTypeName"`
+	Status            int                  `json:"status"`
+	StatusName        string               `json:"statusName"`
+	ComplaintTime     string               `json:"complaintTime"`
+	ComplaintPhone    string               `json:"complaintPhone"`
+	ComplaintSource   string               `json:"complaintSource"`
+	Initiator         int                  `json:"initiator"`
+	InitiatorName     string               `json:"initiatorName"`
+	Category1         string               `json:"category1"`
+	Category2         string               `json:"category2"`
+	PriorityLevel     int                  `json:"priorityLevel"`
+	PriorityLevelName string               `json:"priorityLevelName"`
+	Remark            string               `json:"remark"`
+	CreatedBy         string               `json:"createdBy"`
+	CreatorID         uint64               `json:"creatorId"`
+	CreatedAt         string               `json:"createdAt"`
+	UpdatedAt         string               `json:"updatedAt"`
+	FeedbackList      []TicketFeedbackItem `json:"feedbackList"`
+	FeedbackContent   string               `json:"feedbackContent,omitempty"`
 }
 
 // CheckTicketExistReq 查询工单是否存在请求
@@ -112,6 +114,7 @@ type TicketListReq struct {
 	Initiator            int      `form:"initiator"`             // 发起方:1-内部,2-外部
 	InitiatorList        []int    `form:"initiatorList[]"`       // 发起方数组，支持多选
 	InitiatorMulti       []int    `form:"initiatorList"`         // 兼容无[]传参
+	PriorityLevel        int      `form:"priorityLevel"`         // 优先级:1-普通,2-紧急,3-特急
 	DepartmentIDs        []uint   `form:"departmentIds[]" json:"departmentIds"`
 	ResolveTimeliness    int      `form:"resolveTimeliness"` // 解决时效：1-大约48小时未处理(>=48h) 2-大于72小时未处理(>=72h)，仅待处理/处理中
 }
@@ -148,6 +151,8 @@ type TicketListItem struct {
 	CategoryLabel1          string `json:"categoryLabel1"`
 	Category2               string `json:"category2"`
 	CategoryLabel2          string `json:"categoryLabel2"`
+	PriorityLevel           int    `json:"priorityLevel"`
+	PriorityLevelName       string `json:"priorityLevelName"`
 	AssigneeID              uint64 `json:"assigneeId"`
 	AssigneeName            string `json:"assigneeName"`
 	CreatedBy               string `json:"createdBy"`
@@ -197,6 +202,8 @@ type TicketDetailResp struct {
 	CategoryLabel1          string                      `json:"categoryLabel1"`
 	Category2               string                      `json:"category2"`
 	CategoryLabel2          string                      `json:"categoryLabel2"`
+	PriorityLevel           int                         `json:"priorityLevel"`
+	PriorityLevelName       string                      `json:"priorityLevelName"`
 	AssigneeID              uint64                      `json:"assigneeId"`
 	AssigneeName            string                      `json:"assigneeName"`
 	SuspendType             int                         `json:"suspendType,omitempty"`

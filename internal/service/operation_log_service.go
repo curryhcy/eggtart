@@ -751,6 +751,7 @@ func (s *OperationLogService) getFieldChineseName(fieldName string) string {
 		"Title":             "工单标题",
 		"Description":       "工单描述",
 		"Priority":          "优先级",
+		"PriorityLevel":     "优先级",
 		"CategoryID":        "工单分类",
 		"Category1":         "一级分类",
 		"Category2":         "二级分类",
@@ -784,7 +785,19 @@ func (s *OperationLogService) formatFieldValue(fieldName string, value interface
 		return ""
 	}
 
-	// 优先级
+	// 工单优先级（PriorityLevel）
+	if fieldName == "PriorityLevel" {
+		switch value {
+		case float64(1), "1":
+			return "普通"
+		case float64(2), "2":
+			return "紧急"
+		case float64(3), "3":
+			return "特急"
+		}
+	}
+
+	// 优先级（Priority）
 	if fieldName == "Priority" {
 		switch value {
 		case float64(1), "1":

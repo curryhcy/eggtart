@@ -14,6 +14,7 @@ type Config struct {
 	Database             DatabaseConfig             `mapstructure:"database"`
 	ReadDatabase         DatabaseConfig             `mapstructure:"read_database"`
 	ConfDB               ConfDBConfig               `mapstructure:"conf_db"`
+	GigiDB               DatabaseConfig             `mapstructure:"gigi_db"`
 	Doris                DorisConfig                `mapstructure:"doris"`
 	Redis                RedisConfig                `mapstructure:"redis"`
 	CronRedis            RedisConfig                `mapstructure:"cron_redis"`

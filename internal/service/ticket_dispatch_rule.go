@@ -24,6 +24,7 @@ type ticketDispatchMatchInput struct {
 	ComplaintPhone    string
 	PolicyholderPhone string
 	PolicyholderName  string
+	PriorityLevel     int
 	ComplaintSource   string
 }
 
@@ -43,6 +44,7 @@ func ticketDispatchMatchInputFromTicket(t *model.Ticket) ticketDispatchMatchInpu
 		ComplaintPhone:    t.ComplaintPhone,
 		PolicyholderPhone: t.PolicyholderPhone,
 		PolicyholderName:  t.PolicyholderName,
+		PriorityLevel:     t.PriorityLevel,
 		ComplaintSource:   t.ComplaintSource,
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"eggtart-backend/pkg/client/milkteaapi"
+	"eggtart-backend/pkg/utils"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,95 @@ import (
 
 // ruleCondInNestedPathSlotsPerRow 嵌套路径型 in 条件：每条路径最多展开为「全路径 + 末段」两条
 const ruleCondInNestedPathSlotsPerRow = 2
+
+const (
+	// priorityConfigCacheTTL 优先级动态配置缓存有效期
+	priorityConfigCacheTTL = 5 * time.Minute
+
+	// 工单优先级等级
+	priorityLevelNormal   = 1 // 普通
+	priorityLevelUrgent   = 2 // 紧急
+	priorityLevelCritical = 3 // 特急
+
+	// 工单优先级等级名称
+	priorityLevelNameNormal   = "普通"
+	priorityLevelNameUrgent   = "紧急"
+	priorityLevelNameCritical = "特急"
+)
+
+const defaultPriorityLevel = priorityLevelNormal
+
+// getPriorityLevelName 获取优先级中文名称
+func getPriorityLevelName(level int) string {
+	switch level {
+	case priorityLevelCritical:
+		return priorityLevelNameCritical
+	case priorityLevelUrgent:
+		return priorityLevelNameUrgent
+	default:
+		return priorityLevelNameNormal
+	}
+}
+
+// countFeedbackByTicketID 统计工单在两张反馈表中的总反馈数
+func (s *ticketService) countFeedbackByTicketID(ctx context.Context, ticketID uint64) int {
+	count := 0
+	if firstLines, err := s.feedbackFirstLineRepo.ListByTicketID(ctx, ticketID); err == nil {
+		count += len(firstLines)
+	}
+	if texts, err := s.feedbackTextRepo.ListByTicketID(ctx, ticketID); err == nil {
+		count += len(texts)
+	}
+	return count
+}
+
+// escalatePriority 根据反馈数量提升优先级，最高不超过 priorityLevelCritical
+// boost = floor((n-1)/2)，n 为总反馈数（含本次追加）
+func escalatePriority(basePriority int, feedbackCount int) int {
+	const boostDivisor = 2
+	boost := (feedbackCount - 1) / boostDivisor
+	newPriority := basePriority + boost
+	if newPriority > priorityLevelCritical {
+		newPriority = priorityLevelCritical
+	}
+	return newPriority
+}
+
+// getPriorityLevel 根据一级分类获取工单优先级（动态配置，Redis 缓存，DB 直查）
+func (s *ticketService) getPriorityLevel(ctx context.Context, category1 string) int {
+	config := s.getPriorityConfig(ctx)
+	if level, ok := config[category1]; ok {
+		return level
+	}
+	return defaultPriorityLevel
+}
+
+// getPriorityConfig 获取优先级配置（Redis 缓存，TTL = priorityConfigCacheTTL）
+func (s *ticketService) getPriorityConfig(ctx context.Context) map[string]int {
+	cfg, err := utils.RedisGetOrLoadJSON(ctx, "ticket:priority_config",
+		priorityConfigCacheTTL,
+		func(ctx context.Context) (map[string]int, error) {
+			return s.loadPriorityConfigFromDB(ctx)
+		})
+	if err != nil || cfg == nil {
+		logger.Errorf(nil, "获取优先级配置失败: %v", err)
+		return make(map[string]int)
+	}
+	return cfg
+}
+
+// loadPriorityConfigFromDB 从 gigi 库 dynamic_config 表加载优先级映射
+func (s *ticketService) loadPriorityConfigFromDB(ctx context.Context) (map[string]int, error) {
+	val, err := s.gigiConfigRepo.GetConfigValueByKey(ctx, "eggtart_priority_level")
+	if err != nil {
+		return nil, fmt.Errorf("query priority config failed: %w", err)
+	}
+	var result map[string]int
+	if err := json.Unmarshal([]byte(val), &result); err != nil {
+		return nil, fmt.Errorf("parse priority config value failed: %w", err)
+	}
+	return result, nil
+}
 
 // dispatchWorkTypeCategoryCount 分单 work_type 条件最多匹配一级、二级两个分类字段
 const dispatchWorkTypeCategoryCount = 2
@@ -81,6 +171,7 @@ type ticketService struct {
 	readSummaryRepo         dao.TaskCallServiceSummaryRepository
 	templateRepo            dao.ServiceSummaryTemplateRepository
 	internalMessageService  InternalMessageService
+	gigiConfigRepo          dao.DynamicConfigRepository
 	once                    sync.Once
 }
 
@@ -116,6 +207,7 @@ func (s *ticketService) initRepos() {
 		s.readSummaryRepo = dao.NewTaskCallServiceSummaryRepository(database.GetReadDB())
 		s.templateRepo = dao.NewServiceSummaryTemplateRepository(db)
 		s.internalMessageService = GetInternalMessageService()
+		s.gigiConfigRepo = dao.NewDynamicConfigRepository(database.GetGigiDB())
 	})
 }
 
@@ -198,6 +290,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		Initiator:         model.DetermineInitiator(model.TicketSource(req.Source), req.Category1),
 		Category1:         req.Category1,
 		Category2:         req.Category2,
+		PriorityLevel:     s.getPriorityLevel(ctx, req.Category1),
 		Remark:            req.Remark,
 		PolicyholderPhone: req.PolicyholderPhone,
 		PolicyholderName:  req.PolicyholderName,
@@ -269,29 +362,31 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 	// 操作日志通过GORM钩子自动记录；分单规则匹配与派单由定时任务 ticket_job 处理
 
 	return &dto.CreateTicketResp{
-		TicketID:        uint64(ticket.ID),
-		TicketNo:        ticket.TicketNo,
-		BusinessType:    ticket.BusinessType,
-		Source:          int(ticket.Source),
-		SourceName:      ticket.Source.GetSourceName(),
-		CreateType:      int(ticket.CreateType),
-		CreateTypeName:  s.getCreateTypeName(ticket.CreateType),
-		Status:          int(ticket.Status),
-		StatusName:      ticket.Status.GetStatusName(),
-		ComplaintTime:   complaintTimeStr,
-		ComplaintPhone:  ticket.ComplaintPhone,
-		ComplaintSource: ticket.ComplaintSource,
-		Initiator:       int(ticket.Initiator),
-		InitiatorName:   ticket.Initiator.GetInitiatorName(),
-		Category1:       ticket.Category1,
-		Category2:       ticket.Category2,
-		Remark:          ticket.Remark,
-		CreatedBy:       operator,
-		CreatorID:       operatorID,
-		CreatedAt:       ticket.CreatedAt.Format("2006-01-02 15:04:05"),
-		UpdatedAt:       ticket.UpdatedAt.Format("2006-01-02 15:04:05"),
-		FeedbackList:    feedbackList,
-		FeedbackContent: req.FeedbackContent,
+		TicketID:          uint64(ticket.ID),
+		TicketNo:          ticket.TicketNo,
+		BusinessType:      ticket.BusinessType,
+		Source:            int(ticket.Source),
+		SourceName:        ticket.Source.GetSourceName(),
+		CreateType:        int(ticket.CreateType),
+		CreateTypeName:    s.getCreateTypeName(ticket.CreateType),
+		Status:            int(ticket.Status),
+		StatusName:        ticket.Status.GetStatusName(),
+		ComplaintTime:     complaintTimeStr,
+		ComplaintPhone:    ticket.ComplaintPhone,
+		ComplaintSource:   ticket.ComplaintSource,
+		Initiator:         int(ticket.Initiator),
+		InitiatorName:     ticket.Initiator.GetInitiatorName(),
+		Category1:         ticket.Category1,
+		Category2:         ticket.Category2,
+		PriorityLevel:     ticket.PriorityLevel,
+		PriorityLevelName: getPriorityLevelName(ticket.PriorityLevel),
+		Remark:            ticket.Remark,
+		CreatedBy:         operator,
+		CreatorID:         operatorID,
+		CreatedAt:         ticket.CreatedAt.Format("2006-01-02 15:04:05"),
+		UpdatedAt:         ticket.UpdatedAt.Format("2006-01-02 15:04:05"),
+		FeedbackList:      feedbackList,
+		FeedbackContent:   req.FeedbackContent,
 	}, nil
 }
 
@@ -338,6 +433,18 @@ func (s *ticketService) appendToExistingTicket(ctx context.Context, existing *mo
 		return nil, err
 	}
 
+	// 根据反馈总数提升工单优先级：n = 总反馈数（含本次），boost = floor((n-1)/2)，上限 3
+	feedbackCount := s.countFeedbackByTicketID(ctx, uint64(existing.ID))
+	newPriority := escalatePriority(s.getPriorityLevel(ctx, existing.Category1), feedbackCount)
+	if newPriority != existing.PriorityLevel {
+		beforeData := *existing
+		existing.PriorityLevel = newPriority
+		ctx = gormplugin.WithBeforeData(ctx, &beforeData)
+		if err := s.ticketRepo.Update(ctx, existing); err != nil {
+			logger.Errorf(nil, "更新工单优先级失败: %v", err)
+		}
+	}
+
 	// 构建本次反馈用于响应（沿用 Create 的组装规则：source=1 填 feedbackList，其余填 feedbackContent）
 	var feedbackList []dto.TicketFeedbackItem
 	var feedbackContent string
@@ -363,29 +470,31 @@ func (s *ticketService) appendToExistingTicket(ctx context.Context, existing *mo
 	}
 
 	return &dto.CreateTicketResp{
-		TicketID:        uint64(existing.ID),
-		TicketNo:        existing.TicketNo,
-		BusinessType:    existing.BusinessType,
-		Source:          int(existing.Source),
-		SourceName:      existing.Source.GetSourceName(),
-		CreateType:      int(existing.CreateType),
-		CreateTypeName:  s.getCreateTypeName(existing.CreateType),
-		Status:          int(existing.Status),
-		StatusName:      existing.Status.GetStatusName(),
-		ComplaintTime:   dto.FormatTime(existing.ComplaintTime),
-		ComplaintPhone:  existing.ComplaintPhone,
-		ComplaintSource: existing.ComplaintSource,
-		Initiator:       int(existing.Initiator),
-		InitiatorName:   existing.Initiator.GetInitiatorName(),
-		Category1:       existing.Category1,
-		Category2:       existing.Category2,
-		Remark:          existing.Remark,
-		CreatedBy:       operator,
-		CreatorID:       operatorID,
-		CreatedAt:       existing.CreatedAt.Format("2006-01-02 15:04:05"),
-		UpdatedAt:       existing.UpdatedAt.Format("2006-01-02 15:04:05"),
-		FeedbackList:    feedbackList,
-		FeedbackContent: feedbackContent,
+		TicketID:          uint64(existing.ID),
+		TicketNo:          existing.TicketNo,
+		BusinessType:      existing.BusinessType,
+		Source:            int(existing.Source),
+		SourceName:        existing.Source.GetSourceName(),
+		CreateType:        int(existing.CreateType),
+		CreateTypeName:    s.getCreateTypeName(existing.CreateType),
+		Status:            int(existing.Status),
+		StatusName:        existing.Status.GetStatusName(),
+		ComplaintTime:     dto.FormatTime(existing.ComplaintTime),
+		ComplaintPhone:    existing.ComplaintPhone,
+		ComplaintSource:   existing.ComplaintSource,
+		Initiator:         int(existing.Initiator),
+		InitiatorName:     existing.Initiator.GetInitiatorName(),
+		Category1:         existing.Category1,
+		Category2:         existing.Category2,
+		PriorityLevel:     existing.PriorityLevel,
+		PriorityLevelName: getPriorityLevelName(existing.PriorityLevel),
+		Remark:            existing.Remark,
+		CreatedBy:         operator,
+		CreatorID:         operatorID,
+		CreatedAt:         existing.CreatedAt.Format("2006-01-02 15:04:05"),
+		UpdatedAt:         existing.UpdatedAt.Format("2006-01-02 15:04:05"),
+		FeedbackList:      feedbackList,
+		FeedbackContent:   feedbackContent,
 	}, nil
 }
 
@@ -466,6 +575,8 @@ func dispatchFieldValue(field string, input ticketDispatchMatchInput) any {
 		return input.Source
 	case "priority":
 		return 0
+	case "priority_level":
+		return input.PriorityLevel
 	case "customer_level":
 		return ""
 	case "category2":
@@ -873,6 +984,8 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 			CategoryLabel1:          label1,
 			Category2:               ticket.Category2,
 			CategoryLabel2:          label2,
+			PriorityLevel:           ticket.PriorityLevel,
+			PriorityLevelName:       getPriorityLevelName(ticket.PriorityLevel),
 			AssigneeID:              ticket.AssigneeID,
 			AssigneeName:            ticket.AssigneeName,
 			CreatedBy:               strconv.Itoa(int(ticket.CreatedBy)),
@@ -1326,6 +1439,7 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 		ComplaintSourceList:            complaintSourceList,
 		Initiator:                      req.Initiator,
 		InitiatorList:                  initiatorList,
+		PriorityLevel:                  req.PriorityLevel,
 		DepartCodeList:                 departCodeList,
 		Category1:                      req.Category1,
 		Category1List:                  category1List,
@@ -1792,6 +1906,8 @@ func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Tic
 		CategoryLabel1:          label1,
 		Category2:               ticket.Category2,
 		CategoryLabel2:          label2,
+		PriorityLevel:           ticket.PriorityLevel,
+		PriorityLevelName:       getPriorityLevelName(ticket.PriorityLevel),
 		AssigneeID:              ticket.AssigneeID,
 		AssigneeName:            ticket.AssigneeName,
 		SuspendType:             int(ticket.SuspendType),
@@ -1982,6 +2098,11 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 		ticket.Category2 = req.Category2
 		// 一级分类变更后按规则重算发起方（source 不可改，沿用工单现有来源）
 		ticket.Initiator = model.DetermineInitiator(ticket.Source, ticket.Category1)
+		// 一级分类变更后重算优先级（只升不降，避免覆盖反馈提权结果）
+		newCatPriority := s.getPriorityLevel(ctx, ticket.Category1)
+		if newCatPriority > ticket.PriorityLevel {
+			ticket.PriorityLevel = newCatPriority
+		}
 	} else if req.Category2 != "" {
 		ticket.Category2 = req.Category2
 	}
