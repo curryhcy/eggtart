@@ -562,6 +562,8 @@ func dispatchFieldValue(field string, input ticketDispatchMatchInput) any {
 		return input.Source
 	case "priority":
 		return 0
+	case "priority_level":
+		return input.PriorityLevel
 	case "customer_level":
 		return ""
 	case "category2":

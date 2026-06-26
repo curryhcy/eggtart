@@ -24,6 +24,7 @@ type ticketDispatchMatchInput struct {
 	ComplaintPhone    string
 	PolicyholderPhone string
 	PolicyholderName  string
+	PriorityLevel     int
 }
 
 // TicketDispatchMatchResult 命中的分单规则及候选客服用户 id
@@ -42,6 +43,7 @@ func ticketDispatchMatchInputFromTicket(t *model.Ticket) ticketDispatchMatchInpu
 		ComplaintPhone:    t.ComplaintPhone,
 		PolicyholderPhone: t.PolicyholderPhone,
 		PolicyholderName:  t.PolicyholderName,
+		PriorityLevel:     t.PriorityLevel,
 	}
 }
 
