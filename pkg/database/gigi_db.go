@@ -13,17 +13,17 @@ import (
 var gigiDB *gorm.DB
 
 // InitGigiDB 初始化 gigi 数据库连接
-func InitGigiDB(cfg config.DatabaseConfig) error {
+func InitGigiDB(cfg *config.Config) error {
 	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?charset=utf8mb4&parseTime=True&loc=Local",
-		cfg.Username,
-		cfg.Password,
-		cfg.Host,
-		cfg.Port,
-		cfg.DBName,
+		cfg.GigiDB.Username,
+		cfg.GigiDB.Password,
+		cfg.GigiDB.Host,
+		cfg.GigiDB.Port,
+		cfg.GigiDB.DBName,
 	)
 
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
-		Logger: logger.NewGormLogger(nil),
+		Logger: logger.NewGormLogger(cfg),
 	})
 	if err != nil {
 		return fmt.Errorf("failed to connect to gigi_db: %w", err)
@@ -34,8 +34,8 @@ func InitGigiDB(cfg config.DatabaseConfig) error {
 		return fmt.Errorf("failed to get gigi_db instance: %w", err)
 	}
 
-	sqlDB.SetMaxIdleConns(cfg.MaxIdleConns)
-	sqlDB.SetMaxOpenConns(cfg.MaxOpenConns)
+	sqlDB.SetMaxIdleConns(cfg.GigiDB.MaxIdleConns)
+	sqlDB.SetMaxOpenConns(cfg.GigiDB.MaxOpenConns)
 
 	gigiDB = db
 	log.Println("GigiDB connected successfully")
