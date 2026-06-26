@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"eggtart-backend/pkg/client/milkteaapi"
+	"eggtart-backend/pkg/utils"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -29,24 +30,10 @@ import (
 // ruleCondInNestedPathSlotsPerRow 嵌套路径型 in 条件：每条路径最多展开为「全路径 + 末段」两条
 const ruleCondInNestedPathSlotsPerRow = 2
 
-// categoryPriorityMap 一级分类 → 工单优先级映射
-// 优先级: 1=默认, 2=中, 3=高
-var categoryPriorityMap = map[string]int{
-	"card_refunder":          3,
-	"payment_feedback":       3,
-	"advertisement_feedback": 2,
-	"insurance_feedback":     2,
-}
+// priorityConfigCacheTTL 优先级动态配置缓存有效期
+const priorityConfigCacheTTL = 5 * time.Minute
 
 const defaultPriorityLevel = 1
-
-// getPriorityLevel 根据一级分类获取工单优先级
-func getPriorityLevel(category1 string) int {
-	if level, ok := categoryPriorityMap[category1]; ok {
-		return level
-	}
-	return defaultPriorityLevel
-}
 
 // getPriorityLevelName 获取优先级中文名称
 func getPriorityLevelName(level int) string {
@@ -81,6 +68,42 @@ func escalatePriority(basePriority int, feedbackCount int) int {
 		newPriority = 3
 	}
 	return newPriority
+}
+
+// getPriorityLevel 根据一级分类获取工单优先级（动态配置，Redis 缓存，DB 直查）
+func (s *ticketService) getPriorityLevel(ctx context.Context, category1 string) int {
+	config := s.getPriorityConfig(ctx)
+	if level, ok := config[category1]; ok {
+		return level
+	}
+	return defaultPriorityLevel
+}
+
+// getPriorityConfig 获取优先级配置（Redis 缓存，TTL = priorityConfigCacheTTL）
+func (s *ticketService) getPriorityConfig(ctx context.Context) map[string]int {
+	cfg, err := utils.RedisGetOrLoadJSON(ctx, "ticket:priority_config",
+		priorityConfigCacheTTL,
+		func(ctx context.Context) (map[string]int, error) {
+			return s.loadPriorityConfigFromDB(ctx)
+		})
+	if err != nil || cfg == nil {
+		logger.Errorf(nil, "获取优先级配置失败: %v", err)
+		return make(map[string]int)
+	}
+	return cfg
+}
+
+// loadPriorityConfigFromDB 从 gigi 库 dynamic_config 表加载优先级映射
+func (s *ticketService) loadPriorityConfigFromDB(ctx context.Context) (map[string]int, error) {
+	val, err := s.gigiConfigRepo.GetConfigValueByKey(ctx, "eggtart_priority_level")
+	if err != nil {
+		return nil, fmt.Errorf("query priority config failed: %w", err)
+	}
+	var result map[string]int
+	if err := json.Unmarshal([]byte(val), &result); err != nil {
+		return nil, fmt.Errorf("parse priority config value failed: %w", err)
+	}
+	return result, nil
 }
 
 // dispatchWorkTypeCategoryCount 分单 work_type 条件最多匹配一级、二级两个分类字段
@@ -135,6 +158,7 @@ type ticketService struct {
 	readSummaryRepo         dao.TaskCallServiceSummaryRepository
 	templateRepo            dao.ServiceSummaryTemplateRepository
 	internalMessageService  InternalMessageService
+	gigiConfigRepo          dao.DynamicConfigRepository
 	once                    sync.Once
 }
 
@@ -170,6 +194,7 @@ func (s *ticketService) initRepos() {
 		s.readSummaryRepo = dao.NewTaskCallServiceSummaryRepository(database.GetReadDB())
 		s.templateRepo = dao.NewServiceSummaryTemplateRepository(db)
 		s.internalMessageService = GetInternalMessageService()
+		s.gigiConfigRepo = dao.NewDynamicConfigRepository(database.GetGigiDB())
 	})
 }
 
@@ -252,7 +277,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		Initiator:         model.DetermineInitiator(model.TicketSource(req.Source), req.Category1),
 		Category1:         req.Category1,
 		Category2:         req.Category2,
-		PriorityLevel:     getPriorityLevel(req.Category1),
+		PriorityLevel:     s.getPriorityLevel(ctx, req.Category1),
 		Remark:            req.Remark,
 		PolicyholderPhone: req.PolicyholderPhone,
 		PolicyholderName:  req.PolicyholderName,
@@ -397,7 +422,7 @@ func (s *ticketService) appendToExistingTicket(ctx context.Context, existing *mo
 
 	// 根据反馈总数提升工单优先级：n = 总反馈数（含本次），boost = floor((n-1)/2)，上限 3
 	feedbackCount := s.countFeedbackByTicketID(ctx, uint64(existing.ID))
-	newPriority := escalatePriority(getPriorityLevel(existing.Category1), feedbackCount)
+	newPriority := escalatePriority(s.getPriorityLevel(ctx, existing.Category1), feedbackCount)
 	if newPriority != existing.PriorityLevel {
 		beforeData := *existing
 		existing.PriorityLevel = newPriority
@@ -2057,7 +2082,7 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 		// 一级分类变更后按规则重算发起方（source 不可改，沿用工单现有来源）
 		ticket.Initiator = model.DetermineInitiator(ticket.Source, ticket.Category1)
 		// 一级分类变更后重算优先级（只升不降，避免覆盖反馈提权结果）
-		newCatPriority := getPriorityLevel(ticket.Category1)
+		newCatPriority := s.getPriorityLevel(ctx, ticket.Category1)
 		if newCatPriority > ticket.PriorityLevel {
 			ticket.PriorityLevel = newCatPriority
 		}

@@ -63,6 +63,12 @@ func main() {
 		defer database.CloseConfDB() //nolint:errcheck
 	}
 
+	if err := database.InitGigiDB(cfg.GigiDB); err != nil {
+		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to connect to gigi_db: %v", err))
+	} else {
+		defer database.CloseGigiDB() //nolint:errcheck
+	}
+
 	// 初始化 Redis
 	if err := database.InitRedis(cfg); err != nil {
 		logger.Errorf(nil, "%s", fmt.Sprintf("Failed to connect to redis: %v", err))
