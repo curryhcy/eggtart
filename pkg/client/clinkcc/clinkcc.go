@@ -352,16 +352,6 @@ func (c *Client) QueueStatus(req *QueueStatusRequest) (*QueueStatusResponse, err
 	return &resp, nil
 }
 
-// QueueIdleCount 按单个队列号查询队列状态，用于读取 queueParams.idleCount。
-func (c *Client) QueueIdleCount(req *QueueIdleCountRequest) (*QueueStatusResponse, error) {
-	var resp QueueStatusResponse
-	values := buildQueueIdleCountValues(req)
-	if err := c.doGetWithValues("/cc/queue_status", values, &resp); err != nil {
-		return nil, err
-	}
-	return &resp, nil
-}
-
 // 新队列统计
 func (c *Client) StatNewQueue(req *StatNewQueueRequest) (*StatNewQueueResponse, error) {
 	var resp StatNewQueueResponse

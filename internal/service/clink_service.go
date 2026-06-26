@@ -201,7 +201,7 @@ func (s *clinkService) GetQueueIdleCount(ctx context.Context, req *dto.ClinkQueu
 	}
 
 	clinkccClient := clinkcc.GetClient()
-	resp, err := clinkccClient.QueueIdleCount(&clinkcc.QueueIdleCountRequest{Qno: qno})
+	resp, err := clinkccClient.QueueStatus(&clinkcc.QueueStatusRequest{Qnos: []string{qno}})
 	if err != nil {
 		return nil, fmt.Errorf("get clink queue idle count: %w", err)
 	}
