@@ -114,7 +114,7 @@ type TicketListReq struct {
 	Initiator            int      `form:"initiator"`             // 发起方:1-内部,2-外部
 	InitiatorList        []int    `form:"initiatorList[]"`       // 发起方数组，支持多选
 	InitiatorMulti       []int    `form:"initiatorList"`         // 兼容无[]传参
-	PriorityLevel        int      `form:"priorityLevel"`         // 优先级:1-低,2-中,3-高
+	PriorityLevel        int      `form:"priorityLevel"`         // 优先级:1-普通,2-紧急,3-特急
 	DepartmentIDs        []uint   `form:"departmentIds[]" json:"departmentIds"`
 	ResolveTimeliness    int      `form:"resolveTimeliness"` // 解决时效：1-大约48小时未处理(>=48h) 2-大于72小时未处理(>=72h)，仅待处理/处理中
 }

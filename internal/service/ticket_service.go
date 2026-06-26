@@ -34,15 +34,16 @@ const ruleCondInNestedPathSlotsPerRow = 2
 const priorityConfigCacheTTL = 5 * time.Minute
 
 const defaultPriorityLevel = 1
+
 // getPriorityLevelName 获取优先级中文名称
 func getPriorityLevelName(level int) string {
 	switch level {
 	case 3:
-		return "高"
+		return "特急"
 	case 2:
-		return "中"
+		return "紧急"
 	default:
-		return "低"
+		return "普通"
 	}
 }
 
@@ -104,6 +105,7 @@ func (s *ticketService) loadPriorityConfigFromDB(ctx context.Context) (map[strin
 	}
 	return result, nil
 }
+
 // dispatchWorkTypeCategoryCount 分单 work_type 条件最多匹配一级、二级两个分类字段
 const dispatchWorkTypeCategoryCount = 2
 

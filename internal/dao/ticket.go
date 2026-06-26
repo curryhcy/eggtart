@@ -46,7 +46,7 @@ type TicketListQuery struct {
 	ComplaintSourceList            []string // 投诉来源数组
 	Initiator                      int      // 发起方:1-内部,2-外部
 	InitiatorList                  []int    // 发起方数组
-	PriorityLevel                  int      // 优先级:1-低,2-中,3-高
+	PriorityLevel                  int      // 优先级:1-普通,2-紧急,3-特急
 	ComplaintTime                  string   // 格式：2006-01-02 15:04:05
 	AssigneeID                     uint64
 	AssigneeIDList                 []uint64

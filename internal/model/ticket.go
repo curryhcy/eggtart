@@ -145,7 +145,7 @@ type Ticket struct {
 	Category2 string `json:"category_2" gorm:"column:category_2;type:varchar(64);comment:二级分类（字典value）"`
 
 	// 优先级（由一级分类自动判定）
-	PriorityLevel int `json:"priority_level" gorm:"column:priority_level;type:tinyint;not null;default:1;comment:优先级:1-低,2-中,3-高（预留扩展，未来可增加0-极低或4-紧急）"`
+	PriorityLevel int `json:"priority_level" gorm:"column:priority_level;type:tinyint;not null;default:1;comment:优先级:1-普通,2-紧急,3-特急（预留扩展，未来可增加0-极低或4-紧急）"`
 
 	// 工单状态
 	Status TicketStatus `json:"status" gorm:"type:tinyint;not null;default:1;index:idx_status;comment:工单状态:1-待分配,2-待处理,3-处理中,4-挂起中,5-已关闭,6-待交接"`
