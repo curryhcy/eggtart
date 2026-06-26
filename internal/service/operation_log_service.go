@@ -787,14 +787,10 @@ func (s *OperationLogService) formatFieldValue(fieldName string, value interface
 
 	// 优先级（PriorityLevel）
 	if fieldName == "PriorityLevel" {
-		switch value {
-		case float64(1), "1":
-			return "普通"
-		case float64(2), "2":
-			return "紧急"
-		case float64(3), "3":
-			return "特急"
+		if level := toPriorityLevel(value); level > 0 {
+			return getPriorityLevelName(level)
 		}
+		return ""
 	}
 
 	// 优先级（Priority）

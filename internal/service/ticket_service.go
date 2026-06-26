@@ -30,21 +30,46 @@ import (
 // ruleCondInNestedPathSlotsPerRow 嵌套路径型 in 条件：每条路径最多展开为「全路径 + 末段」两条
 const ruleCondInNestedPathSlotsPerRow = 2
 
-// priorityConfigCacheTTL 优先级动态配置缓存有效期
-const priorityConfigCacheTTL = 5 * time.Minute
+const (
+	// priorityConfigCacheTTL 优先级动态配置缓存有效期
+	priorityConfigCacheTTL = 5 * time.Minute
 
-const defaultPriorityLevel = 1
+	// 工单优先级等级
+	priorityLevelNormal   = 1 // 普通
+	priorityLevelUrgent   = 2 // 紧急
+	priorityLevelCritical = 3 // 特急
+
+	// 工单优先级等级名称
+	priorityLevelNameNormal   = "普通"
+	priorityLevelNameUrgent   = "紧急"
+	priorityLevelNameCritical = "特急"
+)
+
+const defaultPriorityLevel = priorityLevelNormal
 
 // getPriorityLevelName 获取优先级中文名称
 func getPriorityLevelName(level int) string {
 	switch level {
-	case 3:
-		return "特急"
-	case 2:
-		return "紧急"
+	case priorityLevelCritical:
+		return priorityLevelNameCritical
+	case priorityLevelUrgent:
+		return priorityLevelNameUrgent
 	default:
-		return "普通"
+		return priorityLevelNameNormal
 	}
+}
+
+// toPriorityLevel 将 interface{} 值转换为优先级等级 int（支持 float64 和 string）
+func toPriorityLevel(value interface{}) int {
+	switch v := value.(type) {
+	case float64:
+		return int(v)
+	case string:
+		if i, err := strconv.Atoi(v); err == nil {
+			return i
+		}
+	}
+	return 0
 }
 
 // countFeedbackByTicketID 统计工单在两张反馈表中的总反馈数
@@ -59,13 +84,14 @@ func (s *ticketService) countFeedbackByTicketID(ctx context.Context, ticketID ui
 	return count
 }
 
-// escalatePriority 根据反馈数量提升优先级，最高不超过 3
+// escalatePriority 根据反馈数量提升优先级，最高不超过 priorityLevelCritical
 // boost = floor((n-1)/2)，n 为总反馈数（含本次追加）
 func escalatePriority(basePriority int, feedbackCount int) int {
-	boost := (feedbackCount - 1) / 2
+	const boostDivisor = 2
+	boost := (feedbackCount - 1) / boostDivisor
 	newPriority := basePriority + boost
-	if newPriority > 3 {
-		newPriority = 3
+	if newPriority > priorityLevelCritical {
+		newPriority = priorityLevelCritical
 	}
 	return newPriority
 }
