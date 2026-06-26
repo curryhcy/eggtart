@@ -35,6 +35,15 @@ conf_db:
   conn_max_lifetime: "10m"
   conn_max_idle_time: "1m"
 
+gigi_db:
+  host: 10.206.0.9
+  port: 3306
+  dbname: gigi
+  username: eggtart
+  password: REDACTED_GIGI_DB_PASSWORD
+  max_idle_conns: 5
+  max_open_conns: 10
+
 doris:
   host: 127.0.0.1
   port: 39030
