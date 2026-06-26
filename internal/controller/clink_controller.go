@@ -181,6 +181,29 @@ func (cc *ClinkController) GetQueueStatus(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetQueueIdleCount 查询队列可用坐席数
+func (cc *ClinkController) GetQueueIdleCount(ctx *gin.Context) {
+	var req dto.ClinkQueueIdleCountQuery
+	if err := ctx.ShouldBind(&req); err != nil {
+		logger.Errorf(ctx, "%v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	req.Qno = strings.TrimSpace(req.Qno)
+	if req.Qno == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "qno不能为空"))
+		return
+	}
+
+	resp, err := cc.clinkService.GetQueueIdleCount(ctx.Request.Context(), &req)
+	if err != nil {
+		logger.Errorf(ctx, "%v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取队列可用坐席数失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetStatNewQueue 新队列统计
 func (cc *ClinkController) GetStatNewQueue(ctx *gin.Context) {
 	var req dto.ClinkStatNewQueueRequest

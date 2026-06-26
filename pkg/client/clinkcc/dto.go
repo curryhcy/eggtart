@@ -214,6 +214,10 @@ type QueueStatusRequest struct {
 	StatusScope *string  `json:"statusScope,omitempty"`
 }
 
+type QueueIdleCountRequest struct {
+	Qno string `json:"qno"`
+}
+
 type QueueStatusResponse struct {
 	QueueStatus []QueueStatusItem `json:"queueStatus"`
 	RequestID   string            `json:"requestId"`

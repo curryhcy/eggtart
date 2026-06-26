@@ -484,6 +484,17 @@ func buildQueueStatusValues(req *QueueStatusRequest) url.Values {
 	return values
 }
 
+func buildQueueIdleCountValues(req *QueueIdleCountRequest) url.Values {
+	values := url.Values{}
+	if req == nil {
+		return values
+	}
+	if strings.TrimSpace(req.Qno) != "" {
+		values.Set("qno", strings.TrimSpace(req.Qno))
+	}
+	return values
+}
+
 func buildStatNewQueueValues(req *StatNewQueueRequest) url.Values {
 	values := url.Values{}
 	if req == nil {
