@@ -59,19 +59,6 @@ func getPriorityLevelName(level int) string {
 	}
 }
 
-// toPriorityLevel 将 interface{} 值转换为优先级等级 int（支持 float64 和 string）
-func toPriorityLevel(value interface{}) int {
-	switch v := value.(type) {
-	case float64:
-		return int(v)
-	case string:
-		if i, err := strconv.Atoi(v); err == nil {
-			return i
-		}
-	}
-	return 0
-}
-
 // countFeedbackByTicketID 统计工单在两张反馈表中的总反馈数
 func (s *ticketService) countFeedbackByTicketID(ctx context.Context, ticketID uint64) int {
 	count := 0
