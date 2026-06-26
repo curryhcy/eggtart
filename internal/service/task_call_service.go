@@ -2172,9 +2172,6 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 			if data.NumberTrunk != "" {
 				updateData["trunk_number"] = data.NumberTrunk
 			}
-			if data.StateAction != "" {
-				updateData["state_action"] = data.StateAction
-			}
 			if data.TransferCno != "" {
 				updateData["transfer_cno"] = data.TransferCno
 			}
@@ -2200,9 +2197,13 @@ func (s *taskCallService) handleTaskCallCreation(ctx *gin.Context, data model.Ti
 		} else if strings.TrimSpace(data.Action) == tiActionBusyTransfer {
 			updateData := make(map[string]interface{})
 			updateData["state"] = data.State
+			if data.StateAction != "" {
+				updateData["state_action"] = data.StateAction
+			}
 			if len(updateData) == 0 {
 				return
 			}
+
 			rowsAffected, updateErr := s.repo.UpdateTaskCall(ctx.Request.Context(), data.MainUniqueId, updateData)
 			if updateErr != nil {
 				logger.Errorf(ctx, "handleTaskCallCreation 更新已存在任务通话转接信息失败: MainUniqueId=%s, 错误=%v", data.MainUniqueId, updateErr)

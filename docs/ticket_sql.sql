@@ -1010,6 +1010,16 @@ VALUES
         0,
         1
     ),
+    -- 理赔申请 (parent: claim)
+    (
+        'serviceCategoryL2',
+        '理赔申请',
+        'claim_apply',
+        'claim',
+        1103,
+        0,
+        1
+    ),
     -- 合作咨询 (parent: cooperation)
     (
         'serviceCategoryL2',

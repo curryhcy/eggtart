@@ -7,6 +7,7 @@ import (
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/utils"
 	"math"
 	"net/http"
 	"strconv"
@@ -101,6 +102,27 @@ func (cc *ClinkController) GetAgentToken(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取座席令牌失败"))
 		return
 	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+func (cc *ClinkController) TransferToIdleManager(ctx *gin.Context) {
+	logger.Infof(ctx, "TransferToIdleManager controller start")
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil || claims == nil || claims.UserID == 0 {
+		logger.Errorf(ctx, "TransferToIdleManager parse claims failed: err=%v claims_nil=%t", err, claims == nil)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeUnauthorized, "用户信息无效"))
+		return
+	}
+	logger.Infof(ctx, "TransferToIdleManager claims parsed: user_id=%d username=%s", claims.UserID, claims.Username)
+
+	resp, err := cc.clinkService.TransferToIdleManager(ctx.Request.Context(), claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "TransferToIdleManager service failed: user_id=%d err=%v", claims.UserID, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	logger.Infof(ctx, "TransferToIdleManager controller success: user_id=%d source_cno=%s target_cno=%s request_id=%s", claims.UserID, resp.SourceCno, resp.TargetCno, resp.RequestID)
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 

@@ -315,6 +315,15 @@ func (c *Client) GetAgentToken(req *GetAgentTokenRequest) (*GetAgentTokenRespons
 	return &resp, nil
 }
 
+// Transfer 实时转接当前通话到指定座席
+func (c *Client) Transfer(req *TransferRequest) (*TransferResponse, error) {
+	var resp TransferResponse
+	if err := c.doPost("/cc/transfer", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
 // 获取队列列表
 func (c *Client) ListQueues() (*ListQueuesResponse, error) {
 	var resp ListQueuesResponse

@@ -602,6 +602,7 @@ type WorkbenchCallDataPageRequest struct {
 	RelatedPhone    string         `json:"relatedPhone"`
 	TemplateID      string         `json:"templateId" form:"templateId"`
 	TemplateIDRaw   string         `json:"template_id" form:"template_id"` // 兼容旧字段
+	IsTransfer      *int           `json:"isTransfer" form:"isTransfer"`   // 1-非转接 2-转接
 }
 
 // WorkbenchCallDataItem 通话数据列表项

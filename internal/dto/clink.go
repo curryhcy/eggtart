@@ -20,6 +20,13 @@ type GetClinkAgentTokenResponse struct {
 	AgentToken string `json:"agentToken"` // 座席令牌
 }
 
+type TransferToIdleManagerResponse struct {
+	RequestID string           `json:"requestId"`
+	SourceCno string           `json:"sourceCno"`
+	TargetCno string           `json:"targetCno"`
+	Manager   *AgentStatusUser `json:"manager"`
+}
+
 type ClinkListQueuesResponse struct {
 	RequestID string          `json:"requestId"`
 	List      []clinkcc.Queue `json:"list"`

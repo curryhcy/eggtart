@@ -11,6 +11,7 @@ import (
 	"eggtart-backend/pkg/logger"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -36,6 +37,8 @@ type ClinkService interface {
 	CreateExten(ctx context.Context, req *clinkcc.CreateExtenRequest) (*clinkcc.CreateExtenResponse, error)
 	// 更新坐席
 	UpdateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error)
+	// 转接当前通话给当前部门空闲 yxgl 管理
+	TransferToIdleManager(ctx context.Context, currentUserID uint) (*dto.TransferToIdleManagerResponse, error)
 	// 查询座席状态
 	GetAgentStatus(ctx context.Context, req *dto.ClinkAgentStatusQuery) (*dto.AgentStatusResponse, error)
 	// 查询座席电话条状态
@@ -48,10 +51,12 @@ type ClinkService interface {
 
 type clinkService struct {
 	userRepoOnce         sync.Once
+	roleRepoOnce         sync.Once
 	statClientRepoOnce   sync.Once
 	taskCallRepoOnce     sync.Once
 	aiDetailRepoOnce     sync.Once
 	userRepo             dao.UserRepository
+	roleRepo             dao.RoleRepository
 	statClientRepo       dao.StatClientRepository
 	taskCallRepo         dao.TaskCallRepository
 	taskCallAIDetailRepo dao.TaskCallAIDetailRepository
@@ -74,6 +79,13 @@ func (s *clinkService) getUserRepo() dao.UserRepository {
 		s.userRepo = dao.NewUserRepository(database.GetDB())
 	})
 	return s.userRepo
+}
+
+func (s *clinkService) getRoleRepo() dao.RoleRepository {
+	s.roleRepoOnce.Do(func() {
+		s.roleRepo = dao.NewRoleRepository(database.GetDB())
+	})
+	return s.roleRepo
 }
 
 func (s *clinkService) getStatClientRepo() dao.StatClientRepository {
@@ -243,6 +255,137 @@ func (s *clinkService) CreateExten(ctx context.Context, req *clinkcc.CreateExten
 func (s *clinkService) UpdateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error) {
 	clinkccClient := clinkcc.GetClient()
 	return clinkccClient.UpdateClient(req)
+}
+
+func (s *clinkService) TransferToIdleManager(ctx context.Context, currentUserID uint) (*dto.TransferToIdleManagerResponse, error) {
+	logger.InfofCtxf(ctx, "TransferToIdleManager service start: current_user_id=%d", currentUserID)
+	if currentUserID == 0 {
+		logger.ErrorfCtxf(ctx, "TransferToIdleManager invalid current user id")
+		return nil, fmt.Errorf("当前用户ID不能为空")
+	}
+
+	logger.InfofCtxf(ctx, "TransferToIdleManager query current user start: current_user_id=%d", currentUserID)
+	currentUser, err := s.getUserRepo().FindByID(ctx, currentUserID)
+	if err != nil {
+		logger.ErrorfCtxf(ctx, "TransferToIdleManager query current user failed: current_user_id=%d err=%v", currentUserID, err)
+		return nil, fmt.Errorf("查询当前用户失败: %w", err)
+	}
+	logger.InfofCtxf(ctx, "TransferToIdleManager query current user success: current_user_id=%d department_id=%d source_cno=%s", currentUser.ID, currentUser.DepartmentID, userIDToCno(currentUser.ID))
+	if currentUser.DepartmentID == 0 {
+		logger.ErrorfCtxf(ctx, "TransferToIdleManager current user has no department: current_user_id=%d", currentUser.ID)
+		return nil, fmt.Errorf("当前用户无部门")
+	}
+
+	const managerRoleCode = "yxgl"
+	logger.InfofCtxf(ctx, "TransferToIdleManager query manager candidates start: department_id=%d role_code=%s", currentUser.DepartmentID, managerRoleCode)
+	candidates, err := s.getRoleRepo().FindUsersByRoleCodeAndDepartmentID(ctx, managerRoleCode, currentUser.DepartmentID)
+	if err != nil {
+		logger.ErrorfCtxf(ctx, "TransferToIdleManager query manager candidates failed: department_id=%d role_code=%s err=%v", currentUser.DepartmentID, managerRoleCode, err)
+		return nil, fmt.Errorf("查询当前部门一线管理用户失败: %w", err)
+	}
+	logger.InfofCtxf(ctx, "TransferToIdleManager query manager candidates success: department_id=%d role_code=%s candidate_count=%d", currentUser.DepartmentID, managerRoleCode, len(candidates))
+	if len(candidates) == 0 {
+		logger.ErrorfCtxf(ctx, "TransferToIdleManager no manager candidates: department_id=%d role_code=%s", currentUser.DepartmentID, managerRoleCode)
+		return nil, fmt.Errorf("当前部门无一线管理用户")
+	}
+
+	logger.InfofCtxf(ctx, "TransferToIdleManager sort manager candidates start: candidate_count=%d", len(candidates))
+	sort.SliceStable(candidates, func(i, j int) bool {
+		return candidates[i].ID < candidates[j].ID
+	})
+	logger.InfofCtxf(ctx, "TransferToIdleManager sort manager candidates success: first_candidate_user_id=%d last_candidate_user_id=%d", candidates[0].ID, candidates[len(candidates)-1].ID)
+
+	cnos := make([]string, 0, len(candidates))
+	for _, user := range candidates {
+		cnos = append(cnos, userIDToCno(user.ID))
+	}
+	logger.InfofCtxf(ctx, "TransferToIdleManager build candidate cnos success: candidate_count=%d cno_count=%d", len(candidates), len(cnos))
+
+	logger.InfofCtxf(ctx, "TransferToIdleManager get clink client start")
+	clinkccClient := clinkcc.GetClient()
+	if clinkccClient == nil {
+		logger.ErrorfCtxf(ctx, "TransferToIdleManager clink client not initialized")
+		return nil, fmt.Errorf("clink client not initialized")
+	}
+	logger.InfofCtxf(ctx, "TransferToIdleManager get clink client success")
+
+	logger.InfofCtxf(ctx, "TransferToIdleManager query idle status start: cno_count=%d agent_status=IDLE", len(cnos))
+	requestID, _, idleItems, err := s.fetchAgentStatusPageWindow(&dto.ClinkAgentStatusQuery{
+		Cnos:        cnos,
+		AgentStatus: []string{"IDLE"},
+	}, 0, len(cnos), 100, 10000)
+	if err != nil {
+		logger.ErrorfCtxf(ctx, "TransferToIdleManager query idle status failed: cno_count=%d err=%v", len(cnos), err)
+		return nil, fmt.Errorf("查询一线管理坐席状态失败: %w", err)
+	}
+	logger.InfofCtxf(ctx, "TransferToIdleManager query idle status success: request_id=%s idle_count=%d candidate_count=%d", requestID, len(idleItems), len(candidates))
+
+	sourceCno := userIDToCno(currentUser.ID)
+	logger.InfofCtxf(ctx, "TransferToIdleManager select idle manager start: source_cno=%s candidate_count=%d idle_count=%d", sourceCno, len(candidates), len(idleItems))
+	manager, targetCno, ok := selectFirstIdleManager(candidates, idleItems, sourceCno)
+	if !ok {
+		logger.ErrorfCtxf(ctx, "TransferToIdleManager no idle manager selected: source_cno=%s candidate_count=%d idle_count=%d", sourceCno, len(candidates), len(idleItems))
+		return nil, fmt.Errorf("当前部门无空闲一线管理")
+	}
+	logger.InfofCtxf(ctx, "TransferToIdleManager select idle manager success: source_cno=%s target_cno=%s manager_user_id=%d", sourceCno, targetCno, manager.ID)
+
+	logger.InfofCtxf(ctx, "TransferToIdleManager call clink transfer start: source_cno=%s target_cno=%s transfer_type=1", sourceCno, targetCno)
+	transferResp, err := clinkccClient.Transfer(&clinkcc.TransferRequest{
+		Cno:            sourceCno,
+		TransferType:   1,
+		TransferNumber: targetCno,
+	})
+	if err != nil {
+		logger.ErrorfCtxf(ctx, "TransferToIdleManager call clink transfer failed: source_cno=%s target_cno=%s err=%v", sourceCno, targetCno, err)
+		return nil, fmt.Errorf("Clink 转接失败: %w", err)
+	}
+	if transferResp != nil && transferResp.RequestID != "" {
+		requestID = transferResp.RequestID
+	}
+	logger.InfofCtxf(ctx, "TransferToIdleManager call clink transfer success: source_cno=%s target_cno=%s request_id=%s", sourceCno, targetCno, requestID)
+
+	resp := &dto.TransferToIdleManagerResponse{
+		RequestID: requestID,
+		SourceCno: sourceCno,
+		TargetCno: targetCno,
+		Manager:   toAgentStatusUser(manager),
+	}
+	logger.InfofCtxf(ctx, "TransferToIdleManager service success: current_user_id=%d source_cno=%s target_cno=%s manager_user_id=%d request_id=%s", currentUserID, resp.SourceCno, resp.TargetCno, manager.ID, resp.RequestID)
+	return resp, nil
+}
+
+func userIDToCno(userID uint) string {
+	return fmt.Sprintf("%04d", userID)
+}
+
+func selectFirstIdleManager(candidates []model.User, idleItems []clinkcc.AgentStatusItem, sourceCno string) (*model.User, string, bool) {
+	idleByCno := make(map[string]struct{}, len(idleItems))
+	for _, item := range idleItems {
+		cno := strings.TrimSpace(item.Cno)
+		if cno == "" {
+			continue
+		}
+		if strings.TrimSpace(item.AgentStatus) != "空闲" {
+			continue
+		}
+		idleByCno[cno] = struct{}{}
+	}
+
+	ordered := append([]model.User(nil), candidates...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		return ordered[i].ID < ordered[j].ID
+	})
+	sourceCno = strings.TrimSpace(sourceCno)
+	for i := range ordered {
+		cno := userIDToCno(ordered[i].ID)
+		if cno == sourceCno {
+			continue
+		}
+		if _, ok := idleByCno[cno]; ok {
+			return &ordered[i], cno, true
+		}
+	}
+	return nil, "", false
 }
 
 func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentStatusQuery) (*dto.AgentStatusResponse, error) {
