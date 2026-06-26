@@ -27,6 +27,8 @@ type ClinkService interface {
 	ListIVRNodes(ctx context.Context, req *dto.ClinkListIVRNodesRequest) (*dto.ClinkListIVRNodesResponse, error)
 	// 获取队列状态
 	GetQueueStatus(ctx context.Context, req *dto.ClinkQueueStatusQuery) (*clinkcc.QueueStatusResponse, error)
+	// 查询队列可用坐席数
+	GetQueueIdleCount(ctx context.Context, req *dto.ClinkQueueIdleCountQuery) (*dto.ClinkQueueIdleCountResponse, error)
 	// 新队列统计
 	StatNewQueue(ctx context.Context, req *dto.ClinkStatNewQueueRequest) (*dto.StatNewQueueResponse, error)
 	// 座席统计并落库
@@ -187,6 +189,40 @@ func (s *clinkService) GetQueueStatus(ctx context.Context, req *dto.ClinkQueueSt
 		logger.Infof(nil, "GetAgentStatus response=%s", string(respBytes))
 	}
 	return resp, nil
+}
+
+func (s *clinkService) GetQueueIdleCount(ctx context.Context, req *dto.ClinkQueueIdleCountQuery) (*dto.ClinkQueueIdleCountResponse, error) {
+	if req == nil {
+		return nil, fmt.Errorf("get clink queue idle count: request is nil")
+	}
+	qno := strings.TrimSpace(req.Qno)
+	if qno == "" {
+		return nil, fmt.Errorf("get clink queue idle count: qno is empty")
+	}
+
+	clinkccClient := clinkcc.GetClient()
+	resp, err := clinkccClient.QueueIdleCount(&clinkcc.QueueIdleCountRequest{Qno: qno})
+	if err != nil {
+		return nil, fmt.Errorf("get clink queue idle count: %w", err)
+	}
+
+	idleCount := 0
+	for _, item := range resp.QueueStatus {
+		if item.Qno != "" && item.Qno != qno {
+			continue
+		}
+		if item.QueueParams != nil && item.QueueParams.IdleCount != nil {
+			idleCount = *item.QueueParams.IdleCount
+		}
+		break
+	}
+
+	return &dto.ClinkQueueIdleCountResponse{
+		RequestID:    resp.RequestID,
+		Qno:          qno,
+		IdleCount:    idleCount,
+		HasAvailable: idleCount > 0,
+	}, nil
 }
 
 func (s *clinkService) StatNewQueue(ctx context.Context, req *dto.ClinkStatNewQueueRequest) (*dto.StatNewQueueResponse, error) {
