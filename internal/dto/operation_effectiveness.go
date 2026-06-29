@@ -78,11 +78,12 @@ type OperationEffectivenessCallConnectRateRequest struct {
 
 // OperationEffectivenessComplaintInfoPageRequest 投诉明细分页查询参数。
 type OperationEffectivenessComplaintInfoPageRequest struct {
-	Email     string `json:"email"`
-	StartDate string `json:"startDate"` // yyyy-MM-dd，默认当天
-	EndDate   string `json:"endDate"`   // yyyy-MM-dd，默认当天
-	Page      int    `json:"page"`
-	PageSize  int    `json:"pageSize"`
+	Email         string  `json:"email"`
+	DepartmentIDs []int64 `json:"departmentIds"`
+	StartDate     string  `json:"startDate"` // yyyy-MM-dd，默认当天
+	EndDate       string  `json:"endDate"`   // yyyy-MM-dd，默认当天
+	Page          int     `json:"page"`
+	PageSize      int     `json:"pageSize"`
 }
 
 // OperationEffectivenessDepartmentReportRequest 部门报表查询参数。

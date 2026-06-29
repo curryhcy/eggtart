@@ -386,6 +386,101 @@ func (s *operationEffectivenessService) resolveReportDepartmentScope(ctx *gin.Co
 	return currentUser, departmentIDs, nil
 }
 
+type complaintInfoPageScope struct {
+	mode          string
+	targetEmail   string
+	userEmails    []string
+	departmentIDs []int64
+}
+
+const (
+	complaintInfoScopeModeSelf  = "self"
+	complaintInfoScopeModeAdmin = "admin"
+	complaintInfoScopeModeYxgl  = "yxgl"
+
+	operationEffectivenessRoleCodeAdmin = "admin"
+	operationEffectivenessRoleCodeYxgl  = "yxgl"
+)
+
+func hasRoleCode(roles []model.Role, code string) bool {
+	for _, role := range roles {
+		if strings.EqualFold(strings.TrimSpace(role.Code), code) {
+			return true
+		}
+	}
+	return false
+}
+
+func collectUserEmails(users []model.User) []string {
+	if len(users) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(users))
+	out := make([]string, 0, len(users))
+	for _, user := range users {
+		email := strings.TrimSpace(user.Email)
+		if email == "" {
+			continue
+		}
+		if _, ok := seen[email]; ok {
+			continue
+		}
+		seen[email] = struct{}{}
+		out = append(out, email)
+	}
+	return out
+}
+
+func (s *operationEffectivenessService) resolveComplaintInfoPageScope(ctx *gin.Context, requestCtx context.Context, claims *utils.Claims, req dto.OperationEffectivenessComplaintInfoPageRequest) (*complaintInfoPageScope, error) {
+	roles, err := GetUserRoleService().GetUserRoles(requestCtx, claims.UserID)
+	logger.InfoJSON(ctx, "resolveComplaintInfoPageScope 用户角色列表", roles)
+	if err != nil {
+		logger.Errorf(ctx, "resolveComplaintInfoPageScope 查询用户角色失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	if hasRoleCode(roles, operationEffectivenessRoleCodeAdmin) {
+		return &complaintInfoPageScope{
+			mode:          complaintInfoScopeModeAdmin,
+			departmentIDs: normalizeDepartmentIDs(req.DepartmentIDs),
+		}, nil
+	}
+
+	if hasRoleCode(roles, operationEffectivenessRoleCodeYxgl) {
+		currentUser, userErr := GetUserService().GetByID(requestCtx, claims.UserID)
+		logger.InfoJSON(ctx, "resolveComplaintInfoPageScope 当前用户信息", currentUser)
+		if userErr != nil {
+			logger.Errorf(ctx, "resolveComplaintInfoPageScope 获取当前用户失败: user_id=%d err=%v", claims.UserID, userErr)
+			return nil, userErr
+		}
+		if currentUser == nil || currentUser.DepartmentID == 0 {
+			return &complaintInfoPageScope{mode: complaintInfoScopeModeYxgl, userEmails: nil}, nil
+		}
+
+		users, findErr := dao.NewUserRepository(database.GetReadDB()).FindByDepartmentIDs(requestCtx, []uint{currentUser.DepartmentID})
+		if findErr != nil {
+			logger.Errorf(ctx, "resolveComplaintInfoPageScope 查询部门用户失败: user_id=%d department_id=%d err=%v", claims.UserID, currentUser.DepartmentID, findErr)
+			return nil, findErr
+		}
+
+		return &complaintInfoPageScope{
+			mode:       complaintInfoScopeModeYxgl,
+			userEmails: collectUserEmails(users),
+		}, nil
+	}
+
+	email, err := s.resolveTargetEmail(requestCtx, claims, req.Email)
+	if err != nil {
+		logger.Errorf(ctx, "resolveComplaintInfoPageScope 解析目标邮箱失败: user_id=%d override_email=%s err=%v", claims.UserID, req.Email, err)
+		return nil, err
+	}
+
+	return &complaintInfoPageScope{
+		mode:        complaintInfoScopeModeSelf,
+		targetEmail: email,
+	}, nil
+}
+
 func normalizePage(page, pageSize int) (int, int) {
 	if page <= 0 {
 		page = 1
@@ -1319,9 +1414,9 @@ func (s *operationEffectivenessService) GetComplaintInfoPage(ctx *gin.Context, c
 		requestCtx = ctx.Request.Context()
 	}
 
-	email, err := s.resolveTargetEmail(requestCtx, claims, req.Email)
+	scope, err := s.resolveComplaintInfoPageScope(ctx, requestCtx, claims, req)
+	logger.InfoJSON(ctx, "scope", scope)
 	if err != nil {
-		logger.Errorf(ctx, "GetComplaintInfoPage 解析目标邮箱失败: user_id=%d override_email=%s err=%v", claims.UserID, req.Email, err)
 		return nil, err
 	}
 
@@ -1332,13 +1427,30 @@ func (s *operationEffectivenessService) GetComplaintInfoPage(ctx *gin.Context, c
 		return nil, err
 	}
 
-	complaintInfos, err := s.getDorisRepo().FindComplaintInfoByOperateDateAndUserEmail(requestCtx, startDate, endDateExclusive, email)
-	if err != nil {
-		logger.Errorf(ctx, "GetComplaintInfoPage 查询Doris失败: email=%s startDate=%s endDateExclusive=%s err=%v", email, startDate, endDateExclusive, err)
-		return nil, err
+	var complaintInfos []string
+	if scope.mode == complaintInfoScopeModeSelf {
+		complaintInfos, err = s.getDorisRepo().FindComplaintInfoByOperateDateAndUserEmail(requestCtx, startDate, endDateExclusive, scope.targetEmail)
+		if err != nil {
+			logger.Errorf(ctx, "GetComplaintInfoPage 查询Doris失败: mode=%s email=%s startDate=%s endDateExclusive=%s err=%v", scope.mode, scope.targetEmail, startDate, endDateExclusive, err)
+			return nil, err
+		}
+	} else {
+		if scope.mode == complaintInfoScopeModeYxgl && len(scope.userEmails) == 0 {
+			complaintInfos = []string{}
+		} else {
+			complaintInfos, err = s.getDorisRepo().FindComplaintInfoByOperateDateWithScope(requestCtx, startDate, endDateExclusive, scope.userEmails, scope.departmentIDs)
+			if err != nil {
+				logger.Errorf(ctx, "GetComplaintInfoPage 查询Doris失败: mode=%s user_email_count=%d department_count=%d startDate=%s endDateExclusive=%s err=%v", scope.mode, len(scope.userEmails), len(scope.departmentIDs), startDate, endDateExclusive, err)
+				return nil, err
+			}
+		}
 	}
 
-	list := buildComplaintInfoItems(ctx, email, complaintInfos)
+	scopeLabel := scope.targetEmail
+	if scope.mode != complaintInfoScopeModeSelf {
+		scopeLabel = scope.mode
+	}
+	list := buildComplaintInfoItems(ctx, scopeLabel, complaintInfos)
 	total := len(list)
 	page, pageSize := normalizePage(req.Page, req.PageSize)
 
