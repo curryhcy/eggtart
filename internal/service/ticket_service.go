@@ -909,6 +909,8 @@ func (s *ticketService) CheckExist(ctx context.Context, req dto.CheckTicketExist
 }
 
 // List 工单列表
+//
+//nolint:maintidx
 func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID uint, username string) (*dto.TicketListResp, error) {
 	s.initRepos()
 	query := s.buildTicketListQuery(req)
@@ -920,6 +922,30 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 	tickets, total, err := s.ticketRepo.List(ctx, query)
 	if err != nil {
 		return nil, err
+	}
+
+	// 当 policyholderPhone 不为空时，同时查询关联表中匹配的工单并追加到结果中
+	if req.PolicyholderPhone != "" {
+		links, linkErr := s.policyholderLinkRepo.FindByPolicyholderPhone(ctx, req.PolicyholderPhone)
+		if linkErr == nil && len(links) > 0 {
+			existingIDSet := make(map[uint64]struct{}, len(tickets))
+			for _, t := range tickets {
+				existingIDSet[uint64(t.ID)] = struct{}{}
+			}
+			linkTicketIDs := make([]uint64, 0, len(links))
+			for _, link := range links {
+				if _, exists := existingIDSet[link.TicketID]; !exists {
+					linkTicketIDs = append(linkTicketIDs, link.TicketID)
+				}
+			}
+			if len(linkTicketIDs) > 0 {
+				linkedTickets, linkErr := s.ticketRepo.FindByIDs(ctx, linkTicketIDs)
+				if linkErr == nil {
+					tickets = append(tickets, linkedTickets...)
+					total += int64(len(linkedTickets))
+				}
+			}
+		}
 	}
 
 	linkMap, err := s.getPolicyholderLinkMapByTickets(ctx, tickets)

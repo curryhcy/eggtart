@@ -16,6 +16,7 @@ type TicketRepository interface {
 	FindByTicketNo(ctx context.Context, ticketNo string) (*model.Ticket, error)
 	FindByComplaintPhone(ctx context.Context, phone string) (*model.Ticket, error)
 	FindByPolicyholderPhone(ctx context.Context, phone string) (*model.Ticket, error)
+	FindByIDs(ctx context.Context, ids []uint64) ([]*model.Ticket, error)
 	// FindLatestOpenByPhones 用一组手机号交叉匹配 complaint_phone / policyholder_phone，
 	// 返回最新一条「未删除且未关闭」的工单；未命中返回 gorm.ErrRecordNotFound（与 FindBy* 一致）。
 	// phones 由调用方保证非空。
@@ -161,6 +162,22 @@ func (r *ticketRepository) FindLatestOpenByPhones(ctx context.Context, phones []
 		return nil, err
 	}
 	return &ticket, nil
+}
+
+// FindByIDs 根据ID列表批量查询工单
+func (r *ticketRepository) FindByIDs(ctx context.Context, ids []uint64) ([]*model.Ticket, error) {
+	if len(ids) == 0 {
+		return []*model.Ticket{}, nil
+	}
+
+	var tickets []*model.Ticket
+	err := r.db.WithContext(ctx).
+		Where("id IN ? AND is_deleted = 0", ids).
+		Find(&tickets).Error
+	if err != nil {
+		return nil, err
+	}
+	return tickets, nil
 }
 
 //nolint:maintidx // 列表筛选条件较多，属历史复杂度；拆分需单独评估回归风险

@@ -23,6 +23,7 @@ type TicketPolicyholderLinkRepository interface {
 	DeleteByTicketID(ctx context.Context, ticketID uint64, operatorID uint64) error
 	FindByTicketID(ctx context.Context, ticketID uint64) (*model.TicketPolicyholderLink, error)
 	FindByTicketIDs(ctx context.Context, ticketIDs []uint64) ([]*model.TicketPolicyholderLink, error)
+	FindByPolicyholderPhone(ctx context.Context, phone string) ([]*model.TicketPolicyholderLink, error)
 }
 
 type ticketPolicyholderLinkRepository struct {
@@ -118,6 +119,22 @@ func (r *ticketPolicyholderLinkRepository) FindByTicketIDs(ctx context.Context, 
 		Where("ticket_id IN ? AND is_deleted = 0", ticketIDs).
 		Find(&links).Error
 
+	if err != nil {
+		return nil, err
+	}
+	return links, nil
+}
+
+// FindByPolicyholderPhone 根据投保人手机号查询有效关联记录
+func (r *ticketPolicyholderLinkRepository) FindByPolicyholderPhone(ctx context.Context, phone string) ([]*model.TicketPolicyholderLink, error) {
+	if phone == "" {
+		return []*model.TicketPolicyholderLink{}, nil
+	}
+
+	var links []*model.TicketPolicyholderLink
+	err := r.db.WithContext(ctx).
+		Where("policyholder_phone = ? AND is_deleted = 0", phone).
+		Find(&links).Error
 	if err != nil {
 		return nil, err
 	}
