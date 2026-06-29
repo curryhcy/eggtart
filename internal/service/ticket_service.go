@@ -59,30 +59,6 @@ func getPriorityLevelName(level int) string {
 	}
 }
 
-// countFeedbackByTicketID 统计工单在两张反馈表中的总反馈数
-func (s *ticketService) countFeedbackByTicketID(ctx context.Context, ticketID uint64) int {
-	count := 0
-	if firstLines, err := s.feedbackFirstLineRepo.ListByTicketID(ctx, ticketID); err == nil {
-		count += len(firstLines)
-	}
-	if texts, err := s.feedbackTextRepo.ListByTicketID(ctx, ticketID); err == nil {
-		count += len(texts)
-	}
-	return count
-}
-
-// escalatePriority 根据反馈数量提升优先级，最高不超过 priorityLevelCritical
-// boost = floor((n-1)/2)，n 为总反馈数（含本次追加）
-func escalatePriority(basePriority int, feedbackCount int) int {
-	const boostDivisor = 2
-	boost := (feedbackCount - 1) / boostDivisor
-	newPriority := basePriority + boost
-	if newPriority > priorityLevelCritical {
-		newPriority = priorityLevelCritical
-	}
-	return newPriority
-}
-
 // getPriorityLevel 根据一级分类获取工单优先级（动态配置，Redis 缓存，DB 直查）
 func (s *ticketService) getPriorityLevel(ctx context.Context, category1 string) int {
 	config := s.getPriorityConfig(ctx)
@@ -433,12 +409,10 @@ func (s *ticketService) appendToExistingTicket(ctx context.Context, existing *mo
 		return nil, err
 	}
 
-	// 根据反馈总数提升工单优先级：n = 总反馈数（含本次），boost = floor((n-1)/2)，上限 3
-	feedbackCount := s.countFeedbackByTicketID(ctx, uint64(existing.ID))
-	newPriority := escalatePriority(s.getPriorityLevel(ctx, existing.Category1), feedbackCount)
-	if newPriority != existing.PriorityLevel {
+	// 每追加一次反馈，提升一级优先级，最高不超过特急(3)
+	if existing.PriorityLevel < priorityLevelCritical {
 		beforeData := *existing
-		existing.PriorityLevel = newPriority
+		existing.PriorityLevel++
 		ctx = gormplugin.WithBeforeData(ctx, &beforeData)
 		if err := s.ticketRepo.Update(ctx, existing); err != nil {
 			logger.Errorf(nil, "更新工单优先级失败: %v", err)
@@ -2395,6 +2369,16 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 		}
 	}
 
+	// 每追加一次反馈，提升一级优先级，最高不超过特急(3)
+	if ticket.PriorityLevel < priorityLevelCritical {
+		beforeData := *ticket
+		ticket.PriorityLevel++
+		ctx = gormplugin.WithBeforeData(ctx, &beforeData)
+		if err := s.ticketRepo.Update(ctx, ticket); err != nil {
+			logger.Errorf(nil, "更新工单优先级失败: %v", err)
+		}
+	}
+
 	// 操作日志通过GORM钩子自动记录
 
 	return nil
@@ -2423,6 +2407,16 @@ func (s *ticketService) Urge(ctx context.Context, req dto.UrgeTicketReq, operato
 	}
 	if err := s.feedbackTextRepo.Create(ctx, feedback); err != nil {
 		return err
+	}
+
+	// 每追加一次反馈，提升一级优先级，最高不超过特急(3)
+	if ticket.PriorityLevel < priorityLevelCritical {
+		beforeData := *ticket
+		ticket.PriorityLevel++
+		ctx = gormplugin.WithBeforeData(ctx, &beforeData)
+		if err := s.ticketRepo.Update(ctx, ticket); err != nil {
+			logger.Errorf(nil, "更新工单优先级失败: %v", err)
+		}
 	}
 
 	// 操作日志通过GORM钩子自动记录
