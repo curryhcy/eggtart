@@ -46,6 +46,7 @@ const (
 	defaultMarkUserRiskTagPath              = "/api/api/eggtart/mark_user_risk_tag"
 	defaultCreateUserRiskTagPath            = "/api/api/zhichi/create_user_risk_tag"
 	defaultLatestUserRiskTagPath            = "/api/api/zhichi/latest_user_risk_tag"
+	defaultLatestSMSSignaturePath           = "/api/api/eggtart/latest_sms_signature"
 	defaultEggtartTicketReplyPath           = "/api/api/eggtart/ticket/reply"
 	defaultUnsignByPhonePath                = "/api/api/eggtart/unsign_by_phone"
 	defaultMarkFaceVerifyPassPath           = "/api/mark_face_verify_pass"
@@ -814,6 +815,24 @@ func (c *Client) LatestUserRiskTag(ctx context.Context, phone string) (*LatestUs
 	}
 	if resp.Code != 0 {
 		return nil, fmt.Errorf("latest user risk tag failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+
+	return &resp, nil
+}
+
+// LatestSMSSignature 查询手机号最新短信签名。
+func (c *Client) LatestSMSSignature(ctx context.Context, phone string) (*LatestSMSSignatureResponse, error) {
+	phone = strings.TrimSpace(phone)
+	if phone == "" {
+		return nil, errors.New("phone is required")
+	}
+
+	var resp LatestSMSSignatureResponse
+	if err := c.doPostJSON(ctx, defaultLatestSMSSignaturePath, "", LatestSMSSignatureRequest{Phone: phone}, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("latest sms signature failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 
 	return &resp, nil

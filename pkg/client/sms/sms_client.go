@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"eggtart-backend/pkg/client/httptrace"
+	"eggtart-backend/pkg/client/milkteaapi"
 )
 
 const (
@@ -21,11 +22,12 @@ const (
 
 	defaultSendPlatform    = "zhutong"
 	defaultSMSSignature    = "华民保"
-	defaultNewSMSSignature = "风祥保"
 	resetTemplateID        = 264
 	outboundFailTemplateID = 295
 	defaultBusinessScene   = 57
+	handUpBusinessScene    = 50
 	apiPassword            = "CWFy!8gwH@j$PYSr!w96d&OKsFwUcPGWly1lqhuF32d2bpJkhO$Bp2O51OYZHy&k"
+	StrategyId             = 132
 )
 
 // Param 模板变量
@@ -42,6 +44,7 @@ type SendTemplateReq struct {
 	PhoneNumber   string  `json:"phone_number"`
 	BusinessScene int     `json:"business_scene"`
 	Params        []Param `json:"params"`
+	StrategyId    int     `json:"strategy_id"`
 	Password      string  `json:"password"`
 }
 
@@ -76,20 +79,43 @@ func SendPasswordResetSMS(ctx context.Context, phoneNumber, vfcode string) (stri
 
 // SendOutboundFailFollowupSMS 发送外呼失败回访短信，模板变量为 policyholder_name 和 sex。
 func SendOutboundFailFollowupSMS(ctx context.Context, phoneNumber, policyholderName, sex string) (string, error) {
+	phone := strings.TrimSpace(phoneNumber)
+	if phone == "" {
+		return "", fmt.Errorf("SendOutboundFailFollowupSMS phone_number is required")
+	}
+
+	milkteaClient := milkteaapi.NewClient("", nil)
+	signResp, err := milkteaClient.LatestSMSSignature(ctx, phone)
+	if err != nil {
+		return "", fmt.Errorf("SendOutboundFailFollowupSMS get latest sms signature failed: %w", err)
+	}
+	smsSignature := ""
+	if signResp != nil {
+		smsSignature = strings.TrimSpace(signResp.Body.SMSSignature)
+	}
+	if smsSignature == "" {
+		return "", fmt.Errorf("SendOutboundFailFollowupSMS latest sms signature is empty")
+	}
+
 	name := strings.TrimSpace(policyholderName)
 	if name == "" {
-		name = "客户"
+		return "", fmt.Errorf("SendOutboundFailFollowupSMS policyholder_name is required")
+	}
+	sexValue := strings.TrimSpace(sex)
+	if sexValue == "" {
+		return "", fmt.Errorf("SendOutboundFailFollowupSMS sex is required")
 	}
 
 	req := SendTemplateReq{
 		SendPlatform:  defaultSendPlatform,
-		SMSSignature:  defaultNewSMSSignature,
+		SMSSignature:  smsSignature,
 		TemplateID:    outboundFailTemplateID,
-		PhoneNumber:   strings.TrimSpace(phoneNumber),
-		BusinessScene: defaultBusinessScene,
+		PhoneNumber:   phone,
+		BusinessScene: handUpBusinessScene,
+		StrategyId:    StrategyId,
 		Params: []Param{
 			{Key: "policyholder_name", Value: name},
-			{Key: "sex", Value: strings.TrimSpace(sex)},
+			{Key: "sex", Value: sexValue},
 		},
 		Password: apiPassword,
 	}

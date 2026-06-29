@@ -373,10 +373,16 @@ func containsQno(qnos []string, target string) bool {
 func (s *taskCallService) sendOutboundFailSMSPlaceholder(mainID, customerPhone, cno, customerName, customerGender string) {
 	name := strings.TrimSpace(customerName)
 	if name == "" {
-		name = "客户"
+		logger.Infof(nil, "异步外呼失败短信处理跳过: main_id=%s customer_phone=%s cdr_cno=%s customer_name为空", mainID, customerPhone, cno)
+		return
 	}
 
 	sex := normalizeSMSGender(customerGender)
+	if sex == "" {
+		logger.Infof(nil, "异步外呼失败短信处理跳过: main_id=%s customer_phone=%s cdr_cno=%s customer_gender无效 original_gender=%s", mainID, customerPhone, cno, strings.TrimSpace(customerGender))
+		return
+	}
+
 	msgID, err := sms.SendOutboundFailFollowupSMS(context.Background(), strings.TrimSpace(customerPhone), name, sex)
 	if err != nil {
 		logger.Errorf(nil, "异步外呼失败短信发送失败: main_id=%s customer_phone=%s cdr_cno=%s customer_name=%s customer_gender=%s err=%v", mainID, customerPhone, cno, name, sex, err)

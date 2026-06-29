@@ -243,9 +243,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 			ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理外呼挂机数据失败"))
 			return
 		}
-
-		//TODO 临时注释 等短信模板报备成功启用
-		//service.GetTaskCallService().TryAsyncHandleOutboundFailSMS(hangUpData)
+		service.GetTaskCallService().TryAsyncHandleOutboundFailSMS(hangUpData)
 		duration := time.Since(start)
 		logger.Infof(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
 	case callBackTypeHangUpGeneral:

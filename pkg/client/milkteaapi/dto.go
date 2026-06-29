@@ -259,6 +259,23 @@ type LatestUserRiskTagRequest struct {
 	Phone string `json:"phone"`
 }
 
+// LatestSMSSignatureRequest 最新短信签名查询请求。
+type LatestSMSSignatureRequest struct {
+	Phone string `json:"phone"`
+}
+
+// LatestSMSSignatureResponse 最新短信签名查询响应。
+type LatestSMSSignatureResponse struct {
+	Code    int                    `json:"code"`
+	Message string                 `json:"message"`
+	Body    LatestSMSSignatureBody `json:"body"`
+}
+
+// LatestSMSSignatureBody 最新短信签名查询响应体。
+type LatestSMSSignatureBody struct {
+	SMSSignature string `json:"sms_signature"`
+}
+
 // LatestUserRiskTagResponse 最新用户风险标签查询响应。
 type LatestUserRiskTagResponse struct {
 	Code    int                    `json:"code"`

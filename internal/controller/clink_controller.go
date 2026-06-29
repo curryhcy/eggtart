@@ -5,6 +5,7 @@ import (
 	"eggtart-backend/internal/dto"
 	taskreq "eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
@@ -497,4 +498,24 @@ func (cc *ClinkController) TriggerOutboundFailSMSTest(ctx *gin.Context) {
 
 	service.GetTaskCallService().TryAsyncHandleOutboundFailSMS(body)
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(map[string]string{"message": "triggered"}))
+}
+
+// GetLatestSMSSignatureTest 调用三方接口查询手机号最新短信签名。
+func (cc *ClinkController) GetLatestSMSSignatureTest(ctx *gin.Context) {
+	var req milkteaapi.LatestSMSSignatureRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "GetLatestSMSSignatureTest bind body failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	resp, err := client.LatestSMSSignature(ctx.Request.Context(), req.Phone)
+	if err != nil {
+		logger.Errorf(ctx, "GetLatestSMSSignatureTest request failed: phone=%s err=%v", req.Phone, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询最新短信签名失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp.Body))
 }

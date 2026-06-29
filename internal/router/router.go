@@ -281,6 +281,7 @@ func testRouters(group *gin.RouterGroup, ctrl *controller.ClinkController) {
 	{
 		t.GET("/detailCdrIntelligentAgent", ctrl.GetDetailCdrIntelligentAgent)
 		t.POST("/triggerOutboundFailSMS", ctrl.TriggerOutboundFailSMSTest)
+		t.POST("/latestSmsSignature", ctrl.GetLatestSMSSignatureTest)
 	}
 }
 
