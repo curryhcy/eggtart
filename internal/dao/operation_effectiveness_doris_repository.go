@@ -17,6 +17,7 @@ import (
 type OperationEffectivenessDorisRepository interface {
 	FindByAgentEmailAndStartRange(ctx context.Context, agentEmail string, start, end time.Time) ([]model.PayCustomServiceOperationEffectivenessInfoDWS, error)
 	FindComplaintUserByEmailAndOperateRange(ctx context.Context, userEmail string, start, end time.Time) ([]model.AdsCustomerOperationIncallComplaintUser, error)
+	FindComplaintUserCallConnectStatByOperateDateAndEmail(ctx context.Context, startDate, endDateExclusive, userEmail string) (*OperationEffectivenessComplaintCallConnectStatRow, error)
 	FindComplaintDepartmentReportByOperateDate(ctx context.Context, startDate, endDateExclusive string, departmentIDs []int64, seatLevels []string) ([]OperationEffectivenessComplaintDepartmentReportRow, int64, error)
 	FindComplaintSeatReportByOperateDate(ctx context.Context, startDate, endDateExclusive string, departmentIDs []int64, seatLevels []string) ([]OperationEffectivenessComplaintSeatReportRow, int64, error)
 	FindComplaintSeatReportSummaryByOperateDate(ctx context.Context, startDate, endDateExclusive string, departmentIDs []int64, seatLevels []string) (*OperationEffectivenessComplaintSeatReportSummaryRow, error)
@@ -109,6 +110,11 @@ type OperationEffectivenessComplaintSeatReportSummaryRow struct {
 	RefundPartRemainRate    float64 `gorm:"column:refund_part_remain_rate"`
 	ComplaintPolicyPhoneNum int64   `gorm:"column:complaint_policy_phone_num"`
 	ComplaintRate           float64 `gorm:"column:complaint_rate"`
+}
+
+type OperationEffectivenessComplaintCallConnectStatRow struct {
+	CallNum    int64 `gorm:"column:call_num"`
+	AllCallNum int64 `gorm:"column:all_call_num"`
 }
 
 type operationEffectivenessDorisRepository struct {
@@ -684,6 +690,31 @@ func (r *operationEffectivenessDorisRepository) FindComplaintInfoByOperateDateAn
 		out = append(out, row.ComplaintInfo)
 	}
 	return out, nil
+}
+
+func (r *operationEffectivenessDorisRepository) FindComplaintUserCallConnectStatByOperateDateAndEmail(ctx context.Context, startDate, endDateExclusive, userEmail string) (*OperationEffectivenessComplaintCallConnectStatRow, error) {
+	if r.db == nil {
+		return nil, errors.New("doris db is not initialized")
+	}
+	if userEmail == "" {
+		return nil, errors.New("user email is required")
+	}
+
+	var row OperationEffectivenessComplaintCallConnectStatRow
+	err := r.db.WithContext(ctx).
+		Table((model.AdsCustomerOperationIncallComplaintUser{}).TableName()).
+		Select(`
+			SUM(COALESCE(call_num, 0)) AS call_num,
+			SUM(COALESCE(all_call_num, 0)) AS all_call_num
+		`).
+		Where("date_time = CURDATE()").
+		Where("operate_dt >= CONCAT(?, ' 00:00:00') AND operate_dt < CONCAT(?, ' 00:00:00')", startDate, endDateExclusive).
+		Where("user_email = ?", userEmail).
+		Scan(&row).Error
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
 }
 
 func (r *operationEffectivenessDorisRepository) FindTopRankByStartRange(ctx context.Context, start, end time.Time, rankType string, limit int) ([]model.PayCustomServiceOperationEffectivenessInfoDWS, error) {

@@ -71,6 +71,11 @@ type OperationEffectivenessComplaintInfoRequest struct {
 	Email string `json:"email"`
 }
 
+// OperationEffectivenessCallConnectRateRequest 接通数据查询参数。
+type OperationEffectivenessCallConnectRateRequest struct {
+	Email string `json:"email"`
+}
+
 // OperationEffectivenessComplaintInfoPageRequest 投诉明细分页查询参数。
 type OperationEffectivenessComplaintInfoPageRequest struct {
 	Email     string `json:"email"`
@@ -279,4 +284,11 @@ type OperationEffectivenessComplaintInfoPageResponse struct {
 	Total    int                                       `json:"total"`
 	Page     int                                       `json:"page"`
 	PageSize int                                       `json:"pageSize"`
+}
+
+// OperationEffectivenessCallConnectRateResponse 接通数据响应。
+type OperationEffectivenessCallConnectRateResponse struct {
+	CallNum         int64   `json:"callNum"`
+	AllCallNum      int64   `json:"allCallNum"`
+	CallConnectRate float64 `json:"callConnectRate"`
 }

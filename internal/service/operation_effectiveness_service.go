@@ -38,6 +38,7 @@ type OperationEffectivenessService interface {
 	GetRankingV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessRankingRequest) (*dto.OperationEffectivenessRankingResponse, error)
 	GetUserCaliberMetrics(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
 	GetUserCaliberMetricsV2(*gin.Context, *utils.Claims, dto.OperationEffectivenessUserCaliberRequest) (*dto.OperationEffectivenessUserCaliberResponse, error)
+	GetCallConnectRate(*gin.Context, *utils.Claims, dto.OperationEffectivenessCallConnectRateRequest) (*dto.OperationEffectivenessCallConnectRateResponse, error)
 	GetComplaintInfoList(*gin.Context, *utils.Claims, dto.OperationEffectivenessComplaintInfoRequest) (*dto.OperationEffectivenessComplaintInfoResponse, error)
 	GetComplaintInfoPage(*gin.Context, *utils.Claims, dto.OperationEffectivenessComplaintInfoPageRequest) (*dto.OperationEffectivenessComplaintInfoPageResponse, error)
 }
@@ -1236,6 +1237,42 @@ func buildComplaintInfoItems(ctx *gin.Context, email string, complaintInfos []st
 		}
 	}
 	return list
+}
+
+func (s *operationEffectivenessService) GetCallConnectRate(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessCallConnectRateRequest) (*dto.OperationEffectivenessCallConnectRateResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	email, err := s.resolveTargetEmail(requestCtx, claims, req.Email)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallConnectRate 解析目标邮箱失败: user_id=%d override_email=%s err=%v", claims.UserID, req.Email, err)
+		return nil, err
+	}
+
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Now().In(loc)
+	startDate, endDateExclusive := complaintRankingDateWindow(now, "today")
+
+	row, err := s.getDorisRepo().FindComplaintUserCallConnectStatByOperateDateAndEmail(requestCtx, startDate, endDateExclusive, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallConnectRate 查询Doris失败: email=%s startDate=%s endDateExclusive=%s err=%v", email, startDate, endDateExclusive, err)
+		return nil, err
+	}
+
+	resp := &dto.OperationEffectivenessCallConnectRateResponse{}
+	if row != nil {
+		resp.CallNum = row.CallNum
+		resp.AllCallNum = row.AllCallNum
+		resp.CallConnectRate = roundTo2(safeDivide(float64(row.CallNum), float64(row.AllCallNum)))
+	}
+
+	return resp, nil
 }
 
 func (s *operationEffectivenessService) GetComplaintInfoList(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessComplaintInfoRequest) (*dto.OperationEffectivenessComplaintInfoResponse, error) {

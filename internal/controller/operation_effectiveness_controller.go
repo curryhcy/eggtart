@@ -211,6 +211,37 @@ func (c *OperationEffectivenessController) GetTodayV2(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetCallConnectRate POST /api/v1/operationEffectiveness/callConnectRate
+// 查询当天接通数据（接通数、总数、接通率），默认按登录态邮箱。
+func (c *OperationEffectivenessController) GetCallConnectRate(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.OperationEffectivenessCallConnectRateRequest
+	if err := bindOptionalJSON(ctx, &req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	req.Email = resolveEmailOverrideFromRequest(ctx, req.Email)
+
+	resp, err := c.service.GetCallConnectRate(ctx, claims, req)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallConnectRate service failed: %v", err)
+		if isOperationEffectivenessBadRequest(err) {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+			return
+		}
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询接通数据失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetComplaintInfoList POST /api/v1/operationEffectiveness/v2/complaintInfo/list
 // 查询当前登录用户今日投诉明细列表。
 func (c *OperationEffectivenessController) GetComplaintInfoList(ctx *gin.Context) {
