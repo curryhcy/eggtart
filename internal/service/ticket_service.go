@@ -955,6 +955,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 
 	catIdx, _ := s.loadTicketCategoryLabelIndexByQuery(ctx, query)
 	complaintSourceLabelMap := s.loadExportComplaintSourceLabels(ctx, tickets)
+	lastRecordMap := s.loadListLastTicketRecords(ctx, tickets)
 
 	// 批量查询创建人姓名
 	creatorIDSet := make(map[uint]struct{})
@@ -986,6 +987,18 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		if linked {
 			linkedPolicyholderPhone = link.PolicyholderPhone
 			linkedPolicyholderName = link.PolicyholderName
+		}
+		var lastRecord *dto.TicketListLastRecord
+		if rec := lastRecordMap[uint64(ticket.ID)]; rec != nil {
+			lastRecord = &dto.TicketListLastRecord{
+				RecordID:   uint64(rec.ID),
+				RecordNo:   rec.RecordNo,
+				RecordType: int(rec.RecordType),
+				RecordTime: dto.FormatTime(rec.RecordTime),
+				Duration:   rec.Duration,
+				IsAnswered: rec.IsAnswered,
+				Remark:     rec.Remark,
+			}
 		}
 		list = append(list, dto.TicketListItem{
 			TicketID:                uint64(ticket.ID),
@@ -1019,6 +1032,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 			CreatedAt:               dto.FormatTime(&ticket.CreatedAt),
 			UpdatedAt:               dto.FormatTime(&ticket.UpdatedAt),
 			CloseTime:               dto.FormatTime(ticket.CloseTime),
+			LastRecord:              lastRecord,
 		})
 	}
 
@@ -1152,6 +1166,22 @@ func (s *ticketService) loadExportComplaintSourceLabels(ctx context.Context, tic
 		}
 	}
 	return m
+}
+
+func (s *ticketService) loadListLastTicketRecords(ctx context.Context, tickets []*model.Ticket) map[uint64]*model.TicketRecord {
+	if len(tickets) == 0 {
+		return map[uint64]*model.TicketRecord{}
+	}
+	ticketIDs := make([]uint64, len(tickets))
+	for i, t := range tickets {
+		ticketIDs[i] = uint64(t.ID)
+	}
+	lastRecords, err := s.ticketRecordRepo.LastByTicketIDs(ctx, ticketIDs)
+	if err != nil {
+		logger.Errorf(nil, "列表查询工单最后一条记录失败: %v", err)
+		return map[uint64]*model.TicketRecord{}
+	}
+	return lastRecords
 }
 
 func (s *ticketService) loadExportLastTicketRecords(ctx context.Context, tickets []*model.Ticket) (map[uint64]*model.TicketRecord, map[uint]string) {

@@ -160,6 +160,18 @@ type TicketListItem struct {
 	CreatedAt               string `json:"createdAt"`
 	UpdatedAt               string `json:"updatedAt"`
 	CloseTime               string `json:"closeTime"`
+	LastRecord              *TicketListLastRecord `json:"lastRecord,omitempty"`
+}
+
+// TicketListLastRecord 工单列表最近一次工单记录
+type TicketListLastRecord struct {
+	RecordID   uint64 `json:"recordId"`
+	RecordNo   string `json:"recordNo"`
+	RecordType int    `json:"recordType"`
+	RecordTime string `json:"recordTime"`
+	Duration   int    `json:"duration"`
+	IsAnswered int    `json:"isAnswered"`
+	Remark     string `json:"remark"`
 }
 
 // TicketDetailReq 工单详情请求
