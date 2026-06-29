@@ -26,6 +26,7 @@ type OperationEffectivenessDorisRepository interface {
 	FindComplaintUserMetricRankByOperateDateInDepartment(ctx context.Context, startDate, endDateExclusive, metricType, userEmail string) (*OperationEffectivenessMetricRankRow, error)
 	FindComplaintUserTopRankByOperateDate(ctx context.Context, startDate, endDateExclusive string, limit int) ([]OperationEffectivenessComplaintRankRow, error)
 	FindComplaintUserMyRankByOperateDate(ctx context.Context, startDate, endDateExclusive, userEmail string) (*OperationEffectivenessMyRankRow, error)
+	FindComplaintInfoRecordsByOperateDateWithScope(ctx context.Context, startDate, endDateExclusive string, userEmails []string, departmentIDs []int64) ([]OperationEffectivenessComplaintInfoRecord, error)
 	FindComplaintInfoByOperateDateWithScope(ctx context.Context, startDate, endDateExclusive string, userEmails []string, departmentIDs []int64) ([]string, error)
 	FindComplaintInfoByOperateDateAndUserEmail(ctx context.Context, startDate, endDateExclusive, userEmail string) ([]string, error)
 	FindTopRankByStartRange(ctx context.Context, start, end time.Time, rankType string, limit int) ([]model.PayCustomServiceOperationEffectivenessInfoDWS, error)
@@ -37,6 +38,12 @@ type OperationEffectivenessDorisRepository interface {
 
 type operationEffectivenessComplaintInfoRow struct {
 	ComplaintInfo string `gorm:"column:complaint_info"`
+}
+
+type OperationEffectivenessComplaintInfoRecord struct {
+	ComplaintInfo       string `gorm:"column:complaint_info"`
+	UserEmail           string `gorm:"column:user_email"`
+	EggtartDepartmentID int64  `gorm:"column:eggtart_department_id"`
 }
 
 type OperationEffectivenessMyRankRow struct {
@@ -674,15 +681,15 @@ func (r *operationEffectivenessDorisRepository) FindComplaintInfoByOperateDateAn
 	return r.FindComplaintInfoByOperateDateWithScope(ctx, startDate, endDateExclusive, []string{userEmail}, nil)
 }
 
-func (r *operationEffectivenessDorisRepository) FindComplaintInfoByOperateDateWithScope(ctx context.Context, startDate, endDateExclusive string, userEmails []string, departmentIDs []int64) ([]string, error) {
+func (r *operationEffectivenessDorisRepository) FindComplaintInfoRecordsByOperateDateWithScope(ctx context.Context, startDate, endDateExclusive string, userEmails []string, departmentIDs []int64) ([]OperationEffectivenessComplaintInfoRecord, error) {
 	if r.db == nil {
 		return nil, errors.New("doris db is not initialized")
 	}
 
-	rows := make([]operationEffectivenessComplaintInfoRow, 0)
+	rows := make([]OperationEffectivenessComplaintInfoRecord, 0)
 	query := r.db.WithContext(ctx).
 		Table((model.AdsCustomerOperationIncallComplaintUser{}).TableName()).
-		Select("complaint_info").
+		Select("complaint_info, user_email, eggtart_department_id").
 		Where("date_time = CURDATE()").
 		Where("operate_dt >= CONCAT(?, ' 00:00:00') AND operate_dt < CONCAT(?, ' 00:00:00')", startDate, endDateExclusive).
 		Where("complaint_info IS NOT NULL AND complaint_info <> ''")
@@ -699,8 +706,17 @@ func (r *operationEffectivenessDorisRepository) FindComplaintInfoByOperateDateWi
 		return nil, err
 	}
 
-	out := make([]string, 0, len(rows))
-	for _, row := range rows {
+	return rows, nil
+}
+
+func (r *operationEffectivenessDorisRepository) FindComplaintInfoByOperateDateWithScope(ctx context.Context, startDate, endDateExclusive string, userEmails []string, departmentIDs []int64) ([]string, error) {
+	records, err := r.FindComplaintInfoRecordsByOperateDateWithScope(ctx, startDate, endDateExclusive, userEmails, departmentIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]string, 0, len(records))
+	for _, row := range records {
 		out = append(out, row.ComplaintInfo)
 	}
 	return out, nil

@@ -431,6 +431,45 @@ func collectUserEmails(users []model.User) []string {
 	return out
 }
 
+func collectComplaintRecordEmails(records []dao.OperationEffectivenessComplaintInfoRecord) []string {
+	if len(records) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(records))
+	out := make([]string, 0, len(records))
+	for _, record := range records {
+		email := strings.TrimSpace(record.UserEmail)
+		if email == "" {
+			continue
+		}
+		if _, ok := seen[email]; ok {
+			continue
+		}
+		seen[email] = struct{}{}
+		out = append(out, email)
+	}
+	return out
+}
+
+func collectComplaintRecordDepartmentIDs(records []dao.OperationEffectivenessComplaintInfoRecord) []uint {
+	if len(records) == 0 {
+		return nil
+	}
+	seen := make(map[int64]struct{}, len(records))
+	out := make([]uint, 0, len(records))
+	for _, record := range records {
+		if record.EggtartDepartmentID <= 0 {
+			continue
+		}
+		if _, ok := seen[record.EggtartDepartmentID]; ok {
+			continue
+		}
+		seen[record.EggtartDepartmentID] = struct{}{}
+		out = append(out, uint(record.EggtartDepartmentID))
+	}
+	return out
+}
+
 func (s *operationEffectivenessService) resolveComplaintInfoPageScope(ctx *gin.Context, requestCtx context.Context, claims *utils.Claims, req dto.OperationEffectivenessComplaintInfoPageRequest) (*complaintInfoPageScope, error) {
 	roles, err := GetUserRoleService().GetUserRoles(requestCtx, claims.UserID)
 	logger.InfoJSON(ctx, "resolveComplaintInfoPageScope 用户角色列表", roles)
@@ -1334,6 +1373,38 @@ func buildComplaintInfoItems(ctx *gin.Context, email string, complaintInfos []st
 	return list
 }
 
+func buildComplaintInfoItemsWithOwner(ctx *gin.Context, scopeLabel string, records []dao.OperationEffectivenessComplaintInfoRecord, seatByEmail map[string]string, departmentNameByID map[int64]string) []dto.OperationEffectivenessComplaintInfoItem {
+	list := make([]dto.OperationEffectivenessComplaintInfoItem, 0)
+	for _, record := range records {
+		payload := make([]complaintInfoPayloadItem, 0)
+		if err := json.Unmarshal([]byte(record.ComplaintInfo), &payload); err != nil {
+			logger.Errorf(ctx, "buildComplaintInfoItemsWithOwner complaint_info 解析失败: scope=%s raw=%s err=%v", scopeLabel, record.ComplaintInfo, err)
+			continue
+		}
+
+		email := strings.TrimSpace(record.UserEmail)
+		seat := strings.TrimSpace(seatByEmail[email])
+		department := strings.TrimSpace(departmentNameByID[record.EggtartDepartmentID])
+
+		for _, item := range payload {
+			relatedID := strings.TrimSpace(item.RelatedID)
+			source := "zhichi"
+			if strings.HasPrefix(relatedID, "medias") {
+				source = "eggtart"
+			}
+			list = append(list, dto.OperationEffectivenessComplaintInfoItem{
+				Phone:                 strings.TrimSpace(item.Phone),
+				RelatedID:             relatedID,
+				PrimaryClassification: strings.TrimSpace(item.PrimaryClassification),
+				Source:                source,
+				Department:            department,
+				Seat:                  seat,
+			})
+		}
+	}
+	return list
+}
+
 func (s *operationEffectivenessService) GetCallConnectRate(ctx *gin.Context, claims *utils.Claims, req dto.OperationEffectivenessCallConnectRateRequest) (*dto.OperationEffectivenessCallConnectRateResponse, error) {
 	if claims == nil {
 		return nil, errors.New("claims is nil")
@@ -1427,21 +1498,51 @@ func (s *operationEffectivenessService) GetComplaintInfoPage(ctx *gin.Context, c
 		return nil, err
 	}
 
-	var complaintInfos []string
+	var complaintRecords []dao.OperationEffectivenessComplaintInfoRecord
 	if scope.mode == complaintInfoScopeModeSelf {
-		complaintInfos, err = s.getDorisRepo().FindComplaintInfoByOperateDateAndUserEmail(requestCtx, startDate, endDateExclusive, scope.targetEmail)
+		complaintRecords, err = s.getDorisRepo().FindComplaintInfoRecordsByOperateDateWithScope(requestCtx, startDate, endDateExclusive, []string{scope.targetEmail}, nil)
 		if err != nil {
 			logger.Errorf(ctx, "GetComplaintInfoPage 查询Doris失败: mode=%s email=%s startDate=%s endDateExclusive=%s err=%v", scope.mode, scope.targetEmail, startDate, endDateExclusive, err)
 			return nil, err
 		}
 	} else {
 		if scope.mode == complaintInfoScopeModeYxgl && len(scope.userEmails) == 0 {
-			complaintInfos = []string{}
+			complaintRecords = []dao.OperationEffectivenessComplaintInfoRecord{}
 		} else {
-			complaintInfos, err = s.getDorisRepo().FindComplaintInfoByOperateDateWithScope(requestCtx, startDate, endDateExclusive, scope.userEmails, scope.departmentIDs)
+			complaintRecords, err = s.getDorisRepo().FindComplaintInfoRecordsByOperateDateWithScope(requestCtx, startDate, endDateExclusive, scope.userEmails, scope.departmentIDs)
 			if err != nil {
 				logger.Errorf(ctx, "GetComplaintInfoPage 查询Doris失败: mode=%s user_email_count=%d department_count=%d startDate=%s endDateExclusive=%s err=%v", scope.mode, len(scope.userEmails), len(scope.departmentIDs), startDate, endDateExclusive, err)
 				return nil, err
+			}
+		}
+	}
+
+	seatByEmail := make(map[string]string)
+	emails := collectComplaintRecordEmails(complaintRecords)
+	if len(emails) > 0 {
+		users, userErr := dao.NewUserRepository(database.GetReadDB()).FindByEmails(requestCtx, emails)
+		if userErr != nil {
+			logger.Errorf(ctx, "GetComplaintInfoPage 批量查询坐席昵称失败: email_count=%d err=%v", len(emails), userErr)
+		} else {
+			for _, user := range users {
+				email := strings.TrimSpace(user.Email)
+				if email == "" {
+					continue
+				}
+				seatByEmail[email] = strings.TrimSpace(user.Nickname)
+			}
+		}
+	}
+
+	departmentNameByID := make(map[int64]string)
+	departmentIDs := collectComplaintRecordDepartmentIDs(complaintRecords)
+	if len(departmentIDs) > 0 {
+		departments, deptErr := dao.NewDepartmentRepository(database.GetReadDB()).FindByIDs(requestCtx, departmentIDs)
+		if deptErr != nil {
+			logger.Errorf(ctx, "GetComplaintInfoPage 批量查询部门名称失败: department_count=%d err=%v", len(departmentIDs), deptErr)
+		} else {
+			for _, department := range departments {
+				departmentNameByID[int64(department.ID)] = strings.TrimSpace(department.Name)
 			}
 		}
 	}
@@ -1450,7 +1551,7 @@ func (s *operationEffectivenessService) GetComplaintInfoPage(ctx *gin.Context, c
 	if scope.mode != complaintInfoScopeModeSelf {
 		scopeLabel = scope.mode
 	}
-	list := buildComplaintInfoItems(ctx, scopeLabel, complaintInfos)
+	list := buildComplaintInfoItemsWithOwner(ctx, scopeLabel, complaintRecords, seatByEmail, departmentNameByID)
 	total := len(list)
 	page, pageSize := normalizePage(req.Page, req.PageSize)
 

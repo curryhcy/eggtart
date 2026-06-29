@@ -271,6 +271,8 @@ type OperationEffectivenessComplaintInfoItem struct {
 	RelatedID             string `json:"relatedId"`
 	PrimaryClassification string `json:"primaryClassification"`
 	Source                string `json:"source"`
+	Department            string `json:"department"`
+	Seat                  string `json:"seat"`
 }
 
 // OperationEffectivenessComplaintInfoResponse 投诉明细列表响应。
