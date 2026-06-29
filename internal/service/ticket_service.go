@@ -2335,25 +2335,43 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 
 	// 创建反馈内容
 	if ticket.Source == model.TicketSourceFirstLine {
-		loc, _ := time.LoadLocation("Asia/Shanghai")
-		callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
-		feedback := &model.TicketFeedbackFirstLine{
-			AuditModel: model.AuditModel{
-				CreatedBy: uint(operatorID),
-				UpdatedBy: uint(operatorID),
-			},
-			TicketID:      uint64(ticket.ID),
-			MainID:        req.MainID,
-			CallTime:      &callTime,
-			CallPhone:     req.CallPhone,
-			UpgradeReason: req.UpgradeReason,
-			RelatedPolicy: req.RelatedPolicy,
-			SeatName:      req.SeatName,
-			SeatID:        req.SeatID,
-			Remark:        req.Remark,
-		}
-		if err := s.feedbackFirstLineRepo.Create(ctx, feedback); err != nil {
-			return err
+		if req.FeedbackContent != "" {
+			loc, _ := time.LoadLocation("Asia/Shanghai")
+			callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", time.Now().Format("2006-01-02 15:04:05"), loc)
+			feedback := &model.TicketFeedbackFirstLine{
+				AuditModel: model.AuditModel{
+					CreatedBy: uint(operatorID),
+					UpdatedBy: uint(operatorID),
+				},
+				TicketID: uint64(ticket.ID),
+				MainID:   req.MainID,
+				CallTime: &callTime,
+				Remark:   req.FeedbackContent,
+			}
+			if err := s.feedbackFirstLineRepo.Create(ctx, feedback); err != nil {
+				return err
+			}
+		} else {
+			loc, _ := time.LoadLocation("Asia/Shanghai")
+			callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
+			feedback := &model.TicketFeedbackFirstLine{
+				AuditModel: model.AuditModel{
+					CreatedBy: uint(operatorID),
+					UpdatedBy: uint(operatorID),
+				},
+				TicketID:      uint64(ticket.ID),
+				MainID:        req.MainID,
+				CallTime:      &callTime,
+				CallPhone:     req.CallPhone,
+				UpgradeReason: req.UpgradeReason,
+				RelatedPolicy: req.RelatedPolicy,
+				SeatName:      req.SeatName,
+				SeatID:        req.SeatID,
+				Remark:        req.Remark,
+			}
+			if err := s.feedbackFirstLineRepo.Create(ctx, feedback); err != nil {
+				return err
+			}
 		}
 	} else {
 		feedback := &model.TicketFeedbackText{
