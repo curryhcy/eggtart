@@ -117,6 +117,8 @@ type taskCallService struct {
 	ticketRepo             dao.TicketRepository
 	subsidiaryRepo         dao.TaskCallSubsidiaryRepository
 	recordingRetryRepo     dao.RecordingRetryTaskRepository
+	smsSendLogRepo         dao.SMSSendLogRepository
+	smsSendLogReadRepo     dao.SMSSendLogRepository
 	cleanupManager         *realtimeTranscribeRawCleanupManager
 }
 
@@ -141,6 +143,8 @@ func GetTaskCallService() TaskCallService {
 			ticketRepo:             dao.NewTicketRepository(database.GetDB()),
 			subsidiaryRepo:         dao.NewTaskCallSubsidiaryRepository(database.GetDB()),
 			recordingRetryRepo:     dao.NewRecordingRetryTaskRepository(database.GetDB()),
+			smsSendLogRepo:         dao.NewSMSSendLogRepository(database.GetDB()),
+			smsSendLogReadRepo:     dao.NewSMSSendLogRepository(database.GetReadDB()),
 		}
 		taskCallServiceInstance.cleanupManager = newRealtimeTranscribeRawCleanupManager(taskCallServiceInstance)
 	})
@@ -308,6 +312,19 @@ func (s *taskCallService) asyncHandleOutboundFailSMS(hangupReq req.TiCallHangUpR
 	bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
+	if s.smsSendLogReadRepo != nil {
+		now := time.Now()
+		startOfDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+		exists, existsErr := s.smsSendLogReadRepo.ExistsByScenePhoneAndCreatedAtRange(bgCtx, phone, startOfDay)
+		if existsErr != nil {
+			logger.Errorf(nil, "异步外呼失败短信处理查询发送记录失败: main_id=%s customer_phone=%s err=%v", mainID, phone, existsErr)
+			return
+		} else if exists {
+			logger.Infof(nil, "异步外呼失败短信处理跳过: main_id=%s customer_phone=%s 当天已发送", mainID, phone)
+			return
+		}
+	}
+
 	users, err := s.userRepo.FindByCnos(bgCtx, []string{cno})
 	if err != nil {
 		logger.Errorf(nil, "异步外呼失败短信处理查询用户失败: main_id=%s cdr_cno=%s err=%v", mainID, cno, err)
@@ -387,6 +404,16 @@ func (s *taskCallService) sendOutboundFailSMSPlaceholder(mainID, customerPhone, 
 	if err != nil {
 		logger.Errorf(nil, "异步外呼失败短信发送失败: main_id=%s customer_phone=%s cdr_cno=%s customer_name=%s customer_gender=%s err=%v", mainID, customerPhone, cno, name, sex, err)
 		return
+	}
+
+	if s.smsSendLogRepo != nil {
+		if saveErr := s.smsSendLogRepo.Create(context.Background(), &model.SMSSendLog{
+			SMSScene:      "outbound_fail_followup",
+			CustomerPhone: strings.TrimSpace(customerPhone),
+			MainID:        strings.TrimSpace(mainID),
+		}); saveErr != nil {
+			logger.Errorf(nil, "异步外呼失败短信发送记录落库失败: main_id=%s customer_phone=%s cdr_cno=%s msg_id=%s err=%v", mainID, customerPhone, cno, msgID, saveErr)
+		}
 	}
 
 	logger.Infof(nil, "异步外呼失败短信发送成功: main_id=%s customer_phone=%s cdr_cno=%s customer_name=%s customer_gender=%s msg_id=%s", mainID, customerPhone, cno, name, sex, msgID)
