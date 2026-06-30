@@ -216,7 +216,9 @@ func (t *Ticket) CanResume() bool {
 
 // CanClose 检查工单是否可以关闭
 func (t *Ticket) CanClose() bool {
-	return t.Status == TicketStatusSuspended
+	return t.Status == TicketStatusPendingAssign ||
+		t.Status == TicketStatusPending ||
+		t.Status == TicketStatusProcessing || t.Status == TicketStatusHandover
 }
 
 // DepartCodeFromDepartmentID 部门 ID 转 depart_code（与 callDataPage、工单列表筛选一致）
