@@ -117,6 +117,7 @@ type TicketListReq struct {
 	PriorityLevel        int      `form:"priorityLevel"`         // 优先级:1-普通,2-紧急,3-特急
 	DepartmentIDs        []uint   `form:"departmentIds[]" json:"departmentIds"`
 	ResolveTimeliness    int      `form:"resolveTimeliness"` // 解决时效：1-大约48小时未处理(>=48h) 2-大于72小时未处理(>=72h)，仅待处理/处理中
+	PageSource           string   `form:"pageSource"`        // 页面来源：myticket-我的工单
 }
 
 // TicketListResp 工单列表响应

@@ -889,9 +889,12 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 	s.initRepos()
 	query := s.buildTicketListQuery(req)
 	var err error
-	query, err = s.applyTicketListAccessScope(ctx, query, userID)
-	if err != nil {
-		return nil, err
+	// 用户工单页面进入 豁免鉴权 可以查询单用户维度所有工单
+	if !strings.EqualFold(req.PageSource, "myticket") {
+		query, err = s.applyTicketListAccessScope(ctx, query, userID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	tickets, total, err := s.ticketRepo.List(ctx, query)
 	if err != nil {
