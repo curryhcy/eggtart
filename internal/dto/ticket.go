@@ -115,6 +115,8 @@ type TicketListReq struct {
 	InitiatorList        []int    `form:"initiatorList[]"`       // 发起方数组，支持多选
 	InitiatorMulti       []int    `form:"initiatorList"`         // 兼容无[]传参
 	PriorityLevel        int      `form:"priorityLevel"`         // 优先级:1-普通,2-紧急,3-特急
+	PriorityLevelList    []int    `form:"priorityLevelList[]"`   // 优先级数组，支持多选
+	PriorityLevelMulti   []int    `form:"priorityLevelList"`     // 兼容无[]传参
 	DepartmentIDs        []uint   `form:"departmentIds[]" json:"departmentIds"`
 	ResolveTimeliness    int      `form:"resolveTimeliness"` // 解决时效：1-大约48小时未处理(>=48h) 2-大于72小时未处理(>=72h)，仅待处理/处理中
 	PageSource           string   `form:"pageSource"`        // 页面来源：myticket-我的工单

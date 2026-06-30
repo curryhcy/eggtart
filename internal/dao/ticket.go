@@ -48,6 +48,7 @@ type TicketListQuery struct {
 	Initiator                      int      // 发起方:1-内部,2-外部
 	InitiatorList                  []int    // 发起方数组
 	PriorityLevel                  int      // 优先级:1-普通,2-紧急,3-特急
+	PriorityLevelList              []int    // 优先级数组，支持多选
 	ComplaintTime                  string   // 格式：2006-01-02 15:04:05
 	AssigneeID                     uint64
 	AssigneeIDList                 []uint64
@@ -214,7 +215,9 @@ func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQue
 	} else if req.Category2 != "" {
 		db = db.Where("category_2 = ?", req.Category2)
 	}
-	if req.PriorityLevel > 0 {
+	if len(req.PriorityLevelList) > 0 {
+		db = db.Where("priority_level IN ?", req.PriorityLevelList)
+	} else if req.PriorityLevel > 0 {
 		db = db.Where("priority_level = ?", req.PriorityLevel)
 	}
 	if req.StartTime != nil {

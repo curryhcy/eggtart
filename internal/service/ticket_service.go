@@ -1414,6 +1414,10 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 	if len(initiatorList) == 0 {
 		initiatorList = req.InitiatorMulti
 	}
+	priorityLevelList := req.PriorityLevelList
+	if len(priorityLevelList) == 0 {
+		priorityLevelList = req.PriorityLevelMulti
+	}
 
 	var startTime, endTime, updatedAtStartTime, updatedAtEndTime *time.Time
 	loc, _ := time.LoadLocation("Asia/Shanghai")
@@ -1473,6 +1477,7 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 		Initiator:                      req.Initiator,
 		InitiatorList:                  initiatorList,
 		PriorityLevel:                  req.PriorityLevel,
+		PriorityLevelList:              priorityLevelList,
 		DepartCodeList:                 departCodeList,
 		Category1:                      req.Category1,
 		Category1List:                  category1List,
