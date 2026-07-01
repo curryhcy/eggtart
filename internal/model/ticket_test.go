@@ -17,21 +17,24 @@ func TestDetermineInitiator(t *testing.T) {
 		// 规则1：一线升级 → 内部-一线升级
 		{"一线升级", TicketSourceFirstLine, "official_call", InitiatorInternalFirstLine},
 		{"一线升级-任意分类", TicketSourceFirstLine, "claim", InitiatorInternalFirstLine},
-		// 规则2：机器人 → 外部-AI升级
+		// 规则2：二线升级 → 内部-二线升级
+		{"二线升级", TicketSourceSecondLine, "official_call", InitiatorInternalSecondLine},
+		{"二线升级-任意分类", TicketSourceSecondLine, "claim", InitiatorInternalSecondLine},
+		// 规则3：机器人 → 外部-AI升级
 		{"机器人", TicketSourceRobot, "", InitiatorExternalAI},
-		// 规则3：调单 → 外部-邮件
+		// 规则4：调单 → 外部-邮件
 		{"调单邮件", TicketSourceRefunder, "", InitiatorExternalEmail},
-		// 规则4：其余来源且 category1 命中 AI 升级集合 → 内部-AI升级
+		// 规则5：其余来源且 category1 命中 AI 升级集合 → 内部-AI升级
 		{"手动+官方来电", TicketSourceManual, "official_call", InitiatorInternalAI},
 		{"手动+退款异常", TicketSourceManual, "refund_err", InitiatorInternalAI},
 		{"手动+AI问题回访", TicketSourceManual, "ai_question_callback", InitiatorInternalAI},
 		{"系统+官方来电", TicketSourceSystem, "official_call", InitiatorInternalAI},
 		{"退款异常来源+官方来电", TicketSourceRefundException, "official_call", InitiatorInternalAI},
-		// 规则5：系统/手动且未命中集合 → 内部-其他
+		// 规则6：系统/手动且未命中集合 → 内部-其他
 		{"手动+理赔", TicketSourceManual, "claim", InitiatorInternalOther},
 		{"系统+监管反馈", TicketSourceSystem, "regulatory_feedback", InitiatorInternalOther},
 		{"手动+空分类", TicketSourceManual, "", InitiatorInternalOther},
-		// 规则6：兜底 → 外部-其他
+		// 规则7：兜底 → 外部-其他
 		{"退款异常来源+理赔", TicketSourceRefundException, "claim", InitiatorExternalOther},
 		{"退款异常来源+空分类", TicketSourceRefundException, "", InitiatorExternalOther},
 		// 边界：category1 含前后空格仍命中
@@ -53,6 +56,7 @@ func TestInitiatorNames(t *testing.T) {
 		l1Name   string
 	}{
 		{InitiatorInternalFirstLine, "内部-一线升级", 1, "内部"},
+		{InitiatorInternalSecondLine, "内部-二线升级", 1, "内部"},
 		{InitiatorInternalAI, "内部-AI升级", 1, "内部"},
 		{InitiatorInternalOther, "内部-其他", 1, "内部"},
 		{InitiatorExternalAI, "外部-AI升级", 2, "外部"},

@@ -236,7 +236,7 @@ type TicketDetailResp struct {
 	UpdatedAt               string                      `json:"updatedAt"`
 	FeedbackList            []TicketFeedbackItem        `json:"feedbackList"`
 	FeedbackContent         string                      `json:"feedbackContent"`
-	FeedbackContents        []TicketFeedbackContentItem `json:"feedbackContents,omitempty"` // 多条催单内容，仅 Source!=1 且有多条时返回
+	FeedbackContents        []TicketFeedbackContentItem `json:"feedbackContents,omitempty"` // 多条催单内容，仅 Source 非一线/二线升级且有多条时返回
 }
 
 // TicketFeedbackItem 工单反馈项

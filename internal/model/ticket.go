@@ -61,7 +61,14 @@ const (
 	TicketSourceRobot TicketSource = 5
 	// TicketSourceRefundException 退款异常
 	TicketSourceRefundException TicketSource = 6
+	// TicketSourceSecondLine 二线升级
+	TicketSourceSecondLine TicketSource = 7
 )
+
+// IsLineUpgradeSource 判断是否为一线/二线升级来源（共享反馈表逻辑）。
+func (s TicketSource) IsLineUpgradeSource() bool {
+	return s == TicketSourceFirstLine || s == TicketSourceSecondLine
+}
 
 // TicketCreateType 工单创建方式
 type TicketCreateType int
@@ -90,6 +97,8 @@ type Initiator int
 const (
 	// InitiatorInternalFirstLine 内部-一线升级
 	InitiatorInternalFirstLine Initiator = 11
+	// InitiatorInternalSecondLine 内部-二线升级
+	InitiatorInternalSecondLine Initiator = 14
 	// InitiatorInternalAI 内部-AI升级
 	InitiatorInternalAI Initiator = 12
 	// InitiatorInternalOther 内部-其他
@@ -117,7 +126,7 @@ type Ticket struct {
 	CreatorDepartCode string `json:"creator_depart_code" gorm:"column:creator_depart_code;type:varchar(16);comment:创建人部门code"`
 
 	// 工单来源
-	Source TicketSource `json:"source" gorm:"type:tinyint;not null;default:1;comment:工单来源:1-一线升级,2-系统自动创建,3-手动创建"`
+	Source TicketSource `json:"source" gorm:"type:tinyint;not null;default:1;comment:工单来源:1-一线升级,2-系统自动创建,3-手动创建,4-调单,5-机器人,6-退款异常,7-二线升级"`
 
 	// 创建方式
 	CreateType TicketCreateType `json:"create_type" gorm:"type:tinyint;not null;default:1;comment:创建方式:1-自动创建,2-手动创建"`
@@ -254,6 +263,8 @@ func (s TicketSource) GetSourceName() string {
 	switch s {
 	case TicketSourceFirstLine:
 		return "一线升级"
+	case TicketSourceSecondLine:
+		return "二线升级"
 	case TicketSourceSystem:
 		return "系统自动创建"
 	case TicketSourceManual:
@@ -286,6 +297,8 @@ func (i Initiator) GetInitiatorName() string {
 	switch i {
 	case InitiatorInternalFirstLine:
 		return "内部-一线升级"
+	case InitiatorInternalSecondLine:
+		return "内部-二线升级"
 	case InitiatorInternalAI:
 		return "内部-AI升级"
 	case InitiatorInternalOther:
@@ -336,33 +349,38 @@ var initiatorAICategoryValues = map[string]struct{}{
 
 // DetermineInitiator 按「3.3 完整枚举判定规则」由工单来源与一级分类计算发起方：
 //  1. 一线升级 → 内部-一线升级
-//  2. 机器人   → 外部-AI升级
-//  3. 调单     → 外部-邮件
-//  4. 其余来源且 category1 命中 AI 升级集合 → 内部-AI升级
-//  5. 系统/手动创建（category1 未命中集合）→ 内部-其他
-//  6. 兜底 → 外部-其他
+//  2. 二线升级 → 内部-二线升级
+//  3. 机器人   → 外部-AI升级
+//  4. 调单     → 外部-邮件
+//  5. 其余来源且 category1 命中 AI 升级集合 → 内部-AI升级
+//  6. 系统/手动创建（category1 未命中集合）→ 内部-其他
+//  7. 兜底 → 外部-其他
 func DetermineInitiator(source TicketSource, category1 string) Initiator {
 	// 规则1：一线升级 → 内部-一线升级
 	if source == TicketSourceFirstLine {
 		return InitiatorInternalFirstLine
 	}
-	// 规则2：机器人 → 外部-AI升级
+	// 规则2：二线升级 → 内部-二线升级
+	if source == TicketSourceSecondLine {
+		return InitiatorInternalSecondLine
+	}
+	// 规则3：机器人 → 外部-AI升级
 	if source == TicketSourceRobot {
 		return InitiatorExternalAI
 	}
-	// 规则3：调单（调单邮件）→ 外部-邮件
+	// 规则4：调单（调单邮件）→ 外部-邮件
 	if source == TicketSourceRefunder {
 		return InitiatorExternalEmail
 	}
-	// 规则4：其余来源且 category1 命中 AI 升级集合 → 内部-AI升级
+	// 规则5：其余来源且 category1 命中 AI 升级集合 → 内部-AI升级
 	if _, ok := initiatorAICategoryValues[strings.TrimSpace(category1)]; ok {
 		return InitiatorInternalAI
 	}
-	// 规则5：系统/手动创建（命中集合的已被规则4拦截）→ 内部-其他
+	// 规则6：系统/手动创建（命中集合的已被规则5拦截）→ 内部-其他
 	if source == TicketSourceSystem || source == TicketSourceManual {
 		return InitiatorInternalOther
 	}
-	// 规则6：兜底 → 外部-其他
+	// 规则7：兜底 → 外部-其他
 	return InitiatorExternalOther
 }
 

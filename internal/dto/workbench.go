@@ -567,8 +567,8 @@ type WorkbenchRecordURLResponse struct {
 	RecordURL string `json:"recordUrl"`
 }
 
-// WorkbenchUpgradeTicketRequest 工作台一线升级工单请求
-// source 固定为 1（一线升级），createType 不传时默认 2（手动创建）。
+// WorkbenchUpgradeTicketRequest 工作台升级工单请求
+// 工单来源由当前用户权限决定：有 ticketSource_secondline 权限则为二线升级，否则为一线升级。
 type WorkbenchUpgradeTicketRequest struct {
 	MainId            string `json:"MainId"`
 	PolicyholderPhone string `json:"policyholderPhone"`

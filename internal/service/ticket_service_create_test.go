@@ -103,7 +103,39 @@ func TestAppendFeedbackByReqSource_FirstLine(t *testing.T) {
 	textRepo.AssertNotCalled(t, "Create")
 }
 
-// TestAppendFeedbackByReqSource_Text 非 source=1 应写入文本反馈表，且不触碰一线反馈表
+// TestAppendFeedbackByReqSource_SecondLine source=7（二线升级）应写入一线反馈表，且不触碰文本反馈表
+func TestAppendFeedbackByReqSource_SecondLine(t *testing.T) {
+	firstLineRepo := new(MockTicketFeedbackFirstLineRepository)
+	textRepo := new(MockTicketFeedbackTextRepository)
+	svc := &ticketService{
+		feedbackFirstLineRepo: firstLineRepo,
+		feedbackTextRepo:      textRepo,
+	}
+
+	const ticketID uint64 = 42
+	req := dto.CreateTicketReq{
+		Source:        int(model.TicketSourceSecondLine),
+		MainID:        "main_2",
+		CallTime:      "2026-06-23 10:00:00",
+		CallPhone:     "13800000002",
+		UpgradeReason: "reason2",
+		SeatName:      "seat2",
+	}
+
+	firstLineRepo.On("Create", mock.Anything, mock.Anything).Return(nil).Run(func(args mock.Arguments) {
+		fb := args.Get(1).(*model.TicketFeedbackFirstLine)
+		assert.Equal(t, ticketID, fb.TicketID)
+		assert.Equal(t, "main_2", fb.MainID)
+	})
+
+	err := svc.appendFeedbackByReqSource(context.Background(), ticketID, req, 7)
+
+	assert.NoError(t, err)
+	firstLineRepo.AssertExpectations(t)
+	textRepo.AssertNotCalled(t, "Create")
+}
+
+// TestAppendFeedbackByReqSource_Text 非一线/二线升级应写入文本反馈表，且不触碰一线反馈表
 func TestAppendFeedbackByReqSource_Text(t *testing.T) {
 	firstLineRepo := new(MockTicketFeedbackFirstLineRepository)
 	textRepo := new(MockTicketFeedbackTextRepository)
@@ -141,6 +173,7 @@ func TestAppendToExistingTicket_Text(t *testing.T) {
 		Source:            model.TicketSourceManual,
 		CreateType:        model.TicketCreateTypeManual,
 		Status:            model.TicketStatusProcessing,
+		PriorityLevel:     priorityLevelCritical,
 		ComplaintPhone:    "13800000001",
 		PolicyholderPhone: "13800000002",
 		Category1:         "c1",
@@ -180,10 +213,11 @@ func TestAppendToExistingTicket_FirstLine(t *testing.T) {
 	svc := &ticketService{feedbackFirstLineRepo: firstLineRepo}
 
 	existing := &model.Ticket{
-		BusinessType: "环平经纪",
-		Source:       model.TicketSourceManual, // 老工单来源与本次不同，验证响应仍按老工单
-		Status:       model.TicketStatusPending,
-		TicketNo:     "20260623000002",
+		BusinessType:  "环平经纪",
+		Source:        model.TicketSourceManual, // 老工单来源与本次不同，验证响应仍按老工单
+		Status:        model.TicketStatusPending,
+		PriorityLevel: priorityLevelCritical,
+		TicketNo:      "20260623000002",
 	}
 	existing.ID = 88
 
@@ -209,5 +243,44 @@ func TestAppendToExistingTicket_FirstLine(t *testing.T) {
 	// 本次追加的一线反馈进入 feedbackList
 	assert.Len(t, resp.FeedbackList, 1)
 	assert.Equal(t, "main_9", resp.FeedbackList[0].MainID)
+	firstLineRepo.AssertExpectations(t)
+}
+
+// TestAppendToExistingTicket_SecondLine 命中未关闭工单（二线来源）：按 req.Source 写一线反馈，响应带 feedbackList
+func TestAppendToExistingTicket_SecondLine(t *testing.T) {
+	firstLineRepo := new(MockTicketFeedbackFirstLineRepository)
+	svc := &ticketService{feedbackFirstLineRepo: firstLineRepo}
+
+	existing := &model.Ticket{
+		BusinessType:  "环平经纪",
+		Source:        model.TicketSourceManual, // 老工单来源与本次不同，验证响应仍按老工单
+		Status:        model.TicketStatusPending,
+		PriorityLevel: priorityLevelCritical,
+		TicketNo:      "20260623000003",
+	}
+	existing.ID = 99
+
+	req := dto.CreateTicketReq{
+		Source:        int(model.TicketSourceSecondLine), // 本次二线，应写一线反馈表
+		MainID:        "main_10",
+		CallTime:      "2026-06-23 12:00:00",
+		CallPhone:     "13800000004",
+		UpgradeReason: "ur2",
+		SeatName:      "seat2",
+	}
+
+	firstLineRepo.On("Create", mock.Anything, mock.Anything).Return(nil)
+
+	resp, err := svc.appendToExistingTicket(context.Background(), existing, req, "carol", 10)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, resp)
+	assert.Equal(t, uint64(99), resp.TicketID)
+	assert.Equal(t, "20260623000003", resp.TicketNo)
+	// 响应 Source 跟随老工单
+	assert.Equal(t, int(model.TicketSourceManual), resp.Source)
+	// 本次追加的二线反馈进入 feedbackList
+	assert.Len(t, resp.FeedbackList, 1)
+	assert.Equal(t, "main_10", resp.FeedbackList[0].MainID)
 	firstLineRepo.AssertExpectations(t)
 }

@@ -310,7 +310,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 
 	// 构建反馈列表
 	var feedbackList []dto.TicketFeedbackItem
-	if req.Source == 1 {
+	if model.TicketSource(req.Source).IsLineUpgradeSource() {
 		loc, _ := time.LoadLocation("Asia/Shanghai")
 		callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
 		var relatedPolicys []string
@@ -367,10 +367,10 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 }
 
 // appendFeedbackByReqSource 按「本次请求 source」创建反馈到指定工单：
-// source=1（一线升级）写 TicketFeedbackFirstLine，其余写 TicketFeedbackText。
+// 一线/二线升级写 TicketFeedbackFirstLine，其余写 TicketFeedbackText。
 // 与 AppendFeedback（按目标工单 source）不同，此处以本次 req.Source 为准。
 func (s *ticketService) appendFeedbackByReqSource(ctx context.Context, ticketID uint64, req dto.CreateTicketReq, operatorID uint64) error {
-	if req.Source == int(model.TicketSourceFirstLine) { // 一线升级
+	if model.TicketSource(req.Source).IsLineUpgradeSource() { // 一线/二线升级
 		loc, _ := time.LoadLocation("Asia/Shanghai")
 		callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
 		feedback := &model.TicketFeedbackFirstLine{
@@ -419,10 +419,10 @@ func (s *ticketService) appendToExistingTicket(ctx context.Context, existing *mo
 		}
 	}
 
-	// 构建本次反馈用于响应（沿用 Create 的组装规则：source=1 填 feedbackList，其余填 feedbackContent）
+	// 构建本次反馈用于响应（沿用 Create 的组装规则：一线/二线升级填 feedbackList，其余填 feedbackContent）
 	var feedbackList []dto.TicketFeedbackItem
 	var feedbackContent string
-	if req.Source == int(model.TicketSourceFirstLine) {
+	if model.TicketSource(req.Source).IsLineUpgradeSource() {
 		loc, _ := time.LoadLocation("Asia/Shanghai")
 		callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
 		var relatedPolicys []string
@@ -1278,7 +1278,7 @@ func (s *ticketService) loadExportTicketFeedbackContents(ctx context.Context, ti
 		if ticket == nil {
 			continue
 		}
-		if ticket.Source == model.TicketSourceFirstLine {
+		if ticket.Source.IsLineUpgradeSource() {
 			out[ticketID] = formatExportFirstLineFeedbacks(firstLineByTicket[ticketID], summaryByMainID)
 			continue
 		}
@@ -1968,10 +1968,10 @@ func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Tic
 }
 
 // buildFeedback 根据工单来源查询反馈内容。
-// 一线升级：返回 feedbackList，feedbackContent/feedbackContents 为空。
+// 一线/二线升级：返回 feedbackList，feedbackContent/feedbackContents 为空。
 // 其他来源：返回 feedbackContent（单条）或 feedbackContents（多条）。
 func (s *ticketService) buildFeedback(ctx context.Context, ticket *model.Ticket) ([]dto.TicketFeedbackItem, string, []dto.TicketFeedbackContentItem) {
-	if ticket.Source == model.TicketSourceFirstLine {
+	if ticket.Source.IsLineUpgradeSource() {
 		return s.buildFirstLineFeedback(ctx, uint64(ticket.ID)), "", nil
 	}
 	fb, fcs := s.buildTextFeedback(ctx, uint64(ticket.ID))
@@ -2342,7 +2342,7 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 	}
 
 	// 创建反馈内容
-	if ticket.Source == model.TicketSourceFirstLine {
+	if ticket.Source.IsLineUpgradeSource() {
 		if req.FeedbackContent != "" {
 			loc, _ := time.LoadLocation("Asia/Shanghai")
 			callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", time.Now().Format("2006-01-02 15:04:05"), loc)

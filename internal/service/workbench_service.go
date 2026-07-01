@@ -2990,6 +2990,12 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 		RequestMethod: ctx.Request.Method,
 	})
 
+	// 根据用户权限判定工单来源：有 ticketSource_secondline 则为二线升级，否则为一线升级
+	ticketSource := model.TicketSourceFirstLine
+	if s.hasPermission(requestCtx, claims.UserID, "ticketSource_secondline") {
+		ticketSource = model.TicketSourceSecondLine
+	}
+
 	policyholderPhone := strings.TrimSpace(req.PolicyholderPhone)
 	if policyholderPhone != "" {
 		s.getRepo()
@@ -3022,7 +3028,7 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 	createType := int(model.TicketCreateTypeManual)
 	mappedReq := dto.CreateTicketReq{
 		BusinessType:      "环平经纪",
-		Source:            int(model.TicketSourceFirstLine),
+		Source:            int(ticketSource),
 		CreateType:        createType,
 		ComplaintTime:     currentTimeStr,
 		ComplaintPhone:    strings.TrimSpace(req.CallPhone),
@@ -3043,6 +3049,28 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 	}
 
 	return GetTicketService().Create(requestCtx, mappedReq, claims.Username, uint64(claims.UserID))
+}
+
+// hasPermission 检查用户是否拥有指定权限（通配符 * 视为拥有全部权限）。
+func (s *workbenchService) hasPermission(ctx context.Context, userID uint, code string) bool {
+	roles, err := GetUserRoleService().GetUserRoles(ctx, userID)
+	if err != nil {
+		return false
+	}
+
+	rolePermissionService := GetRolePermissionService()
+	for _, role := range roles {
+		permissions, err := rolePermissionService.GetRolePermissions(ctx, role.ID)
+		if err != nil {
+			continue
+		}
+		for _, perm := range permissions {
+			if perm.Code == code {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *workbenchService) GetCallDetailByMainID(ctx *gin.Context, req dto.WorkbenchRecordURLRequest) (*clinkcc.DetailCdrIbResponse, error) {
