@@ -2943,7 +2943,7 @@ func (s *taskCallJobService) RetryUploadFailedRecordings(ctx context.Context) {
 	now := time.Now()
 	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 
-	const batchSize = 200
+	const batchSize = 500
 	rows, err := dao.NewRecordingRetryTaskRepository(database.GetReadDB()).ListByStatusAndCreatedAtRange(ctx, 0, dayStart, now, batchSize)
 	if err != nil {
 		logger.ErrorCtx2f(ctx, err, "查询录音重试任务失败")
