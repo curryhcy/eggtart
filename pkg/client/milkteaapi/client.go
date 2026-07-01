@@ -53,6 +53,7 @@ const (
 	defaultGetCallRecordsByPhonePath        = "/api/vip/zhichi/get_call_records_by_phone"
 	defaultCallTranscriptDetailPath         = "/api/vip/quality_inspection/call_transcript/detail"
 	defaultIncomingCallTrunkListPath        = "/api/vip/gigi_dynamic_config/incoming_call_trunk_list"
+	defaultEggtartAIStreamPath              = "/api/vip/gigi_dynamic_config/eggtart_ai_stream"
 	defaultGigiDynamicConfigGetPagePath     = "/api/vip/gigi_dynamic_config/index"
 )
 
@@ -369,6 +370,22 @@ func (c *Client) IncomingCallTrunkList(ctx context.Context, bearerToken string) 
 	}
 	if resp.Body == nil {
 		return []string{}, nil
+	}
+	return resp.Body, nil
+}
+
+// EggtartAIStream 查询 Eggtart AI 流式服务动态配置。
+func (c *Client) EggtartAIStream(ctx context.Context, bearerToken string) (any, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+
+	var resp EggtartAIStreamResponse
+	if err := c.doGetJSON(ctx, defaultEggtartAIStreamPath, bearerToken, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("eggtart ai stream failed: code=%d message=%s", resp.Code, resp.Message)
 	}
 	return resp.Body, nil
 }

@@ -1357,6 +1357,29 @@ func (c *WorkbenchController) GetIncomingCallTrunkList(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetEggtartAIStream GET /api/v1/workbench/eggtartAiStream
+// 转发到奶茶 management-be-go /api/vip/gigi_dynamic_config/eggtart_ai_stream。
+func (c *WorkbenchController) GetEggtartAIStream(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	resp, err := c.service.GetEggtartAIStream(ctx, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetEggtartAIStream service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询 Eggtart AI Stream 配置失败"))
+		return
+	}
+	if resp == nil {
+		resp = map[string]any{}
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetGigiDynamicConfigGetPage POST /api/v1/workbench/gigiDynamicConfig/index
 // 查询动态配置列表，转发到奶茶 management-be-go /api/vip/gigi_dynamic_config/index
 func (c *WorkbenchController) GetGigiDynamicConfigGetPage(ctx *gin.Context) {

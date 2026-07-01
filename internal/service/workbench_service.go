@@ -70,6 +70,7 @@ type WorkbenchService interface {
 	GetInsuranceSignature(*gin.Context, map[string]any, *utils.Claims) (map[string]any, error)
 	GetLatestInsuranceSignature(*gin.Context, dto.WorkbenchGetLatestInsuranceSignatureRequest, *utils.Claims) (*dto.WorkbenchGetLatestInsuranceSignatureResponse, error)
 	GetIncomingCallTrunkList(*gin.Context, *utils.Claims) ([]string, error)
+	GetEggtartAIStream(*gin.Context, *utils.Claims) (any, error)
 	GetGigiDynamicConfigGetPage(*gin.Context, dto.WorkbenchGigiDynamicConfigGetPageRequest, *utils.Claims) (*dto.WorkbenchGigiDynamicConfigGetPageResponse, error)
 	InitSessionWithPaymentOrders(*gin.Context, dto.WorkbenchSessionInitRequest, *utils.Claims) (map[string]any, error)
 }
@@ -3729,6 +3730,48 @@ func (s *workbenchService) GetIncomingCallTrunkList(ctx *gin.Context, claims *ut
 		return []string{}, nil
 	}
 	return list, nil
+}
+
+func (s *workbenchService) GetEggtartAIStream(ctx *gin.Context, claims *utils.Claims) (any, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetEggtartAIStream 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetEggtartAIStream third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	body, err := client.EggtartAIStream(requestCtx, loginBody.Token)
+	if err != nil {
+		logger.Errorf(ctx, "GetEggtartAIStream third-party request failed: err=%v", err)
+		return nil, err
+	}
+	if body == nil {
+		return map[string]any{}, nil
+	}
+	return body, nil
 }
 
 func (s *workbenchService) GetGigiDynamicConfigGetPage(ctx *gin.Context, req dto.WorkbenchGigiDynamicConfigGetPageRequest, claims *utils.Claims) (*dto.WorkbenchGigiDynamicConfigGetPageResponse, error) {

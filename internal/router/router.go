@@ -335,6 +335,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 		workbench.POST("/insuranceSignature", ctrl.GetInsuranceSignature)
 		workbench.POST("/latestInsuranceSignature", ctrl.GetLatestInsuranceSignature)
 		workbench.GET("/incomingCallTrunkList", ctrl.GetIncomingCallTrunkList)
+		workbench.GET("/eggtartAiStream", ctrl.GetEggtartAIStream)
 		workbench.POST("/gigiDynamicConfig/index", ctrl.GetGigiDynamicConfigGetPage)
 	}
 }

@@ -229,6 +229,14 @@ type IncomingCallTrunkListResponse struct {
 	Body    []string `json:"body"`
 }
 
+// EggtartAIStreamResponse Eggtart AI 流式服务动态配置响应。
+// Body 使用 any，以兼容动态配置返回的任意 JSON 对象或数组。
+type EggtartAIStreamResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Body    any    `json:"body"`
+}
+
 // GetCustomerRiskRequest 客户风险等级查询请求
 type GetCustomerRiskRequest struct {
 	Phone string `json:"Phone"`
