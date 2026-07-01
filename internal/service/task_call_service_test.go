@@ -130,8 +130,8 @@ func (m *MockTaskCallRepository) GetNextCallMissCountByCustomerPhone(ctx context
 	return args.Int(0), args.Error(1)
 }
 
-func (m *MockTaskCallRepository) UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string, handleStatus int) (int64, error) {
-	args := m.Called(ctx, customerPhone, handleStatus)
+func (m *MockTaskCallRepository) UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string) (int64, error) {
+	args := m.Called(ctx, customerPhone)
 	return args.Get(0).(int64), args.Error(1)
 }
 

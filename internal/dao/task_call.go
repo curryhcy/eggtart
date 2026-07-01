@@ -53,7 +53,7 @@ type TaskCallRepository interface {
 	CreateTaskCall(ctx context.Context, data model.TaskCall) error
 	CreateTaskCallLossCdrDetail(ctx context.Context, data model.TaskCallLossCdrDetail) error
 	GetNextCallMissCountByCustomerPhone(ctx context.Context, customerPhone string) (int, error)
-	UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string, handleStatus int) (int64, error)
+	UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string) (int64, error)
 	FindTaskCallLossCdrDetails(ctx context.Context, query TaskCallLossCdrDetailsQuery) ([]model.TaskCallLossCdrDetail, int64, error)
 	FindTaskCallLossCdrDetailIDs(ctx context.Context, query TaskCallLossCdrDetailsQuery) ([]uint64, error)
 	BatchUpdateTaskCallLossCdrSeatIDByIDs(ctx context.Context, ids []uint64, seatID, seatName string) (int64, error)
@@ -360,42 +360,16 @@ func (t *taskCallRepository) GetNextCallMissCountByCustomerPhone(ctx context.Con
 	return nextCount, nil
 }
 
-func (t *taskCallRepository) UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string, handleStatus int) (int64, error) {
+func (t *taskCallRepository) UpdateTaskCallLossCdrHandleStatusByCustomerPhone(ctx context.Context, customerPhone string) (int64, error) {
 	customerPhone = strings.TrimSpace(customerPhone)
 	if customerPhone == "" {
 		return 0, nil
 	}
 
-	handleSeconds := 0
-	var oldestUnHandled struct {
-		StartTime int64 `gorm:"column:start_time"`
-	}
-
-	err := t.db.WithContext(ctx).
-		Model(&model.TaskCallLossCdrDetail{}).
-		Select("start_time").
-		Where("customer_number = ? AND handle_status = 0", customerPhone).
-		Order("id ASC").
-		Limit(1).
-		Take(&oldestUnHandled).Error
-	if err != nil && err != gorm.ErrRecordNotFound {
-		return 0, err
-	}
-
-	if err == nil {
-		startUnix := oldestUnHandled.StartTime
-		if startUnix > 0 {
-			nowUnix := time.Now().Unix()
-			if nowUnix > startUnix {
-				handleSeconds = int(nowUnix - startUnix)
-			}
-		}
-	}
-
 	result := t.db.WithContext(ctx).
 		Model(&model.TaskCallLossCdrDetail{}).
-		Where("customer_number = ? AND handle_status = 0", customerPhone).
-		Updates(map[string]any{"handle_status": handleStatus, "handle_seconds": handleSeconds})
+		Where("customer_number = ?", customerPhone).
+		Update("handle_status", 1)
 	if result.Error != nil {
 		return 0, result.Error
 	}

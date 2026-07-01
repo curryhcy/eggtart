@@ -722,7 +722,7 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 			return
 		}
 
-		rowsAffected, updateErr := s.repo.UpdateTaskCallLossCdrHandleStatusByCustomerPhone(context.Background(), customerPhone, 1)
+		rowsAffected, updateErr := s.repo.UpdateTaskCallLossCdrHandleStatusByCustomerPhone(context.Background(), customerPhone)
 		if updateErr != nil {
 			logger.Errorf(nil, "异步呼损处理更新分支失败: main_id=%s customer_phone=%s err=%v", tiCall.MainUniqueId, customerPhone, updateErr)
 			return
