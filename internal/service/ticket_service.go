@@ -1822,7 +1822,7 @@ func (s *ticketService) canViewAllTickets(ctx context.Context, userID uint) bool
 	return false
 }
 
-// canViewAllTicketList 检查用户是否可查看全量工单列表（系统管理员或二线客服管理）
+// canViewAllTicketList 检查用户是否可查看全量工单列表（系统管理员、二线客服管理或二线客服）
 func (s *ticketService) canViewAllTicketList(ctx context.Context, userID uint) bool {
 	roles, err := s.roleRepo.FindRolesByUserID(ctx, userID)
 	if err != nil {
@@ -1831,7 +1831,7 @@ func (s *ticketService) canViewAllTicketList(ctx context.Context, userID uint) b
 	}
 
 	for _, role := range roles {
-		if role.Code == roleCodeAdmin || role.Code == roleCodeSecondLineManager {
+		if role.Code == roleCodeAdmin || role.Code == roleCodeSecondLineManager || role.Code == roleCodeSecondLineSeat {
 			return true
 		}
 	}
