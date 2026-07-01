@@ -2941,20 +2941,20 @@ func (s *taskCallJobService) RetryUploadFailedRecordings(ctx context.Context) {
 	}
 
 	now := time.Now()
-	hourStart := time.Date(now.Year(), now.Month(), now.Day(), now.Hour(), 0, 0, 0, now.Location())
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 
 	const batchSize = 200
-	rows, err := dao.NewRecordingRetryTaskRepository(database.GetReadDB()).ListByStatusAndCreatedAtRange(ctx, 0, hourStart, now, batchSize)
+	rows, err := dao.NewRecordingRetryTaskRepository(database.GetReadDB()).ListByStatusAndCreatedAtRange(ctx, 0, dayStart, now, batchSize)
 	if err != nil {
 		logger.ErrorCtx2f(ctx, err, "查询录音重试任务失败")
 		return
 	}
 	if len(rows) == 0 {
-		logger.InfofCtxf(ctx, "当前小时无待重试录音任务")
+		logger.InfofCtxf(ctx, "当日无待重试录音任务")
 		return
 	}
 
-	logger.InfofCtxf(ctx, "开始重试录音上传任务, hourStart=%s now=%s count=%d", hourStart.Format("2006-01-02 15:04:05"), now.Format("2006-01-02 15:04:05"), len(rows))
+	logger.InfofCtxf(ctx, "开始重试录音上传任务, dayStart=%s now=%s count=%d", dayStart.Format("2006-01-02 15:04:05"), now.Format("2006-01-02 15:04:05"), len(rows))
 	for i := range rows {
 		s.retryUploadSingleRecordingTask(ctx, rows[i])
 	}
