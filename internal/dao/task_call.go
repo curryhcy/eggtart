@@ -673,35 +673,35 @@ func (t *taskCallRepository) FindCallsForCallDataPage(ctx context.Context, custo
 			Table("t_task_call tc").
 			Select("tc.main_id, tc.call_id, tc.call_type, tc.call_status, tc.customer_phone, tc.call_start_time, tc.ringing_time, tc.connect_time, tc.call_end_time, tc.seat_id, tc.seat_name, tc.first_call_cno, tc.trunk_number, tc.recording_url, tc.duration_seconds")
 
-		if customerPhone != "" {
-			db = db.Where("tc.customer_phone = ?", customerPhone)
+		if startTime != nil {
+			db = db.Where("tc.call_start_time >= ?", *startTime)
 		}
-		if relatedPhone != "" {
-			relatedMainSub := t.db.WithContext(ctx).
-				Table("t_call_phone_association").
-				Select("DISTINCT main_id").
-				Where("is_deleted = 0 AND provided_phone = ?", relatedPhone)
-			db = db.Joins("JOIN (?) rpa ON rpa.main_id = tc.main_id", relatedMainSub)
-		}
-		if templateID != "" {
-			templateMainSub := t.db.WithContext(ctx).
-				Table("t_task_call_service_summary").
-				Select("DISTINCT main_id").
-				Where("is_deleted = 0 AND template_id = ?", templateID)
-			db = db.Joins("JOIN (?) tss ON tss.main_id = tc.main_id", templateMainSub)
-		}
-		if len(departCodes) > 0 {
-			db = db.Where("tc.depart_code IN ?", departCodes)
+		if endTime != nil {
+			db = db.Where("tc.call_start_time <= ?", *endTime)
 		}
 		if seatID != "" {
 			db = db.Where("tc.seat_id = ?", seatID)
 		}
+		if customerPhone != "" {
+			db = db.Where("tc.customer_phone = ?", customerPhone)
+		}
+		if mainID != "" {
+			db = db.Where("tc.main_id = ?", mainID)
+		}
+
 		if callType == 1 || callType == 2 {
 			db = db.Where("tc.call_type = ?", callType)
 		}
 		if callStatus == 1 || callStatus == 2 {
 			db = db.Where("tc.call_status = ?", callStatus)
 		}
+		if len(departCodes) > 0 {
+			db = db.Where("tc.depart_code IN ?", departCodes)
+		}
+		if trunkNumber != "" {
+			db = db.Where("tc.trunk_number = ?", trunkNumber)
+		}
+
 		if isTransfer != nil {
 			switch *isTransfer {
 			case callDataPageNonTransfer:
@@ -710,19 +710,20 @@ func (t *taskCallRepository) FindCallsForCallDataPage(ctx context.Context, custo
 				db = db.Where("tc.state_action = ?", stateActionBusyTransfer)
 			}
 		}
-		if trunkNumber != "" {
-			db = db.Where("tc.trunk_number = ?", trunkNumber)
+		if templateID != "" {
+			templateMainSub := t.db.WithContext(ctx).
+				Table("t_task_call_service_summary").
+				Select("DISTINCT main_id").
+				Where("template_id = ? AND is_deleted = 0  ", templateID)
+			db = db.Joins("JOIN (?) tss ON tss.main_id = tc.main_id", templateMainSub)
 		}
-		if mainID != "" {
-			db = db.Where("tc.main_id = ?", mainID)
+		if relatedPhone != "" {
+			relatedMainSub := t.db.WithContext(ctx).
+				Table("t_call_phone_association").
+				Select("DISTINCT main_id").
+				Where("provided_phone = ? AND is_deleted = 0 ", relatedPhone)
+			db = db.Joins("JOIN (?) rpa ON rpa.main_id = tc.main_id", relatedMainSub)
 		}
-		if startTime != nil {
-			db = db.Where("tc.call_start_time >= ?", *startTime)
-		}
-		if endTime != nil {
-			db = db.Where("tc.call_start_time <= ?", *endTime)
-		}
-
 		return db
 	}
 
