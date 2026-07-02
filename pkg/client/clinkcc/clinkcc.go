@@ -327,7 +327,10 @@ func (c *Client) Transfer(req *TransferRequest) (*TransferResponse, error) {
 // 获取队列列表
 func (c *Client) ListQueues() (*ListQueuesResponse, error) {
 	var resp ListQueuesResponse
-	if err := c.doGet("/cc/list_queues", nil, &resp); err != nil {
+	req := struct {
+		Limit int `json:"limit"`
+	}{Limit: 99}
+	if err := c.doGet("/cc/list_queues", &req, &resp); err != nil {
 		return nil, err
 	}
 	return &resp, nil
