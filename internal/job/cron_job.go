@@ -87,8 +87,8 @@ func (j *CronJob) Run() {
 	j.addTask("taskCallLossAlert", "17 */10 * * * *", j.taskCallLossAlert)
 	// 定时同步座席统计，每1小时执行一次
 	j.addTask("syncStatClient", "0 0 * * * *", j.syncStatClient)
-	// 定时重试录音拉取并上传OSS，每30分钟执行一次
-	j.addTask("retryUploadFailedRecordings", "5 */30 * * * *", j.retryUploadFailedRecordings)
+	// 定时重试录音拉取并上传OSS，每15分钟执行一次
+	j.addTask("retryUploadFailedRecordings", "5 */15 * * * *", j.retryUploadFailedRecordings)
 	if cfg := databaseConfig(); cfg != nil && cfg.NegativePRCollector.Enabled {
 		j.addTask("negativePRCollector", service.NegativePRCollectorSchedule(cfg.NegativePRCollector), j.negativePRCollectorTick)
 		go j.negativePRCollectorTick()
