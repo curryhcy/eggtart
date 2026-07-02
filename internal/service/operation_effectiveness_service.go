@@ -1593,8 +1593,7 @@ func maskDisplayName(name string) string {
 	if len(runes) <= 2 {
 		return trimmed
 	}
-	maskedCount := len(runes) - 2
-	return strings.Repeat("*", maskedCount) + string(runes[len(runes)-2:])
+	return "*" + string(runes[len(runes)-2:])
 }
 
 type userCaliberRowsBundle struct {
