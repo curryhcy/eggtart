@@ -87,6 +87,7 @@ const (
 	workbenchRiskTypeRing        = "ring"
 	workbenchRiskTagCodeCallRing = "CallRing"
 	workbenchRiskTagNameCallRing = "长进线通话"
+	incomingPhoneHasPolicyError  = "当前进线号码已有保单,禁止关联"
 )
 
 type workbenchService struct {
@@ -1503,6 +1504,9 @@ func (s *workbenchService) UpsertCallPhoneAssociation(ctx *gin.Context, req dto.
 	}
 	req.MainID = strings.TrimSpace(req.MainID)
 	req.IncomingPhone = strings.TrimSpace(req.IncomingPhone)
+	if err := s.rejectIncomingPhonesWithPolicy(ctx, req, claims); err != nil {
+		return nil, err
+	}
 	repo := s.getAssociationRepo()
 	readRepo := dao.NewCallPhoneAssociationRepository(database.GetReadDB())
 	operator := strconv.FormatUint(uint64(claims.UserID), 10)
@@ -1790,6 +1794,27 @@ func (s *workbenchService) UpsertCallPhoneAssociation(ctx *gin.Context, req dto.
 	}
 
 	return &dto.WorkbenchCallPhoneAssociationUpsertResponse{List: results, DeletedCount: deletedCount}, nil
+}
+
+func (s *workbenchService) rejectIncomingPhonesWithPolicy(ctx *gin.Context, req dto.WorkbenchCallPhoneAssociationUpsertRequest, claims *utils.Claims) error {
+	phone := strings.TrimSpace(req.IncomingPhone)
+	if phone == "" {
+		return nil
+	}
+
+	resp, err := s.GetInsurancePolicies(ctx, dto.WorkbenchInsuranceIndexRequest{
+		TradeNo:  phone,
+		Current:  1,
+		PageSize: 1,
+	}, claims)
+	if err != nil {
+		return err
+	}
+	if resp != nil && (resp.Total > 0 || len(resp.List) > 0) {
+		return errors.New(incomingPhoneHasPolicyError)
+	}
+
+	return nil
 }
 
 func collectIncomingScopeDeleteIDs(rows []model.CallPhoneAssociation, keepProvidedByMain map[string]map[string]struct{}) []uint64 {
