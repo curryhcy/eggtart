@@ -66,6 +66,7 @@ type TaskCallRepository interface {
 	CreateLLMAnalysisResult(ctx context.Context, data model.LLMAnalysisResult) error
 	CreateLLMAnalysisHitResult(ctx context.Context, data model.LLMAnalysisHitResult) error
 	CountLLMAnalysisResultsByMainID(ctx context.Context, mainID string) (int64, error)
+	CountLLMAnalysisResultsByMainIDs(ctx context.Context, mainIDs []string) (map[string]int64, error)
 	HasComplaintThreatAndPaymentCategoryByMainID(ctx context.Context, mainID, complaintCategory, paymentCategory, excludedSubType string) (bool, error)
 	UpdateTaskCallTrunkNumberByMainID(ctx context.Context, mainID, numberTrunk string, ringingTime *time.Time) (int64, error)
 	FindCallsByFilters(ctx context.Context, customerPhone string, userId uint, startTime, endTime *time.Time, page, pageSize int) ([]model.TaskCall, int64, error)
@@ -281,6 +282,55 @@ func (t *taskCallRepository) CountLLMAnalysisResultsByMainID(ctx context.Context
 		return 0, err
 	}
 	return count, nil
+}
+
+// CountLLMAnalysisResultsByMainIDs 根据 main_id 批量统计 LLM 分析结果数量。
+func (t *taskCallRepository) CountLLMAnalysisResultsByMainIDs(ctx context.Context, mainIDs []string) (map[string]int64, error) {
+	countByMainID := make(map[string]int64)
+	if len(mainIDs) == 0 {
+		return countByMainID, nil
+	}
+
+	cleaned := make([]string, 0, len(mainIDs))
+	seen := make(map[string]struct{}, len(mainIDs))
+	for _, id := range mainIDs {
+		mainID := strings.TrimSpace(id)
+		if mainID == "" {
+			continue
+		}
+		if _, ok := seen[mainID]; ok {
+			continue
+		}
+		seen[mainID] = struct{}{}
+		cleaned = append(cleaned, mainID)
+	}
+	if len(cleaned) == 0 {
+		return countByMainID, nil
+	}
+
+	type row struct {
+		MainUniqueID string `gorm:"column:main_unique_id"`
+		Total        int64  `gorm:"column:total"`
+	}
+	var rows []row
+	err := t.db.WithContext(ctx).
+		Table(model.LLMAnalysisResult{}.TableName()).
+		Select("main_unique_id, COUNT(*) AS total").
+		Where("main_unique_id IN ?", cleaned).
+		Group("main_unique_id").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	for _, item := range rows {
+		mainID := strings.TrimSpace(item.MainUniqueID)
+		if mainID == "" {
+			continue
+		}
+		countByMainID[mainID] = item.Total
+	}
+	return countByMainID, nil
 }
 
 // HasComplaintThreatAndPaymentCategoryByMainID 校验 main_id 下是否同时存在投诉威胁(排除指定 sub_type)和支付通道两类记录。

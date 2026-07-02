@@ -198,6 +198,14 @@ func (m *MockTaskCallRepository) CountLLMAnalysisResultsByMainID(ctx context.Con
 	return args.Get(0).(int64), args.Error(1)
 }
 
+func (m *MockTaskCallRepository) CountLLMAnalysisResultsByMainIDs(ctx context.Context, mainIDs []string) (map[string]int64, error) {
+	args := m.Called(ctx, mainIDs)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(map[string]int64), args.Error(1)
+}
+
 func (m *MockTaskCallRepository) HasComplaintThreatAndPaymentCategoryByMainID(ctx context.Context, mainID, complaintCategory, paymentCategory, excludedSubType string) (bool, error) {
 	args := m.Called(ctx, mainID, complaintCategory, paymentCategory, excludedSubType)
 	return args.Bool(0), args.Error(1)
@@ -306,6 +314,14 @@ func (m *MockTicketRecordRepository) ListByTicketID(ctx context.Context, ticketI
 	return args.Get(0).([]*model.TicketRecord), args.Error(1)
 }
 
+func (m *MockTicketRecordRepository) LastByTicketIDs(ctx context.Context, ticketIDs []uint64) (map[uint64]*model.TicketRecord, error) {
+	args := m.Called(ctx, ticketIDs)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(map[uint64]*model.TicketRecord), args.Error(1)
+}
+
 func (m *MockTicketRecordRepository) UpdateCallID(ctx context.Context, id uint64, callID string) error {
 	args := m.Called(ctx, id, callID)
 	return args.Error(0)
@@ -317,7 +333,9 @@ func setupTestService() (*taskCallService, *MockTaskCallRepository, *MockTicketR
 	mockTicketRecordRepo := new(MockTicketRecordRepository)
 
 	service := &taskCallService{
-		repo: mockTaskCallRepo,
+		repo:             mockTaskCallRepo,
+		readRepo:         mockTaskCallRepo,
+		ticketRecordRepo: mockTicketRecordRepo,
 	}
 
 	return service, mockTaskCallRepo, mockTicketRecordRepo
