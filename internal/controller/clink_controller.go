@@ -220,10 +220,6 @@ func (cc *ClinkController) GetStatNewQueue(ctx *gin.Context) {
 		defaultMethod := 2
 		req.StatisticMethod = &defaultMethod
 	}
-	qnos := make([]string, 0, len(req.Cnos))
-	if len(req.Cnos) > 0 {
-		qnos = append(qnos, req.Cnos...)
-	}
 	reqCtx := ctx.Request.Context()
 	resp, err := cc.clinkService.StatNewQueue(reqCtx, &req)
 	if err != nil {
@@ -232,18 +228,10 @@ func (cc *ClinkController) GetStatNewQueue(ctx *gin.Context) {
 		return
 	}
 
-	if len(qnos) == 0 {
-		for _, row := range resp.StatNewQueue {
-			if row.Qno != "" {
-				qnos = append(qnos, row.Qno)
-			}
-		}
-	}
-
-	if len(qnos) > 0 {
+	if len(req.Qnos) > 0 {
 		statusScope := "all"
 		queueResp, queueErr := cc.clinkService.GetQueueStatus(reqCtx, &dto.ClinkQueueStatusQuery{
-			Qnos:        qnos,
+			Qnos:        req.Qnos,
 			StatusScope: &statusScope,
 		})
 		if queueErr != nil {

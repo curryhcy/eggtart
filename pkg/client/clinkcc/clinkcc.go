@@ -27,6 +27,8 @@ type Client struct {
 	HttpClient      *http.Client
 }
 
+const listQueuesLimit = 99
+
 // 单例
 var (
 	once   sync.Once
@@ -329,7 +331,7 @@ func (c *Client) ListQueues() (*ListQueuesResponse, error) {
 	var resp ListQueuesResponse
 	req := struct {
 		Limit int `json:"limit"`
-	}{Limit: 99}
+	}{Limit: listQueuesLimit}
 	if err := c.doGet("/cc/list_queues", &req, &resp); err != nil {
 		return nil, err
 	}
@@ -508,6 +510,9 @@ func buildStatNewQueueValues(req *StatNewQueueRequest) url.Values {
 	}
 	if len(req.Cnos) > 0 {
 		values.Set("cnos", strings.Join(req.Cnos, ","))
+	}
+	if len(req.Qnos) > 0 {
+		values.Set("qnos", strings.Join(req.Qnos, ","))
 	}
 	if req.StatisticMethod != nil {
 		values.Set("statisticMethod", strconv.Itoa(*req.StatisticMethod))

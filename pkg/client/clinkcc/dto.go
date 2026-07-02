@@ -121,6 +121,7 @@ type StatNewQueueRequest struct {
 	DateEnd         string   `json:"dateEnd,omitempty"`
 	StatisticMethod *int     `json:"statisticMethod,omitempty"`
 	Cnos            []string `json:"cnos,omitempty"`
+	Qnos            []string `json:"qnos,omitempty"`
 }
 
 type StatNewQueueResponse map[string]any

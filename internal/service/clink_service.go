@@ -229,7 +229,7 @@ func (s *clinkService) StatNewQueue(ctx context.Context, req *dto.ClinkStatNewQu
 	clinkccClient := clinkcc.GetClient()
 	resp, err := clinkccClient.StatNewQueue(&clinkcc.StatNewQueueRequest{
 		Date:            req.Date,
-		Cnos:            req.Cnos,
+		Qnos:            req.Qnos,
 		StatisticMethod: req.StatisticMethod,
 	})
 	if err != nil {

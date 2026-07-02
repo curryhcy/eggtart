@@ -2,6 +2,7 @@ package dto
 
 type ClinkStatNewQueueRequest struct {
 	Date            string   `json:"date"`
+	Qnos            []string `json:"qnos"`
 	Cnos            []string `json:"cnos"`
 	StatisticMethod *int     `json:"statisticMethod,omitempty"`
 }
