@@ -3016,12 +3016,6 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 		RequestMethod: ctx.Request.Method,
 	})
 
-	// 根据用户权限判定工单来源：有 ticketSource_secondLine 则为二线升级，否则为一线升级
-	ticketSource := model.TicketSourceFirstLine
-	if s.hasPermission(requestCtx, claims.UserID, "ticketSource_secondLine") {
-		ticketSource = model.TicketSourceSecondLine
-	}
-
 	policyholderPhone := strings.TrimSpace(req.PolicyholderPhone)
 	if policyholderPhone != "" {
 		s.getRepo()
@@ -3054,7 +3048,7 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 	createType := int(model.TicketCreateTypeManual)
 	mappedReq := dto.CreateTicketReq{
 		BusinessType:      "环平经纪",
-		Source:            int(ticketSource),
+		Source:            int(model.TicketSourceFirstLine),
 		CreateType:        createType,
 		ComplaintTime:     currentTimeStr,
 		ComplaintPhone:    strings.TrimSpace(req.CallPhone),
@@ -3070,7 +3064,9 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 	}
 	// 根据升级原因映射工单一、二级分类（字典 value）；未命中则留空
 	mappedReq.Category1, mappedReq.Category2 = mapUpgradeReasonToCategory(req.UpgradeReason)
-	if req.IsOwner != nil && *req.IsOwner {
+	// 根据用户权限判定工单来源：有 ticketSource_secondLine 则为二线升级，否则为一线升级
+	if s.hasPermission(requestCtx, claims.UserID, "ticketSource_secondLine") {
+		mappedReq.Source = int(model.TicketSourceSecondLine)
 		mappedReq.AssigneeID = uint64(claims.UserID)
 	}
 
