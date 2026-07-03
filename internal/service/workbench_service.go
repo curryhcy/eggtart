@@ -3016,9 +3016,9 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 		RequestMethod: ctx.Request.Method,
 	})
 
-	// 根据用户权限判定工单来源：有 ticketSource_secondline 则为二线升级，否则为一线升级
+	// 根据用户权限判定工单来源：有 ticketSource_secondLine 则为二线升级，否则为一线升级
 	ticketSource := model.TicketSourceFirstLine
-	if s.hasPermission(requestCtx, claims.UserID, "ticketSource_secondline") {
+	if s.hasPermission(requestCtx, claims.UserID, "ticketSource_secondLine") {
 		ticketSource = model.TicketSourceSecondLine
 	}
 
