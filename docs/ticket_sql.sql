@@ -147,6 +147,7 @@ CREATE TABLE IF NOT EXISTS `t_ticket_record` (
     `recording_url` VARCHAR(512) DEFAULT NULL COMMENT '录音URL',
     `recording_name` VARCHAR(255) DEFAULT NULL COMMENT '录音文件名',
     `remark` TEXT COMMENT '备注',
+    `seat_visible` TINYINT NOT NULL DEFAULT '1' COMMENT '坐席是否可见：0-否，1-是',
     `created_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '创建人ID',
     `updated_by` BIGINT UNSIGNED DEFAULT NULL COMMENT '更新人ID',
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',

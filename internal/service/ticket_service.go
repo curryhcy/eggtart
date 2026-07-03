@@ -932,7 +932,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 
 	catIdx, _ := s.loadTicketCategoryLabelIndexByQuery(ctx, query)
 	complaintSourceLabelMap := s.loadExportComplaintSourceLabels(ctx, tickets)
-	lastRecordMap := s.loadListLastTicketRecords(ctx, tickets)
+	lastRecordMap := s.loadListLastTicketRecords(ctx, tickets, pageSourceMyTicketPtr(req.PageSource))
 
 	// 批量查询创建人姓名
 	creatorIDSet := make(map[uint]struct{})
@@ -1038,7 +1038,7 @@ func (s *ticketService) ExportList(ctx context.Context, req dto.TicketListReq, u
 
 	catIdx, _ := s.loadTicketCategoryLabelIndex(ctx, collectTicketCategoryKeys(tickets))
 	complaintSourceLabelMap := s.loadExportComplaintSourceLabels(ctx, tickets)
-	lastRecordByTicket, recordUpdaterNames := s.loadExportLastTicketRecords(ctx, tickets)
+	lastRecordByTicket, recordUpdaterNames := s.loadExportLastTicketRecords(ctx, tickets, pageSourceMyTicketPtr(req.PageSource))
 	feedbackContentByTicket := s.loadExportTicketFeedbackContents(ctx, tickets)
 	departmentNameByCode := s.loadExportDepartmentNames(ctx, tickets)
 
@@ -1145,7 +1145,15 @@ func (s *ticketService) loadExportComplaintSourceLabels(ctx context.Context, tic
 	return m
 }
 
-func (s *ticketService) loadListLastTicketRecords(ctx context.Context, tickets []*model.Ticket) map[uint64]*model.TicketRecord {
+func pageSourceMyTicketPtr(pageSource string) *bool {
+	if strings.EqualFold(pageSource, "myticket") {
+		v := true
+		return &v
+	}
+	return nil
+}
+
+func (s *ticketService) loadListLastTicketRecords(ctx context.Context, tickets []*model.Ticket, seatVisibleOnly *bool) map[uint64]*model.TicketRecord {
 	if len(tickets) == 0 {
 		return map[uint64]*model.TicketRecord{}
 	}
@@ -1153,7 +1161,7 @@ func (s *ticketService) loadListLastTicketRecords(ctx context.Context, tickets [
 	for i, t := range tickets {
 		ticketIDs[i] = uint64(t.ID)
 	}
-	lastRecords, err := s.ticketRecordRepo.LastByTicketIDs(ctx, ticketIDs)
+	lastRecords, err := s.ticketRecordRepo.LastByTicketIDs(ctx, ticketIDs, seatVisibleOnly)
 	if err != nil {
 		logger.Errorf(nil, "列表查询工单最后一条记录失败: %v", err)
 		return map[uint64]*model.TicketRecord{}
@@ -1161,7 +1169,7 @@ func (s *ticketService) loadListLastTicketRecords(ctx context.Context, tickets [
 	return lastRecords
 }
 
-func (s *ticketService) loadExportLastTicketRecords(ctx context.Context, tickets []*model.Ticket) (map[uint64]*model.TicketRecord, map[uint]string) {
+func (s *ticketService) loadExportLastTicketRecords(ctx context.Context, tickets []*model.Ticket, seatVisibleOnly *bool) (map[uint64]*model.TicketRecord, map[uint]string) {
 	if len(tickets) == 0 {
 		return map[uint64]*model.TicketRecord{}, map[uint]string{}
 	}
@@ -1169,7 +1177,7 @@ func (s *ticketService) loadExportLastTicketRecords(ctx context.Context, tickets
 	for i, t := range tickets {
 		ticketIDs[i] = uint64(t.ID)
 	}
-	lastRecords, err := s.ticketRecordRepo.LastByTicketIDs(ctx, ticketIDs)
+	lastRecords, err := s.ticketRecordRepo.LastByTicketIDs(ctx, ticketIDs, seatVisibleOnly)
 	if err != nil {
 		logger.Errorf(nil, "导出查询工单最后一条记录失败: %v", err)
 		return map[uint64]*model.TicketRecord{}, map[uint]string{}

@@ -314,8 +314,8 @@ func (m *MockTicketRecordRepository) ListByTicketID(ctx context.Context, ticketI
 	return args.Get(0).([]*model.TicketRecord), args.Error(1)
 }
 
-func (m *MockTicketRecordRepository) LastByTicketIDs(ctx context.Context, ticketIDs []uint64) (map[uint64]*model.TicketRecord, error) {
-	args := m.Called(ctx, ticketIDs)
+func (m *MockTicketRecordRepository) LastByTicketIDs(ctx context.Context, ticketIDs []uint64, seatVisibleOnly *bool) (map[uint64]*model.TicketRecord, error) {
+	args := m.Called(ctx, ticketIDs, seatVisibleOnly)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

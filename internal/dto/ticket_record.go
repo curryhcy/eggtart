@@ -10,6 +10,7 @@ type CreateTicketRecordReq struct {
 	RecordingURL  string `json:"recordingUrl"`                              // 录音URL
 	RecordingName string `json:"recordingName"`                             // 录音文件名
 	Remark        string `json:"remark"`                                    // 备注
+	SeatVisible   *int   `json:"seatVisible"`                               // 坐席是否可见：0-否，1-是，默认1
 	CallID        string `json:"callId"`                                    // 关联通话ID（外呼记录时使用）
 }
 
@@ -43,6 +44,7 @@ type TicketRecordItem struct {
 	RecordingName  string          `json:"recordingName"`
 	Remark         string          `json:"remark"`
 	OperatorName   string          `json:"operatorName"`
+	SeatVisible    int             `json:"seatVisible"`          // 坐席是否可见：0-否，1-是
 	CreatedAt      string          `json:"createdAt"`
 	UpdatedAt      string          `json:"updatedAt"`
 	CallDetail     *CallDetailItem `json:"callDetail,omitempty"` // 外呼记录时返回通话详情
@@ -63,10 +65,11 @@ type CallDetailItem struct {
 
 // UpdateTicketRecordReq 更新工单记录请求
 type UpdateTicketRecordReq struct {
-	RecordID   uint64 `json:"recordId" binding:"required"`
-	IsAnswered int    `json:"isAnswered"`
-	Duration   int    `json:"duration"`
-	Remark     string `json:"remark"`
+	RecordID    uint64 `json:"recordId" binding:"required"`
+	IsAnswered  int    `json:"isAnswered"`
+	Duration    int    `json:"duration"`
+	Remark      string `json:"remark"`
+	SeatVisible *int   `json:"seatVisible"` // 坐席是否可见：0-否，1-是
 }
 
 // DeleteTicketRecordReq 删除工单记录请求

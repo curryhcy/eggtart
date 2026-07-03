@@ -98,6 +98,11 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 		RecordingURL:  req.RecordingURL,
 		RecordingName: req.RecordingName,
 		Remark:        req.Remark,
+		SeatVisible:   1, // 默认对坐席可见
+	}
+
+	if req.SeatVisible != nil {
+		record.SeatVisible = *req.SeatVisible
 	}
 
 	if err := s.recordRepo.Create(ctx, record); err != nil {
@@ -142,6 +147,7 @@ func (s *ticketRecordService) List(ctx context.Context, req dto.TicketRecordList
 			RecordType:     int(record.RecordType),
 			RecordTypeName: record.RecordType.GetRecordTypeName(),
 			IsAnswered:     record.IsAnswered,
+			SeatVisible:    record.SeatVisible,
 			Duration:       record.Duration,
 			RecordingURL:   record.RecordingURL,
 			RecordingName:  record.RecordingName,
@@ -224,6 +230,9 @@ func (s *ticketRecordService) Update(ctx context.Context, req dto.UpdateTicketRe
 	// 更新字段
 	if req.IsAnswered >= 0 {
 		record.IsAnswered = req.IsAnswered
+	}
+	if req.SeatVisible != nil {
+		record.SeatVisible = *req.SeatVisible
 	}
 	if req.Duration > 0 {
 		record.Duration = req.Duration
