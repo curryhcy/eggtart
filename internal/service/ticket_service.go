@@ -84,7 +84,7 @@ func (s *ticketService) getPriorityConfig(ctx context.Context) map[string]int {
 
 // loadPriorityConfigFromDB 从 gigi 库 dynamic_config 表加载优先级映射
 func (s *ticketService) loadPriorityConfigFromDB(ctx context.Context) (map[string]int, error) {
-	val, err := s.gigiConfigRepo.GetConfigValueByKey(ctx, "eggtart_priority_level")
+	val, err := s.gigiConfigRepo.GetConfigValueByKey(ctx, "app_config", "eggtart_priority_level")
 	if err != nil {
 		return nil, fmt.Errorf("query priority config failed: %w", err)
 	}
