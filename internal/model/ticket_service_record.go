@@ -46,7 +46,7 @@ type TicketRecord struct {
 	Remark string `json:"remark" gorm:"type:text;comment:备注"`
 
 	// 坐席是否可见
-	SeatVisible int `json:"seat_visible" gorm:"type:tinyint;default:1;comment:坐席是否可见:0-否,1-是"`
+	SeatVisible int `json:"seat_visible" gorm:"type:tinyint;comment:坐席是否可见:0-否,1-是"`
 }
 
 // TableName 指定表名
