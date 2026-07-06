@@ -73,11 +73,6 @@ func (h *NotificationStreamHub) Subscribe(userID uint64) (<-chan NotificationStr
 }
 
 func (h *NotificationStreamHub) PublishToUser(userID uint64, eventType string, data any) int {
-	return h.PublishToUserContext(context.Background(), userID, eventType, data)
-}
-
-// PublishToUserContext 向指定用户推送通知，并将调用方上下文传递给 Redis 发布操作。
-func (h *NotificationStreamHub) PublishToUserContext(ctx context.Context, userID uint64, eventType string, data any) int {
 	if userID == 0 {
 		return 0
 	}
@@ -89,7 +84,7 @@ func (h *NotificationStreamHub) PublishToUserContext(ctx context.Context, userID
 	}
 
 	count := h.publishEventToLocal(userID, event)
-	h.publishEventToRedis(ctx, userID, event)
+	h.publishEventToRedis(userID, event)
 	return count
 }
 
@@ -121,7 +116,7 @@ func (h *NotificationStreamHub) publishEventToLocal(userID uint64, event Notific
 	return len(subscribers)
 }
 
-func (h *NotificationStreamHub) publishEventToRedis(ctx context.Context, userID uint64, event NotificationStreamEvent) {
+func (h *NotificationStreamHub) publishEventToRedis(userID uint64, event NotificationStreamEvent) {
 	redisClient := database.GetRedis()
 	if redisClient == nil {
 		return
@@ -136,7 +131,7 @@ func (h *NotificationStreamHub) publishEventToRedis(ctx context.Context, userID 
 		logger.Errorf(nil, "notification stream marshal redis message failed: user_id=%d err=%v", userID, err)
 		return
 	}
-	if err := redisClient.Publish(ctx, notificationStreamRedisTopic, payload).Err(); err != nil {
+	if err := redisClient.Publish(context.Background(), notificationStreamRedisTopic, payload).Err(); err != nil {
 		logger.Errorf(nil, "notification stream publish redis message failed: user_id=%d err=%v", userID, err)
 	}
 }

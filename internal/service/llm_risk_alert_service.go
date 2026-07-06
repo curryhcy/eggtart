@@ -96,11 +96,11 @@ func (s *llmRiskAlertService) Evaluate(ctx context.Context, mainID string) error
 	if err != nil || !ok {
 		return err
 	}
-	alert, hits, err := buildLLMRiskAlert(mainID, triggerRule, counts, alertCtx)
+	alert, err := buildLLMRiskAlert(mainID, triggerRule, counts, alertCtx)
 	if err != nil {
 		return err
 	}
-	return s.createAndPublishAlert(ctx, alert, hits)
+	return s.createAlert(ctx, alert)
 }
 
 func (s *llmRiskAlertService) loadAlertContext(ctx context.Context, mainID string) (llmRiskAlertContext, bool, error) {
@@ -145,7 +145,7 @@ func (s *llmRiskAlertService) loadAlertContext(ctx context.Context, mainID strin
 	return llmRiskAlertContext{call: call, user: user, department: department}, true, nil
 }
 
-func buildLLMRiskAlert(mainID, triggerRule string, counts []dao.LLMRiskTagCount, alertCtx llmRiskAlertContext) (*model.LLMRiskAlert, []dto.LLMRiskHit, error) {
+func buildLLMRiskAlert(mainID, triggerRule string, counts []dao.LLMRiskTagCount, alertCtx llmRiskAlertContext) (*model.LLMRiskAlert, error) {
 	hits := make([]dto.LLMRiskHit, 0, len(counts))
 	for _, item := range counts {
 		hits = append(hits, dto.LLMRiskHit{Tag: item.Tag, Count: item.Count})
@@ -153,7 +153,7 @@ func buildLLMRiskAlert(mainID, triggerRule string, counts []dao.LLMRiskTagCount,
 	sort.Slice(hits, func(i, j int) bool { return hits[i].Tag < hits[j].Tag })
 	riskJSON, err := json.Marshal(hits)
 	if err != nil {
-		return nil, nil, fmt.Errorf("序列化风险标签失败: %w", err)
+		return nil, fmt.Errorf("序列化风险标签失败: %w", err)
 	}
 	seatName := strings.TrimSpace(alertCtx.user.Nickname)
 	if seatName == "" {
@@ -163,10 +163,10 @@ func buildLLMRiskAlert(mainID, triggerRule string, counts []dao.LLMRiskTagCount,
 	alert := &model.LLMRiskAlert{MainUniqueID: mainID, IncomingTime: alertCtx.call.CallStartTime, SeatID: uint64(alertCtx.user.ID), SeatName: seatName,
 		DepartmentID: alertCtx.user.DepartmentID, DepartmentName: alertCtx.department.Name, RiskHits: string(riskJSON), TriggerRule: triggerRule,
 		CustomerPhone: strings.TrimSpace(alertCtx.call.CustomerPhone), AlertContent: content}
-	return alert, hits, nil
+	return alert, nil
 }
 
-func (s *llmRiskAlertService) createAndPublishAlert(ctx context.Context, alert *model.LLMRiskAlert, hits []dto.LLMRiskHit) error {
+func (s *llmRiskAlertService) createAlert(ctx context.Context, alert *model.LLMRiskAlert) error {
 	created, managerIDs, err := s.repo.CreateAlertWithManagerDeliveries(ctx, alert, llmRiskManagerRole)
 	if err != nil {
 		return fmt.Errorf("创建外溢风险预警失败: %w", err)
@@ -179,8 +179,6 @@ func (s *llmRiskAlertService) createAndPublishAlert(ctx context.Context, alert *
 			"外溢风险预警临时灰度投递: main_unique_id=%s intended_manager_ids=%v actual_recipient_id=%d",
 			alert.MainUniqueID, managerIDs, temporaryLLMRiskAlertRecipientID,
 		)
-		payload := map[string]any{"mainUniqueId": alert.MainUniqueID, "content": alert.AlertContent, "triggerRule": alert.TriggerRule, "riskHits": hits}
-		GetNotificationStreamHub().PublishToUserContext(ctx, temporaryLLMRiskAlertRecipientID, "llm_risk_alert", payload)
 	}
 	return nil
 }
