@@ -56,6 +56,7 @@ type InternalMessageRepository interface {
 	RecycleTimeoutClaims(ctx context.Context, userID uint64, now time.Time, maxRetry int) error
 	ClaimPendingForUser(ctx context.Context, userID uint64, maxCount int, now time.Time, ackTimeout time.Duration) ([]ClaimedInternalMessage, error)
 	AckDelivery(ctx context.Context, userID uint64, deliveryID string, now time.Time) (bool, error)
+	AckAllDeliveries(ctx context.Context, userID uint64, now time.Time) (int64, error)
 	ListUserMessages(ctx context.Context, filter InternalMessageUserListFilter) ([]InternalMessageUserListRow, int64, error)
 	CreateMessageWithDeliveries(ctx context.Context, message *model.InternalMessage, deliveries []model.InternalMessageDelivery) error
 	ListAdminMessages(ctx context.Context, filter InternalMessageAdminFilter) ([]model.InternalMessage, int64, error)
@@ -182,6 +183,18 @@ func (r *internalMessageRepository) AckDelivery(ctx context.Context, userID uint
 		return false, result.Error
 	}
 	return result.RowsAffected > 0, nil
+}
+
+func (r *internalMessageRepository) AckAllDeliveries(ctx context.Context, userID uint64, now time.Time) (int64, error) {
+	result := r.db.WithContext(ctx).
+		Model(&model.InternalMessageDelivery{}).
+		Where("user_id = ? AND is_deleted = 0 AND status IN (?, ?)",
+			userID, model.InternalMessageStatusPending, model.InternalMessageStatusClaimed).
+		Updates(map[string]any{
+			"status": model.InternalMessageStatusDone,
+			"ack_at": now,
+		})
+	return result.RowsAffected, result.Error
 }
 
 func (r *internalMessageRepository) ListUserMessages(ctx context.Context, filter InternalMessageUserListFilter) ([]InternalMessageUserListRow, int64, error) {

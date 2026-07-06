@@ -181,6 +181,23 @@ func (c *InternalMessageController) Ack(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
+// AckAll 将当前登录人的全部未读站内信标记为已读。
+func (c *InternalMessageController) AckAll(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+	count, err := c.svc.AckAll(ctx.Request.Context(), uint64(claims.UserID))
+	if err != nil {
+		logger.Errorf(ctx, "InternalMessage AckAll 失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "全部标记已读失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(dto.InternalMessageAckAllResp{AcknowledgedCount: count}))
+}
+
 // ListMessages 当前用户播报消息分页列表（支持未读tab）
 func (c *InternalMessageController) ListMessages(ctx *gin.Context) {
 	claims, err := utils.ParseClaimsFromGin(ctx)

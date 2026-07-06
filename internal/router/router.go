@@ -555,6 +555,7 @@ func internalMessageRoutes(group *gin.RouterGroup, ctrl *controller.InternalMess
 		im.POST("/poll", ctrl.Poll)
 		im.GET("/messages", ctrl.ListMessages)
 		im.POST("/ack", ctrl.Ack)
+		im.POST("/ackAll", ctrl.AckAll)
 		im.POST("/mockBroadcast", ctrl.MockBroadcast)
 		im.GET("/broadcastDepartments/tree", ctrl.GetBroadcastDepartmentTree)
 		im.GET("/broadcastConfigs", ctrl.GetBroadcastConfigs)
