@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -63,6 +64,7 @@ func FullLogger(recordReqBody, recordRespBody bool) gin.HandlerFunc {
 					Str("method", c.Request.Method).
 					Str("client_ip", c.ClientIP()).
 					Interface("error", r).
+					Str("stack", string(debug.Stack())).
 					Msg("panic recovered")
 
 				c.AbortWithStatus(http.StatusInternalServerError)
