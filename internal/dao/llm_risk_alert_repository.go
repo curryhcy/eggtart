@@ -92,7 +92,7 @@ func (r *llmRiskAlertRepository) CreateAlertWithManagerDeliveries(ctx context.Co
 		if err := tx.Table("users u").Distinct("u.id").
 			Joins("JOIN user_roles ur ON ur.user_id = u.id AND ur.is_deleted = 0").
 			Joins("JOIN roles r ON r.id = ur.role_id AND r.is_deleted = 0").
-			Where("u.department_id = ? AND u.status = 1 AND u.is_deleted = 0 AND r.status = 1 AND r.code = ?", alert.DepartmentID, managerRoleCode).
+			Where("u.department_id = ? AND u.status = 1 AND u.is_deleted = 0 AND r.code = ?", alert.DepartmentID, managerRoleCode).
 			Order("u.id ASC").Pluck("u.id", &managerIDs).Error; err != nil {
 			return err
 		}

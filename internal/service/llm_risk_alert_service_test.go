@@ -15,10 +15,11 @@ func TestDetermineLLMRiskTrigger(t *testing.T) {
 	}{
 		{name: "empty"},
 		{name: "single occurrence", counts: []dao.LLMRiskTagCount{{Tag: "LEGAL_ACTION", Count: 1}}},
-		{name: "same tag twice", counts: []dao.LLMRiskTagCount{{Tag: "LEGAL_ACTION", Count: 2}}, want: model.LLMRiskTriggerSameTag},
+		{name: "same tag twice", counts: []dao.LLMRiskTagCount{{Tag: "LEGAL_ACTION", Count: 2}}},
+		{name: "same tag three times", counts: []dao.LLMRiskTagCount{{Tag: "LEGAL_ACTION", Count: 3}}, want: model.LLMRiskTriggerSameTag},
 		{name: "four distinct", counts: []dao.LLMRiskTagCount{{Count: 1}, {Count: 1}, {Count: 1}, {Count: 1}}},
 		{name: "five distinct", counts: []dao.LLMRiskTagCount{{Count: 1}, {Count: 1}, {Count: 1}, {Count: 1}, {Count: 1}}, want: model.LLMRiskTriggerDistinctTags},
-		{name: "same tag takes precedence", counts: []dao.LLMRiskTagCount{{Count: 1}, {Count: 2}, {Count: 1}, {Count: 1}, {Count: 1}}, want: model.LLMRiskTriggerSameTag},
+		{name: "same tag takes precedence", counts: []dao.LLMRiskTagCount{{Count: 1}, {Count: 3}, {Count: 1}, {Count: 1}, {Count: 1}}, want: model.LLMRiskTriggerSameTag},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -29,11 +30,11 @@ func TestDetermineLLMRiskTrigger(t *testing.T) {
 	}
 }
 
-func TestHasEnabledRole(t *testing.T) {
-	if !hasEnabledRole([]model.Role{{Code: "ADMIN", Status: 1}}, "admin") {
-		t.Fatal("enabled admin role should match case-insensitively")
+func TestHasRole(t *testing.T) {
+	if !hasRole([]model.Role{{Code: "ADMIN", Status: 0}}, "admin") {
+		t.Fatal("admin role should match case-insensitively regardless of legacy status")
 	}
-	if hasEnabledRole([]model.Role{{Code: "admin", Status: 0}}, "admin") {
-		t.Fatal("disabled admin role should not match")
+	if hasRole([]model.Role{{Code: "yxgl", Status: 1}}, "admin") {
+		t.Fatal("non-admin role should not match")
 	}
 }

@@ -30,7 +30,7 @@ const (
 	llmRiskDateLayout                = "2006-01-02"
 	llmRiskDefaultPageSize           = 20
 	llmRiskMaxPageSize               = 100
-	llmRiskSameTagThreshold          = 2
+	llmRiskSameTagThreshold          = 3
 	llmRiskDistinctTagThreshold      = 5
 	temporaryLLMRiskAlertRecipientID = uint64(310)
 )
@@ -105,7 +105,7 @@ func (s *llmRiskAlertService) Evaluate(ctx context.Context, mainID string) error
 
 func (s *llmRiskAlertService) loadAlertContext(ctx context.Context, mainID string) (llmRiskAlertContext, bool, error) {
 	result := llmRiskAlertContext{}
-	call, exists, err := s.repo.FindTaskCall(ctx, mainID)
+	call, exists, err := s.readRepo.FindTaskCall(ctx, mainID)
 	if err != nil {
 		return result, false, fmt.Errorf("查询预警通话失败: %w", err)
 	}
@@ -113,7 +113,7 @@ func (s *llmRiskAlertService) loadAlertContext(ctx context.Context, mainID strin
 		logger.ErrorfCtxf(ctx, "外溢风险已命中但通话不存在: main_unique_id=%s", mainID)
 		return result, false, nil
 	}
-	tiCallRecord, found, err := s.repo.FindLatestTiCallRecord(ctx, mainID)
+	tiCallRecord, found, err := s.readRepo.FindLatestTiCallRecord(ctx, mainID)
 	if err != nil {
 		return result, false, fmt.Errorf("查询预警坐席通话记录失败: %w", err)
 	}
@@ -196,7 +196,7 @@ func (s *llmRiskAlertService) List(ctx context.Context, currentUserID uint, req 
 		return nil, fmt.Errorf("查询当前用户角色失败: %w", err)
 	}
 	departmentID := user.DepartmentID
-	if hasEnabledRole(roles, "admin") {
+	if hasRole(roles, "admin") {
 		departmentID = 0
 	}
 	if req.Page <= 0 {
@@ -238,9 +238,9 @@ func (s *llmRiskAlertService) List(ctx context.Context, currentUserID uint, req 
 	return &dto.PageResp[dto.LLMRiskAlertItem]{List: items, Total: total, Page: req.Page, PageSize: req.PageSize}, nil
 }
 
-func hasEnabledRole(roles []model.Role, code string) bool {
+func hasRole(roles []model.Role, code string) bool {
 	for _, role := range roles {
-		if role.Status == 1 && strings.EqualFold(strings.TrimSpace(role.Code), code) {
+		if strings.EqualFold(strings.TrimSpace(role.Code), code) {
 			return true
 		}
 	}
