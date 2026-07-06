@@ -265,6 +265,8 @@ func (s *OperationLogService) convertToDTO(log *model.OperationLog) dto.Operatio
 }
 
 // getDisplayActionName 获取展示用的操作类型名称
+//
+//nolint:exhaustive
 func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) string {
 	switch log.Module {
 	case model.LogModuleTicket:
@@ -482,6 +484,8 @@ func (s *OperationLogService) convertToDetailDTO(log *model.OperationLog) *dto.O
 }
 
 // generateOperationDesc 生成操作描述
+//
+//nolint:exhaustive
 func (s *OperationLogService) generateOperationDesc(log *model.OperationLog) string {
 	// 根据模块和操作类型生成描述
 	switch log.Module {

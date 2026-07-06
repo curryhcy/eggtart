@@ -175,6 +175,8 @@ func (d *OperationLogDAO) GetTicketAllLogs(ctx context.Context, ticketID uint64)
 }
 
 // GetTicketLogsByModules 根据多个模块查询工单相关日志（分步查询）
+//
+//nolint:exhaustive
 func (d *OperationLogDAO) GetTicketLogsByModules(ctx context.Context, ticketID uint64, modules []model.LogModule) ([]*model.OperationLog, error) {
 	allLogs := make([]*model.OperationLog, 0)
 
@@ -266,6 +268,7 @@ func (d *OperationLogDAO) GetTicketLogsByModules(ctx context.Context, ticketID u
 // ticket_feedback/ticket_record 模块写入日志时：
 //   - biz_id 存的是子记录（反馈/记录）自身的主键 ID
 //   - biz_no 存的是工单 ID（GetBizNo 返回 TicketID）
+//
 // 所以反馈/记录日志直接用 biz_no = ticketID 查询即可。
 func (d *OperationLogDAO) ListByTicketLogs(ctx context.Context, ticketID uint64, page, pageSize int) ([]*model.OperationLog, int64, error) {
 	ticketIDStr := fmt.Sprintf("%d", ticketID)

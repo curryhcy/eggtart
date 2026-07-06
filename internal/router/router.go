@@ -43,6 +43,7 @@ func SetupRouter() *gin.Engine {
 	serviceSummaryTemplateFieldCtrl := controller.NewServiceSummaryController()
 	ticketCtrl := controller.NewTicketController()
 	ticketRecordCtrl := controller.NewTicketRecordController()
+	ticketAttachmentCtrl := controller.NewTicketAttachmentController()
 	dictCtrl := controller.NewDictController()
 	operationLogCtrl := controller.NewOperationLogController()
 	agentProfileCtrl := controller.NewAgentProfileController()
@@ -135,6 +136,9 @@ func SetupRouter() *gin.Engine {
 
 		// 工单记录管理
 		ticketRecordRoutes(protected, ticketRecordCtrl)
+
+		// 工单附件管理
+		ticketAttachmentRoutes(protected, ticketAttachmentCtrl)
 
 		// 通用接口
 		commonRoutes(protected, commonCtrl)
@@ -469,6 +473,17 @@ func ticketRecordRoutes(group *gin.RouterGroup, ctrl *controller.TicketRecordCon
 		record.GET("/list", ctrl.List)
 		record.POST("/update", ctrl.Update)
 		record.POST("/delete", ctrl.Delete)
+	}
+}
+
+// ticketAttachmentRoutes 工单附件相关路由
+func ticketAttachmentRoutes(group *gin.RouterGroup, ctrl *controller.TicketAttachmentController) {
+	attachment := group.Group("/ticket/attachment")
+	{
+		attachment.POST("/upload", ctrl.Upload)
+		attachment.POST("/batchUpload", ctrl.BatchUpload)
+		attachment.POST("/list", ctrl.List)
+		attachment.POST("/delete", ctrl.Delete)
 	}
 }
 

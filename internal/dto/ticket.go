@@ -241,6 +241,7 @@ type TicketDetailResp struct {
 	FeedbackContents        []TicketFeedbackContentItem `json:"feedbackContents,omitempty"` // 多条催单内容，仅 Source 非一线/二线升级且有多条时返回
 	CurrentSlaStatus        string                      `json:"currentSlaStatus"`
 	OverallSlaStatus        string                      `json:"overallSlaStatus"`
+	Attachments             []TicketAttachmentDetailItem `json:"attachments,omitempty"`
 }
 
 // TicketFeedbackItem 工单反馈项

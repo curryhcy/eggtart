@@ -136,6 +136,7 @@ type ticketService struct {
 	ticketRepo              dao.TicketRepository
 	policyholderLinkRepo    dao.TicketPolicyholderLinkRepository
 	ticketRecordRepo        dao.TicketRecordRepository
+	attachmentRepo          dao.TicketAttachmentRepository
 	feedbackFirstLineRepo   dao.TicketFeedbackFirstLineRepository
 	feedbackTextRepo        dao.TicketFeedbackTextRepository
 	dictRepo                dao.DictRepository
@@ -174,6 +175,7 @@ func (s *ticketService) initRepos() {
 		s.ticketRepo = dao.NewTicketRepository(db)
 		s.policyholderLinkRepo = dao.NewTicketPolicyholderLinkRepository(db)
 		s.ticketRecordRepo = dao.NewTicketRecordRepository(db)
+		s.attachmentRepo = dao.NewTicketAttachmentRepository(db)
 		s.feedbackFirstLineRepo = dao.NewTicketFeedbackFirstLineRepository(db)
 		s.feedbackTextRepo = dao.NewTicketFeedbackTextRepository(db)
 		s.dictRepo = dao.NewDictRepository(db)
@@ -2030,6 +2032,8 @@ func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Tic
 		time.Now(),
 	)
 
+	attachments := s.buildAttachmentList(ctx, uint64(ticket.ID))
+
 	return &dto.TicketDetailResp{
 		TicketID:                uint64(ticket.ID),
 		TicketNo:                ticket.TicketNo,
@@ -2075,7 +2079,27 @@ func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Tic
 		FeedbackContents:        feedbackContents,
 		CurrentSlaStatus:        currentSlaStatus,
 		OverallSlaStatus:        overallSlaStatus,
+		Attachments:             attachments,
 	}, nil
+}
+
+// buildAttachmentList 组装工单有效附件列表
+func (s *ticketService) buildAttachmentList(ctx context.Context, ticketID uint64) []dto.TicketAttachmentDetailItem {
+	list, err := s.attachmentRepo.FindByTicketID(ctx, ticketID)
+	if err != nil {
+		logger.ErrorfCtxf(ctx, "查询工单附件列表失败: %v", err)
+		return nil
+	}
+
+	result := make([]dto.TicketAttachmentDetailItem, 0, len(list))
+	for _, attachment := range list {
+		result = append(result, dto.TicketAttachmentDetailItem{
+			AttachmentID: attachment.ID,
+			FileName:     attachment.FileName,
+			FileURL:      attachment.FileURL,
+		})
+	}
+	return result
 }
 
 // buildFeedback 根据工单来源查询反馈内容。
