@@ -1436,6 +1436,9 @@ func (s *taskCallService) LLMAnalysisHandle(ctx context.Context, data req.LLMAna
 	if err := s.repo.CreateLLMAnalysisResult(ctx, row); err != nil {
 		return fmt.Errorf("保存 LLM 分析结果失败: %w", err)
 	}
+	if err := GetLLMRiskAlertService().Evaluate(ctx, row.MainUniqueID); err != nil {
+		return err
+	}
 	s.publishLLMAnalysisToSeat(ctx, data, rawBody)
 	return nil
 }

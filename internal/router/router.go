@@ -53,6 +53,7 @@ func SetupRouter() *gin.Engine {
 	customerServiceRuleCtrl := controller.NewCustomerServiceRuleController()
 	slaRuleCtrl := controller.NewSlaRuleController()
 	publicOpinionArticleCtrl := controller.NewPublicOpinionArticleController()
+	llmRiskAlertCtrl := controller.NewLLMRiskAlertController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -163,9 +164,19 @@ func SetupRouter() *gin.Engine {
 
 		// 部门结算策略
 		departmentSettlementPolicyRoutes(protected, departmentSettlementPolicyCtrl)
+
+		// LLM 外溢风险预警
+		llmRiskAlertRoutes(protected, llmRiskAlertCtrl)
 	}
 
 	return r
+}
+
+func llmRiskAlertRoutes(group *gin.RouterGroup, ctrl *controller.LLMRiskAlertController) {
+	alerts := group.Group("/llm-risk-alerts")
+	{
+		alerts.GET("", ctrl.List)
+	}
 }
 
 func departmentSettlementPolicyRoutes(group *gin.RouterGroup, ctrl *controller.DepartmentSettlementPolicyController) {
