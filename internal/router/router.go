@@ -50,6 +50,7 @@ func SetupRouter() *gin.Engine {
 	commonCtrl := controller.NewCommonController()
 	internalMessageCtrl := controller.NewInternalMessageController()
 	customerServiceRuleCtrl := controller.NewCustomerServiceRuleController()
+	slaRuleCtrl := controller.NewSlaRuleController()
 	publicOpinionArticleCtrl := controller.NewPublicOpinionArticleController()
 
 	// API 路由组
@@ -152,6 +153,9 @@ func SetupRouter() *gin.Engine {
 
 		// 工单自动分单规则
 		customerServiceRuleRoutes(protected, customerServiceRuleCtrl)
+
+		// SLA 规则配置
+		slaRuleRoutes(protected, slaRuleCtrl)
 
 		// 部门结算策略
 		departmentSettlementPolicyRoutes(protected, departmentSettlementPolicyCtrl)
@@ -440,6 +444,20 @@ func customerServiceRuleRoutes(group *gin.RouterGroup, ctrl *controller.Customer
 		rule.POST("/batchDisable", ctrl.BatchDisable)
 		rule.POST("/batchDelete", ctrl.BatchDelete)
 		rule.GET("/users", ctrl.DispatchUsers)
+	}
+}
+
+// slaRuleRoutes SLA 规则配置
+func slaRuleRoutes(group *gin.RouterGroup, ctrl *controller.SlaRuleController) {
+	rule := group.Group("/sla/rule")
+	{
+		rule.GET("/list", ctrl.List)
+		rule.GET("/detail", ctrl.Detail)
+		rule.POST("/create", ctrl.Create)
+		rule.POST("/update", ctrl.Update)
+		rule.POST("/changeStatus", ctrl.ChangeStatus)
+		rule.POST("/priority", ctrl.SwapPriority)
+		rule.GET("/conditionOptions", ctrl.ConditionOptions)
 	}
 }
 

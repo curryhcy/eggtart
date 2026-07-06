@@ -27,6 +27,7 @@ type ticketJobService struct {
 	customerServiceRuleRepo dao.CustomerServiceRuleRepository
 	userRepo                dao.UserRepository
 	internalMessageService  InternalMessageService
+	ticketSlaService        TicketSlaService
 	ticker                  *time.Ticker
 	stopChan                chan bool
 	once                    sync.Once
@@ -56,6 +57,7 @@ func (s *ticketJobService) initRepos() {
 		s.customerServiceRuleRepo = dao.NewCustomerServiceRuleRepository(db)
 		s.userRepo = dao.NewUserRepository(db)
 		s.internalMessageService = GetInternalMessageService()
+		s.ticketSlaService = GetTicketSlaService()
 	})
 }
 
@@ -166,6 +168,11 @@ func (s *ticketJobService) assignTicketByRule(ctx context.Context, ticket *model
 		logger.Errorf(nil, "[分单任务] 分配工单失败, ticket_id=%d assignee_id=%d err=%v",
 			ticket.ID, assigneeID, err)
 		return
+	}
+	if s.ticketSlaService != nil {
+		if err := s.ticketSlaService.RefreshTimelineForTicket(ctx, ticket, 0); err != nil {
+			logger.Errorf(nil, "[分单任务] 刷新SLA时间线失败, ticket_id=%d err=%v", ticket.ID, err)
+		}
 	}
 
 	SendTicketDispatchNotification(ctx, s.internalMessageService, ticket, 0, rule.RuleName, []uint64{assigneeID})

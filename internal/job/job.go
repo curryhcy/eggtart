@@ -7,13 +7,17 @@ import (
 
 // JobManager 任务管理器
 type JobManager struct {
-	ticketJob service.TicketJobService
+	ticketJob            service.TicketJobService
+	ticketSlaMatchJob    service.TicketSlaMatchJobService
+	ticketSlaReminderJob service.TicketSlaReminderJobService
 }
 
 // NewJobManager 创建任务管理器
 func NewJobManager() *JobManager {
 	return &JobManager{
-		ticketJob: service.GetTicketJobService(),
+		ticketJob:            service.GetTicketJobService(),
+		ticketSlaMatchJob:    service.GetTicketSlaMatchJobService(),
+		ticketSlaReminderJob: service.GetTicketSlaReminderJobService(),
 	}
 }
 
@@ -21,6 +25,8 @@ func NewJobManager() *JobManager {
 func (m *JobManager) Start() {
 	// 启动工单自动分配定时任务
 	m.ticketJob.Start()
+	m.ticketSlaMatchJob.Start()
+	m.ticketSlaReminderJob.Start()
 
 	logger.Infof(nil, "所有定时任务已启动")
 }
@@ -29,6 +35,8 @@ func (m *JobManager) Start() {
 func (m *JobManager) Stop() {
 	// 停止工单自动分配定时任务
 	m.ticketJob.Stop()
+	m.ticketSlaMatchJob.Stop()
+	m.ticketSlaReminderJob.Stop()
 
 	logger.Infof(nil, "所有定时任务已停止")
 }

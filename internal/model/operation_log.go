@@ -25,8 +25,8 @@ const (
 	LogModuleTicketRecord           LogModule = "ticket_record"            // 工单记录
 	LogModuleTicketPolicyholderLink LogModule = "ticket_policyholder_link" // 工单关联投保人
 	LogModuleUser                   LogModule = "user"                     // 用户管理
-	LogModuleRole           LogModule = "role"            // 角色管理
-	LogModuleDict           LogModule = "dict"            // 字典管理
+	LogModuleRole                   LogModule = "role"                     // 角色管理
+	LogModuleDict                   LogModule = "dict"                     // 字典管理
 )
 
 // OperationLog 通用操作日志表
@@ -115,6 +115,8 @@ func (m LogModule) GetModuleName() string {
 		return "服务小结模板"
 	case LogModuleSummaryField:
 		return "服务小结字段"
+	case LogModuleSlaRule:
+		return "SLA规则"
 	default:
 		return StringUnknownModule
 	}

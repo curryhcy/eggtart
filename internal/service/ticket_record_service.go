@@ -28,11 +28,13 @@ type TicketRecordService interface {
 
 // ticketRecordService 工单记录服务实现
 type ticketRecordService struct {
-	recordRepo   dao.TicketRecordRepository
-	ticketRepo   dao.TicketRepository
-	taskCallRepo TaskCallRepository
-	userRepo     dao.UserRepository
-	once         sync.Once
+	db               *gorm.DB
+	recordRepo       dao.TicketRecordRepository
+	ticketRepo       dao.TicketRepository
+	taskCallRepo     TaskCallRepository
+	userRepo         dao.UserRepository
+	ticketSlaService TicketSlaService
+	once             sync.Once
 }
 
 var (
@@ -52,10 +54,12 @@ func GetTicketRecordService() TicketRecordService {
 func (s *ticketRecordService) initRepos() {
 	s.once.Do(func() {
 		db := database.GetDB()
+		s.db = db
 		s.recordRepo = dao.NewTicketRecordRepository(db)
 		s.ticketRepo = dao.NewTicketRepository(db)
 		s.taskCallRepo = NewTaskCallRepository(db)
 		s.userRepo = dao.NewUserRepository(db)
+		s.ticketSlaService = GetTicketSlaService()
 	})
 }
 
@@ -64,10 +68,11 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 	s.initRepos()
 
 	// 检查工单是否存在
-	_, err := s.ticketRepo.FindByID(ctx, req.TicketID)
+	ticket, err := s.ticketRepo.FindByID(ctx, req.TicketID)
 	if err != nil {
 		return nil, errors.New("工单不存在")
 	}
+	oldStatus := ticket.Status
 
 	// 生成工单记录编号
 	recordNo := GenerateTicketRecordNo()
@@ -105,14 +110,44 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 		record.SeatVisible = *req.SeatVisible
 	}
 
-	if err := s.recordRepo.Create(ctx, record); err != nil {
+	now := time.Now()
+	writeFirstHandleTime := shouldWriteFirstHandleTime(oldStatus, model.TicketStatusProcessing, ticket.FirstHandleTime)
+	db := s.db
+	if db == nil {
+		db = database.GetDB()
+	}
+	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txRecordRepo := dao.NewTicketRecordRepository(tx)
+		txTicketRepo := dao.NewTicketRepository(tx)
+		if err := txRecordRepo.Create(ctx, record); err != nil {
+			return err
+		}
+		if err := txTicketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusProcessing, uint(operatorID)); err != nil {
+			return err
+		}
+		if writeFirstHandleTime {
+			written, err := txTicketRepo.UpdateFirstHandleTimeIfEmpty(ctx, req.TicketID, now, uint(operatorID))
+			if err != nil {
+				return err
+			}
+			if written {
+				ticket.FirstHandleTime = &now
+			}
+		}
+		return nil
+	}); err != nil {
 		logger.Errorf(nil, "创建工单记录失败: %v", err)
 		return nil, err
 	}
-
-	if err := s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusProcessing, uint(operatorID)); err != nil {
-		logger.Errorf(nil, "更新工单状态失败: %v", err)
-		return nil, err
+	ticket.Status = model.TicketStatusProcessing
+	if oldStatus == model.TicketStatusSuspended {
+		if err := s.markSlaResumed(ctx, ticket, now, operatorID); err != nil {
+			logger.Errorf(nil, "刷新SLA恢复状态失败: ticket_id=%d err=%v", ticket.ID, err)
+		}
+	} else if svc := s.getTicketSlaService(); svc != nil {
+		if err := svc.RefreshTimelineForTicket(ctx, ticket, operatorID); err != nil {
+			logger.Errorf(nil, "刷新工单记录SLA时间线失败: ticket_id=%d err=%v", ticket.ID, err)
+		}
 	}
 
 	return &dto.CreateTicketRecordResp{
@@ -120,6 +155,21 @@ func (s *ticketRecordService) Create(ctx context.Context, req dto.CreateTicketRe
 		RecordNo:   record.RecordNo,
 		RecordType: int(record.RecordType),
 	}, nil
+}
+
+func (s *ticketRecordService) getTicketSlaService() TicketSlaService {
+	if s.ticketSlaService == nil {
+		s.ticketSlaService = GetTicketSlaService()
+	}
+	return s.ticketSlaService
+}
+
+func (s *ticketRecordService) markSlaResumed(ctx context.Context, ticket *model.Ticket, at time.Time, operatorID uint64) error {
+	svc := s.getTicketSlaService()
+	if svc == nil {
+		return nil
+	}
+	return svc.MarkResumed(ctx, ticket, at, operatorID)
 }
 
 // List 工单记录列表

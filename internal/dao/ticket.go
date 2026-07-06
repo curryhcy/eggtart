@@ -25,15 +25,18 @@ type TicketRepository interface {
 	// ListDistinctCategories 在列表相同筛选条件下 SQL 去重 category_1/category_2；Page>0 且 PageSize>0 时仅统计当前页
 	ListDistinctCategories(ctx context.Context, req TicketListQuery) ([]TicketCategoryPair, error)
 	UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error
+	MarkSlaApplicable(ctx context.Context, id uint64, updatedBy uint) error
+	UpdateFirstHandleTimeIfEmpty(ctx context.Context, id uint64, firstHandleTime time.Time, updatedBy uint) (bool, error)
 	Assign(ctx context.Context, ticket *model.Ticket, assigneeID uint64, assigneeName, departCode string, updatedBy uint) error
 	Suspend(ctx context.Context, ticket *model.Ticket, suspendType model.SuspendType, reason string, updatedBy uint) error
 	Unsuspend(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
 	Resume(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
-	Activate(ctx context.Context, ticket *model.Ticket, updatedBy uint) error
+	Activate(ctx context.Context, ticket *model.Ticket, activatedAt time.Time, updatedBy uint) error
 	Close(ctx context.Context, ticket *model.Ticket, reason string, satisfaction int, updatedBy uint) error
 	CountPendingByAssignee(ctx context.Context, assigneeID uint64) (int64, error)
 	CountUnfinishedByAssignees(ctx context.Context, assigneeIDs []uint64) (map[uint64]int64, error)
 	ListPendingAssign(ctx context.Context) ([]*model.Ticket, error)
+	ListSlaApplicableWithoutTaskOrMatch(ctx context.Context, limit int) ([]*model.Ticket, error)
 }
 
 // TicketListQuery 工单列表查询条件
@@ -334,6 +337,30 @@ func (r *ticketRepository) UpdateStatus(ctx context.Context, id uint64, status m
 		}).Error
 }
 
+func (r *ticketRepository) MarkSlaApplicable(ctx context.Context, id uint64, updatedBy uint) error {
+	return r.db.WithContext(ctx).
+		Model(&model.Ticket{}).
+		Where("id = ? AND is_deleted = 0", id).
+		Updates(map[string]interface{}{
+			"sla_applicable": true,
+			"updated_by":     updatedBy,
+		}).Error
+}
+
+func (r *ticketRepository) UpdateFirstHandleTimeIfEmpty(ctx context.Context, id uint64, firstHandleTime time.Time, updatedBy uint) (bool, error) {
+	result := r.db.WithContext(ctx).
+		Model(&model.Ticket{}).
+		Where("id = ? AND first_handle_time IS NULL AND is_deleted = 0", id).
+		Updates(map[string]interface{}{
+			"first_handle_time": firstHandleTime,
+			"updated_by":        updatedBy,
+		})
+	if result.Error != nil {
+		return false, result.Error
+	}
+	return result.RowsAffected > 0, nil
+}
+
 // Assign 分配工单
 func (r *ticketRepository) Assign(ctx context.Context, ticket *model.Ticket, assigneeID uint64, assigneeName, departCode string, updatedBy uint) error {
 	// 更新字段
@@ -385,13 +412,24 @@ func (r *ticketRepository) Resume(ctx context.Context, ticket *model.Ticket, upd
 }
 
 // Activate 激活工单（已关闭 → 待处理）
-func (r *ticketRepository) Activate(ctx context.Context, ticket *model.Ticket, updatedBy uint) error {
+func prepareActivatedTicket(ticket *model.Ticket, activatedAt time.Time, updatedBy uint) {
 	ticket.Status = model.TicketStatusPending
 	ticket.CloseReason = ""
 	ticket.CloseTime = nil
 	ticket.Satisfaction = 0
+	ticket.FirstAssignTime = &activatedAt
+	ticket.FirstHandleTime = nil
+	ticket.HandleDuration = 0
+	ticket.SuspendDuration = 0
+	ticket.SuspendType = 0
+	ticket.SuspendReason = ""
+	ticket.SuspendTime = nil
+	ticket.ResumeTime = nil
 	ticket.UpdatedBy = updatedBy
+}
 
+func (r *ticketRepository) Activate(ctx context.Context, ticket *model.Ticket, activatedAt time.Time, updatedBy uint) error {
+	prepareActivatedTicket(ticket, activatedAt, updatedBy)
 	return r.db.WithContext(ctx).Save(ticket).Error
 }
 
@@ -454,6 +492,32 @@ func (r *ticketRepository) ListPendingAssign(ctx context.Context) ([]*model.Tick
 	err := r.db.WithContext(ctx).
 		Where("status = ?", model.TicketStatusPendingAssign).
 		Where("assignee_id = ?", 0).
+		Find(&tickets).Error
+	return tickets, err
+}
+
+func (r *ticketRepository) ListSlaApplicableWithoutTaskOrMatch(ctx context.Context, limit int) ([]*model.Ticket, error) {
+	if limit <= 0 {
+		return []*model.Ticket{}, nil
+	}
+	var tickets []*model.Ticket
+	err := r.db.WithContext(ctx).
+		Where("is_deleted = ? AND sla_applicable = ?", 0, 1).
+		Where(`NOT EXISTS (
+			SELECT 1
+			FROM t_ticket_sla_match_task task
+			WHERE task.ticket_id = t_ticket.id
+			  AND task.task_type = ?
+		)`, model.TicketSlaTaskTypeInitialMatch).
+		Where(`NOT EXISTS (
+			SELECT 1
+			FROM t_ticket_sla_match m
+			WHERE m.ticket_id = t_ticket.id
+			  AND m.current_ticket_key = t_ticket.id
+			  AND m.is_deleted = 0
+		)`).
+		Order("id ASC").
+		Limit(limit).
 		Find(&tickets).Error
 	return tickets, err
 }
