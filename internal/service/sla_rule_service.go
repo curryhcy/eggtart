@@ -31,6 +31,12 @@ const (
 	slaDictKeyCategoryL1      = "serviceCategoryL1"
 	slaDictKeyCategoryL2      = "serviceCategoryL2"
 	slaDictKeyComplaintSource = "complain_source"
+
+	slaBusinessTypeFilterCandidateCap = 2
+	slaRuleOperatorIDFieldsPerRow     = 2
+	slaSecondsPerMinute               = 60
+	slaMinutesPerHour                 = 60
+	slaHoursPerDay                    = 24
 )
 
 type SlaRuleService interface {
@@ -386,8 +392,8 @@ func (s *slaRuleService) resolveSlaBusinessTypeFilterCandidates(ctx context.Cont
 		return nil
 	}
 
-	added := make(map[string]struct{}, 2)
-	out := make([]string, 0, 2)
+	added := make(map[string]struct{}, slaBusinessTypeFilterCandidateCap)
+	out := make([]string, 0, slaBusinessTypeFilterCandidateCap)
 	add := func(value string) {
 		value = strings.TrimSpace(value)
 		if value == "" {
@@ -423,7 +429,7 @@ func (s *slaRuleService) resolveSlaBusinessTypeFilterCandidates(ctx context.Cont
 }
 
 func (s *slaRuleService) loadSlaOperatorNamesFromRows(ctx context.Context, rows []model.SlaRule) (map[uint]string, error) {
-	ids := make([]uint, 0, len(rows)*2)
+	ids := make([]uint, 0, len(rows)*slaRuleOperatorIDFieldsPerRow)
 	for i := range rows {
 		ids = append(ids, rows[i].CreatedBy, rows[i].UpdatedBy)
 	}
@@ -700,11 +706,13 @@ func slaSecondsToDuration(seconds int) dto.SlaTargetDurationDTO {
 	if seconds < 0 {
 		seconds = 0
 	}
-	days := seconds / (24 * 60 * 60)
-	seconds %= 24 * 60 * 60
-	hours := seconds / (60 * 60)
-	seconds %= 60 * 60
-	minutes := seconds / 60
+	secondsPerHour := slaMinutesPerHour * slaSecondsPerMinute
+	secondsPerDay := slaHoursPerDay * secondsPerHour
+	days := seconds / secondsPerDay
+	seconds %= secondsPerDay
+	hours := seconds / secondsPerHour
+	seconds %= secondsPerHour
+	minutes := seconds / slaSecondsPerMinute
 	return dto.SlaTargetDurationDTO{Days: days, Hours: hours, Minutes: minutes}
 }
 
@@ -1103,6 +1111,7 @@ func parseSlaRuleListTimeRange(start, end string) (*time.Time, *time.Time, error
 	return startTime, endTime, nil
 }
 
+//nolint:nilnil // Empty time filters are represented by a nil time and nil error.
 func parseSlaRuleListTime(value string, endOfDay bool) (*time.Time, error) {
 	if value == "" {
 		return nil, nil

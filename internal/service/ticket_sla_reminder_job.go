@@ -23,6 +23,8 @@ type ticketSlaReminderJobService struct {
 	workerName      string
 }
 
+const ticketSlaReminderJobBatchSize = 100
+
 var (
 	ticketSlaReminderJobServiceInstance TicketSlaReminderJobService
 	ticketSlaReminderJobServiceOnce     sync.Once
@@ -75,11 +77,11 @@ func (s *ticketSlaReminderJobService) Stop() {
 func (s *ticketSlaReminderJobService) ProcessOnce(ctx context.Context) error {
 	s.initDeps()
 	now := time.Now()
-	if err := s.reminderService.ReleaseStale(ctx, now, 100); err != nil {
+	if err := s.reminderService.ReleaseStale(ctx, now, ticketSlaReminderJobBatchSize); err != nil {
 		return err
 	}
-	if err := s.reminderService.ProcessRunnablePlans(ctx, now, 100, s.workerName); err != nil {
+	if err := s.reminderService.ProcessRunnablePlans(ctx, now, ticketSlaReminderJobBatchSize, s.workerName); err != nil {
 		return err
 	}
-	return s.reminderService.CompensateMissingPlans(ctx, 100)
+	return s.reminderService.CompensateMissingPlans(ctx, ticketSlaReminderJobBatchSize)
 }

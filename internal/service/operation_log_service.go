@@ -284,7 +284,8 @@ func (s *OperationLogService) getDisplayActionName(log *model.OperationLog) stri
 		}
 	case model.LogModuleUser, model.LogModuleRole, model.LogModuleDict,
 		model.LogModuleDepartment, model.LogModulePermission, model.LogModuleAgentProfile,
-		model.LogModuleInternalMsg, model.LogModuleSummaryTmpl, model.LogModuleSummaryField:
+		model.LogModuleInternalMsg, model.LogModuleSummaryTmpl, model.LogModuleSummaryField,
+		model.LogModuleSlaRule:
 		return log.Action.GetActionName()
 	}
 	return log.Action.GetActionName()
@@ -492,6 +493,8 @@ func (s *OperationLogService) generateOperationDesc(log *model.OperationLog) str
 		return s.generateTicketRecordOperationDesc(log)
 	case model.LogModuleTicketPolicyholderLink:
 		return s.generateModuleOperationDesc(log, "工单关联投保人")
+	case model.LogModuleSlaRule:
+		return s.generateModuleOperationDesc(log, log.Module.GetModuleName())
 	case model.LogModuleUser:
 		return s.generateModuleOperationDesc(log, "用户")
 	case model.LogModuleRole:
@@ -789,11 +792,11 @@ func (s *OperationLogService) formatFieldValue(fieldName string, value interface
 	if fieldName == "PriorityLevel" {
 		switch value {
 		case float64(1), "1":
-			return "普通"
+			return priorityLevelNameNormal
 		case float64(2), "2":
-			return "紧急"
+			return priorityLevelNameUrgent
 		case float64(3), "3":
-			return "特急"
+			return priorityLevelNameCritical
 		}
 	}
 

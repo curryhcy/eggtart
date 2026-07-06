@@ -13,6 +13,8 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+const slaRuleSwapPairSize = 2
+
 type SlaRuleListQuery struct {
 	RuleName      string
 	BusinessType  string
@@ -196,11 +198,11 @@ func (r *slaRuleRepository) SwapPriority(ctx context.Context, sourceID, targetID
 			Find(&rows).Error; err != nil {
 			return err
 		}
-		if len(rows) != 2 {
+		if len(rows) != slaRuleSwapPairSize {
 			return fmt.Errorf("规则不存在或已删除")
 		}
 
-		byID := make(map[uint]model.SlaRule, 2)
+		byID := make(map[uint]model.SlaRule, slaRuleSwapPairSize)
 		for _, row := range rows {
 			byID[row.ID] = row
 		}

@@ -27,6 +27,10 @@ const (
 	ticketSlaReminderDeliveryTimeout   = 5 * time.Minute
 	ticketSlaReminderDeliveryMaxRetry  = 3
 	ticketSlaReminderMessageType       = "sla_reminder"
+	ticketSlaReminderRetryDelaySecond  = 5 * time.Minute
+	ticketSlaReminderRetryDelayLater   = 15 * time.Minute
+	ticketSlaReminderErrorMaxLen       = 1024
+	ticketSlaReminderTargetTypeCap     = 2
 )
 
 type TicketSlaReminderService interface {
@@ -299,11 +303,37 @@ func (s *ticketSlaReminderService) syncPlansForLoadedMatch(ctx context.Context, 
 
 	now := time.Now()
 	plans := make([]model.TicketSlaReminderPlan, 0, len(reminderConfig.FirstResponse)+len(reminderConfig.Handling))
-	firstPlans, err := s.buildPlansForMetric(ctx, match, model.TicketSlaReminderMetricFirstResponse, match.FirstResponseStartAt, match.FirstResponseDueAt, match.FirstResponseFinishedAt, match.FirstResponseFinalStatus, match.FirstResponsePausedSeconds, match.FirstResponsePausedAt, reminderConfig.FirstResponse, operatorID, now)
+	firstPlans, err := s.buildPlansForMetric(
+		ctx,
+		match,
+		model.TicketSlaReminderMetricFirstResponse,
+		match.FirstResponseStartAt,
+		match.FirstResponseDueAt,
+		match.FirstResponseFinishedAt,
+		match.FirstResponseFinalStatus,
+		match.FirstResponsePausedSeconds,
+		match.FirstResponsePausedAt,
+		reminderConfig.FirstResponse,
+		operatorID,
+		now,
+	)
 	if err != nil {
 		return err
 	}
-	handlingPlans, err := s.buildPlansForMetric(ctx, match, model.TicketSlaReminderMetricHandling, match.HandlingStartAt, match.HandlingDueAt, match.HandlingFinishedAt, match.HandlingFinalStatus, match.HandlingPausedSeconds, match.HandlingPausedAt, reminderConfig.Handling, operatorID, now)
+	handlingPlans, err := s.buildPlansForMetric(
+		ctx,
+		match,
+		model.TicketSlaReminderMetricHandling,
+		match.HandlingStartAt,
+		match.HandlingDueAt,
+		match.HandlingFinishedAt,
+		match.HandlingFinalStatus,
+		match.HandlingPausedSeconds,
+		match.HandlingPausedAt,
+		reminderConfig.Handling,
+		operatorID,
+		now,
+	)
 	if err != nil {
 		return err
 	}
@@ -728,9 +758,9 @@ func (s *ticketSlaReminderService) nextDeliveryRetryAt(now time.Time, retryCount
 	case 0:
 		return now.Add(1 * time.Minute)
 	case 1:
-		return now.Add(5 * time.Minute)
+		return now.Add(ticketSlaReminderRetryDelaySecond)
 	default:
-		return now.Add(15 * time.Minute)
+		return now.Add(ticketSlaReminderRetryDelayLater)
 	}
 }
 
@@ -951,7 +981,7 @@ func hasTarget(values map[string]struct{}, target string) bool {
 }
 
 func joinReminderTargetTypes(values map[string]struct{}) string {
-	ordered := make([]string, 0, 2)
+	ordered := make([]string, 0, ticketSlaReminderTargetTypeCap)
 	for _, target := range []string{dto.SlaReminderTargetCurrentHandler, dto.SlaReminderTargetSpecifiedUser} {
 		if _, ok := values[target]; ok {
 			ordered = append(ordered, target)
@@ -980,8 +1010,8 @@ func truncateReminderError(err error) string {
 		return ""
 	}
 	msg := err.Error()
-	if len(msg) <= 1024 {
+	if len(msg) <= ticketSlaReminderErrorMaxLen {
 		return msg
 	}
-	return msg[:1024]
+	return msg[:ticketSlaReminderErrorMaxLen]
 }

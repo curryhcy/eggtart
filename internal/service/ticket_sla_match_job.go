@@ -23,6 +23,8 @@ type ticketSlaMatchJobService struct {
 	workerName       string
 }
 
+const ticketSlaMatchJobBatchSize = 100
+
 var (
 	ticketSlaMatchJobServiceInstance TicketSlaMatchJobService
 	ticketSlaMatchJobServiceOnce     sync.Once
@@ -74,11 +76,11 @@ func (s *ticketSlaMatchJobService) Stop() {
 
 func (s *ticketSlaMatchJobService) ProcessOnce(ctx context.Context) error {
 	s.initDeps()
-	if err := s.ticketSlaService.CompensateMissingInitialTasks(ctx, 100); err != nil {
+	if err := s.ticketSlaService.CompensateMissingInitialTasks(ctx, ticketSlaMatchJobBatchSize); err != nil {
 		return err
 	}
-	if err := s.ticketSlaService.CompensateMissingRematchTasks(ctx, 100); err != nil {
+	if err := s.ticketSlaService.CompensateMissingRematchTasks(ctx, ticketSlaMatchJobBatchSize); err != nil {
 		return err
 	}
-	return s.ticketSlaService.ProcessPendingTasks(ctx, 100, s.workerName)
+	return s.ticketSlaService.ProcessPendingTasks(ctx, ticketSlaMatchJobBatchSize, s.workerName)
 }

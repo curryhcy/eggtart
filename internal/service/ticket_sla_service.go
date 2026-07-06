@@ -24,6 +24,7 @@ const (
 	ticketSlaRoundInitial      = 1
 	ticketSlaTaskMaxAttempts   = 3
 	ticketSlaProcessingTimeout = 5 * time.Minute
+	ticketSlaJSONNullLiteral   = "null"
 )
 
 type TicketSlaService interface {
@@ -957,7 +958,7 @@ func matchTicketSlaRuleSnapshot(ticket ticketSlaTicketSnapshot, rules []ticketSl
 }
 
 func evaluateTicketSlaConditions(ticket ticketSlaTicketSnapshot, raw json.RawMessage) (bool, error) {
-	if len(raw) == 0 || string(raw) == "null" {
+	if len(raw) == 0 || string(raw) == ticketSlaJSONNullLiteral {
 		return true, nil
 	}
 	var expr dto.SlaConditionExpression
