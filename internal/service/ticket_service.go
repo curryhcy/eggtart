@@ -132,6 +132,7 @@ type TicketService interface {
 
 // ticketService 工单服务实现
 type ticketService struct {
+	db                      *gorm.DB
 	ticketRepo              dao.TicketRepository
 	policyholderLinkRepo    dao.TicketPolicyholderLinkRepository
 	ticketRecordRepo        dao.TicketRecordRepository
@@ -148,6 +149,7 @@ type ticketService struct {
 	templateRepo            dao.ServiceSummaryTemplateRepository
 	internalMessageService  InternalMessageService
 	gigiConfigRepo          dao.DynamicConfigRepository
+	ticketSlaService        TicketSlaService
 	once                    sync.Once
 }
 
@@ -168,6 +170,7 @@ func GetTicketService() TicketService {
 func (s *ticketService) initRepos() {
 	s.once.Do(func() {
 		db := database.GetDB()
+		s.db = db
 		s.ticketRepo = dao.NewTicketRepository(db)
 		s.policyholderLinkRepo = dao.NewTicketPolicyholderLinkRepository(db)
 		s.ticketRecordRepo = dao.NewTicketRecordRepository(db)
@@ -184,6 +187,7 @@ func (s *ticketService) initRepos() {
 		s.templateRepo = dao.NewServiceSummaryTemplateRepository(db)
 		s.internalMessageService = GetInternalMessageService()
 		s.gigiConfigRepo = dao.NewDynamicConfigRepository(database.GetGigiDB())
+		s.ticketSlaService = GetTicketSlaService()
 	})
 }
 
@@ -292,20 +296,42 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 			ticket.DepartCode = model.DepartCodeFromDepartmentID(assignee.DepartmentID)
 		}
 		ticket.Status = model.TicketStatusPending
+		now := time.Now()
+		ticket.FirstAssignTime = &now
 	} else {
 		// 未指定处理人，设置状态为待分配
 		ticket.Status = model.TicketStatusPendingAssign
 	}
 
-	if err := s.ticketRepo.Create(ctx, ticket); err != nil {
+	db := s.db
+	if db == nil {
+		db = database.GetDB()
+	}
+	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txTicketRepo := dao.NewTicketRepository(tx)
+		txFeedbackFirstLineRepo := dao.NewTicketFeedbackFirstLineRepository(tx)
+		txFeedbackTextRepo := dao.NewTicketFeedbackTextRepository(tx)
+
+		if err := txTicketRepo.Create(ctx, ticket); err != nil {
+			return err
+		}
+		if err := s.appendFeedbackByReqSourceWithRepos(ctx, txFeedbackFirstLineRepo, txFeedbackTextRepo, uint64(ticket.ID), req, operatorID); err != nil {
+			return err
+		}
+		if err := txTicketRepo.MarkSlaApplicable(ctx, uint64(ticket.ID), uint(operatorID)); err != nil {
+			return err
+		}
+		ticket.SlaApplicable = true
+		return nil
+	}); err != nil {
 		logger.Errorf(nil, "创建工单失败: %v", err)
 		return nil, err
 	}
 
-	// 创建反馈内容
-	if err := s.appendFeedbackByReqSource(ctx, uint64(ticket.ID), req, operatorID); err != nil {
-		logger.Errorf(nil, "创建反馈内容失败: %v", err)
-		return nil, err
+	if s.ticketSlaService != nil {
+		if err := s.ticketSlaService.EnqueueInitialMatch(ctx, ticket, "normal", operatorID); err != nil {
+			logger.Errorf(nil, "创建SLA初次匹配任务失败: ticket_id=%d err=%v", ticket.ID, err)
+		}
 	}
 
 	// 构建反馈列表
@@ -370,6 +396,17 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 // 一线/二线升级写 TicketFeedbackFirstLine，其余写 TicketFeedbackText。
 // 与 AppendFeedback（按目标工单 source）不同，此处以本次 req.Source 为准。
 func (s *ticketService) appendFeedbackByReqSource(ctx context.Context, ticketID uint64, req dto.CreateTicketReq, operatorID uint64) error {
+	return s.appendFeedbackByReqSourceWithRepos(ctx, s.feedbackFirstLineRepo, s.feedbackTextRepo, ticketID, req, operatorID)
+}
+
+func (s *ticketService) appendFeedbackByReqSourceWithRepos(
+	ctx context.Context,
+	firstLineRepo dao.TicketFeedbackFirstLineRepository,
+	textRepo dao.TicketFeedbackTextRepository,
+	ticketID uint64,
+	req dto.CreateTicketReq,
+	operatorID uint64,
+) error {
 	if model.TicketSource(req.Source).IsLineUpgradeSource() { // 一线/二线升级
 		loc, _ := time.LoadLocation("Asia/Shanghai")
 		callTime, _ := time.ParseInLocation("2006-01-02 15:04:05", req.CallTime, loc)
@@ -388,7 +425,7 @@ func (s *ticketService) appendFeedbackByReqSource(ctx context.Context, ticketID 
 			SeatID:        req.SeatID,
 			Remark:        req.Remark,
 		}
-		return s.feedbackFirstLineRepo.Create(ctx, feedback)
+		return firstLineRepo.Create(ctx, feedback)
 	}
 
 	feedback := &model.TicketFeedbackText{
@@ -399,7 +436,7 @@ func (s *ticketService) appendFeedbackByReqSource(ctx context.Context, ticketID 
 		TicketID: ticketID,
 		Content:  req.FeedbackContent,
 	}
-	return s.feedbackTextRepo.Create(ctx, feedback)
+	return textRepo.Create(ctx, feedback)
 }
 
 // appendToExistingTicket 把本次反馈追加到已存在的未关闭工单，并组装创建响应（响应主体为老工单信息）。
@@ -412,10 +449,13 @@ func (s *ticketService) appendToExistingTicket(ctx context.Context, existing *mo
 	// 每追加一次反馈，提升一级优先级，最高不超过特急(3)
 	if existing.PriorityLevel < priorityLevelCritical {
 		beforeData := *existing
+		fromPriority := existing.PriorityLevel
 		existing.PriorityLevel++
 		ctx = gormplugin.WithBeforeData(ctx, &beforeData)
 		if err := s.ticketRepo.Update(ctx, existing); err != nil {
 			logger.Errorf(nil, "更新工单优先级失败: %v", err)
+		} else {
+			s.enqueueSlaPriorityUpgradeRematch(ctx, existing, fromPriority, existing.PriorityLevel, operatorID)
 		}
 	}
 
@@ -933,6 +973,12 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 	catIdx, _ := s.loadTicketCategoryLabelIndexByQuery(ctx, query)
 	complaintSourceLabelMap := s.loadExportComplaintSourceLabels(ctx, tickets)
 	lastRecordMap := s.loadListLastTicketRecords(ctx, tickets, pageSourceMyTicketPtr(req.PageSource))
+	ticketIDs := collectTicketIDs(tickets)
+	slaMatchMap, slaTaskMap, err := s.loadTicketSlaDisplayData(ctx, ticketIDs)
+	if err != nil {
+		return nil, err
+	}
+	slaNow := time.Now()
 
 	// 批量查询创建人姓名
 	creatorIDSet := make(map[uint]struct{})
@@ -977,6 +1023,12 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 				Remark:     rec.Remark,
 			}
 		}
+		currentSlaStatus, overallSlaStatus := s.ticketSlaService.BuildDisplayStatuses(
+			ticket,
+			slaMatchMap[uint64(ticket.ID)],
+			slaTaskMap[uint64(ticket.ID)],
+			slaNow,
+		)
 		list = append(list, dto.TicketListItem{
 			TicketID:                uint64(ticket.ID),
 			TicketNo:                ticket.TicketNo,
@@ -1010,6 +1062,8 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 			UpdatedAt:               dto.FormatTime(&ticket.UpdatedAt),
 			CloseTime:               dto.FormatTime(ticket.CloseTime),
 			LastRecord:              lastRecord,
+			CurrentSlaStatus:        currentSlaStatus,
+			OverallSlaStatus:        overallSlaStatus,
 		})
 	}
 
@@ -1167,6 +1221,42 @@ func (s *ticketService) loadListLastTicketRecords(ctx context.Context, tickets [
 		return map[uint64]*model.TicketRecord{}
 	}
 	return lastRecords
+}
+
+func collectTicketIDs(tickets []*model.Ticket) []uint64 {
+	ids := make([]uint64, 0, len(tickets))
+	for _, ticket := range tickets {
+		if ticket == nil {
+			continue
+		}
+		ids = append(ids, uint64(ticket.ID))
+	}
+	return ids
+}
+
+func (s *ticketService) loadTicketSlaDisplayData(
+	ctx context.Context,
+	ticketIDs []uint64,
+) (map[uint64]*model.TicketSlaMatch, map[uint64]*model.TicketSlaMatchTask, error) {
+	matchMap := make(map[uint64]*model.TicketSlaMatch, len(ticketIDs))
+	taskMap := make(map[uint64]*model.TicketSlaMatchTask, len(ticketIDs))
+	if len(ticketIDs) == 0 {
+		return matchMap, taskMap, nil
+	}
+	svc := s.getTicketSlaService()
+	if svc == nil {
+		return matchMap, taskMap, nil
+	}
+	var err error
+	matchMap, err = svc.LoadCurrentMatchesByTicketIDs(ctx, ticketIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	taskMap, err = svc.LoadLatestTasksByTicketIDs(ctx, ticketIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	return matchMap, taskMap, nil
 }
 
 func (s *ticketService) loadExportLastTicketRecords(ctx context.Context, tickets []*model.Ticket, seatVisibleOnly *bool) (map[uint64]*model.TicketRecord, map[uint]string) {
@@ -1929,6 +2019,17 @@ func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Tic
 		linkedPolicyholderName = policyholderLink.PolicyholderName
 	}
 
+	slaMatchMap, slaTaskMap, err := s.loadTicketSlaDisplayData(ctx, []uint64{uint64(ticket.ID)})
+	if err != nil {
+		return nil, err
+	}
+	currentSlaStatus, overallSlaStatus := s.getTicketSlaService().BuildDisplayStatuses(
+		ticket,
+		slaMatchMap[uint64(ticket.ID)],
+		slaTaskMap[uint64(ticket.ID)],
+		time.Now(),
+	)
+
 	return &dto.TicketDetailResp{
 		TicketID:                uint64(ticket.ID),
 		TicketNo:                ticket.TicketNo,
@@ -1972,6 +2073,8 @@ func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Tic
 		FeedbackList:            feedbackList,
 		FeedbackContent:         feedbackContent,
 		FeedbackContents:        feedbackContents,
+		CurrentSlaStatus:        currentSlaStatus,
+		OverallSlaStatus:        overallSlaStatus,
 	}, nil
 }
 
@@ -2134,6 +2237,8 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 
 	// 保存更新前的数据（用于日志）
 	beforeData := *ticket
+	oldStatus := ticket.Status
+	fromPriority := ticket.PriorityLevel
 
 	// 更新字段
 	if req.BusinessType != "" {
@@ -2162,13 +2267,45 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	// 将更新前数据存入 context，供 GORM 钩子使用
 	ctx = gormplugin.WithBeforeData(ctx, &beforeData)
 
-	if err := s.ticketRepo.Update(ctx, ticket); err != nil {
+	now := time.Now()
+	writeFirstHandleTime := shouldWriteFirstHandleTime(oldStatus, model.TicketStatusProcessing, ticket.FirstHandleTime)
+	db := s.db
+	if db == nil {
+		db = database.GetDB()
+	}
+	if err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		txTicketRepo := dao.NewTicketRepository(tx)
+		if err := txTicketRepo.Update(ctx, ticket); err != nil {
+			return err
+		}
+		if err := txTicketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusProcessing, uint(operatorID)); err != nil {
+			return err
+		}
+		if writeFirstHandleTime {
+			written, err := txTicketRepo.UpdateFirstHandleTimeIfEmpty(ctx, req.TicketID, now, uint(operatorID))
+			if err != nil {
+				return err
+			}
+			if written {
+				ticket.FirstHandleTime = &now
+			}
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 
-	if err := s.ticketRepo.UpdateStatus(ctx, req.TicketID, model.TicketStatusProcessing, uint(operatorID)); err != nil {
-		return err
+	ticket.Status = model.TicketStatusProcessing
+	if ticket.PriorityLevel > fromPriority {
+		s.enqueueSlaPriorityUpgradeRematch(ctx, ticket, fromPriority, ticket.PriorityLevel, operatorID)
 	}
+	if oldStatus == model.TicketStatusSuspended {
+		if err := s.markSlaResumed(ctx, ticket, now, operatorID); err != nil {
+			logger.Errorf(nil, "刷新SLA恢复状态失败: ticket_id=%d err=%v", ticket.ID, err)
+		}
+		return nil
+	}
+	s.refreshSlaTimelineAfterTicketChange(ctx, req.TicketID, operatorID)
 
 	return nil
 }
@@ -2195,6 +2332,7 @@ func (s *ticketService) Handover(ctx context.Context, req dto.HandoverTicketReq,
 	}
 
 	beforeData := *ticket
+	oldStatus := ticket.Status
 	ticket.Status = model.TicketStatusHandover
 	ticket.HandoverReason = handoverReason
 	ticket.UpdatedBy = uint(operatorID)
@@ -2202,6 +2340,11 @@ func (s *ticketService) Handover(ctx context.Context, req dto.HandoverTicketReq,
 	ctx = gormplugin.WithBeforeData(ctx, &beforeData)
 	if err := s.ticketRepo.Update(ctx, ticket); err != nil {
 		return nil, err
+	}
+	if oldStatus == model.TicketStatusSuspended {
+		if err := s.markSlaResumed(ctx, ticket, time.Now(), operatorID); err != nil {
+			logger.Errorf(nil, "刷新SLA交接恢复状态失败: ticket_id=%d err=%v", ticket.ID, err)
+		}
 	}
 
 	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
@@ -2228,8 +2371,36 @@ func (s *ticketService) Activate(ctx context.Context, req dto.ActivateTicketReq,
 	ticket.UpdatedBy = uint(operatorID)
 
 	ctx = gormplugin.WithBeforeData(ctx, &beforeData)
-	if err := s.ticketRepo.Activate(ctx, ticket, uint(operatorID)); err != nil {
-		return nil, err
+	activatedAt := time.Now()
+	var oldMatchID uint64
+	db := s.db
+	if db == nil {
+		db = database.GetDB()
+	}
+	var activateErr error
+	if db == nil {
+		activateErr = s.ticketRepo.Activate(ctx, ticket, activatedAt, uint(operatorID))
+		if activateErr == nil {
+			oldMatchID, activateErr = s.enqueueSlaReactivationMatchInTx(ctx, nil, ticket, activatedAt, operatorID)
+		}
+	} else {
+		activateErr = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			txTicketRepo := dao.NewTicketRepository(tx)
+			if err := txTicketRepo.Activate(ctx, ticket, activatedAt, uint(operatorID)); err != nil {
+				return err
+			}
+			var txErr error
+			oldMatchID, txErr = s.enqueueSlaReactivationMatchInTx(ctx, tx, ticket, activatedAt, operatorID)
+			return txErr
+		})
+	}
+	if activateErr != nil {
+		return nil, activateErr
+	}
+	if oldMatchID != 0 {
+		if svc := s.getTicketSlaService(); svc != nil {
+			svc.CancelSupersededMatchReminders(ctx, oldMatchID)
+		}
 	}
 
 	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
@@ -2253,6 +2424,13 @@ func (s *ticketService) Close(ctx context.Context, req dto.CloseTicketReq, opera
 
 	if err := s.ticketRepo.Close(ctx, ticket, req.CloseReason, req.Satisfaction, uint(operatorID)); err != nil {
 		return nil, err
+	}
+	closeAt := time.Now()
+	if ticket.CloseTime != nil {
+		closeAt = *ticket.CloseTime
+	}
+	if err := s.markSlaClosed(ctx, ticket, closeAt, operatorID); err != nil {
+		logger.Errorf(nil, "刷新SLA关闭状态失败: ticket_id=%d err=%v", ticket.ID, err)
 	}
 
 	// 操作日志通过 GORM 钩子自动记录
@@ -2280,6 +2458,13 @@ func (s *ticketService) Suspend(ctx context.Context, req dto.SuspendTicketReq, o
 	if err := s.ticketRepo.Suspend(ctx, ticket, model.SuspendType(req.SuspendType), req.SuspendReason, uint(operatorID)); err != nil {
 		return nil, err
 	}
+	suspendAt := time.Now()
+	if ticket.SuspendTime != nil {
+		suspendAt = *ticket.SuspendTime
+	}
+	if err := s.markSlaSuspended(ctx, ticket, suspendAt, operatorID); err != nil {
+		logger.Errorf(nil, "刷新SLA挂起状态失败: ticket_id=%d err=%v", ticket.ID, err)
+	}
 
 	// 返回最新工单详情
 	return s.Detail(ctx, dto.TicketDetailReq{TicketID: req.TicketID})
@@ -2303,6 +2488,9 @@ func (s *ticketService) Unsuspend(ctx context.Context, req dto.UnsuspendTicketRe
 
 	if err := s.ticketRepo.Unsuspend(ctx, ticket, uint(operatorID)); err != nil {
 		return nil, err
+	}
+	if err := s.markSlaResumed(ctx, ticket, time.Now(), operatorID); err != nil {
+		logger.Errorf(nil, "刷新SLA解除挂起状态失败: ticket_id=%d err=%v", ticket.ID, err)
 	}
 
 	// 操作日志通过 GORM 钩子自动记录
@@ -2330,10 +2518,84 @@ func (s *ticketService) Resume(ctx context.Context, req dto.ResumeTicketReq, ope
 	if err := s.ticketRepo.Resume(ctx, ticket, uint(operatorID)); err != nil {
 		return err
 	}
+	resumeAt := time.Now()
+	if ticket.ResumeTime != nil {
+		resumeAt = *ticket.ResumeTime
+	}
+	if err := s.markSlaResumed(ctx, ticket, resumeAt, operatorID); err != nil {
+		logger.Errorf(nil, "刷新SLA恢复状态失败: ticket_id=%d err=%v", ticket.ID, err)
+	}
 
 	// 操作日志通过 GORM 钩子自动记录
 
 	return nil
+}
+
+func (s *ticketService) getTicketSlaService() TicketSlaService {
+	if s.ticketSlaService == nil {
+		s.ticketSlaService = GetTicketSlaService()
+	}
+	return s.ticketSlaService
+}
+
+func (s *ticketService) enqueueSlaPriorityUpgradeRematch(ctx context.Context, ticket *model.Ticket, fromPriority int, toPriority int, operatorID uint64) {
+	if ticket == nil || toPriority <= fromPriority {
+		return
+	}
+	svc := s.getTicketSlaService()
+	if svc == nil {
+		return
+	}
+	if err := svc.EnqueuePriorityUpgradeRematch(ctx, ticket, fromPriority, toPriority, "normal", operatorID); err != nil {
+		logger.Errorf(nil, "创建SLA优先级升级重匹配任务失败: ticket_id=%d from=%d to=%d err=%v", ticket.ID, fromPriority, toPriority, err)
+	}
+}
+
+func (s *ticketService) enqueueSlaReactivationMatchInTx(ctx context.Context, tx *gorm.DB, ticket *model.Ticket, activatedAt time.Time, operatorID uint64) (uint64, error) {
+	svc := s.getTicketSlaService()
+	if svc == nil {
+		return 0, nil
+	}
+	return svc.EnqueueReactivationMatchInTx(ctx, tx, ticket, activatedAt, "normal", operatorID)
+}
+
+func (s *ticketService) refreshSlaTimelineAfterTicketChange(ctx context.Context, ticketID uint64, operatorID uint64) {
+	svc := s.getTicketSlaService()
+	if svc == nil {
+		return
+	}
+	ticket, err := s.ticketRepo.FindByID(ctx, ticketID)
+	if err != nil {
+		logger.Errorf(nil, "查询工单刷新SLA失败: ticket_id=%d err=%v", ticketID, err)
+		return
+	}
+	if err := svc.RefreshTimelineForTicket(ctx, ticket, operatorID); err != nil {
+		logger.Errorf(nil, "刷新工单SLA时间线失败: ticket_id=%d err=%v", ticketID, err)
+	}
+}
+
+func (s *ticketService) markSlaSuspended(ctx context.Context, ticket *model.Ticket, at time.Time, operatorID uint64) error {
+	svc := s.getTicketSlaService()
+	if svc == nil {
+		return nil
+	}
+	return svc.MarkSuspended(ctx, ticket, at, operatorID)
+}
+
+func (s *ticketService) markSlaResumed(ctx context.Context, ticket *model.Ticket, at time.Time, operatorID uint64) error {
+	svc := s.getTicketSlaService()
+	if svc == nil {
+		return nil
+	}
+	return svc.MarkResumed(ctx, ticket, at, operatorID)
+}
+
+func (s *ticketService) markSlaClosed(ctx context.Context, ticket *model.Ticket, at time.Time, operatorID uint64) error {
+	svc := s.getTicketSlaService()
+	if svc == nil {
+		return nil
+	}
+	return svc.MarkClosed(ctx, ticket, at, operatorID)
 }
 
 // AppendFeedback 追加反馈
@@ -2406,10 +2668,13 @@ func (s *ticketService) AppendFeedback(ctx context.Context, req dto.AppendFeedba
 	// 每追加一次反馈，提升一级优先级，最高不超过特急(3)
 	if ticket.PriorityLevel < priorityLevelCritical {
 		beforeData := *ticket
+		fromPriority := ticket.PriorityLevel
 		ticket.PriorityLevel++
 		ctx = gormplugin.WithBeforeData(ctx, &beforeData)
 		if err := s.ticketRepo.Update(ctx, ticket); err != nil {
 			logger.Errorf(nil, "更新工单优先级失败: %v", err)
+		} else {
+			s.enqueueSlaPriorityUpgradeRematch(ctx, ticket, fromPriority, ticket.PriorityLevel, operatorID)
 		}
 	}
 
@@ -2446,10 +2711,13 @@ func (s *ticketService) Urge(ctx context.Context, req dto.UrgeTicketReq, operato
 	// 每追加一次反馈，提升一级优先级，最高不超过特急(3)
 	if ticket.PriorityLevel < priorityLevelCritical {
 		beforeData := *ticket
+		fromPriority := ticket.PriorityLevel
 		ticket.PriorityLevel++
 		ctx = gormplugin.WithBeforeData(ctx, &beforeData)
 		if err := s.ticketRepo.Update(ctx, ticket); err != nil {
 			logger.Errorf(nil, "更新工单优先级失败: %v", err)
+		} else {
+			s.enqueueSlaPriorityUpgradeRematch(ctx, ticket, fromPriority, ticket.PriorityLevel, operatorID)
 		}
 	}
 
@@ -2494,6 +2762,7 @@ func (s *ticketService) Assign(ctx context.Context, req dto.AssignTicketReq, ope
 			logger.Errorf(nil, "更新工单状态失败: %v", err)
 		}
 	}
+	s.refreshSlaTimelineAfterTicketChange(ctx, req.TicketID, operatorID)
 
 	// 操作日志通过GORM钩子自动记录
 
@@ -2599,6 +2868,7 @@ func (s *ticketService) Transfer(ctx context.Context, req dto.TransferTicketReq,
 			logger.Errorf(nil, "更新工单状态失败: %v", err)
 		}
 	}
+	s.refreshSlaTimelineAfterTicketChange(ctx, req.TicketID, operatorID)
 
 	// 操作日志通过 GORM 钩子自动记录
 

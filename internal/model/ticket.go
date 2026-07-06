@@ -176,6 +176,9 @@ type Ticket struct {
 	HandleDuration  int        `json:"handle_duration" gorm:"comment:处理时长(秒)"`
 	SuspendDuration int        `json:"suspend_duration" gorm:"comment:挂起时长(秒)"`
 
+	// SLA
+	SlaApplicable bool `json:"sla_applicable" gorm:"column:sla_applicable;type:tinyint(1);not null;default:0;comment:是否纳入新SLA流程"`
+
 	// 备注
 	Remark string `json:"remark" gorm:"type:text;comment:备注"`
 

@@ -132,38 +132,40 @@ type TicketListResp struct {
 
 // TicketListItem 工单列表项
 type TicketListItem struct {
-	TicketID                uint64 `json:"ticketId"`
-	TicketNo                string `json:"ticketNo"`
-	BusinessType            string `json:"businessType"`
-	Source                  int    `json:"source"`
-	SourceName              string `json:"sourceName"`
-	Status                  int    `json:"status"`
-	StatusName              string `json:"statusName"`
-	ComplaintTime           string `json:"complaintTime"` // 投诉时间
-	ComplaintPhone          string `json:"complaintPhone"`
-	ComplaintSource         string `json:"complaintSource"`
-	ComplaintSourceLabel    string `json:"complaintSourceLabel"`
-	Initiator               int    `json:"initiator"`
-	InitiatorName           string `json:"initiatorName"`
-	PolicyholderPhone       string `json:"policyholderPhone"`
-	PolicyholderName        string `json:"policyholderName"`
-	IsLinked                bool   `json:"isLinked"`
-	LinkedPolicyholderPhone string `json:"linkedPolicyholderPhone,omitempty"`
-	LinkedPolicyholderName  string `json:"linkedPolicyholderName,omitempty"`
-	Category1               string `json:"category1"`
-	CategoryLabel1          string `json:"categoryLabel1"`
-	Category2               string `json:"category2"`
-	CategoryLabel2          string `json:"categoryLabel2"`
-	PriorityLevel           int    `json:"priorityLevel"`
-	PriorityLevelName       string `json:"priorityLevelName"`
-	AssigneeID              uint64 `json:"assigneeId"`
-	AssigneeName            string `json:"assigneeName"`
-	CreatedBy               string `json:"createdBy"`
-	CreatorName             string `json:"creatorName"`
-	CreatedAt               string `json:"createdAt"`
-	UpdatedAt               string `json:"updatedAt"`
-	CloseTime               string `json:"closeTime"`
+	TicketID                uint64                `json:"ticketId"`
+	TicketNo                string                `json:"ticketNo"`
+	BusinessType            string                `json:"businessType"`
+	Source                  int                   `json:"source"`
+	SourceName              string                `json:"sourceName"`
+	Status                  int                   `json:"status"`
+	StatusName              string                `json:"statusName"`
+	ComplaintTime           string                `json:"complaintTime"` // 投诉时间
+	ComplaintPhone          string                `json:"complaintPhone"`
+	ComplaintSource         string                `json:"complaintSource"`
+	ComplaintSourceLabel    string                `json:"complaintSourceLabel"`
+	Initiator               int                   `json:"initiator"`
+	InitiatorName           string                `json:"initiatorName"`
+	PolicyholderPhone       string                `json:"policyholderPhone"`
+	PolicyholderName        string                `json:"policyholderName"`
+	IsLinked                bool                  `json:"isLinked"`
+	LinkedPolicyholderPhone string                `json:"linkedPolicyholderPhone,omitempty"`
+	LinkedPolicyholderName  string                `json:"linkedPolicyholderName,omitempty"`
+	Category1               string                `json:"category1"`
+	CategoryLabel1          string                `json:"categoryLabel1"`
+	Category2               string                `json:"category2"`
+	CategoryLabel2          string                `json:"categoryLabel2"`
+	PriorityLevel           int                   `json:"priorityLevel"`
+	PriorityLevelName       string                `json:"priorityLevelName"`
+	AssigneeID              uint64                `json:"assigneeId"`
+	AssigneeName            string                `json:"assigneeName"`
+	CreatedBy               string                `json:"createdBy"`
+	CreatorName             string                `json:"creatorName"`
+	CreatedAt               string                `json:"createdAt"`
+	UpdatedAt               string                `json:"updatedAt"`
+	CloseTime               string                `json:"closeTime"`
 	LastRecord              *TicketListLastRecord `json:"lastRecord,omitempty"`
+	CurrentSlaStatus        string                `json:"currentSlaStatus"`
+	OverallSlaStatus        string                `json:"overallSlaStatus"`
 }
 
 // TicketListLastRecord 工单列表最近一次工单记录
@@ -237,6 +239,8 @@ type TicketDetailResp struct {
 	FeedbackList            []TicketFeedbackItem        `json:"feedbackList"`
 	FeedbackContent         string                      `json:"feedbackContent"`
 	FeedbackContents        []TicketFeedbackContentItem `json:"feedbackContents,omitempty"` // 多条催单内容，仅 Source 非一线/二线升级且有多条时返回
+	CurrentSlaStatus        string                      `json:"currentSlaStatus"`
+	OverallSlaStatus        string                      `json:"overallSlaStatus"`
 }
 
 // TicketFeedbackItem 工单反馈项

@@ -410,7 +410,7 @@ func selectFirstIdleManager(candidates []model.User, idleItems []clinkcc.AgentSt
 		if cno == "" {
 			continue
 		}
-		if strings.TrimSpace(item.AgentStatus) != "空闲" {
+		if !isIdleAgentStatus(strings.TrimSpace(item.AgentStatus)) {
 			continue
 		}
 		idleByCno[cno] = struct{}{}
@@ -431,6 +431,10 @@ func selectFirstIdleManager(candidates []model.User, idleItems []clinkcc.AgentSt
 		}
 	}
 	return nil, "", false
+}
+
+func isIdleAgentStatus(status string) bool {
+	return status == "空闲" || strings.EqualFold(status, "IDLE")
 }
 
 func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentStatusQuery) (*dto.AgentStatusResponse, error) {
