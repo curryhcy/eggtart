@@ -42,6 +42,7 @@ func SetupRouter() *gin.Engine {
 	operationEffectivenessCtrl := controller.NewOperationEffectivenessController()
 	serviceSummaryTemplateFieldCtrl := controller.NewServiceSummaryController()
 	ticketCtrl := controller.NewTicketController()
+	ticketMonitorCtrl := controller.NewTicketMonitorController()
 	ticketRecordCtrl := controller.NewTicketRecordController()
 	ticketAttachmentCtrl := controller.NewTicketAttachmentController()
 	dictCtrl := controller.NewDictController()
@@ -134,6 +135,7 @@ func SetupRouter() *gin.Engine {
 
 		// 工单管理
 		ticketRoutes(protected, ticketCtrl)
+		ticketMonitorRoutes(protected, ticketMonitorCtrl)
 
 		// 工单记录管理
 		ticketRecordRoutes(protected, ticketRecordCtrl)
@@ -407,6 +409,15 @@ func serviceSummaryTemplateFieldRoutes(group *gin.RouterGroup, ctrl *controller.
 		// 服务总结记录
 		fields.POST("/summaries", ctrl.SaveTaskCallServiceSummary)
 		fields.GET("/summaries/:mainId", ctrl.GetLatestTaskCallServiceSummaryByMainID)
+	}
+}
+
+// ticketMonitorRoutes 工单监控看板路由
+func ticketMonitorRoutes(group *gin.RouterGroup, ctrl *controller.TicketMonitorController) {
+	monitor := group.Group("/ticket/monitor")
+	{
+		monitor.GET("/dashboard", ctrl.GetDashboard)
+		monitor.GET("/agents", ctrl.ListAgents)
 	}
 }
 

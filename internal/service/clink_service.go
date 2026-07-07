@@ -53,12 +53,14 @@ type ClinkService interface {
 
 type clinkService struct {
 	userRepoOnce         sync.Once
+	userReadRepoOnce     sync.Once
 	roleRepoOnce         sync.Once
 	statClientRepoOnce   sync.Once
 	taskCallRepoOnce     sync.Once
 	taskCallReadRepoOnce sync.Once
 	aiDetailRepoOnce     sync.Once
 	userRepo             dao.UserRepository
+	userReadRepo         dao.UserRepository
 	roleRepo             dao.RoleRepository
 	statClientRepo       dao.StatClientRepository
 	taskCallRepo         dao.TaskCallRepository
@@ -83,6 +85,13 @@ func (s *clinkService) getUserRepo() dao.UserRepository {
 		s.userRepo = dao.NewUserRepository(database.GetDB())
 	})
 	return s.userRepo
+}
+
+func (s *clinkService) getUserReadRepo() dao.UserRepository {
+	s.userReadRepoOnce.Do(func() {
+		s.userReadRepo = dao.NewUserRepository(database.GetReadDB())
+	})
+	return s.userReadRepo
 }
 
 func (s *clinkService) getRoleRepo() dao.RoleRepository {
@@ -484,7 +493,8 @@ func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentSt
 		return nil, fmt.Errorf("get clink agent status user: %w", err)
 	}
 	logger.InfofCtxf(ctx, "GetAgentStatus query current user success: user_id=%d department_id=%d", currentUser.ID, currentUser.DepartmentID)
-	if currentUser.DepartmentID == 0 {
+	hasExplicitTargets := len(req.Cnos) > 0 || len(req.Qnos) > 0
+	if currentUser.DepartmentID == 0 && !hasExplicitTargets {
 		logger.InfofCtxf(ctx, "GetAgentStatus user has no department, return empty result: user_id=%d", currentUser.ID)
 		return &dto.AgentStatusResponse{
 			AgentStatus: []dto.AgentStatusItem{},
@@ -653,7 +663,7 @@ func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentSt
 		wg.Add(1)
 		go func(cnos []string) {
 			defer wg.Done()
-			users, userErr = s.getUserRepo().FindByCnos(ctx, cnos)
+			users, userErr = s.getUserReadRepo().FindByCnos(ctx, cnos)
 		}(candidateCnos)
 	}
 	wg.Wait()
@@ -690,7 +700,7 @@ func (s *clinkService) GetAgentStatus(ctx context.Context, req *dto.ClinkAgentSt
 			}
 		}
 		if len(pageCnos) > 0 {
-			users, err = s.getUserRepo().FindByCnos(ctx, pageCnos)
+			users, err = s.getUserReadRepo().FindByCnos(ctx, pageCnos)
 			if err != nil {
 				logger.ErrorfCtxf(ctx, "GetAgentStatus query users by page cnos failed: cno_count=%d err=%v", len(pageCnos), err)
 				return nil, fmt.Errorf("query users by page cnos: %w", err)
