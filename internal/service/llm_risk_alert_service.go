@@ -25,14 +25,13 @@ var (
 )
 
 const (
-	llmRiskManagerRole               = "yxgl"
-	llmRiskTimeLayout                = "2006-01-02 15:04:05"
-	llmRiskDateLayout                = "2006-01-02"
-	llmRiskDefaultPageSize           = 20
-	llmRiskMaxPageSize               = 100
-	llmRiskSameTagThreshold          = 3
-	llmRiskDistinctTagThreshold      = 5
-	temporaryLLMRiskAlertRecipientID = uint64(310)
+	llmRiskManagerRole          = "yxgl"
+	llmRiskTimeLayout           = "2006-01-02 15:04:05"
+	llmRiskDateLayout           = "2006-01-02"
+	llmRiskDefaultPageSize      = 20
+	llmRiskMaxPageSize          = 100
+	llmRiskSameTagThreshold     = 3
+	llmRiskDistinctTagThreshold = 5
 )
 
 type llmRiskAlertContext struct {
@@ -176,8 +175,8 @@ func (s *llmRiskAlertService) createAlert(ctx context.Context, alert *model.LLMR
 	}
 	if created {
 		logger.InfofCtxf(ctx,
-			"外溢风险预警临时灰度投递: main_unique_id=%s intended_manager_ids=%v actual_recipient_id=%d",
-			alert.MainUniqueID, managerIDs, temporaryLLMRiskAlertRecipientID,
+			"外溢风险预警投递完成: main_unique_id=%s department_id=%d manager_ids=%v",
+			alert.MainUniqueID, alert.DepartmentID, managerIDs,
 		)
 	}
 	return nil
