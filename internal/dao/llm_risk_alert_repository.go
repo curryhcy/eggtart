@@ -36,10 +36,6 @@ type LLMRiskAlertRepository interface {
 
 type llmRiskAlertRepository struct{ db *gorm.DB }
 
-// temporaryLLMRiskAlertRecipientID 临时灰度接收人。
-// 主管查询仍按真实规则执行并返回给服务记录日志，但站内信投递暂时只写给该用户。
-const temporaryLLMRiskAlertRecipientID uint64 = 310
-
 func NewLLMRiskAlertRepository(db *gorm.DB) LLMRiskAlertRepository {
 	return &llmRiskAlertRepository{db: db}
 }
@@ -102,18 +98,28 @@ func (r *llmRiskAlertRepository) CreateAlertWithManagerDeliveries(ctx context.Co
 		if err := tx.Create(&message).Error; err != nil {
 			return err
 		}
-		deliveries := []model.InternalMessageDelivery{{
-			DeliveryID: fmt.Sprintf("%s_1", messageID),
-			MessageID:  messageID,
-			UserID:     temporaryLLMRiskAlertRecipientID,
-			Status:     model.InternalMessageStatusPending,
-		}}
-		if err := tx.Create(&deliveries).Error; err != nil {
-			return err
+		deliveries := buildLLMRiskAlertDeliveries(messageID, managerIDs)
+		if len(deliveries) > 0 {
+			if err := tx.Create(&deliveries).Error; err != nil {
+				return err
+			}
 		}
 		return nil
 	})
 	return created, managerIDs, err
+}
+
+func buildLLMRiskAlertDeliveries(messageID string, managerIDs []uint64) []model.InternalMessageDelivery {
+	deliveries := make([]model.InternalMessageDelivery, 0, len(managerIDs))
+	for i, managerID := range managerIDs {
+		deliveries = append(deliveries, model.InternalMessageDelivery{
+			DeliveryID: fmt.Sprintf("%s_%d", messageID, i+1),
+			MessageID:  messageID,
+			UserID:     managerID,
+			Status:     model.InternalMessageStatusPending,
+		})
+	}
+	return deliveries
 }
 
 func (r *llmRiskAlertRepository) List(ctx context.Context, filter LLMRiskAlertFilter) ([]model.LLMRiskAlert, int64, error) {
