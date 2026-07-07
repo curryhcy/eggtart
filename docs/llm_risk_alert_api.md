@@ -25,6 +25,7 @@
 | --- | --- | --- |
 | page | int | 页码，默认 1 |
 | pageSize | int | 每页数量，默认 20，最大 100 |
+| departmentId | int | 部门 ID；管理员可按指定部门筛选，不传则查询全部，非管理员传入时不生效，仍仅查看本人所属部门 |
 | startTime | string | 进线开始时间，`YYYY-MM-DD` 或 `YYYY-MM-DD HH:mm:ss` |
 | endTime | string | 进线结束时间，`YYYY-MM-DD` 或 `YYYY-MM-DD HH:mm:ss` |
 | seatName | string | 坐席名称模糊匹配 |

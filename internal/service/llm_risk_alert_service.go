@@ -195,7 +195,7 @@ func (s *llmRiskAlertService) List(ctx context.Context, currentUserID uint, req 
 	}
 	departmentID := user.DepartmentID
 	if hasRole(roles, "admin") {
-		departmentID = 0
+		departmentID = req.DepartmentID
 	}
 	if req.Page <= 0 {
 		req.Page = 1

@@ -6,12 +6,13 @@ type LLMRiskHit struct {
 }
 
 type LLMRiskAlertListReq struct {
-	Page      int    `form:"page" binding:"omitempty,min=1"`
-	PageSize  int    `form:"pageSize" binding:"omitempty,min=1,max=100"`
-	StartTime string `form:"startTime"`
-	EndTime   string `form:"endTime"`
-	SeatName  string `form:"seatName"`
-	RiskTag   string `form:"riskTag"`
+	Page         int    `form:"page" binding:"omitempty,min=1"`
+	PageSize     int    `form:"pageSize" binding:"omitempty,min=1,max=100"`
+	DepartmentID uint   `form:"departmentId" binding:"omitempty,min=1"`
+	StartTime    string `form:"startTime"`
+	EndTime      string `form:"endTime"`
+	SeatName     string `form:"seatName"`
+	RiskTag      string `form:"riskTag"`
 }
 
 type LLMRiskAlertItem struct {
