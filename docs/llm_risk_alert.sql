@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS `t_llm_risk_alert` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `main_unique_id` varchar(128) NOT NULL COMMENT '主通话ID',
+  `incoming_time` datetime DEFAULT NULL COMMENT '进线时间',
+  `seat_id` bigint unsigned NOT NULL DEFAULT 0 COMMENT '坐席用户ID',
+  `seat_name` varchar(64) NOT NULL DEFAULT '' COMMENT '坐席名称',
+  `department_id` bigint unsigned NOT NULL DEFAULT 0 COMMENT '部门ID',
+  `department_name` varchar(100) NOT NULL DEFAULT '' COMMENT '部门名称',
+  `risk_hits` json NOT NULL COMMENT '风险标签及次数JSON',
+  `trigger_rule` varchar(32) NOT NULL COMMENT '触发规则: SAME_TAG/DISTINCT_TAGS',
+  `customer_phone` varchar(32) NOT NULL DEFAULT '' COMMENT '客户手机号',
+  `alert_content` varchar(255) NOT NULL COMMENT '预警内容',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_main_unique_id` (`main_unique_id`),
+  KEY `idx_incoming_time` (`incoming_time`),
+  KEY `idx_seat_id` (`seat_id`),
+  KEY `idx_department_time` (`department_id`, `created_at`),
+  KEY `idx_customer_phone` (`customer_phone`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='LLM外溢风险预警表';

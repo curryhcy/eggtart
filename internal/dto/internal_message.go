@@ -25,6 +25,11 @@ type InternalMessageAckReq struct {
 	DeliveryID string `json:"deliveryId" binding:"required"`
 }
 
+// InternalMessageAckAllResp 当前用户全部已读响应。
+type InternalMessageAckAllResp struct {
+	AcknowledgedCount int64 `json:"acknowledgedCount"`
+}
+
 // InternalMessageMockBroadcastReq 创建 mock 广播消息
 // targetUserIds 为空时，默认广播给在线用户；若无在线用户则回退到当前用户。
 type InternalMessageMockBroadcastReq struct {

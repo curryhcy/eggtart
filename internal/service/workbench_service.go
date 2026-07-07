@@ -76,18 +76,19 @@ type WorkbenchService interface {
 }
 
 const (
-	UNKNOW                       = "unknow"
-	FILENAME                     = "DanTaskCall"
-	matchByNone                  = "none"
-	phoneSourceIncoming          = "incoming_phone"
-	phoneSourceProvided          = "provided_phone"
-	sessionInitURL               = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/session/init"
-	sessionInitPageSize          = 50
-	sessionInitTimeout           = 30 * time.Second
-	workbenchRiskTypeRing        = "ring"
-	workbenchRiskTagCodeCallRing = "CallRing"
-	workbenchRiskTagNameCallRing = "长进线通话"
-	incomingPhoneHasPolicyError  = "当前进线号码已有保单,禁止关联"
+	UNKNOW                        = "unknow"
+	FILENAME                      = "DanTaskCall"
+	matchByNone                   = "none"
+	phoneSourceIncoming           = "incoming_phone"
+	phoneSourceProvided           = "provided_phone"
+	sessionInitURL                = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/session/init"
+	sessionInitPageSize           = 50
+	sessionInitTimeout            = 30 * time.Second
+	workbenchRiskTypeRing         = "ring"
+	workbenchRiskTagCodeCallRing  = "CallRing"
+	workbenchRiskTagNameCallRing  = "长进线通话"
+	workbenchRiskPayAmountDictKey = "pay_amount_limit"
+	incomingPhoneHasPolicyError   = "当前进线号码已有保单,禁止关联"
 )
 
 type workbenchService struct {
@@ -1233,7 +1234,32 @@ func (s *workbenchService) AddRisk(ctx *gin.Context, req dto.WorkbenchAddRiskReq
 		return nil, errors.New("third-party login token is empty")
 	}
 
+	payAmountLimit, err := s.getRiskPayAmountLimit(requestCtx)
+	logger.Infof(ctx, "AddRisk pay amount limit: dict_key=%s pay_amount_limit=%d", workbenchRiskPayAmountDictKey, payAmountLimit)
+	if err != nil {
+		logger.Errorf(ctx, "AddRisk query pay amount limit failed: dict_key=%s err=%v", workbenchRiskPayAmountDictKey, err)
+		return nil, err
+	}
+
 	client := milkteaapi.NewClient("", nil)
+	for _, phone := range phones {
+		customerBody, customerErr := client.GetCustomerInfo(requestCtx, strings.TrimSpace(loginBody.Token), milkteaapi.GetCustomerInfoRequest{TradeNo: phone})
+		if customerErr != nil {
+			logger.Errorf(ctx, "AddRisk third-party get customer info failed: main_id=%s phone=%s err=%v", mainID, phone, customerErr)
+			return nil, customerErr
+		}
+		if customerBody == nil || len(customerBody.CustomerInfos) == 0 {
+			logger.Infof(ctx, "AddRisk customer info not found, continue tag flow: main_id=%s phone=%s", mainID, phone)
+			continue
+		}
+
+		totalPayAmount := customerBody.CustomerInfos[0].TotalPayAmount
+		//高价值 执行挽单
+		if totalPayAmount >= payAmountLimit {
+			logger.Infof(ctx, "AddRisk skip S tag by total_pay_amount: main_id=%s phone=%s total_pay_amount=%d pay_amount_limit=%d", mainID, phone, totalPayAmount, payAmountLimit)
+			return resp, nil
+		}
+	}
 	for _, phone := range phones {
 		_, err = client.CreateUserRiskTag(requestCtx, strings.TrimSpace(loginBody.Token), milkteaapi.CreateUserRiskTagRequest{
 			Phone:     phone,
@@ -1251,6 +1277,26 @@ func (s *workbenchService) AddRisk(ctx *gin.Context, req dto.WorkbenchAddRiskReq
 
 	logger.Infof(ctx, "AddRisk success: main_id=%s phones=%v", mainID, phones)
 	return resp, nil
+}
+
+func (s *workbenchService) getRiskPayAmountLimit(ctx context.Context) (int64, error) {
+	dictData, err := GetDictService().GetDictData(ctx, workbenchRiskPayAmountDictKey, "")
+	if err != nil {
+		return 0, err
+	}
+	if dictData == nil || len(dictData.List) == 0 {
+		return 0, fmt.Errorf("dict %s is empty", workbenchRiskPayAmountDictKey)
+	}
+
+	limit, ok := dictData.List[0].Value.(int)
+	if !ok {
+		return 0, fmt.Errorf("dict %s value must be int, got %T", workbenchRiskPayAmountDictKey, dictData.List[0].Value)
+	}
+	if limit < 0 {
+		return 0, fmt.Errorf("dict %s value must be >= 0", workbenchRiskPayAmountDictKey)
+	}
+
+	return int64(limit), nil
 }
 
 //nolint:maintidx

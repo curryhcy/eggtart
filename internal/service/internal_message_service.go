@@ -36,6 +36,7 @@ const (
 type InternalMessageService interface {
 	Poll(ctx context.Context, userID uint64, req dto.InternalMessagePollReq) (*dto.InternalMessagePollResp, error)
 	Ack(ctx context.Context, userID uint64, deliveryID string) error
+	AckAll(ctx context.Context, userID uint64) (int64, error)
 	ListUserMessages(ctx context.Context, userID uint64, req dto.InternalMessageListReq) (*dto.PageResp[dto.InternalMessageListItem], error)
 	MockBroadcast(ctx context.Context, userID uint64, req dto.InternalMessageMockBroadcastReq) (*dto.InternalMessageMockBroadcastResp, error)
 	OpenNotifyByMainID(ctx context.Context, req dto.InternalMessageOpenNotifyReq) error
@@ -156,6 +157,18 @@ func (s *internalMessageService) Ack(ctx context.Context, userID uint64, deliver
 		return errors.New("消息不存在或不可确认")
 	}
 	return nil
+}
+
+func (s *internalMessageService) AckAll(ctx context.Context, userID uint64) (int64, error) {
+	s.initRepo()
+	if userID == 0 {
+		return 0, errors.New("userID is required")
+	}
+	count, err := s.repo.AckAllDeliveries(ctx, userID, time.Now())
+	if err != nil {
+		return 0, fmt.Errorf("全部标记已读失败: %w", err)
+	}
+	return count, nil
 }
 
 func (s *internalMessageService) ListUserMessages(ctx context.Context, userID uint64, req dto.InternalMessageListReq) (*dto.PageResp[dto.InternalMessageListItem], error) {

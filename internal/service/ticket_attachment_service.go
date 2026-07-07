@@ -60,6 +60,17 @@ func (s *ticketAttachmentService) initRepos() {
 	})
 }
 
+// transitionTicketToProcessing 将待分配/待处理工单流转为处理中，并记录操作日志
+func (s *ticketAttachmentService) transitionTicketToProcessing(ctx context.Context, ticket *model.Ticket, operatorID uint64) error {
+	if ticket.Status != model.TicketStatusPendingAssign && ticket.Status != model.TicketStatusPending {
+		return nil
+	}
+	ctx = gormplugin.WithBeforeData(ctx, *ticket)
+	ticket.Status = model.TicketStatusProcessing
+	ticket.UpdatedBy = uint(operatorID)
+	return s.ticketRepo.Update(ctx, ticket)
+}
+
 // Upload 上传文件到 COS 并创建工单附件记录
 func (s *ticketAttachmentService) Upload(ctx context.Context, fileBytes []byte, header *multipart.FileHeader, fileName string, ticketID, operatorID uint64) (*dto.TicketAttachmentItem, error) {
 	s.initRepos()
@@ -105,6 +116,11 @@ func (s *ticketAttachmentService) Upload(ctx context.Context, fileBytes []byte, 
 
 	if err := s.attachmentRepo.Create(ctx, attachment); err != nil {
 		return nil, err
+	}
+
+	if err := s.transitionTicketToProcessing(ctx, ticket, operatorID); err != nil {
+		logger.ErrorfCtxf(ctx, "上传附件后更新工单状态失败: ticket_id=%d err=%v", ticketID, err)
+		return nil, errors.New("上传附件成功，但更新工单状态失败")
 	}
 
 	return &dto.TicketAttachmentItem{
@@ -179,6 +195,11 @@ func (s *ticketAttachmentService) BatchUpload(ctx context.Context, fileBytesList
 
 	if err := s.attachmentRepo.BatchCreate(ctx, attachments); err != nil {
 		return nil, err
+	}
+
+	if err := s.transitionTicketToProcessing(ctx, ticket, operatorID); err != nil {
+		logger.Errorf(nil, "批量上传附件后更新工单状态失败: ticket_id=%d err=%v", ticketID, err)
+		return nil, errors.New("上传附件成功，但更新工单状态失败")
 	}
 
 	list := make([]dto.TicketAttachmentItem, 0, len(attachments))

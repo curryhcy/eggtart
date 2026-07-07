@@ -1436,6 +1436,9 @@ func (s *taskCallService) LLMAnalysisHandle(ctx context.Context, data req.LLMAna
 	if err := s.repo.CreateLLMAnalysisResult(ctx, row); err != nil {
 		return fmt.Errorf("保存 LLM 分析结果失败: %w", err)
 	}
+	if err := GetLLMRiskAlertService().Evaluate(ctx, row.MainUniqueID); err != nil {
+		return err
+	}
 	s.publishLLMAnalysisToSeat(ctx, data, rawBody)
 	return nil
 }
@@ -1589,6 +1592,31 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 	}
 
 	client := milkteaapi.NewClient("", nil)
+	payAmountLimit, err := s.getRiskPayAmountLimit(context.Background())
+	if err != nil {
+		logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s 查询金额阈值失败 dict_key=%s err=%v", mainID, workbenchRiskPayAmountDictKey, err)
+		return
+	}
+	logger.Infof(nil, "LLM 投诉威胁标签推送金额阈值: main_id=%s dict_key=%s pay_amount_limit=%d", mainID, workbenchRiskPayAmountDictKey, payAmountLimit)
+
+	for _, targetPhone := range phones {
+		customerBody, customerErr := client.GetCustomerInfo(context.Background(), token, milkteaapi.GetCustomerInfoRequest{TradeNo: targetPhone})
+		if customerErr != nil {
+			logger.Errorf(nil, "LLM 投诉威胁标签推送失败: main_id=%s customer_phone=%s 查询客户信息失败 err=%v", mainID, targetPhone, customerErr)
+			continue
+		}
+		if customerBody == nil || len(customerBody.CustomerInfos) == 0 {
+			logger.Infof(nil, "LLM 投诉威胁标签推送金额判断放行: main_id=%s customer_phone=%s 客户信息不存在", mainID, targetPhone)
+			continue
+		}
+
+		totalPayAmount := customerBody.CustomerInfos[0].TotalPayAmount
+		if totalPayAmount >= payAmountLimit {
+			logger.Infof(nil, "LLM 投诉威胁标签推送跳过S标签: main_id=%s customer_phone=%s total_pay_amount=%d pay_amount_limit=%d", mainID, targetPhone, totalPayAmount, payAmountLimit)
+			return
+		}
+	}
+
 	for _, targetPhone := range phones {
 		reqBody := milkteaapi.CreateUserRiskTagRequest{
 			Phone:     targetPhone,
@@ -1606,6 +1634,26 @@ func (s *taskCallService) asyncCreateComplaintThreatRiskTag(data req.LLMAnalysis
 
 		logger.Infof(nil, "LLM 投诉威胁标签推送成功: main_id=%s customer_phone=%s", mainID, targetPhone)
 	}
+}
+
+func (s *taskCallService) getRiskPayAmountLimit(ctx context.Context) (int64, error) {
+	dictData, err := GetDictService().GetDictData(ctx, workbenchRiskPayAmountDictKey, "")
+	if err != nil {
+		return 0, err
+	}
+	if dictData == nil || len(dictData.List) == 0 {
+		return 0, fmt.Errorf("dict %s is empty", workbenchRiskPayAmountDictKey)
+	}
+
+	limit, ok := dictData.List[0].Value.(int)
+	if !ok {
+		return 0, fmt.Errorf("dict %s value must be int, got %T", workbenchRiskPayAmountDictKey, dictData.List[0].Value)
+	}
+	if limit < 0 {
+		return 0, fmt.Errorf("dict %s value must be >= 0", workbenchRiskPayAmountDictKey)
+	}
+
+	return int64(limit), nil
 }
 
 // resolveAssociatedPhonesForRiskTag 模拟 queryAll 的手机号聚合逻辑：

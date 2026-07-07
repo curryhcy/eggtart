@@ -42,6 +42,7 @@ func SetupRouter() *gin.Engine {
 	operationEffectivenessCtrl := controller.NewOperationEffectivenessController()
 	serviceSummaryTemplateFieldCtrl := controller.NewServiceSummaryController()
 	ticketCtrl := controller.NewTicketController()
+	ticketMonitorCtrl := controller.NewTicketMonitorController()
 	ticketRecordCtrl := controller.NewTicketRecordController()
 	ticketAttachmentCtrl := controller.NewTicketAttachmentController()
 	ticketDictCtrl := controller.NewTicketDictController()
@@ -54,6 +55,7 @@ func SetupRouter() *gin.Engine {
 	customerServiceRuleCtrl := controller.NewCustomerServiceRuleController()
 	slaRuleCtrl := controller.NewSlaRuleController()
 	publicOpinionArticleCtrl := controller.NewPublicOpinionArticleController()
+	llmRiskAlertCtrl := controller.NewLLMRiskAlertController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -134,6 +136,7 @@ func SetupRouter() *gin.Engine {
 
 		// 工单管理
 		ticketRoutes(protected, ticketCtrl)
+		ticketMonitorRoutes(protected, ticketMonitorCtrl)
 
 		// 工单记录管理
 		ticketRecordRoutes(protected, ticketRecordCtrl)
@@ -167,9 +170,19 @@ func SetupRouter() *gin.Engine {
 
 		// 部门结算策略
 		departmentSettlementPolicyRoutes(protected, departmentSettlementPolicyCtrl)
+
+		// LLM 外溢风险预警
+		llmRiskAlertRoutes(protected, llmRiskAlertCtrl)
 	}
 
 	return r
+}
+
+func llmRiskAlertRoutes(group *gin.RouterGroup, ctrl *controller.LLMRiskAlertController) {
+	alerts := group.Group("/llm-risk-alerts")
+	{
+		alerts.GET("", ctrl.List)
+	}
 }
 
 func departmentSettlementPolicyRoutes(group *gin.RouterGroup, ctrl *controller.DepartmentSettlementPolicyController) {
@@ -403,6 +416,15 @@ func serviceSummaryTemplateFieldRoutes(group *gin.RouterGroup, ctrl *controller.
 	}
 }
 
+// ticketMonitorRoutes 工单监控看板路由
+func ticketMonitorRoutes(group *gin.RouterGroup, ctrl *controller.TicketMonitorController) {
+	monitor := group.Group("/ticket/monitor")
+	{
+		monitor.GET("/dashboard", ctrl.GetDashboard)
+		monitor.GET("/agents", ctrl.ListAgents)
+	}
+}
+
 // ticketRoutes 工单相关路由
 func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
 	ticket := group.Group("/ticket")
@@ -570,6 +592,7 @@ func internalMessageRoutes(group *gin.RouterGroup, ctrl *controller.InternalMess
 		im.POST("/poll", ctrl.Poll)
 		im.GET("/messages", ctrl.ListMessages)
 		im.POST("/ack", ctrl.Ack)
+		im.POST("/ackAll", ctrl.AckAll)
 		im.POST("/mockBroadcast", ctrl.MockBroadcast)
 		im.GET("/broadcastDepartments/tree", ctrl.GetBroadcastDepartmentTree)
 		im.GET("/broadcastConfigs", ctrl.GetBroadcastConfigs)
