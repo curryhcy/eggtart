@@ -197,50 +197,50 @@ type TicketFeedbackContentItem struct {
 
 // TicketDetailResp 工单详情响应
 type TicketDetailResp struct {
-	TicketID                uint64                      `json:"ticketId"`
-	TicketNo                string                      `json:"ticketNo"`
-	BusinessType            string                      `json:"businessType"`
-	Source                  int                         `json:"source"`
-	SourceName              string                      `json:"sourceName"`
-	CreateType              int                         `json:"createType"`
-	CreateTypeName          string                      `json:"createTypeName"`
-	Status                  int                         `json:"status"`
-	StatusName              string                      `json:"statusName"`
-	ComplaintTime           string                      `json:"complaintTime"`
-	ComplaintPhone          string                      `json:"complaintPhone"`
-	ComplaintSource         string                      `json:"complaintSource"`
-	Initiator               int                         `json:"initiator"`
-	InitiatorName           string                      `json:"initiatorName"`
-	PolicyholderPhone       string                      `json:"policyholderPhone"`
-	PolicyholderName        string                      `json:"policyholderName"`
-	LinkedPolicyholderPhone string                      `json:"linkedPolicyholderPhone,omitempty"`
-	LinkedPolicyholderName  string                      `json:"linkedPolicyholderName,omitempty"`
-	Category1               string                      `json:"category1"`
-	CategoryLabel1          string                      `json:"categoryLabel1"`
-	Category2               string                      `json:"category2"`
-	CategoryLabel2          string                      `json:"categoryLabel2"`
-	PriorityLevel           int                         `json:"priorityLevel"`
-	PriorityLevelName       string                      `json:"priorityLevelName"`
-	AssigneeID              uint64                      `json:"assigneeId"`
-	AssigneeName            string                      `json:"assigneeName"`
-	SuspendType             int                         `json:"suspendType,omitempty"`
-	SuspendTypeName         string                      `json:"suspendTypeName,omitempty"`
-	SuspendReason           string                      `json:"suspendReason,omitempty"`
-	SuspendTime             string                      `json:"suspendTime,omitempty"`
-	ResumeTime              string                      `json:"resumeTime,omitempty"`
-	CloseReason             string                      `json:"closeReason,omitempty"`
-	CloseTime               string                      `json:"closeTime,omitempty"`
-	Satisfaction            int                         `json:"satisfaction,omitempty"`
-	Remark                  string                      `json:"remark"`
-	CreatedBy               string                      `json:"createdBy"`
-	CreatorID               uint64                      `json:"creatorId"`
-	CreatedAt               string                      `json:"createdAt"`
-	UpdatedAt               string                      `json:"updatedAt"`
-	FeedbackList            []TicketFeedbackItem        `json:"feedbackList"`
-	FeedbackContent         string                      `json:"feedbackContent"`
-	FeedbackContents        []TicketFeedbackContentItem `json:"feedbackContents,omitempty"` // 多条催单内容，仅 Source 非一线/二线升级且有多条时返回
-	CurrentSlaStatus        string                      `json:"currentSlaStatus"`
-	OverallSlaStatus        string                      `json:"overallSlaStatus"`
+	TicketID                uint64                       `json:"ticketId"`
+	TicketNo                string                       `json:"ticketNo"`
+	BusinessType            string                       `json:"businessType"`
+	Source                  int                          `json:"source"`
+	SourceName              string                       `json:"sourceName"`
+	CreateType              int                          `json:"createType"`
+	CreateTypeName          string                       `json:"createTypeName"`
+	Status                  int                          `json:"status"`
+	StatusName              string                       `json:"statusName"`
+	ComplaintTime           string                       `json:"complaintTime"`
+	ComplaintPhone          string                       `json:"complaintPhone"`
+	ComplaintSource         string                       `json:"complaintSource"`
+	Initiator               int                          `json:"initiator"`
+	InitiatorName           string                       `json:"initiatorName"`
+	PolicyholderPhone       string                       `json:"policyholderPhone"`
+	PolicyholderName        string                       `json:"policyholderName"`
+	LinkedPolicyholderPhone string                       `json:"linkedPolicyholderPhone,omitempty"`
+	LinkedPolicyholderName  string                       `json:"linkedPolicyholderName,omitempty"`
+	Category1               string                       `json:"category1"`
+	CategoryLabel1          string                       `json:"categoryLabel1"`
+	Category2               string                       `json:"category2"`
+	CategoryLabel2          string                       `json:"categoryLabel2"`
+	PriorityLevel           int                          `json:"priorityLevel"`
+	PriorityLevelName       string                       `json:"priorityLevelName"`
+	AssigneeID              uint64                       `json:"assigneeId"`
+	AssigneeName            string                       `json:"assigneeName"`
+	SuspendType             int                          `json:"suspendType,omitempty"`
+	SuspendTypeName         string                       `json:"suspendTypeName,omitempty"`
+	SuspendReason           string                       `json:"suspendReason,omitempty"`
+	SuspendTime             string                       `json:"suspendTime,omitempty"`
+	ResumeTime              string                       `json:"resumeTime,omitempty"`
+	CloseReason             string                       `json:"closeReason,omitempty"`
+	CloseTime               string                       `json:"closeTime,omitempty"`
+	Satisfaction            int                          `json:"satisfaction,omitempty"`
+	Remark                  string                       `json:"remark"`
+	CreatedBy               string                       `json:"createdBy"`
+	CreatorID               uint64                       `json:"creatorId"`
+	CreatedAt               string                       `json:"createdAt"`
+	UpdatedAt               string                       `json:"updatedAt"`
+	FeedbackList            []TicketFeedbackItem         `json:"feedbackList"`
+	FeedbackContent         string                       `json:"feedbackContent"`
+	FeedbackContents        []TicketFeedbackContentItem  `json:"feedbackContents,omitempty"` // 多条催单内容，仅 Source 非一线/二线升级且有多条时返回
+	CurrentSlaStatus        string                       `json:"currentSlaStatus"`
+	OverallSlaStatus        string                       `json:"overallSlaStatus"`
 	Attachments             []TicketAttachmentDetailItem `json:"attachments,omitempty"`
 }
 
@@ -278,6 +278,11 @@ type UpdateTicketReq struct {
 	Category2       string `json:"category2"`
 	ComplaintSource string `json:"complaintSource"`
 	Remark          string `json:"remark"`
+
+	ChangedFields    []string        `json:"changedFields,omitempty"`
+	ChangedFieldSet  map[string]bool `json:"-"`
+	SubmittedFields  map[string]bool `json:"-"`
+	HasChangedFields bool            `json:"-"`
 }
 
 // HandoverTicketReq 交接工单请求

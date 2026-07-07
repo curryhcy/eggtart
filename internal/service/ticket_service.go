@@ -1185,11 +1185,14 @@ func (s *ticketService) loadExportComplaintSourceLabels(ctx context.Context, tic
 	if len(values) == 0 {
 		return m
 	}
-	dictType, err := s.dictRepo.GetDictType(ctx, ticketDictKeyComplaintSource)
+	for value := range values {
+		m[value] = value
+	}
+	dictType, err := getComplaintSourceDictType(ctx, s.dictRepo)
 	if err != nil {
 		return m
 	}
-	items, err := s.dictRepo.ListByDictKey(ctx, ticketDictKeyComplaintSource)
+	items, err := listComplaintSourceItems(ctx, s.dictRepo, true)
 	if err != nil {
 		return m
 	}
@@ -1712,7 +1715,7 @@ func (s *ticketService) loadTicketCategoryLabelIndex(ctx context.Context, keys t
 		return idx, err
 	}
 	idx.l1DataType = l1Type.DataType
-	l1Items, err := s.dictRepo.ListByDictKey(ctx, ticketDictKeyCategoryL1)
+	l1Items, err := s.dictRepo.ListAllByDictKey(ctx, ticketDictKeyCategoryL1)
 	if err != nil {
 		return idx, err
 	}
@@ -1731,7 +1734,7 @@ func (s *ticketService) loadTicketCategoryLabelIndex(ctx context.Context, keys t
 	}
 	idx.l2DataType = l2Type.DataType
 	for c1, c2Values := range keys.l2ByL1 {
-		l2Items, err := s.dictRepo.ListByDictKeyAndGroup(ctx, ticketDictKeyCategoryL2, c1)
+		l2Items, err := s.dictRepo.ListAllByDictKeyAndGroup(ctx, ticketDictKeyCategoryL2, c1)
 		if err != nil {
 			return idx, err
 		}
@@ -1787,9 +1790,15 @@ func (s *ticketService) categoryLabelsFromIndex(idx *ticketCategoryLabelIndex, c
 	var label1, label2 string
 	if category1 != "" {
 		label1 = s.lookupDictLabel(idx.l1, category1, idx.l1DataType)
+		if label1 == "" {
+			label1 = category1
+		}
 	}
 	if category2 != "" && category1 != "" {
 		label2 = s.lookupDictLabelInGroup(idx.l2ByGroup, category1, category2, idx.l2DataType)
+		if label2 == "" {
+			label2 = category2
+		}
 	}
 	return label1, label2
 }
@@ -1843,9 +1852,9 @@ func (s *ticketService) getDictLabelByValue(ctx context.Context, dictKey, value,
 	// 根据是否有group选择查询方法
 	var items []*dao.SysDictItem
 	if group != "" {
-		items, err = s.dictRepo.ListByDictKeyAndGroup(ctx, dictKey, group)
+		items, err = s.dictRepo.ListAllByDictKeyAndGroup(ctx, dictKey, group)
 	} else {
-		items, err = s.dictRepo.ListByDictKey(ctx, dictKey)
+		items, err = s.dictRepo.ListAllByDictKey(ctx, dictKey)
 	}
 	if err != nil {
 		return "", err
@@ -1858,7 +1867,7 @@ func (s *ticketService) getDictLabelByValue(ctx context.Context, dictKey, value,
 		}
 	}
 
-	return "", nil
+	return value, nil
 }
 
 // compareDictValue 根据data_type比较字典value
@@ -2268,7 +2277,7 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	if req.BusinessType != "" {
 		ticket.BusinessType = req.BusinessType
 	}
-	if req.Category1 != "" {
+	if updateFieldChanged(req, "category1") {
 		ticket.Category1 = req.Category1
 		ticket.Category2 = req.Category2
 		// 一级分类变更后按规则重算发起方（source 不可改，沿用工单现有来源）
@@ -2278,13 +2287,15 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 		if newCatPriority > ticket.PriorityLevel {
 			ticket.PriorityLevel = newCatPriority
 		}
-	} else if req.Category2 != "" {
+	} else if updateFieldChanged(req, "category2") {
 		ticket.Category2 = req.Category2
 	}
 	if req.Remark != "" {
 		ticket.Remark = req.Remark
 	}
-	ticket.ComplaintSource = req.ComplaintSource
+	if updateFieldChanged(req, "complaintSource") {
+		ticket.ComplaintSource = req.ComplaintSource
+	}
 	// 设置更新人
 	ticket.UpdatedBy = uint(operatorID)
 
@@ -2332,6 +2343,37 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	s.refreshSlaTimelineAfterTicketChange(ctx, req.TicketID, operatorID)
 
 	return nil
+}
+
+func updateFieldChanged(req dto.UpdateTicketReq, name string) bool {
+	if req.HasChangedFields {
+		if name == "category2" && req.ChangedFieldSet["category1"] {
+			return true
+		}
+		return req.ChangedFieldSet[name]
+	}
+	if req.SubmittedFields != nil {
+		switch name {
+		case "category1":
+			return req.SubmittedFields[name] && strings.TrimSpace(req.Category1) != ""
+		case "category2":
+			return req.SubmittedFields[name] && strings.TrimSpace(req.Category2) != ""
+		case "complaintSource":
+			return req.SubmittedFields[name]
+		default:
+			return false
+		}
+	}
+	switch name {
+	case "category1":
+		return strings.TrimSpace(req.Category1) != ""
+	case "category2":
+		return strings.TrimSpace(req.Category2) != ""
+	case "complaintSource":
+		return true
+	default:
+		return false
+	}
 }
 
 // Handover 交接工单

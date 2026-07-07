@@ -2,6 +2,7 @@ package dao
 
 import (
 	"context"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -44,6 +45,9 @@ type DictRepository interface {
 	GetDictType(ctx context.Context, dictKey string) (*SysDict, error)
 	ListByDictKey(ctx context.Context, dictKey string) ([]*SysDictItem, error)
 	ListByDictKeyAndGroup(ctx context.Context, dictKey, group string) ([]*SysDictItem, error)
+	ListAllByDictKey(ctx context.Context, dictKey string) ([]*SysDictItem, error)
+	ListAllByDictKeyAndGroup(ctx context.Context, dictKey, group string) ([]*SysDictItem, error)
+	FindByDictKeyValues(ctx context.Context, dictKey string, values []string) ([]*SysDictItem, error)
 	ExistsEnabledValue(ctx context.Context, dictKey, value string) (bool, error)
 }
 
@@ -114,6 +118,55 @@ func (r *dictRepository) ListByDictKeyAndGroup(ctx context.Context, dictKey, gro
 	return items, nil
 }
 
+// ListAllByDictKey 根据字典类型查询全部字典项，包含禁用项
+func (r *dictRepository) ListAllByDictKey(ctx context.Context, dictKey string) ([]*SysDictItem, error) {
+	var items []*SysDictItem
+	err := r.db.WithContext(ctx).
+		Where("dict_key = ?", dictKey).
+		Order("sorts ASC").
+		Find(&items).Error
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+// ListAllByDictKeyAndGroup 根据字典类型和分组查询全部字典项，包含禁用项
+func (r *dictRepository) ListAllByDictKeyAndGroup(ctx context.Context, dictKey, group string) ([]*SysDictItem, error) {
+	var items []*SysDictItem
+	db := r.db.WithContext(ctx).
+		Where("dict_key = ?", dictKey)
+
+	if group != "" {
+		db = db.Where("`group` = ?", group)
+	}
+
+	err := db.Order("sorts ASC").Find(&items).Error
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+// FindByDictKeyValues 根据字典类型和 value 列表查询字典项
+func (r *dictRepository) FindByDictKeyValues(ctx context.Context, dictKey string, values []string) ([]*SysDictItem, error) {
+	values = compactStrings(values)
+	if len(values) == 0 {
+		return []*SysDictItem{}, nil
+	}
+
+	var items []*SysDictItem
+	err := r.db.WithContext(ctx).
+		Where("dict_key = ?", dictKey).
+		Where("value IN ?", values).
+		Order("sorts ASC").
+		Find(&items).Error
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 // ExistsEnabledValue 判断启用的字典项中是否存在指定 value
 func (r *dictRepository) ExistsEnabledValue(ctx context.Context, dictKey, value string) (bool, error) {
 	var count int64
@@ -127,4 +180,21 @@ func (r *dictRepository) ExistsEnabledValue(ctx context.Context, dictKey, value 
 		return false, err
 	}
 	return count > 0, nil
+}
+
+func compactStrings(values []string) []string {
+	result := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		result = append(result, value)
+	}
+	return result
 }

@@ -44,6 +44,7 @@ func SetupRouter() *gin.Engine {
 	ticketCtrl := controller.NewTicketController()
 	ticketRecordCtrl := controller.NewTicketRecordController()
 	ticketAttachmentCtrl := controller.NewTicketAttachmentController()
+	ticketDictCtrl := controller.NewTicketDictController()
 	dictCtrl := controller.NewDictController()
 	operationLogCtrl := controller.NewOperationLogController()
 	agentProfileCtrl := controller.NewAgentProfileController()
@@ -139,6 +140,9 @@ func SetupRouter() *gin.Engine {
 
 		// 工单附件管理
 		ticketAttachmentRoutes(protected, ticketAttachmentCtrl)
+
+		// 工单字典管理
+		ticketDictRoutes(protected, ticketDictCtrl)
 
 		// 通用接口
 		commonRoutes(protected, commonCtrl)
@@ -429,6 +433,28 @@ func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
 		ticket.POST("/batchAssignV2", ctrl.BatchAssignV2)
 		ticket.POST("/transfer", ctrl.Transfer)
 		ticket.POST("/eggtartReply", ctrl.EggtartTicketReply)
+	}
+}
+
+// ticketDictRoutes 工单字典管理路由
+func ticketDictRoutes(group *gin.RouterGroup, ctrl *controller.TicketDictController) {
+	dict := group.Group("/ticket/dict")
+	{
+		dict.GET("/list", middleware.PermissionMiddleware("ticket_dict_view"), ctrl.List)
+		dict.GET("/formOptions", ctrl.FormOptions)
+		dict.GET("/filterOptions", ctrl.FilterOptions)
+
+		edit := dict.Group("", middleware.PermissionMiddleware("ticket_dict_edit"))
+		{
+			edit.POST("/category/create", ctrl.CreateCategory)
+			edit.POST("/category/update", ctrl.UpdateCategory)
+			edit.POST("/category/status", ctrl.ChangeCategoryStatus)
+			edit.POST("/category/reorder", ctrl.ReorderCategory)
+			edit.POST("/complaintSource/create", ctrl.CreateComplaintSource)
+			edit.POST("/complaintSource/update", ctrl.UpdateComplaintSource)
+			edit.POST("/complaintSource/status", ctrl.ChangeComplaintSourceStatus)
+			edit.POST("/complaintSource/reorder", ctrl.ReorderComplaintSource)
+		}
 	}
 }
 
