@@ -127,6 +127,8 @@ type TicketService interface {
 	Transfer(ctx context.Context, req dto.TransferTicketReq, operator string, operatorID uint64) error
 	Link(ctx context.Context, req dto.LinkTicketReq, operatorID uint64) error
 	Unlink(ctx context.Context, req dto.UnlinkTicketReq, operatorID uint64) error
+	Collect(ctx context.Context, req dto.CollectTicketReq, operatorID uint64) error
+	Uncollect(ctx context.Context, req dto.UncollectTicketReq, operatorID uint64) error
 	EggtartTicketReply(ctx context.Context, req dto.EggtartTicketReplyReq) (*dto.EggtartTicketReplyResp, error)
 }
 
@@ -1056,6 +1058,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 			CategoryLabel2:          label2,
 			PriorityLevel:           ticket.PriorityLevel,
 			PriorityLevelName:       getPriorityLevelName(ticket.PriorityLevel),
+			Collection:              ticket.Collection,
 			AssigneeID:              ticket.AssigneeID,
 			AssigneeName:            ticket.AssigneeName,
 			CreatedBy:               strconv.Itoa(int(ticket.CreatedBy)),
@@ -1594,6 +1597,8 @@ func (s *ticketService) buildTicketListQuery(req dto.TicketListReq) dao.TicketLi
 		PolicyholderName:               req.PolicyholderName,
 		IsLinked:                       req.IsLinked,
 		ResolveTimelinessCreatedBefore: resolveTimelinessCreatedBefore,
+		IsCollection:                   req.IsCollection,
+		IsWorkbench:                    req.IsWorkbench,
 	}
 }
 
@@ -2059,6 +2064,7 @@ func (s *ticketService) buildTicketDetail(ctx context.Context, ticket *model.Tic
 		CategoryLabel2:          label2,
 		PriorityLevel:           ticket.PriorityLevel,
 		PriorityLevelName:       getPriorityLevelName(ticket.PriorityLevel),
+		Collection:              ticket.Collection,
 		AssigneeID:              ticket.AssigneeID,
 		AssigneeName:            ticket.AssigneeName,
 		SuspendType:             int(ticket.SuspendType),
@@ -2950,6 +2956,34 @@ func (s *ticketService) Unlink(ctx context.Context, req dto.UnlinkTicketReq, ope
 		return errors.New("该工单未关联投保人")
 	}
 	return err
+}
+
+// Collect 收藏工单
+func (s *ticketService) Collect(ctx context.Context, req dto.CollectTicketReq, operatorID uint64) error {
+	s.initRepos()
+
+	if _, err := s.ticketRepo.FindByID(ctx, req.TicketID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("工单不存在")
+		}
+		return err
+	}
+
+	return s.ticketRepo.UpdateCollection(ctx, req.TicketID, 1, uint(operatorID))
+}
+
+// Uncollect 取消收藏工单
+func (s *ticketService) Uncollect(ctx context.Context, req dto.UncollectTicketReq, operatorID uint64) error {
+	s.initRepos()
+
+	if _, err := s.ticketRepo.FindByID(ctx, req.TicketID); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("工单不存在")
+		}
+		return err
+	}
+
+	return s.ticketRepo.UpdateCollection(ctx, req.TicketID, 0, uint(operatorID))
 }
 
 // EggtartTicketReply 工单回复，调用 milktea 系统推送微信/飞书。

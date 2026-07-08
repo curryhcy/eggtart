@@ -442,6 +442,8 @@ func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
 		ticket.POST("/appendFeedback", ctrl.AppendFeedback)
 		ticket.POST("/link", ctrl.Link)
 		ticket.POST("/unlink", ctrl.Unlink)
+		ticket.POST("/collect", ctrl.Collect)
+		ticket.POST("/uncollect", ctrl.Uncollect)
 		// 在link搜索手机号/身份证号保单的时候复用 workbench/insurancePolicies 接口，不做区分功能一致，只是请求参数不同
 		ticket.POST("/urge", ctrl.Urge)
 
