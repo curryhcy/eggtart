@@ -583,6 +583,7 @@ var restrictedInsurancePolicyFields = [...]string{
 	"refund_amount",
 	"insurance_company",
 	"company_paid_cn",
+	"policy_no",
 }
 
 func restrictedInsurancePolicies(resp *dto.WorkbenchInsuranceIndexResponse) *dto.WorkbenchInsuranceIndexResponse {
