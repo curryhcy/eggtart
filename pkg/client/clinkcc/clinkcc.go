@@ -326,6 +326,51 @@ func (c *Client) Transfer(req *TransferRequest) (*TransferResponse, error) {
 	return &resp, nil
 }
 
+// StartAutoTask 启动自动外呼任务。
+func (c *Client) StartAutoTask(req *AutoTaskRequest) (*AutoTaskResponse, error) {
+	var resp AutoTaskResponse
+	if err := c.doPost("/cc/start_auto_task", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// StopAutoTask 结束自动外呼任务。
+func (c *Client) StopAutoTask(req *AutoTaskRequest) (*AutoTaskResponse, error) {
+	var resp AutoTaskResponse
+	if err := c.doPost("/cc/stop_auto_task", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// PauseAutoTask 暂停自动外呼任务。
+func (c *Client) PauseAutoTask(req *AutoTaskRequest) (*AutoTaskResponse, error) {
+	var resp AutoTaskResponse
+	if err := c.doPost("/cc/pause_auto_task", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// ImportAutoTaskFileTel 导入自动外呼任务号码。
+func (c *Client) ImportAutoTaskFileTel(req *ImportAutoTaskFileTelRequest) (*ImportAutoTaskFileTelResponse, error) {
+	var resp ImportAutoTaskFileTelResponse
+	if err := c.doPost("/cc/import_auto_task_file_tel", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// GetAutoTaskFile 获取任务批次信息。
+func (c *Client) GetAutoTaskFile(req *GetAutoTaskFileRequest) (*GetAutoTaskFileResponse, error) {
+	var resp GetAutoTaskFileResponse
+	if err := c.doGet("/cc/get_auto_task_file", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
 // 获取队列列表
 func (c *Client) ListQueues() (*ListQueuesResponse, error) {
 	var resp ListQueuesResponse

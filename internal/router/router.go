@@ -55,6 +55,7 @@ func SetupRouter() *gin.Engine {
 	slaRuleCtrl := controller.NewSlaRuleController()
 	publicOpinionArticleCtrl := controller.NewPublicOpinionArticleController()
 	llmRiskAlertCtrl := controller.NewLLMRiskAlertController()
+	callAutoCtrl := controller.NewCallAutoController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -117,6 +118,9 @@ func SetupRouter() *gin.Engine {
 
 		// 呼损
 		taskCallLossRoutes(protected, tiTaskCtrl)
+
+		// Call Auto（预留）
+		callAutoRoutes(protected, callAutoCtrl)
 
 		// 奶茶下单（需登录）
 		milkteaRoutes(protected, milkTeaCtrl)
@@ -214,6 +218,16 @@ func taskCallLossRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCal
 		loss.POST("/myDetails", taskCall.GetMyCallLossDetailList)
 		loss.POST("/assign", taskCall.AssignCallLossDetails)
 	}
+}
+
+// callAutoRoutes Call Auto 相关路由
+func callAutoRoutes(group *gin.RouterGroup, ctrl *controller.CallAutoController) {
+	callAutoGroup := group.Group("/callAuto")
+	callAutoGroup.POST("/startAutoTask", ctrl.StartAutoTask)
+	callAutoGroup.POST("/stopAutoTask", ctrl.StopAutoTask)
+	callAutoGroup.POST("/pauseAutoTask", ctrl.PauseAutoTask)
+	callAutoGroup.POST("/importAutoTaskFileTel", ctrl.ImportAutoTaskFileTel)
+	callAutoGroup.GET("/taskFile", ctrl.GetAutoTaskFile)
 }
 
 // userRoutes 用户相关路由
