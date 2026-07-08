@@ -24,6 +24,7 @@ import (
 	"eggtart-backend/pkg/client/httptrace"
 	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/feishu"
 	"eggtart-backend/pkg/logger"
 	oss "eggtart-backend/pkg/oss"
 	"eggtart-backend/pkg/utils"
@@ -90,7 +91,7 @@ const (
 	workbenchRiskTagNameCallRing    = "长进线通话"
 	workbenchRiskPayAmountDictKey   = "pay_amount_limit"
 	incomingPhoneHasPolicyError     = "当前进线号码已有保单,禁止关联"
-	callPhoneSelfRoundsBeforeLookup = 2
+	callPhoneSelfRoundsBeforeLookup = 1
 	callPhoneLookupRoundsPerCycle   = 1
 )
 
@@ -979,6 +980,9 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 	}); err != nil {
 		logger.Errorf(ctx, "GetCallPhoneByRealPhone create odd mapping failed: real_phone=%s call_phone=%s user_id=%d err=%v", realPhone, callPhone, claims.UserID, err)
 		return nil, err
+	}
+	if err = feishu.SendCallPhoneMessageToBotChats(requestCtx, uint(claims.UserID), callPhone, realPhone); err != nil {
+		logger.Errorf(ctx, "GetCallPhoneByRealPhone send Feishu message failed: real_phone=%s call_phone=%s user_id=%d err=%v", realPhone, callPhone, claims.UserID, err)
 	}
 	logger.Infof(ctx, "GetCallPhoneByRealPhone odd branch resolved: real_phone=%s call_phone=%s user_id=%d", realPhone, callPhone, claims.UserID)
 
