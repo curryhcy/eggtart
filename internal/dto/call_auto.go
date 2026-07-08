@@ -78,8 +78,9 @@ type CallAutoTaskFile struct {
 
 // CallAutoGetTaskFileResponse 获取任务批次信息响应。
 type CallAutoGetTaskFileResponse struct {
-	Result      int              `json:"result"`
-	TaskFile    CallAutoTaskFile `json:"taskFile"`
-	RequestID   string           `json:"requestId"`
-	Description string           `json:"description"`
+	Result          int              `json:"result"`
+	TaskFile        CallAutoTaskFile `json:"taskFile"`
+	RestrictTelList []any            `json:"restrictTelList"`
+	RequestID       string           `json:"requestId"`
+	Description     string           `json:"description"`
 }

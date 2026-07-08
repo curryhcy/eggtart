@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"io"
 	"net/http"
 
 	"eggtart-backend/internal/dto"
@@ -112,4 +113,22 @@ func (c *CallAutoController) GetAutoTaskFile(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// OpenCallAutoCallback 接收三方回调并打印请求参数（临时排查用）。
+func (c *CallAutoController) OpenCallAutoCallback(ctx *gin.Context) {
+	body, err := io.ReadAll(ctx.Request.Body)
+	if err != nil {
+		logger.Errorf(ctx, "读取回调请求体失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "读取请求体失败"))
+		return
+	}
+
+	if err := c.callAutoService.HandleOpenCallback(ctx.Request.Context(), body, ctx.Request.URL.Query()); err != nil {
+		logger.Errorf(ctx, "处理回调参数失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "处理回调参数失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }

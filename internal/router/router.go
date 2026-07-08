@@ -71,6 +71,7 @@ func SetupRouter() *gin.Engine {
 		public.POST("/face/verify-by-email", commonCtrl.FaceVerifyByEmail)
 		public.GET("/face/check-email", commonCtrl.CheckEmailExists)
 		public.POST("/tiCallBack", tiTaskCtrl.TiCallBack)
+		public.POST("/callAutoCallBack", callAutoCtrl.OpenCallAutoCallback)
 		public.POST("/tiRealtimeTranscribeCallBack", tiTaskCtrl.TiRealtimeTranscribeCallBack)
 		public.POST("/llm_analysis", tiTaskCtrl.LLMAnalysis)
 		public.POST("/internalMessage/notifyByMainId", internalMessageCtrl.OpenNotifyByMainID)

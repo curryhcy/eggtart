@@ -12,6 +12,7 @@ import (
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/pkg/client/clinkcc"
 	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/logger"
 )
 
 const (
@@ -26,6 +27,7 @@ type CallAutoService interface {
 	PauseAutoTask(ctx context.Context, req *dto.CallAutoTaskPauseRequest) (*dto.CallAutoTaskOperateResponse, error)
 	ImportAutoTaskFileTel(ctx context.Context, req *dto.CallAutoImportTaskFileTelRequest) (*clinkcc.ImportAutoTaskFileTelData, error)
 	GetAutoTaskFile(ctx context.Context, req *dto.CallAutoGetTaskFileRequest) (*dto.CallAutoGetTaskFileResponse, error)
+	HandleOpenCallback(ctx context.Context, rawBody []byte, query map[string][]string) error
 }
 
 type callAutoService struct {
@@ -207,7 +209,21 @@ func (s *callAutoService) GetAutoTaskFile(_ context.Context, req *dto.CallAutoGe
 			CreateTime:        file.CreateTime,
 			UpdateTime:        file.UpdateTime,
 		},
-		RequestID:   resp.RequestID,
-		Description: resp.Description,
+		RestrictTelList: resp.Data.TaskFileResponse.RestrictTelList,
+		RequestID:       resp.RequestID,
+		Description:     resp.Description,
 	}, nil
+}
+
+func (s *callAutoService) HandleOpenCallback(ctx context.Context, rawBody []byte, query map[string][]string) error {
+	logger.InfofCtxf(ctx, "CallAuto open callback body=%s", string(rawBody))
+	if len(query) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(query)
+	if err != nil {
+		return fmt.Errorf("marshal callback query failed: %w", err)
+	}
+	logger.InfofCtxf(ctx, "CallAuto open callback query=%s", string(b))
+	return nil
 }
