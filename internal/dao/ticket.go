@@ -326,7 +326,7 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	offset := (req.Page - 1) * req.PageSize
 	orderBy := "priority_level DESC, created_at DESC"
 	if req.IsWorkbench == 1 {
-		orderBy = "priority_level DESC, collection DESC, created_at DESC"
+		orderBy = "collection DESC, priority_level DESC, created_at DESC"
 	}
 	err = db.Order(orderBy).Offset(offset).Limit(req.PageSize).Find(&tickets).Error
 	if err != nil {
