@@ -241,7 +241,13 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		logger.InfoJSON(ctx, "TiCallHangUp full payload", hangUpData)
 
 		if hangUpData.CallType == "5" {
-			logger.Infof(ctx, "TiCallHangUp skipped: cdr_call_type=5 mainUniqueId=%s", hangUpData.MainUniqueId)
+			reqCtx := ctx.Request.Context()
+			if err := service.GetCallAutoService().TiCallHangUpInspectionHandle(reqCtx, hangUpData); err != nil {
+				logger.Errorf(ctx, "TiCallHangUp inspection handle error: mainUniqueId=%s err=%v", hangUpData.MainUniqueId, err)
+				ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理巡检挂机数据失败"))
+				return
+			}
+			logger.Infof(ctx, "TiCallHangUp inspection processed: cdr_call_type=5 mainUniqueId=%s", hangUpData.MainUniqueId)
 			ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 			return
 		}
@@ -290,7 +296,13 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		}
 
 		if billData.CallType == billCallTypeSkip {
-			logger.Infof(ctx, "TiCallBack skipped: callType=%d mainUniqueId=%s", billCallTypeSkip, billData.MainUniqueId)
+			reqCtx := ctx.Request.Context()
+			if err := service.GetCallAutoService().TiCallBackInspectionHandle(reqCtx, billData); err != nil {
+				logger.Errorf(ctx, "TiCallBack inspection handle error: mainUniqueId=%s err=%v", billData.MainUniqueId, err)
+				ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse(errno.ErrCodeInternal, "处理巡检话单数据失败"))
+				return
+			}
+			logger.Infof(ctx, "TiCallBack inspection processed: callType=%d mainUniqueId=%s", billCallTypeSkip, billData.MainUniqueId)
 			ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 			return
 		}

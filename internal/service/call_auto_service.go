@@ -4,21 +4,58 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"eggtart-backend/internal/dao"
 	"eggtart-backend/internal/dto"
+	"eggtart-backend/internal/dto/req"
+	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/client/clinkcc"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/logger"
+
+	"gorm.io/gorm"
 )
 
 const (
 	callAutoBatchNameTimeFormat = "20060102150405"
 	callAutoImportIsRepeat      = 3
 	callAutoPropertyNameKey     = "name"
+
+	callAutoDefaultIntValue = 0
+
+	callAutoBase10    = 10
+	callAutoBitSize64 = 64
+
+	callAutoCallTypeInbound = 1
+
+	callAutoCdrStatusConnected = 2
+
+	callAutoCustomerNumberTypeMobile = "2"
+	callAutoCustomerNumberTypeTel    = "3"
+
+	callAutoDisplayNumberTypeMobile = 1
+	callAutoDisplayNumberTypeTel    = 2
+
+	callAutoProviderCodeInspection = "TI-Inspection"
+	callAutoProviderCodeTIAI       = "TI-AI"
+
+	callAutoRemarkInspection = "巡检数据"
+
+	callAutoOnHookSourceCustomer = 1000
+	callAutoOnHookSourceAgent    = 1001
+	callAutoOnHookSourceNetwork  = 1002
+	callAutoOnHookSourceSystem   = 1003
+	callAutoOnHookSourceOther    = 1004
+
+	callAutoHangupByCustomer = 1
+	callAutoHangupByAgent    = 2
+	callAutoHangupByNetwork  = 3
+	callAutoHangupBySystem   = 4
+	callAutoHangupByOther    = 5
 )
 
 type CallAutoService interface {
@@ -28,11 +65,15 @@ type CallAutoService interface {
 	ImportAutoTaskFileTel(ctx context.Context, req *dto.CallAutoImportTaskFileTelRequest) (*clinkcc.ImportAutoTaskFileTelData, error)
 	GetAutoTaskFile(ctx context.Context, req *dto.CallAutoGetTaskFileRequest) (*dto.CallAutoGetTaskFileResponse, error)
 	HandleOpenCallback(ctx context.Context, rawBody []byte, query map[string][]string) error
+	TiCallHangUpInspectionHandle(ctx context.Context, callHangUpData req.TiCallHangUpReq) error
+	TiCallBackInspectionHandle(ctx context.Context, callBackData req.TiCallBackReq) error
 }
 
 type callAutoService struct {
 	autoInspectionPhoneRepo     dao.AutoInspectionPhoneRepository
 	autoInspectionPhoneRepoOnce sync.Once
+	userRepo                    dao.UserRepository
+	userRepoOnce                sync.Once
 }
 
 var (
@@ -52,6 +93,13 @@ func (s *callAutoService) getAutoInspectionPhoneRepo() dao.AutoInspectionPhoneRe
 		s.autoInspectionPhoneRepo = dao.NewAutoInspectionPhoneRepository(database.GetReadDB())
 	})
 	return s.autoInspectionPhoneRepo
+}
+
+func (s *callAutoService) getUserRepo() dao.UserRepository {
+	s.userRepoOnce.Do(func() {
+		s.userRepo = dao.NewUserRepository(database.GetReadDB())
+	})
+	return s.userRepo
 }
 
 func (s *callAutoService) StartAutoTask(_ context.Context, req *dto.CallAutoTaskOperateRequest) (*dto.CallAutoTaskOperateResponse, error) {
@@ -93,7 +141,7 @@ func (s *callAutoService) PauseAutoTask(_ context.Context, req *dto.CallAutoTask
 		return nil, fmt.Errorf("taskId不能为空")
 	}
 
-	pauseDuration := 0
+	pauseDuration := callAutoDefaultIntValue
 	if req.PauseDuration != nil {
 		pauseDuration = *req.PauseDuration
 	}
@@ -226,4 +274,356 @@ func (s *callAutoService) HandleOpenCallback(ctx context.Context, rawBody []byte
 	}
 	logger.InfofCtxf(ctx, "CallAuto open callback query=%s", string(b))
 	return nil
+}
+
+// TiCallHangUpInspectionHandle 按挂机回调逻辑写入巡检通话表。
+func (s *callAutoService) TiCallHangUpInspectionHandle(ctx context.Context, callHangUpData req.TiCallHangUpReq) error {
+	exists, err := s.checkTaskCallInspectionExists(ctx, callHangUpData.MainUniqueId)
+	if err != nil {
+		return fmt.Errorf("检查巡检通话记录失败: %w", err)
+	}
+
+	if exists {
+		return s.updateHangUpTaskCallInspection(ctx, callHangUpData)
+	}
+	return s.createHangUpTaskCallInspection(ctx, callHangUpData)
+}
+
+// TiCallBackInspectionHandle 复制 TiCallBackHandle 逻辑，更新巡检通话表。
+func (s *callAutoService) TiCallBackInspectionHandle(ctx context.Context, callBackData req.TiCallBackReq) error {
+	time.Sleep(callbackUpdateDelay)
+
+	taskCall, exists, err := s.getTaskCallInspectionByMainUniqueId(ctx, callBackData.MainUniqueId)
+	if err != nil {
+		return fmt.Errorf("检查巡检通话记录失败: %w", err)
+	}
+
+	if !exists {
+		return fmt.Errorf("TiCallBackInspectionHandle 处理回调失败: 巡检通话记录不存在无法更新, MainUniqueId=%s", callBackData.MainUniqueId)
+	}
+
+	if err := s.updateExistingTaskCallInspectionByBill(ctx, taskCall, callBackData); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (s *callAutoService) getTaskCallInspectionByMainUniqueId(ctx context.Context, mainUniqueID string) (*model.TaskCallInspection, bool, error) {
+	mainID := strings.TrimSpace(mainUniqueID)
+	if mainID == "" {
+		return nil, false, nil
+	}
+
+	var row model.TaskCallInspection
+	err := database.GetReadDB().WithContext(ctx).Where("main_id = ?", mainID).First(&row).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+
+	return &row, true, nil
+}
+
+func (s *callAutoService) checkTaskCallInspectionExists(ctx context.Context, mainUniqueID string) (bool, error) {
+	mainID := strings.TrimSpace(mainUniqueID)
+	if mainID == "" {
+		return false, fmt.Errorf("mainUniqueId 不能为空")
+	}
+
+	var row model.TaskCallInspection
+	err := database.GetReadDB().WithContext(ctx).Where("main_id = ?", mainID).First(&row).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *callAutoService) createHangUpTaskCallInspection(ctx context.Context, data req.TiCallHangUpReq) error {
+	mainID := strings.TrimSpace(data.MainUniqueId)
+	if mainID == "" {
+		return fmt.Errorf("mainUniqueId 不能为空")
+	}
+
+	seatID := ""
+	seatName := ""
+	departCode := ""
+	calleeCno := strings.TrimSpace(data.CalleeCno)
+	if calleeCno != "" {
+		userID, parseErr := strconv.ParseUint(calleeCno, callAutoBase10, callAutoBitSize64)
+		if parseErr != nil {
+			logger.Errorf(nil, "巡检通话解析 cdr_callee_cno 失败: callee_cno=%s err=%v", calleeCno, parseErr)
+		} else if userID > 0 {
+			user, findErr := s.getUserRepo().FindByID(ctx, uint(userID))
+			if findErr != nil {
+				logger.Errorf(nil, "巡检通话根据 cdr_callee_cno 查询用户失败: callee_cno=%s user_id=%d err=%v", calleeCno, userID, findErr)
+			} else if user != nil {
+				seatID = strconv.FormatUint(uint64(user.ID), 10)
+				departCode = strconv.FormatUint(uint64(user.DepartmentID), 10)
+				seatName = strings.TrimSpace(user.Username)
+			}
+		}
+	}
+
+	callType := callAutoCallTypeInbound
+	var waitSeconds int
+	callStatus := callAutoCallTypeInbound
+	if data.Status != callAutoDefaultIntValue {
+		callStatus = mapCdrStatusToCallStatus(data.Status)
+		if callStatus == callAutoDefaultIntValue {
+			callStatus = callAutoCallTypeInbound
+		}
+		if callStatus == callAutoCdrStatusConnected {
+			waitSeconds = diffTimestampSeconds(data.BridgeTime, data.JoinQueueTime)
+		} else {
+			waitSeconds = diffTimestampSeconds(data.EndTime, data.JoinQueueTime)
+		}
+	}
+	var callerPhone string
+	var calleePhone string
+	var callerDisplay string
+	var calleeDisplay string
+
+	callerPhone = data.CustomerNumber
+	calleePhone = data.NumberTrunk
+	callerDisplay = data.CustomerNumber
+	calleeDisplay = data.Hotline
+
+	seatCode := strings.TrimSpace(data.Cno)
+	if seatCode == "" {
+		seatCode = strings.TrimSpace(data.CalleeCno)
+	}
+
+	inspection := model.TaskCallInspection{
+		MainID:              mainID,
+		CallID:              strings.TrimSpace(data.CallId),
+		ProviderCode:        callAutoProviderCodeInspection,
+		DepartCode:          departCode,
+		SeatId:              seatID,
+		SeatName:            seatName,
+		SeatCode:            seatCode,
+		CallType:            callType,
+		CallStatus:          callStatus,
+		CustomerPhone:       strings.TrimSpace(data.CustomerNumber),
+		CustomerProvince:    strings.TrimSpace(data.CustomerProvince),
+		CustomerCity:        strings.TrimSpace(data.CustomerCity),
+		CallerPhone:         strings.TrimSpace(callerPhone),
+		CalleePhone:         strings.TrimSpace(calleePhone),
+		CallStartTime:       convertTimestampStringToTimePtr(data.StartTime),
+		CallEndTime:         convertTimestampStringToTimePtr(data.EndTime),
+		WaitQueueDuration:   waitSeconds,
+		CallerDisplayNumber: strings.TrimSpace(callerDisplay),
+		CalleeDisplayNumber: strings.TrimSpace(calleeDisplay),
+		QueueNumber:         strings.TrimSpace(data.Queue),
+		Remark:              callAutoRemarkInspection,
+	}
+	if err := database.GetDB().WithContext(ctx).Create(&inspection).Error; err != nil {
+		return fmt.Errorf("创建巡检通话记录失败: %w", err)
+	}
+
+	logger.Infof(nil, "挂机回调兜底创建巡检通话记录成功: main_id=%s", mainID)
+	return nil
+}
+
+func (s *callAutoService) updateHangUpTaskCallInspection(ctx context.Context, data req.TiCallHangUpReq) error {
+	updateData := make(map[string]interface{})
+
+	if data.CallId != "" {
+		updateData["call_id"] = data.CallId
+	}
+	if data.CustomerProvince != "" {
+		updateData["customer_province"] = data.CustomerProvince
+	}
+	if data.Queue != "" {
+		updateData["queue_number"] = data.Queue
+	}
+	updateData["caller_phone"] = data.CustomerNumber
+	updateData["callee_phone"] = data.NumberTrunk
+	updateData["caller_display_number"] = data.CustomerNumber
+	updateData["callee_display_number"] = data.Hotline
+
+	if data.Status != callAutoDefaultIntValue {
+		callStatus := mapCdrStatusToCallStatus(data.Status)
+		if callStatus == callAutoDefaultIntValue {
+			callStatus = callAutoCallTypeInbound
+		}
+		updateData["call_status"] = callStatus
+
+		if callStatus == callAutoCdrStatusConnected {
+			if waitSeconds := diffTimestampSeconds(data.BridgeTime, data.JoinQueueTime); waitSeconds > callAutoDefaultIntValue {
+				updateData["wait_queue_duration"] = waitSeconds
+			}
+		} else {
+			if waitSeconds := diffTimestampSeconds(data.EndTime, data.JoinQueueTime); waitSeconds > callAutoDefaultIntValue {
+				updateData["wait_queue_duration"] = waitSeconds
+			}
+		}
+	}
+
+	if data.CustomerNumberType != "" {
+		numberType := callAutoDisplayNumberTypeMobile
+		switch data.CustomerNumberType {
+		case callAutoCustomerNumberTypeMobile:
+			numberType = callAutoDisplayNumberTypeMobile
+		case callAutoCustomerNumberTypeTel:
+			numberType = callAutoDisplayNumberTypeTel
+		}
+		updateData["display_number_type"] = numberType
+	}
+
+	if data.EnterpriseId != "" {
+		updateData["company_code"] = data.EnterpriseId
+	}
+	if len(updateData) == 0 {
+		return nil
+	}
+
+	if startTime := convertTimestampStringToTimePtr(data.StartTime); startTime != nil {
+		updateData["call_start_time"] = startTime
+	}
+	if endTime := convertTimestampStringToTimePtr(data.EndTime); endTime != nil {
+		updateData["call_end_time"] = endTime
+	}
+
+	result := database.GetDB().WithContext(ctx).
+		Model(&model.TaskCallInspection{}).
+		Where("main_id = ?", strings.TrimSpace(data.MainUniqueId)).
+		Updates(updateData)
+	if result.Error != nil {
+		return fmt.Errorf("更新巡检通话记录失败: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("未找到需要更新的巡检通话记录: %s", data.MainUniqueId)
+	}
+	return nil
+}
+
+//nolint:maintidx
+func (s *callAutoService) updateExistingTaskCallInspectionByBill(ctx context.Context, taskCall *model.TaskCallInspection, data req.TiCallBackReq) error {
+	updateData := make(map[string]interface{})
+
+	if data.CustomerNumber != "" {
+		updateData["customer_phone"] = data.CustomerNumber
+	}
+	if data.CustomerProvince != "" {
+		updateData["customer_province"] = data.CustomerProvince
+	}
+	if data.CustomerCity != "" {
+		updateData["customer_city"] = data.CustomerCity
+	}
+	if data.Hotline != "" {
+		updateData["trunk_number"] = data.Hotline
+	}
+	if data.FirstCallQno != "" {
+		updateData["first_call_qno"] = data.FirstCallQno
+	}
+	if data.FirstCallCno != "" {
+		updateData["first_call_cno"] = data.FirstCallCno
+	}
+	if data.CdrCno != "" {
+		updateData["cdr_cno"] = data.CdrCno
+	}
+	updateData["status_robot"] = data.StatusRobot
+	if data.StatusRobot != callAutoDefaultIntValue {
+		updateData["provider_code"] = callAutoProviderCodeTIAI
+	}
+
+	updateData["call_type"] = callAutoCallTypeInbound
+
+	switch data.CallType {
+	case callAutoCallTypeInbound:
+		if data.CustomerNumber != "" {
+			updateData["caller_phone"] = data.CustomerNumber
+		}
+		if data.Hotline != "" {
+			updateData["callee_phone"] = data.Hotline
+		}
+	}
+
+	if data.ClientNumber != "" {
+		updateData["seat_code"] = data.ClientNumber
+	}
+
+	if data.StartTime != callAutoDefaultIntValue {
+		if startTime, err := convertTimestampIntToTime(data.StartTime); err == nil {
+			updateData["call_start_time"] = startTime
+		}
+	}
+	if data.BridgeTime != callAutoDefaultIntValue {
+		if connectTime, err := convertTimestampIntToTime(data.BridgeTime); err == nil {
+			updateData["connect_time"] = connectTime
+		}
+	}
+	if data.BridgeTime != callAutoDefaultIntValue {
+		if bridgeTime, err := convertTimestampIntToTime(data.BridgeTime); err == nil {
+			updateData["bridge_time"] = bridgeTime
+		}
+	}
+	if data.EndTime != callAutoDefaultIntValue {
+		if endTime, err := convertTimestampIntToTime(data.EndTime); err == nil {
+			updateData["call_end_time"] = endTime
+		}
+	}
+	if data.RecordFile != "" {
+		if data.StartTime != callAutoDefaultIntValue && data.EndTime != callAutoDefaultIntValue {
+			start := int64(data.StartTime)
+			end := int64(data.EndTime)
+			if end > start {
+				updateData["duration_seconds"] = int(end - start)
+			}
+		}
+
+		if data.BridgeTime != callAutoDefaultIntValue && data.EndTime != callAutoDefaultIntValue {
+			answer := int64(data.BridgeTime)
+			end := int64(data.EndTime)
+			if end > answer {
+				updateData["connect_duration"] = int(end - answer)
+			}
+		}
+	}
+
+	if data.OnHookSource != callAutoDefaultIntValue {
+		hangupBy := mapCallAutoOnHookSourceToHangupBy(data.OnHookSource)
+		updateData["hangup_by"] = hangupBy
+	}
+
+	if len(updateData) == 0 {
+		return nil
+	}
+
+	result := database.GetDB().WithContext(ctx).
+		Model(&model.TaskCallInspection{}).
+		Where("main_id = ?", strings.TrimSpace(data.MainUniqueId)).
+		Updates(updateData)
+	if result.Error != nil {
+		return fmt.Errorf("更新巡检通话记录失败: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("未找到需要更新的巡检通话记录: %s", data.MainUniqueId)
+	}
+
+	logger.InfoJSON(nil, "TiCallBack inspection payload updated", taskCall)
+	return nil
+}
+
+func mapCallAutoOnHookSourceToHangupBy(onHookSource int) int {
+	switch onHookSource {
+	case callAutoOnHookSourceCustomer:
+		return callAutoHangupByCustomer
+	case callAutoOnHookSourceAgent:
+		return callAutoHangupByAgent
+	case callAutoOnHookSourceNetwork:
+		return callAutoHangupByNetwork
+	case callAutoOnHookSourceSystem:
+		return callAutoHangupBySystem
+	case callAutoOnHookSourceOther:
+		return callAutoHangupByOther
+	default:
+		return callAutoDefaultIntValue
+	}
 }
