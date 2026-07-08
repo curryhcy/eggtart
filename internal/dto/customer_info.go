@@ -30,6 +30,7 @@ type RestrictedCustomerInfo struct {
 	CustomerAge       int    `json:"customerAge"`
 	PhoneLocation     string `json:"phoneLocation"`
 	IDCardLocation    string `json:"idCardLocation"`
+	CustomerPhone     string `json:"customerPhone"`
 }
 
 // IndustryInfo 行业信息

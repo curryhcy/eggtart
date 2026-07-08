@@ -82,6 +82,7 @@ func restrictedCustomerInfo(info *dto.CustomerInfo) *dto.RestrictedCustomerInfo 
 		CustomerAge:       info.CustomerAge,
 		PhoneLocation:     info.PhoneLocation,
 		IDCardLocation:    info.IDCardLocation,
+		CustomerPhone:     info.CustomerPhone,
 	}
 }
 
