@@ -337,6 +337,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 	workbench := group.Group("/workbench")
 	{
 		workbench.POST("/customerInfo", ctrl.GetCustomerInfo)
+		workbench.POST("/callPhoneByRealPhone", ctrl.GetCallPhoneByRealPhone)
 		workbench.POST("/customerInfolist", ctrl.GetCustomerInfoList)
 		workbench.POST("/customerRiskV2", ctrl.GetCustomerRiskV2)
 		workbench.POST("/addRisk", ctrl.AddRisk)

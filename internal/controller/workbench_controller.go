@@ -64,6 +64,38 @@ func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetCallPhoneByRealPhone POST /api/v1/workbench/callPhoneByRealPhone
+// 请求体: {"realPhone":"136..."}
+func (c *WorkbenchController) GetCallPhoneByRealPhone(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	var req dto.WorkbenchCallPhoneByRealPhoneRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, "GetCallPhoneByRealPhone 参数解析失败: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	req.RealPhone = strings.TrimSpace(req.RealPhone)
+	if req.RealPhone == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "realPhone 不能为空"))
+		return
+	}
+
+	resp, err := c.service.GetCallPhoneByRealPhone(ctx, req, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallPhoneByRealPhone service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 func isRestrictedWorkbenchUser(userID uint) bool {
 	switch userID {
 	case restrictedWorkbenchUserID1506, restrictedWorkbenchUserID1507, restrictedWorkbenchUserID1508:

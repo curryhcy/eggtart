@@ -34,6 +34,7 @@ import (
 // WorkbenchService 提供座席与通话查询功能
 type WorkbenchService interface {
 	GetCustomerInfo(*gin.Context, dto.WorkbenchCustomerInfoQuery, *utils.Claims) (*dto.CustomerInfo, error)
+	GetCallPhoneByRealPhone(*gin.Context, dto.WorkbenchCallPhoneByRealPhoneRequest, *utils.Claims) (*dto.WorkbenchCallPhoneByRealPhoneResponse, error)
 	GetCustomerInfoList(*gin.Context, dto.WorkbenchCustomerInfoQuery, *utils.Claims) ([]milkteaapi.CustomerInfo, error)
 	GetAllCallSummaries(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
 	GetAllCallSummariesV2(*gin.Context, dto.WorkbenchCallQuery, *utils.Claims) ([]dto.WorkbenchCallSummary, int64, error)
@@ -92,13 +93,17 @@ const (
 )
 
 type workbenchService struct {
-	repo             dao.TaskCallRepository
-	readRepo         dao.TaskCallRepository
-	associationRepo  dao.CallPhoneAssociationRepository
-	callFavoriteRepo dao.WorkbenchCallFavoriteRepository
-	ticketRepo       dao.TicketRepository
-	zhichiRepo       dao.ZhiChiMainCallRecordRepository
-	once             sync.Once
+	repo                      dao.TaskCallRepository
+	readRepo                  dao.TaskCallRepository
+	associationRepo           dao.CallPhoneAssociationRepository
+	callFavoriteRepo          dao.WorkbenchCallFavoriteRepository
+	ticketRepo                dao.TicketRepository
+	zhichiRepo                dao.ZhiChiMainCallRecordRepository
+	callPhoneTempRepo         dao.CallPhoneTempRepository
+	callPhoneTempReadRepo     dao.CallPhoneTempRepository
+	callPhoneRealTempRepo     dao.CallPhoneRealTempRepository
+	callPhoneRealTempReadRepo dao.CallPhoneRealTempRepository
+	once                      sync.Once
 }
 
 var (
@@ -125,6 +130,10 @@ func (s *workbenchService) getRepo() dao.TaskCallRepository {
 		s.associationRepo = dao.NewCallPhoneAssociationRepository(db)
 		s.callFavoriteRepo = dao.NewWorkbenchCallFavoriteRepository(db)
 		s.ticketRepo = dao.NewTicketRepository(db)
+		s.callPhoneTempRepo = dao.NewCallPhoneTempRepository(db)
+		s.callPhoneTempReadRepo = dao.NewCallPhoneTempRepository(readDB)
+		s.callPhoneRealTempRepo = dao.NewCallPhoneRealTempRepository(db)
+		s.callPhoneRealTempReadRepo = dao.NewCallPhoneRealTempRepository(readDB)
 		confDB := database.GetConfDB()
 		if confDB != nil {
 			s.zhichiRepo = dao.NewZhiChiMainCallRecordRepository(confDB)
@@ -163,6 +172,38 @@ func (s *workbenchService) getZhichiRepo() dao.ZhiChiMainCallRecordRepository {
 	}
 	s.getRepo()
 	return s.zhichiRepo
+}
+
+func (s *workbenchService) getCallPhoneTempRepo() dao.CallPhoneTempRepository {
+	if s.callPhoneTempRepo != nil {
+		return s.callPhoneTempRepo
+	}
+	s.getRepo()
+	return s.callPhoneTempRepo
+}
+
+func (s *workbenchService) getCallPhoneTempReadRepo() dao.CallPhoneTempRepository {
+	if s.callPhoneTempReadRepo != nil {
+		return s.callPhoneTempReadRepo
+	}
+	s.getRepo()
+	return s.callPhoneTempReadRepo
+}
+
+func (s *workbenchService) getCallPhoneRealTempRepo() dao.CallPhoneRealTempRepository {
+	if s.callPhoneRealTempRepo != nil {
+		return s.callPhoneRealTempRepo
+	}
+	s.getRepo()
+	return s.callPhoneRealTempRepo
+}
+
+func (s *workbenchService) getCallPhoneRealTempReadRepo() dao.CallPhoneRealTempRepository {
+	if s.callPhoneRealTempReadRepo != nil {
+		return s.callPhoneRealTempReadRepo
+	}
+	s.getRepo()
+	return s.callPhoneRealTempReadRepo
 }
 
 func parseTimePtr(layout, val string) *time.Time {
@@ -790,6 +831,147 @@ func (s *workbenchService) GetCustomerInfoList(ctx *gin.Context, q dto.Workbench
 	}
 
 	return customerBody.CustomerInfos, nil
+}
+
+func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.WorkbenchCallPhoneByRealPhoneRequest, claims *utils.Claims) (*dto.WorkbenchCallPhoneByRealPhoneResponse, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	realPhone := strings.TrimSpace(req.RealPhone)
+	if realPhone == "" {
+		return nil, errors.New("realPhone 不能为空")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	readRealTempRepo := s.getCallPhoneRealTempReadRepo()
+	writeRealTempRepo := s.getCallPhoneRealTempRepo()
+
+	userRecordCount, err := readRealTempRepo.CountActiveByUserID(requestCtx, uint64(claims.UserID))
+	if err != nil {
+		return nil, err
+	}
+
+	if userRecordCount%2 == 0 {
+		sexCode := int8(0)
+		latestAny, findErr := readRealTempRepo.FindLatestActiveByRealPhone(requestCtx, realPhone)
+		if findErr != nil {
+			return nil, findErr
+		}
+		if latestAny != nil && (latestAny.Sex == 1 || latestAny.Sex == 2) {
+			sexCode = latestAny.Sex
+		} else {
+			sexCode, err = s.fetchSexCodeByRealPhone(ctx, requestCtx, realPhone, claims)
+			if err != nil {
+				return nil, err
+			}
+		}
+
+		if err = writeRealTempRepo.Create(requestCtx, &model.CallPhoneRealTemp{
+			CallPhone: "",
+			RealPhone: realPhone,
+			Sex:       sexCode,
+			UserID:    uint64(claims.UserID),
+		}); err != nil {
+			return nil, err
+		}
+
+		return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: realPhone}, nil
+	}
+
+	callPhone, sexCode, err := s.resolveCallPhoneForRealPhone(ctx, requestCtx, realPhone, claims)
+	if err != nil {
+		return nil, err
+	}
+
+	if err = writeRealTempRepo.Create(requestCtx, &model.CallPhoneRealTemp{
+		CallPhone: callPhone,
+		RealPhone: realPhone,
+		Sex:       sexCode,
+		UserID:    uint64(claims.UserID),
+	}); err != nil {
+		return nil, err
+	}
+
+	return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: callPhone}, nil
+}
+
+func parseSexCode(sexCN string) (int8, error) {
+	switch strings.TrimSpace(sexCN) {
+	case "男":
+		return 1, nil
+	case "女":
+		return 2, nil
+	default:
+		return 0, fmt.Errorf("无法识别客户性别: %s", sexCN)
+	}
+}
+
+func (s *workbenchService) resolveCallPhoneForRealPhone(ctx *gin.Context, requestCtx context.Context, realPhone string, claims *utils.Claims) (string, int8, error) {
+	latest, err := s.getCallPhoneRealTempReadRepo().FindLatestActiveByRealPhoneWithCallPhone(requestCtx, realPhone)
+	if err != nil {
+		return "", 0, err
+	}
+	if latest != nil {
+		callPhone := strings.TrimSpace(latest.CallPhone)
+		if callPhone != "" {
+			return callPhone, latest.Sex, nil
+		}
+	}
+
+	sexCode, err := s.fetchSexCodeByRealPhone(ctx, requestCtx, realPhone, claims)
+	if err != nil {
+		return "", 0, err
+	}
+
+	poolRow, err := s.getCallPhoneTempReadRepo().FindRandomActiveBySex(requestCtx, sexCode)
+	if err != nil {
+		return "", 0, err
+	}
+	if poolRow == nil || strings.TrimSpace(poolRow.CallPhone) == "" {
+		return "", 0, errors.New("号码池暂无可用号码")
+	}
+
+	return strings.TrimSpace(poolRow.CallPhone), sexCode, nil
+}
+
+func (s *workbenchService) fetchSexCodeByRealPhone(ctx *gin.Context, requestCtx context.Context, realPhone string, claims *utils.Claims) (int8, error) {
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallPhoneByRealPhone 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return 0, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return 0, errors.New("current user email is empty")
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetCallPhoneByRealPhone third-party login failed: email=%s err=%v", email, err)
+		return 0, err
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	customerBody, err := client.GetCustomerInfo(requestCtx, loginBody.Token, milkteaapi.GetCustomerInfoRequest{TradeNo: realPhone})
+	if err != nil {
+		logger.Errorf(ctx, "GetCallPhoneByRealPhone get_customer_info query failed: real_phone=%s err=%v", realPhone, err)
+		return 0, err
+	}
+	if customerBody == nil || len(customerBody.CustomerInfos) == 0 {
+		return 0, errors.New("未查询到客户信息")
+	}
+
+	sexCN := strings.TrimSpace(customerBody.CustomerInfos[0].CustomerSex)
+	return parseSexCode(sexCN)
 }
 
 func (s *workbenchService) GetPaymentOrders(ctx *gin.Context, req dto.WorkbenchFindPaymentsRequest, claims *utils.Claims) (*dto.WorkbenchFindPaymentsResponse, error) {
