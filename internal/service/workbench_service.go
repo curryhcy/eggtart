@@ -962,7 +962,9 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 			return nil, err
 		}
 		logger.Infof(ctx, "GetCallPhoneByRealPhone self branch fallback: real_phone=%s user_id=%d count=%d strategy=%d_self_%d_query", realPhone, claims.UserID, userRecordCount, callPhoneSelfRoundsBeforeLookup, callPhoneLookupRoundsPerCycle)
-
+		if err = feishu.SendCallPhoneMessageToBotChats(requestCtx, uint(claims.UserID), realPhone, realPhone); err != nil {
+			logger.Errorf(ctx, "GetCallPhoneByRealPhone send Feishu message failed: real_phone=%s call_phone=%s user_id=%d err=%v", realPhone, realPhone, claims.UserID, err)
+		}
 		return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: realPhone}, nil
 	}
 
