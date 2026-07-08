@@ -21,6 +21,17 @@ type CustomerInfo struct {
 	ComplaintInfo       *ComplaintInfo `json:"complaintInfo,omitempty"`
 }
 
+// RestrictedCustomerInfo 特定用户可见的精简客户信息。
+type RestrictedCustomerInfo struct {
+	InsuredName       string `json:"insuredName"`
+	CustomerName      string `json:"customerName"`
+	TotalPayAmount    int64  `json:"totalPayAmount"`
+	TotalRefundAmount int64  `json:"totalRefundAmount"`
+	CustomerAge       int    `json:"customerAge"`
+	PhoneLocation     string `json:"phoneLocation"`
+	IDCardLocation    string `json:"idCardLocation"`
+}
+
 // IndustryInfo 行业信息
 type IndustryInfo struct {
 	IndustryRiskGrade     string `json:"industry_risk_grade"`

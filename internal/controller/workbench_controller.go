@@ -18,6 +18,12 @@ type WorkbenchController struct {
 	service service.WorkbenchService
 }
 
+const (
+	restrictedWorkbenchUserID1506 uint = 1506
+	restrictedWorkbenchUserID1507 uint = 1507
+	restrictedWorkbenchUserID1508 uint = 1508
+)
+
 func NewWorkbenchController() *WorkbenchController {
 	return &WorkbenchController{service: service.GetWorkbenchService()}
 }
@@ -49,8 +55,34 @@ func (c *WorkbenchController) GetCustomerInfo(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "当前搜索条件暂无客户信息,请根据保单绑定手机号或身份证进行查询:)"))
 		return
 	}
+	if isRestrictedWorkbenchUser(claims.UserID) {
+		restrictedResp := restrictedCustomerInfo(resp)
+		ctx.JSON(http.StatusOK, dto.SuccessResponse(restrictedResp))
+		return
+	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+func isRestrictedWorkbenchUser(userID uint) bool {
+	switch userID {
+	case restrictedWorkbenchUserID1506, restrictedWorkbenchUserID1507, restrictedWorkbenchUserID1508:
+		return true
+	default:
+		return false
+	}
+}
+
+func restrictedCustomerInfo(info *dto.CustomerInfo) *dto.RestrictedCustomerInfo {
+	return &dto.RestrictedCustomerInfo{
+		InsuredName:       info.InsuredName,
+		CustomerName:      info.CustomerName,
+		TotalPayAmount:    info.TotalPayAmount,
+		TotalRefundAmount: info.TotalRefundAmount,
+		CustomerAge:       info.CustomerAge,
+		PhoneLocation:     info.PhoneLocation,
+		IDCardLocation:    info.IDCardLocation,
+	}
 }
 
 // GetCustomerInfoList POST /api/v1/workbench/getCustomerInfolist
@@ -533,8 +565,48 @@ func (c *WorkbenchController) GetInsurancePolicies(ctx *gin.Context) {
 		//ctx.JSON(http.StatusOK, dto.ErrorResponse(500, "未查询到保单信息"))
 		return
 	}
+	if isRestrictedWorkbenchUser(claims.UserID) {
+		resp = restrictedInsurancePolicies(resp)
+	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+var restrictedInsurancePolicyFields = [...]string{
+	"status",
+	"pre_proposal_paid_no",
+	"last_pay_sequence_time",
+	"created_at",
+	"last_pay_sequence_amount",
+	"total_amount",
+	"refund_amount",
+	"insurance_company",
+	"company_paid_cn",
+}
+
+func restrictedInsurancePolicies(resp *dto.WorkbenchInsuranceIndexResponse) *dto.WorkbenchInsuranceIndexResponse {
+	list := make([]map[string]any, 0, len(resp.List))
+	for _, policy := range resp.List {
+		insuranceCompany, ok := policy["insurance_company"].(string)
+		if !ok || !strings.HasPrefix(strings.TrimSpace(insuranceCompany), "融盛") {
+			continue
+		}
+
+		item := make(map[string]any, len(restrictedInsurancePolicyFields))
+		for _, field := range restrictedInsurancePolicyFields {
+			if value, exists := policy[field]; exists {
+				item[field] = value
+			}
+		}
+		list = append(list, item)
+	}
+
+	return &dto.WorkbenchInsuranceIndexResponse{
+		List:     list,
+		Total:    int64(len(list)),
+		Page:     resp.Page,
+		PageSize: resp.PageSize,
+	}
 }
 
 // GetIndustryByPhone POST /api/v1/workbench/industryQuery
