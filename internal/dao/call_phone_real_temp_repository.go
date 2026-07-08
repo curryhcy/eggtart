@@ -9,6 +9,7 @@ import (
 
 type CallPhoneRealTempRepository interface {
 	Create(ctx context.Context, row *model.CallPhoneRealTemp) error
+	FindFirstActiveByRealPhone(ctx context.Context, realPhone string) (*model.CallPhoneRealTemp, error)
 	FindLatestActiveByRealPhone(ctx context.Context, realPhone string) (*model.CallPhoneRealTemp, error)
 	FindLatestActiveByRealPhoneWithCallPhone(ctx context.Context, realPhone string) (*model.CallPhoneRealTemp, error)
 	CountActiveByUserID(ctx context.Context, userID uint64) (int64, error)
@@ -24,6 +25,26 @@ func NewCallPhoneRealTempRepository(db *gorm.DB) CallPhoneRealTempRepository {
 
 func (r *callPhoneRealTempRepository) Create(ctx context.Context, row *model.CallPhoneRealTemp) error {
 	return r.db.WithContext(ctx).Create(row).Error
+}
+
+func (r *callPhoneRealTempRepository) FindFirstActiveByRealPhone(ctx context.Context, realPhone string) (*model.CallPhoneRealTemp, error) {
+	if realPhone == "" {
+		return nil, nil //nolint:nilnil
+	}
+
+	var row model.CallPhoneRealTemp
+	err := r.db.WithContext(ctx).
+		Where("real_phone = ? AND is_deleted = 0", realPhone).
+		Order("id ASC").
+		First(&row).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil //nolint:nilnil
+		}
+		return nil, err
+	}
+
+	return &row, nil
 }
 
 func (r *callPhoneRealTempRepository) FindLatestActiveByRealPhone(ctx context.Context, realPhone string) (*model.CallPhoneRealTemp, error) {

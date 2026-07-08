@@ -848,18 +848,55 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 		requestCtx = ctx.Request.Context()
 	}
 
-	readRealTempRepo := s.getCallPhoneRealTempReadRepo()
-	writeRealTempRepo := s.getCallPhoneRealTempRepo()
+	realTempRepo := s.getCallPhoneRealTempRepo()
 
-	userRecordCount, err := readRealTempRepo.CountActiveByUserID(requestCtx, uint64(claims.UserID))
+	existed, err := realTempRepo.FindFirstActiveByRealPhone(requestCtx, realPhone)
 	if err != nil {
+		logger.Errorf(ctx, "GetCallPhoneByRealPhone query first record failed: real_phone=%s err=%v", realPhone, err)
+		return nil, err
+	}
+	if existed != nil {
+		mappedCallPhone := strings.TrimSpace(existed.CallPhone)
+		if mappedCallPhone == "" {
+			logger.Infof(ctx, "GetCallPhoneByRealPhone hit stable empty mapping: real_phone=%s user_id=%d", realPhone, claims.UserID)
+			if err = realTempRepo.Create(requestCtx, &model.CallPhoneRealTemp{
+				CallPhone: "",
+				RealPhone: realPhone,
+				Sex:       existed.Sex,
+				UserID:    uint64(claims.UserID),
+			}); err != nil {
+				logger.Errorf(ctx, "GetCallPhoneByRealPhone create empty mapping failed: real_phone=%s user_id=%d err=%v", realPhone, claims.UserID, err)
+				return nil, err
+			}
+
+			return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: realPhone}, nil
+		}
+
+		logger.Infof(ctx, "GetCallPhoneByRealPhone hit stable valued mapping: real_phone=%s call_phone=%s user_id=%d", realPhone, mappedCallPhone, claims.UserID)
+		if err = realTempRepo.Create(requestCtx, &model.CallPhoneRealTemp{
+			CallPhone: mappedCallPhone,
+			RealPhone: realPhone,
+			Sex:       existed.Sex,
+			UserID:    uint64(claims.UserID),
+		}); err != nil {
+			logger.Errorf(ctx, "GetCallPhoneByRealPhone create valued mapping failed: real_phone=%s call_phone=%s user_id=%d err=%v", realPhone, mappedCallPhone, claims.UserID, err)
+			return nil, err
+		}
+
+		return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: mappedCallPhone}, nil
+	}
+
+	userRecordCount, err := realTempRepo.CountActiveByUserID(requestCtx, uint64(claims.UserID))
+	if err != nil {
+		logger.Errorf(ctx, "GetCallPhoneByRealPhone count by user failed: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
 
 	if userRecordCount%2 == 0 {
 		sexCode := int8(0)
-		latestAny, findErr := readRealTempRepo.FindLatestActiveByRealPhone(requestCtx, realPhone)
+		latestAny, findErr := realTempRepo.FindLatestActiveByRealPhone(requestCtx, realPhone)
 		if findErr != nil {
+			logger.Errorf(ctx, "GetCallPhoneByRealPhone find latest for even branch failed: real_phone=%s user_id=%d err=%v", realPhone, claims.UserID, findErr)
 			return nil, findErr
 		}
 		if latestAny != nil && (latestAny.Sex == 1 || latestAny.Sex == 2) {
@@ -871,14 +908,16 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 			}
 		}
 
-		if err = writeRealTempRepo.Create(requestCtx, &model.CallPhoneRealTemp{
+		if err = realTempRepo.Create(requestCtx, &model.CallPhoneRealTemp{
 			CallPhone: "",
 			RealPhone: realPhone,
 			Sex:       sexCode,
 			UserID:    uint64(claims.UserID),
 		}); err != nil {
+			logger.Errorf(ctx, "GetCallPhoneByRealPhone create even empty mapping failed: real_phone=%s user_id=%d err=%v", realPhone, claims.UserID, err)
 			return nil, err
 		}
+		logger.Infof(ctx, "GetCallPhoneByRealPhone even branch fallback: real_phone=%s user_id=%d", realPhone, claims.UserID)
 
 		return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: realPhone}, nil
 	}
@@ -888,14 +927,16 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 		return nil, err
 	}
 
-	if err = writeRealTempRepo.Create(requestCtx, &model.CallPhoneRealTemp{
+	if err = realTempRepo.Create(requestCtx, &model.CallPhoneRealTemp{
 		CallPhone: callPhone,
 		RealPhone: realPhone,
 		Sex:       sexCode,
 		UserID:    uint64(claims.UserID),
 	}); err != nil {
+		logger.Errorf(ctx, "GetCallPhoneByRealPhone create odd mapping failed: real_phone=%s call_phone=%s user_id=%d err=%v", realPhone, callPhone, claims.UserID, err)
 		return nil, err
 	}
+	logger.Infof(ctx, "GetCallPhoneByRealPhone odd branch resolved: real_phone=%s call_phone=%s user_id=%d", realPhone, callPhone, claims.UserID)
 
 	return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: callPhone}, nil
 }
@@ -912,7 +953,7 @@ func parseSexCode(sexCN string) (int8, error) {
 }
 
 func (s *workbenchService) resolveCallPhoneForRealPhone(ctx *gin.Context, requestCtx context.Context, realPhone string, claims *utils.Claims) (string, int8, error) {
-	latest, err := s.getCallPhoneRealTempReadRepo().FindLatestActiveByRealPhoneWithCallPhone(requestCtx, realPhone)
+	latest, err := s.getCallPhoneRealTempRepo().FindLatestActiveByRealPhoneWithCallPhone(requestCtx, realPhone)
 	if err != nil {
 		return "", 0, err
 	}
