@@ -121,7 +121,7 @@ type TicketListReq struct {
 	ResolveTimeliness    int      `form:"resolveTimeliness"` // 解决时效：1-大约48小时未处理(>=48h) 2-大于72小时未处理(>=72h)，仅待处理/处理中
 	PageSource           string   `form:"pageSource"`        // 页面来源：myticket-我的工单
 	IsCollection         int      `form:"isCollection"`      // 是否只返回收藏工单：1-是 0-否
-	IsWorkbench          int      `form:"isWorkbench"`       // 是否工作台场景：1-是，排序规则为 优先级>标记>时间
+	IsWorkbench          int      `form:"isWorkbench"`       // 是否工作台场景：1-是，排序规则为 优先级>收藏>时间
 }
 
 // TicketListResp 工单列表响应
@@ -274,14 +274,10 @@ type UnlinkTicketReq struct {
 	TicketID uint64 `json:"ticketId" binding:"required"` // 主工单ID
 }
 
-// CollectTicketReq 收藏工单请求
+// CollectTicketReq 工单收藏操作请求
 type CollectTicketReq struct {
-	TicketID uint64 `json:"ticketId" binding:"required"` // 工单ID
-}
-
-// UncollectTicketReq 取消收藏工单请求
-type UncollectTicketReq struct {
-	TicketID uint64 `json:"ticketId" binding:"required"` // 工单ID
+	TicketID  uint64 `json:"ticketId" binding:"required"`   // 工单ID
+	IsCollect int    `json:"isCollect" binding:"oneof=0 1"` // 是否收藏：1-收藏 0-取消收藏
 }
 
 // UpdateTicketReq 修改工单请求

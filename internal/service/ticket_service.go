@@ -127,8 +127,7 @@ type TicketService interface {
 	Transfer(ctx context.Context, req dto.TransferTicketReq, operator string, operatorID uint64) error
 	Link(ctx context.Context, req dto.LinkTicketReq, operatorID uint64) error
 	Unlink(ctx context.Context, req dto.UnlinkTicketReq, operatorID uint64) error
-	Collect(ctx context.Context, req dto.CollectTicketReq, operatorID uint64) error
-	Uncollect(ctx context.Context, req dto.UncollectTicketReq, operatorID uint64) error
+	CollectOperate(ctx context.Context, req dto.CollectTicketReq, operatorID uint64) error
 	EggtartTicketReply(ctx context.Context, req dto.EggtartTicketReplyReq) (*dto.EggtartTicketReplyResp, error)
 }
 
@@ -2958,9 +2957,13 @@ func (s *ticketService) Unlink(ctx context.Context, req dto.UnlinkTicketReq, ope
 	return err
 }
 
-// Collect 收藏工单
-func (s *ticketService) Collect(ctx context.Context, req dto.CollectTicketReq, operatorID uint64) error {
+// CollectOperate 工单收藏/取消收藏
+func (s *ticketService) CollectOperate(ctx context.Context, req dto.CollectTicketReq, operatorID uint64) error {
 	s.initRepos()
+
+	if req.IsCollect != 0 && req.IsCollect != 1 {
+		return errors.New("isCollect 参数错误，只能是 0 或 1")
+	}
 
 	if _, err := s.ticketRepo.FindByID(ctx, req.TicketID); err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -2969,21 +2972,7 @@ func (s *ticketService) Collect(ctx context.Context, req dto.CollectTicketReq, o
 		return err
 	}
 
-	return s.ticketRepo.UpdateCollection(ctx, req.TicketID, 1, uint(operatorID))
-}
-
-// Uncollect 取消收藏工单
-func (s *ticketService) Uncollect(ctx context.Context, req dto.UncollectTicketReq, operatorID uint64) error {
-	s.initRepos()
-
-	if _, err := s.ticketRepo.FindByID(ctx, req.TicketID); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return errors.New("工单不存在")
-		}
-		return err
-	}
-
-	return s.ticketRepo.UpdateCollection(ctx, req.TicketID, 0, uint(operatorID))
+	return s.ticketRepo.UpdateCollection(ctx, req.TicketID, req.IsCollect, uint(operatorID))
 }
 
 // EggtartTicketReply 工单回复，调用 milktea 系统推送微信/飞书。

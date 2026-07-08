@@ -77,7 +77,7 @@ type TicketListQuery struct {
 	ResolveTimelinessCreatedBefore *time.Time // 解决时效：created_at 上限（代码层按 48h/72h 计算）
 	ScopeDenyAll                   bool       // 数据权限：无可见范围时为 true
 	IsCollection                   int        // 是否只返回收藏工单：1-是 0-否
-	IsWorkbench                    int        // 是否工作台场景：1-是，排序规则为 优先级>标记>时间
+	IsWorkbench                    int        // 是否工作台场景：1-是，排序规则为 优先级>收藏>时间
 }
 
 // TicketCategoryPair 工单列表筛选结果中出现的一级、二级分类 value 组合（SQL DISTINCT）

@@ -144,8 +144,8 @@ func (c *TicketController) Unlink(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
-// Collect 收藏工单
-func (c *TicketController) Collect(ctx *gin.Context) {
+// CollectOperate 工单收藏/取消收藏
+func (c *TicketController) CollectOperate(ctx *gin.Context) {
 	var req dto.CollectTicketReq
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
@@ -157,28 +157,7 @@ func (c *TicketController) Collect(ctx *gin.Context) {
 	logCtx := c.buildLogContext(ctx)
 	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
-	if err := c.ticketService.Collect(contextWithLog, req, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
-		return
-	}
-
-	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
-}
-
-// Uncollect 取消收藏工单
-func (c *TicketController) Uncollect(ctx *gin.Context) {
-	var req dto.UncollectTicketReq
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
-		return
-	}
-
-	operatorID := uint64(ctx.GetUint("user_id"))
-
-	logCtx := c.buildLogContext(ctx)
-	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
-
-	if err := c.ticketService.Uncollect(contextWithLog, req, operatorID); err != nil {
+	if err := c.ticketService.CollectOperate(contextWithLog, req, operatorID); err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
 		return
 	}
