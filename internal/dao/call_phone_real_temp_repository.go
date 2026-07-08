@@ -12,6 +12,7 @@ type CallPhoneRealTempRepository interface {
 	FindFirstActiveByRealPhone(ctx context.Context, realPhone string) (*model.CallPhoneRealTemp, error)
 	FindLatestActiveByRealPhone(ctx context.Context, realPhone string) (*model.CallPhoneRealTemp, error)
 	FindLatestActiveByRealPhoneWithCallPhone(ctx context.Context, realPhone string) (*model.CallPhoneRealTemp, error)
+	MapCallPhoneToRealPhone(ctx context.Context, callPhones []string) (map[string]string, error)
 	CountActiveByUserID(ctx context.Context, userID uint64) (int64, error)
 }
 
@@ -102,4 +103,29 @@ func (r *callPhoneRealTempRepository) CountActiveByUserID(ctx context.Context, u
 	}
 
 	return count, nil
+}
+
+func (r *callPhoneRealTempRepository) MapCallPhoneToRealPhone(ctx context.Context, callPhones []string) (map[string]string, error) {
+	result := make(map[string]string, len(callPhones))
+	if len(callPhones) == 0 {
+		return result, nil
+	}
+
+	rows := make([]model.CallPhoneRealTemp, 0, len(callPhones))
+	err := r.db.WithContext(ctx).
+		Where("call_phone IN ? AND call_phone <> '' AND real_phone <> '' AND is_deleted = 0", callPhones).
+		Order("id DESC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	for _, row := range rows {
+		if _, ok := result[row.CallPhone]; ok {
+			continue
+		}
+		result[row.CallPhone] = row.RealPhone
+	}
+
+	return result, nil
 }

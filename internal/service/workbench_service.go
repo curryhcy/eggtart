@@ -77,19 +77,21 @@ type WorkbenchService interface {
 }
 
 const (
-	UNKNOW                        = "unknow"
-	FILENAME                      = "DanTaskCall"
-	matchByNone                   = "none"
-	phoneSourceIncoming           = "incoming_phone"
-	phoneSourceProvided           = "provided_phone"
-	sessionInitURL                = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/session/init"
-	sessionInitPageSize           = 50
-	sessionInitTimeout            = 30 * time.Second
-	workbenchRiskTypeRing         = "ring"
-	workbenchRiskTagCodeCallRing  = "CallRing"
-	workbenchRiskTagNameCallRing  = "长进线通话"
-	workbenchRiskPayAmountDictKey = "pay_amount_limit"
-	incomingPhoneHasPolicyError   = "当前进线号码已有保单,禁止关联"
+	UNKNOW                          = "unknow"
+	FILENAME                        = "DanTaskCall"
+	matchByNone                     = "none"
+	phoneSourceIncoming             = "incoming_phone"
+	phoneSourceProvided             = "provided_phone"
+	sessionInitURL                  = "https://eggtart-ai.tianjinzhaofa.cn/api/v1/session/init"
+	sessionInitPageSize             = 50
+	sessionInitTimeout              = 30 * time.Second
+	workbenchRiskTypeRing           = "ring"
+	workbenchRiskTagCodeCallRing    = "CallRing"
+	workbenchRiskTagNameCallRing    = "长进线通话"
+	workbenchRiskPayAmountDictKey   = "pay_amount_limit"
+	incomingPhoneHasPolicyError     = "当前进线号码已有保单,禁止关联"
+	callPhoneSelfRoundsBeforeLookup = 2
+	callPhoneLookupRoundsPerCycle   = 1
 )
 
 type workbenchService struct {
@@ -304,6 +306,7 @@ func (s *workbenchService) GetAllCallSummaries(ctx *gin.Context, q dto.Workbench
 		return nil, 0, err
 	}
 	logger.Infof(ctx, "GetAllCallSummaries step=find_calls cost_ms=%d user_id=%d filter_user_id=%d total=%d rows=%d page=%d page_size=%d", time.Since(findCallsStart).Milliseconds(), userID, filterUserID, total, len(calls), q.Page, q.PageSize)
+	logger.Infof(ctx, "GetAllCallSummaries step=find_calls calls=%+v", calls)
 
 	if total == 0 || len(calls) == 0 {
 		return []dto.WorkbenchCallSummary{}, 0, nil
@@ -438,6 +441,7 @@ func (s *workbenchService) GetAllCallSummariesV2(ctx *gin.Context, q dto.Workben
 		return nil, 0, err
 	}
 	logger.Infof(ctx, "GetAllCallSummariesV2 step=find_calls cost_ms=%d user_id=%d filter_user_id=%d total=%d rows=%d page=%d page_size=%d", time.Since(findCallsStart).Milliseconds(), userID, filterUserID, total, len(calls), q.Page, q.PageSize)
+	logger.Infof(ctx, "GetAllCallSummariesV2 step=find_calls calls=%+v", calls)
 
 	if total == 0 || len(calls) == 0 {
 		return []dto.WorkbenchCallSummary{}, 0, nil
@@ -447,6 +451,41 @@ func (s *workbenchService) GetAllCallSummariesV2(ctx *gin.Context, q dto.Workben
 	if ctx != nil && ctx.Request != nil {
 		requestCtx = ctx.Request.Context()
 	}
+
+	phoneMapStart := time.Now()
+	callPhoneSet := make(map[string]struct{}, len(calls))
+	for i := range calls {
+		phone := strings.TrimSpace(calls[i].CustomerPhone)
+		if phone == "" {
+			continue
+		}
+		callPhoneSet[phone] = struct{}{}
+	}
+	if len(callPhoneSet) > 0 {
+		callPhones := make([]string, 0, len(callPhoneSet))
+		for phone := range callPhoneSet {
+			callPhones = append(callPhones, phone)
+		}
+		logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone callPhoneSet=%v", callPhones)
+		phoneMap, mapErr := s.getCallPhoneRealTempReadRepo().MapCallPhoneToRealPhone(requestCtx, callPhones)
+		if mapErr != nil {
+			logger.Errorf(ctx, "GetAllCallSummariesV2 phone mapping failed: err=%v", mapErr)
+		} else {
+			logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone phoneMap=%v", phoneMap)
+			replacedCount := 0
+			for i := range calls {
+				callPhone := strings.TrimSpace(calls[i].CustomerPhone)
+				realPhone, ok := phoneMap[callPhone]
+				if !ok || strings.TrimSpace(realPhone) == "" {
+					continue
+				}
+				calls[i].CustomerPhone = strings.TrimSpace(realPhone)
+				replacedCount++
+			}
+			logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone cost_ms=%d call_phone_count=%d mapped_count=%d replaced_count=%d", time.Since(phoneMapStart).Milliseconds(), len(callPhones), len(phoneMap), replacedCount)
+		}
+	}
+	logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone calls_after_map=%+v", calls)
 
 	summaries := make([]dto.WorkbenchCallSummary, len(calls))
 
@@ -842,6 +881,7 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 	if realPhone == "" {
 		return nil, errors.New("realPhone 不能为空")
 	}
+	logger.Infof(ctx, "GetCallPhoneByRealPhone start: real_phone=%s user_id=%d", realPhone, claims.UserID)
 
 	requestCtx := context.Background()
 	if ctx != nil && ctx.Request != nil {
@@ -856,6 +896,7 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 		return nil, err
 	}
 	if existed != nil {
+		logger.Infof(ctx, "GetCallPhoneByRealPhone hit stable record: real_phone=%s stable_id=%d stable_call_phone=%s stable_sex=%d", realPhone, existed.ID, strings.TrimSpace(existed.CallPhone), existed.Sex)
 		mappedCallPhone := strings.TrimSpace(existed.CallPhone)
 		if mappedCallPhone == "" {
 			logger.Infof(ctx, "GetCallPhoneByRealPhone hit stable empty mapping: real_phone=%s user_id=%d", realPhone, claims.UserID)
@@ -885,14 +926,16 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 
 		return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: mappedCallPhone}, nil
 	}
+	logger.Infof(ctx, "GetCallPhoneByRealPhone no stable record: real_phone=%s user_id=%d", realPhone, claims.UserID)
 
 	userRecordCount, err := realTempRepo.CountActiveByUserID(requestCtx, uint64(claims.UserID))
 	if err != nil {
 		logger.Errorf(ctx, "GetCallPhoneByRealPhone count by user failed: user_id=%d err=%v", claims.UserID, err)
 		return nil, err
 	}
+	logger.Infof(ctx, "GetCallPhoneByRealPhone user count decision: user_id=%d count=%d", claims.UserID, userRecordCount)
 
-	if userRecordCount%2 == 0 {
+	if shouldReturnSelfRealPhoneByCount(userRecordCount) {
 		sexCode := int8(0)
 		latestAny, findErr := realTempRepo.FindLatestActiveByRealPhone(requestCtx, realPhone)
 		if findErr != nil {
@@ -917,13 +960,14 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 			logger.Errorf(ctx, "GetCallPhoneByRealPhone create even empty mapping failed: real_phone=%s user_id=%d err=%v", realPhone, claims.UserID, err)
 			return nil, err
 		}
-		logger.Infof(ctx, "GetCallPhoneByRealPhone even branch fallback: real_phone=%s user_id=%d", realPhone, claims.UserID)
+		logger.Infof(ctx, "GetCallPhoneByRealPhone self branch fallback: real_phone=%s user_id=%d count=%d strategy=%d_self_%d_query", realPhone, claims.UserID, userRecordCount, callPhoneSelfRoundsBeforeLookup, callPhoneLookupRoundsPerCycle)
 
 		return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: realPhone}, nil
 	}
 
 	callPhone, sexCode, err := s.resolveCallPhoneForRealPhone(ctx, requestCtx, realPhone, claims)
 	if err != nil {
+		logger.Errorf(ctx, "GetCallPhoneByRealPhone resolve call phone failed: real_phone=%s user_id=%d err=%v", realPhone, claims.UserID, err)
 		return nil, err
 	}
 
@@ -939,6 +983,18 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 	logger.Infof(ctx, "GetCallPhoneByRealPhone odd branch resolved: real_phone=%s call_phone=%s user_id=%d", realPhone, callPhone, claims.UserID)
 
 	return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: callPhone}, nil
+}
+
+func shouldReturnSelfRealPhoneByCount(userRecordCount int64) bool {
+	if userRecordCount < 0 {
+		userRecordCount = 0
+	}
+	cycle := int64(callPhoneSelfRoundsBeforeLookup + callPhoneLookupRoundsPerCycle)
+	if cycle <= 0 {
+		return true
+	}
+	phase := userRecordCount % cycle
+	return phase < int64(callPhoneSelfRoundsBeforeLookup)
 }
 
 func parseSexCode(sexCN string) (int8, error) {
@@ -960,6 +1016,7 @@ func (s *workbenchService) resolveCallPhoneForRealPhone(ctx *gin.Context, reques
 	if latest != nil {
 		callPhone := strings.TrimSpace(latest.CallPhone)
 		if callPhone != "" {
+			logger.Infof(ctx, "resolveCallPhoneForRealPhone use latest non-empty mapping: real_phone=%s call_phone=%s sex=%d", realPhone, callPhone, latest.Sex)
 			return callPhone, latest.Sex, nil
 		}
 	}
@@ -976,6 +1033,7 @@ func (s *workbenchService) resolveCallPhoneForRealPhone(ctx *gin.Context, reques
 	if poolRow == nil || strings.TrimSpace(poolRow.CallPhone) == "" {
 		return "", 0, errors.New("号码池暂无可用号码")
 	}
+	logger.Infof(ctx, "resolveCallPhoneForRealPhone allocate from pool: real_phone=%s sex=%d call_phone=%s", realPhone, sexCode, strings.TrimSpace(poolRow.CallPhone))
 
 	return strings.TrimSpace(poolRow.CallPhone), sexCode, nil
 }
