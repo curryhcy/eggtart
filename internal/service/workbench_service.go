@@ -910,7 +910,9 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 				logger.Errorf(ctx, "GetCallPhoneByRealPhone create empty mapping failed: real_phone=%s user_id=%d err=%v", realPhone, claims.UserID, err)
 				return nil, err
 			}
-
+			if err = feishu.SendCallPhoneMessageToBotChats(requestCtx, uint(claims.UserID), realPhone, realPhone); err != nil {
+				logger.Errorf(ctx, "GetCallPhoneByRealPhone send Feishu message failed: real_phone=%s call_phone=%s user_id=%d err=%v", realPhone, realPhone, claims.UserID, err)
+			}
 			return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: realPhone}, nil
 		}
 
@@ -924,7 +926,9 @@ func (s *workbenchService) GetCallPhoneByRealPhone(ctx *gin.Context, req dto.Wor
 			logger.Errorf(ctx, "GetCallPhoneByRealPhone create valued mapping failed: real_phone=%s call_phone=%s user_id=%d err=%v", realPhone, mappedCallPhone, claims.UserID, err)
 			return nil, err
 		}
-
+		if err = feishu.SendCallPhoneMessageToBotChats(requestCtx, uint(claims.UserID), mappedCallPhone, realPhone); err != nil {
+			logger.Errorf(ctx, "GetCallPhoneByRealPhone send Feishu message failed: real_phone=%s call_phone=%s user_id=%d err=%v", realPhone, mappedCallPhone, claims.UserID, err)
+		}
 		return &dto.WorkbenchCallPhoneByRealPhoneResponse{CallPhone: mappedCallPhone}, nil
 	}
 	logger.Infof(ctx, "GetCallPhoneByRealPhone no stable record: real_phone=%s user_id=%d", realPhone, claims.UserID)
