@@ -91,7 +91,7 @@ const (
 	workbenchRiskTagNameCallRing    = "长进线通话"
 	workbenchRiskPayAmountDictKey   = "pay_amount_limit"
 	incomingPhoneHasPolicyError     = "当前进线号码已有保单,禁止关联"
-	callPhoneSelfRoundsBeforeLookup = 1
+	callPhoneSelfRoundsBeforeLookup = 4
 	callPhoneLookupRoundsPerCycle   = 1
 )
 
