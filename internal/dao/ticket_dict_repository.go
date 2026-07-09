@@ -41,7 +41,9 @@ type TicketDictRepository interface {
 	CreateItem(ctx context.Context, item *SysDictItem) error
 	UpdateItem(ctx context.Context, id int, updates map[string]any) error
 	SetItemEnable(ctx context.Context, id int, enable int, operatorID uint) error
+	SetItemEnableWithChildren(ctx context.Context, id int, enable int, childDictKey, childGroup string, operatorID uint) error
 	ReorderItems(ctx context.Context, dictKey, group string, ids []int, operatorID uint) error
+	ReorderItemsAcrossGroups(ctx context.Context, dictKey string, ids []int, operatorID uint) error
 	ListRoleIDsByDictValue(ctx context.Context, dictKey, value string) ([]uint, error)
 	ReplaceRoleBindings(ctx context.Context, dictKey, value string, roleIDs []uint) error
 }
@@ -161,6 +163,30 @@ func (r *ticketDictRepository) SetItemEnable(ctx context.Context, id int, enable
 	})
 }
 
+func (r *ticketDictRepository) SetItemEnableWithChildren(ctx context.Context, id int, enable int, childDictKey, childGroup string, operatorID uint) error {
+	childDictKey = strings.TrimSpace(childDictKey)
+	childGroup = strings.TrimSpace(childGroup)
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		updates := map[string]any{
+			"enable":   enable,
+			"operator": int(operatorID),
+		}
+		if err := tx.Model(&SysDictItem{}).
+			Where("id = ?", id).
+			Updates(updates).Error; err != nil {
+			return err
+		}
+		if childDictKey == "" || childGroup == "" {
+			return nil
+		}
+		return tx.Model(&SysDictItem{}).
+			Where("dict_key = ?", childDictKey).
+			Where("`group` = ?", childGroup).
+			Where("enable <> ?", enable).
+			Updates(updates).Error
+	})
+}
+
 func (r *ticketDictRepository) ReorderItems(ctx context.Context, dictKey, group string, ids []int, operatorID uint) error {
 	if len(ids) == 0 {
 		return errors.New("排序ID不能为空")
@@ -196,6 +222,57 @@ func (r *ticketDictRepository) ReorderItems(ctx context.Context, dictKey, group 
 		for _, id := range ids {
 			if _, ok := scopeIDs[id]; !ok {
 				return fmt.Errorf("排序ID不属于当前层级: %d", id)
+			}
+		}
+
+		for index, id := range ids {
+			if err := tx.Model(&SysDictItem{}).
+				Where("id = ?", id).
+				Updates(map[string]any{
+					"sorts":    index + 1,
+					"operator": int(operatorID),
+				}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (r *ticketDictRepository) ReorderItemsAcrossGroups(ctx context.Context, dictKey string, ids []int, operatorID uint) error {
+	if len(ids) == 0 {
+		return errors.New("排序ID不能为空")
+	}
+	seen := make(map[int]struct{}, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			return errors.New("排序ID不能为空")
+		}
+		if _, ok := seen[id]; ok {
+			return errors.New("排序ID不能重复")
+		}
+		seen[id] = struct{}{}
+	}
+
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var items []SysDictItem
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("dict_key = ?", dictKey).
+			Order("id ASC").
+			Find(&items).Error; err != nil {
+			return err
+		}
+		if len(items) != len(ids) {
+			return fmt.Errorf("排序ID必须完整提交当前字典全部字典项")
+		}
+
+		scopeIDs := make(map[int]struct{}, len(items))
+		for _, item := range items {
+			scopeIDs[item.ID] = struct{}{}
+		}
+		for _, id := range ids {
+			if _, ok := scopeIDs[id]; !ok {
+				return fmt.Errorf("排序ID不属于当前字典: %d", id)
 			}
 		}
 

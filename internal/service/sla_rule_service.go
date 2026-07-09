@@ -1254,7 +1254,11 @@ func listSlaDictOptions(
 	var items []*dao.SysDictItem
 	var err error
 	if dictKey == slaDictKeyComplaintSource {
-		items, err = listComplaintSourceItems(ctx, dictRepo, false)
+		items, err = listComplaintSourceItems(ctx, dictRepo, true)
+	} else if dictKey == slaDictKeyCategoryL2 {
+		items, err = listSlaCategoryL2Items(ctx, dictRepo)
+	} else if dictKey == slaDictKeyCategoryL1 {
+		items, err = dictRepo.ListAllByDictKey(ctx, dictKey)
 	} else {
 		items, err = dictRepo.ListByDictKey(ctx, dictKey)
 	}
@@ -1278,13 +1282,47 @@ func listSlaDictOptions(
 			continue
 		}
 		option := dto.SlaConditionValueOption{
-			Label: label,
-			Value: value,
+			Label:  label,
+			Value:  value,
+			Enable: ptrInt(item.Enable),
 		}
 		if includeParentValue {
 			option.ParentValue = strings.TrimSpace(item.Group)
 		}
 		out = append(out, option)
+	}
+	return out, nil
+}
+
+func listSlaCategoryL2Items(ctx context.Context, dictRepo dao.DictRepository) ([]*dao.SysDictItem, error) {
+	parents, err := dictRepo.ListAllByDictKey(ctx, slaDictKeyCategoryL1)
+	if err != nil {
+		return nil, err
+	}
+	parentValues := make(map[string]struct{}, len(parents))
+	for _, parent := range parents {
+		if parent == nil {
+			continue
+		}
+		value := strings.TrimSpace(parent.Value)
+		if value != "" {
+			parentValues[value] = struct{}{}
+		}
+	}
+
+	children, err := dictRepo.ListAllByDictKey(ctx, slaDictKeyCategoryL2)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*dao.SysDictItem, 0, len(children))
+	for _, child := range children {
+		if child == nil {
+			continue
+		}
+		if _, ok := parentValues[strings.TrimSpace(child.Group)]; !ok {
+			continue
+		}
+		out = append(out, child)
 	}
 	return out, nil
 }

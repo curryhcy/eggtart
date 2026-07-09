@@ -27,11 +27,13 @@ type TicketDictCategoryItem struct {
 }
 
 type TicketDictComplaintSourceItem struct {
-	ID     int    `json:"id"`
-	Value  string `json:"value"`
-	Label  string `json:"label"`
-	Sort   int    `json:"sort"`
-	Enable int    `json:"enable"`
+	ID         int    `json:"id"`
+	Value      string `json:"value"`
+	Label      string `json:"label"`
+	Group      string `json:"group"`
+	GroupLabel string `json:"groupLabel"`
+	Sort       int    `json:"sort"`
+	Enable     int    `json:"enable"`
 }
 
 type TicketDictListResp struct {

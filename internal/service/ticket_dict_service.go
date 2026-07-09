@@ -258,7 +258,12 @@ func (s *ticketDictService) ChangeCategoryStatus(ctx context.Context, req dto.Ti
 	if item.DictKey != ticketDictKeyCategoryL1 && item.DictKey != ticketDictKeyCategoryL2 {
 		return fmt.Errorf("字典项不是工单分类")
 	}
-	if err := s.ticketDictRepo.SetItemEnable(ctx, item.ID, *req.Enable, operatorID); err != nil {
+	if item.DictKey == ticketDictKeyCategoryL1 && *req.Enable == ticketDictEnableDisabled {
+		err = s.ticketDictRepo.SetItemEnableWithChildren(ctx, item.ID, *req.Enable, ticketDictKeyCategoryL2, item.Value, operatorID)
+	} else {
+		err = s.ticketDictRepo.SetItemEnable(ctx, item.ID, *req.Enable, operatorID)
+	}
+	if err != nil {
 		return err
 	}
 	afterItem := *item
@@ -303,7 +308,7 @@ func (s *ticketDictService) CreateComplaintSource(ctx context.Context, req dto.T
 	if err != nil {
 		return err
 	}
-	exists, err := s.ticketDictRepo.ExistsLabel(ctx, ticketDictKeyComplaintSourceStandard, "", label, 0)
+	exists, err := s.complaintSourceLabelExists(ctx, label, 0)
 	if err != nil {
 		return err
 	}
@@ -349,7 +354,7 @@ func (s *ticketDictService) UpdateComplaintSource(ctx context.Context, req dto.T
 	if item.DictKey != ticketDictKeyComplaintSourceStandard {
 		return fmt.Errorf("字典项不是投诉来源")
 	}
-	exists, err := s.ticketDictRepo.ExistsLabel(ctx, ticketDictKeyComplaintSourceStandard, "", label, item.ID)
+	exists, err := s.complaintSourceLabelExists(ctx, label, item.ID)
 	if err != nil {
 		return err
 	}
@@ -405,7 +410,7 @@ func (s *ticketDictService) ReorderComplaintSource(ctx context.Context, req dto.
 	if strings.TrimSpace(req.ParentValue) != "" {
 		return fmt.Errorf("投诉来源不支持父级分类")
 	}
-	if err := s.ticketDictRepo.ReorderItems(ctx, ticketDictKeyComplaintSourceStandard, "", req.IDs, operatorID); err != nil {
+	if err := s.ticketDictRepo.ReorderItemsAcrossGroups(ctx, ticketDictKeyComplaintSourceStandard, req.IDs, operatorID); err != nil {
 		return err
 	}
 	s.writeTicketDictOperationLog(ctx, model.LogActionUpdate, ticketDictScopeLogBizID(ticketDictKeyComplaintSourceStandard, "reorder"), nil, ticketDictReorderLogPayload(ticketDictKeyComplaintSourceStandard, "", req.IDs))
@@ -421,7 +426,7 @@ func (s *ticketDictService) FormOptions(ctx context.Context, req dto.TicketDictF
 	if err != nil {
 		return nil, err
 	}
-	complaintSources, err := s.formComplaintSourceOptions(ctx)
+	complaintSources, err := s.formComplaintSourceOptions(ctx, req.Category1)
 	if err != nil {
 		return nil, err
 	}
@@ -515,7 +520,42 @@ func (s *ticketDictService) ValidateManualTicketUpdate(ctx context.Context, req 
 			}
 		}
 	}
+	if err := s.validateManualTicketComplaintSourceFinalSelection(ctx, req, ticket); err != nil {
+		return err
+	}
 	return nil
+}
+
+func (s *ticketDictService) validateManualTicketComplaintSourceFinalSelection(ctx context.Context, req dto.UpdateTicketReq, ticket *model.Ticket) error {
+	categoryChanged := req.ChangedFieldSet["category1"] && strings.TrimSpace(req.Category1) != strings.TrimSpace(ticket.Category1)
+	sourceChanged := req.ChangedFieldSet["complaintSource"] && strings.TrimSpace(req.ComplaintSource) != strings.TrimSpace(ticket.ComplaintSource)
+	if !categoryChanged && !sourceChanged {
+		return nil
+	}
+
+	category1 := strings.TrimSpace(ticket.Category1)
+	if req.ChangedFieldSet["category1"] {
+		category1 = strings.TrimSpace(req.Category1)
+	}
+	complaintSource := strings.TrimSpace(ticket.ComplaintSource)
+	if req.ChangedFieldSet["complaintSource"] {
+		complaintSource = strings.TrimSpace(req.ComplaintSource)
+	}
+	if complaintSource == "" {
+		return nil
+	}
+
+	item, err := s.findComplaintSourceItem(ctx, complaintSource, true)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("投诉来源不存在")
+		}
+		return err
+	}
+	if item.Enable != ticketDictEnableEnabled {
+		return fmt.Errorf("投诉来源已禁用")
+	}
+	return s.validateComplaintSourceItemForCategory(ctx, category1, item)
 }
 
 func (s *ticketDictService) listCategoryItems(ctx context.Context, req dto.TicketDictListReq) ([]dto.TicketDictCategoryItem, error) {
@@ -593,26 +633,30 @@ func (s *ticketDictService) listCategoryItems(ctx context.Context, req dto.Ticke
 }
 
 func (s *ticketDictService) listComplaintSourceManageItems(ctx context.Context, req dto.TicketDictListReq) ([]dto.TicketDictComplaintSourceItem, error) {
-	if s.ticketDictRepo == nil {
+	if s.dictRepo == nil {
 		return nil, fmt.Errorf("工单字典服务未初始化")
 	}
-	items, err := s.ticketDictRepo.ListItems(ctx, dao.TicketDictListQuery{
-		DictKey: ticketDictKeyComplaintSourceStandard,
-		Group:   "",
-		Keyword: req.Keyword,
-		Status:  req.Status,
-	})
+	items, err := s.dictRepo.ListAllByDictKey(ctx, ticketDictKeyComplaintSourceStandard)
+	if err != nil {
+		return nil, err
+	}
+	categoryLabels, err := s.categoryL1LabelMap(ctx)
 	if err != nil {
 		return nil, err
 	}
 	resp := make([]dto.TicketDictComplaintSourceItem, 0, len(items))
 	for _, item := range items {
+		if item == nil || !ticketDictItemMatches(*item, req.Keyword, req.Status) {
+			continue
+		}
 		resp = append(resp, dto.TicketDictComplaintSourceItem{
-			ID:     item.ID,
-			Value:  item.Value,
-			Label:  item.Label,
-			Sort:   item.Sort,
-			Enable: item.Enable,
+			ID:         item.ID,
+			Value:      item.Value,
+			Label:      item.Label,
+			Group:      item.Group,
+			GroupLabel: categoryLabels[item.Group],
+			Sort:       item.Sort,
+			Enable:     item.Enable,
 		})
 	}
 	return resp, nil
@@ -706,6 +750,9 @@ func (s *ticketDictService) validateManualTicketSelection(ctx context.Context, c
 		if item.Enable != ticketDictEnableEnabled {
 			return fmt.Errorf("投诉来源已禁用")
 		}
+		if err := s.validateComplaintSourceItemForCategory(ctx, category1, item); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -777,6 +824,26 @@ func (s *ticketDictService) complaintSourceValueExists(ctx context.Context, valu
 	return err == nil && exists
 }
 
+func (s *ticketDictService) complaintSourceLabelExists(ctx context.Context, label string, excludeID int) (bool, error) {
+	label = strings.TrimSpace(label)
+	if s.dictRepo != nil {
+		items, err := s.listComplaintSourceItems(ctx, true)
+		if err != nil {
+			return false, err
+		}
+		for _, item := range items {
+			if item == nil || item.ID == excludeID {
+				continue
+			}
+			if strings.TrimSpace(item.Label) == label {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	return s.ticketDictRepo.ExistsLabel(ctx, ticketDictKeyComplaintSourceStandard, "", label, excludeID)
+}
+
 func (s *ticketDictService) formCategoryOptions(ctx context.Context, userID uint) ([]dto.TicketDictOption, error) {
 	parents, err := s.listCategoryL1Items(ctx, false)
 	if err != nil {
@@ -811,11 +878,12 @@ func (s *ticketDictService) formCategoryOptions(ctx context.Context, userID uint
 	return options, nil
 }
 
-func (s *ticketDictService) formComplaintSourceOptions(ctx context.Context) ([]dto.TicketDictOption, error) {
+func (s *ticketDictService) formComplaintSourceOptions(ctx context.Context, category1 string) ([]dto.TicketDictOption, error) {
 	items, err := s.listComplaintSourceItems(ctx, false)
 	if err != nil {
 		return nil, err
 	}
+	items = complaintSourceItemsForCategory(items, category1)
 	options := make([]dto.TicketDictOption, 0, len(items))
 	for _, item := range items {
 		options = append(options, dto.TicketDictOption{Value: item.Value, Label: item.Label})
@@ -934,6 +1002,56 @@ func (s *ticketDictService) listCategoryL1Items(ctx context.Context, includeDisa
 
 func (s *ticketDictService) listComplaintSourceItems(ctx context.Context, includeDisabled bool) ([]*dao.SysDictItem, error) {
 	return listComplaintSourceItems(ctx, s.dictRepo, includeDisabled)
+}
+
+func (s *ticketDictService) categoryL1LabelMap(ctx context.Context) (map[string]string, error) {
+	items, err := s.dictRepo.ListAllByDictKey(ctx, ticketDictKeyCategoryL1)
+	if err != nil {
+		return nil, err
+	}
+	labels := make(map[string]string, len(items))
+	for _, item := range items {
+		if item == nil || item.Group != "" {
+			continue
+		}
+		labels[item.Value] = item.Label
+	}
+	return labels, nil
+}
+
+func complaintSourceItemsForCategory(items []*dao.SysDictItem, category1 string) []*dao.SysDictItem {
+	category1 = strings.TrimSpace(category1)
+	if category1 == "" {
+		return items
+	}
+	filtered := make([]*dao.SysDictItem, 0, len(items))
+	for _, item := range items {
+		if item != nil && item.Group == category1 {
+			filtered = append(filtered, item)
+		}
+	}
+	if len(filtered) == 0 {
+		return items
+	}
+	return filtered
+}
+
+func (s *ticketDictService) validateComplaintSourceItemForCategory(ctx context.Context, category1 string, source *dao.SysDictItem) error {
+	category1 = strings.TrimSpace(category1)
+	if category1 == "" || source == nil {
+		return nil
+	}
+	items, err := s.listComplaintSourceItems(ctx, false)
+	if err != nil {
+		return err
+	}
+	allowed := complaintSourceItemsForCategory(items, category1)
+	for _, item := range allowed {
+		if item != nil && item.Value == source.Value {
+			return nil
+		}
+	}
+	return fmt.Errorf("投诉来源不属于所选工单分类")
 }
 
 func (s *ticketDictService) listDictItemsByScope(ctx context.Context, dictKey string, includeDisabled bool) ([]*dao.SysDictItem, error) {

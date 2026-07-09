@@ -185,4 +185,5 @@ type SlaConditionValueOption struct {
 	Label       string `json:"label"`
 	Value       string `json:"value"`
 	ParentValue string `json:"parentValue,omitempty"`
+	Enable      *int   `json:"enable,omitempty"`
 }

@@ -110,7 +110,7 @@ func validateTicketDictConditionValues(ctx context.Context, repo dao.DictReposit
 		if len(fieldValues) == 0 {
 			continue
 		}
-		allowed, label, err := enabledTicketDictConditionValues(ctx, repo, field)
+		allowed, label, err := ticketDictConditionValues(ctx, repo, field)
 		if err != nil {
 			return err
 		}
@@ -123,29 +123,29 @@ func validateTicketDictConditionValues(ctx context.Context, repo dao.DictReposit
 	return nil
 }
 
-func enabledTicketDictConditionValues(ctx context.Context, repo dao.DictRepository, field string) (map[string]struct{}, string, error) {
+func ticketDictConditionValues(ctx context.Context, repo dao.DictRepository, field string) (map[string]struct{}, string, error) {
 	allowed := map[string]struct{}{}
 	switch field {
 	case ticketDictConditionFieldWorkType:
-		if err := fillEnabledDictValues(ctx, repo, ticketDictKeyCategoryL1, allowed); err != nil {
+		if err := fillAllDictValues(ctx, repo, ticketDictKeyCategoryL1, allowed); err != nil {
 			return nil, "", err
 		}
-		if err := fillEnabledCategoryL2Values(ctx, repo, allowed); err != nil {
+		if err := fillCategoryL2ValuesWithExistingParent(ctx, repo, allowed); err != nil {
 			return nil, "", err
 		}
 		return allowed, "工单分类", nil
 	case ticketDictConditionFieldCategory1:
-		if err := fillEnabledDictValues(ctx, repo, ticketDictKeyCategoryL1, allowed); err != nil {
+		if err := fillAllDictValues(ctx, repo, ticketDictKeyCategoryL1, allowed); err != nil {
 			return nil, "", err
 		}
 		return allowed, "一级分类", nil
 	case ticketDictConditionFieldCategory2:
-		if err := fillEnabledCategoryL2Values(ctx, repo, allowed); err != nil {
+		if err := fillCategoryL2ValuesWithExistingParent(ctx, repo, allowed); err != nil {
 			return nil, "", err
 		}
 		return allowed, "二级分类", nil
 	case ticketDictConditionFieldComplaintSource:
-		items, err := listComplaintSourceItems(ctx, repo, false)
+		items, err := listComplaintSourceItems(ctx, repo, true)
 		if err != nil {
 			return nil, "", err
 		}
@@ -160,8 +160,8 @@ func enabledTicketDictConditionValues(ctx context.Context, repo dao.DictReposito
 	}
 }
 
-func fillEnabledDictValues(ctx context.Context, repo dao.DictRepository, dictKey string, out map[string]struct{}) error {
-	items, err := repo.ListByDictKey(ctx, dictKey)
+func fillAllDictValues(ctx context.Context, repo dao.DictRepository, dictKey string, out map[string]struct{}) error {
+	items, err := repo.ListAllByDictKey(ctx, dictKey)
 	if err != nil {
 		return err
 	}
@@ -176,23 +176,23 @@ func fillEnabledDictValues(ctx context.Context, repo dao.DictRepository, dictKey
 	return nil
 }
 
-func fillEnabledCategoryL2Values(ctx context.Context, repo dao.DictRepository, out map[string]struct{}) error {
-	parents, err := repo.ListByDictKey(ctx, ticketDictKeyCategoryL1)
+func fillCategoryL2ValuesWithExistingParent(ctx context.Context, repo dao.DictRepository, out map[string]struct{}) error {
+	parents, err := repo.ListAllByDictKey(ctx, ticketDictKeyCategoryL1)
 	if err != nil {
 		return err
 	}
-	enabledParents := make(map[string]struct{}, len(parents))
+	parentValues := make(map[string]struct{}, len(parents))
 	for _, parent := range parents {
 		if parent == nil {
 			continue
 		}
 		value := strings.TrimSpace(parent.Value)
 		if value != "" {
-			enabledParents[value] = struct{}{}
+			parentValues[value] = struct{}{}
 		}
 	}
 
-	children, err := repo.ListByDictKey(ctx, ticketDictKeyCategoryL2)
+	children, err := repo.ListAllByDictKey(ctx, ticketDictKeyCategoryL2)
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,7 @@ func fillEnabledCategoryL2Values(ctx context.Context, repo dao.DictRepository, o
 		if child == nil {
 			continue
 		}
-		if _, ok := enabledParents[strings.TrimSpace(child.Group)]; !ok {
+		if _, ok := parentValues[strings.TrimSpace(child.Group)]; !ok {
 			continue
 		}
 		value := strings.TrimSpace(child.Value)

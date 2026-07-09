@@ -31,6 +31,18 @@ func listComplaintSourceItems(ctx context.Context, repo dao.DictRepository, incl
 
 	merged := make([]*dao.SysDictItem, 0, len(standardItems)+len(oldItems))
 	seen := make(map[string]struct{}, len(standardItems)+len(oldItems))
+	standardValues := make(map[string]struct{}, len(standardItems))
+	if !includeDisabled && standardErr == nil {
+		allStandardItems, err := repo.ListAllByDictKey(ctx, ticketDictKeyComplaintSourceStandard)
+		if err == nil {
+			for _, item := range allStandardItems {
+				if item == nil {
+					continue
+				}
+				standardValues[item.Value] = struct{}{}
+			}
+		}
+	}
 	for _, item := range standardItems {
 		if item == nil {
 			continue
@@ -40,6 +52,9 @@ func listComplaintSourceItems(ctx context.Context, repo dao.DictRepository, incl
 	}
 	for _, item := range oldItems {
 		if item == nil {
+			continue
+		}
+		if _, ok := standardValues[item.Value]; ok {
 			continue
 		}
 		if _, ok := seen[item.Value]; ok {

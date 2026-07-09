@@ -28,8 +28,8 @@ type SysDictItem struct {
 	DictKey  string `json:"dict_key" gorm:"type:varchar(64);not null;index:idx_dict_key"`
 	Label    string `json:"label" gorm:"type:varchar(128);not null"`
 	Value    string `json:"value" gorm:"type:varchar(255);not null"`
-	Group    string `json:"group" gorm:"type:varchar(128);not null;default:''"`
-	Sort     int    `json:"sorts" gorm:"not null;default:0"`
+	Group    string `json:"group" gorm:"column:group;type:varchar(128);not null;default:''"`
+	Sort     int    `json:"sorts" gorm:"column:sorts;not null;default:0"`
 	Operator int    `json:"operator" gorm:"default:0"`
 	Enable   int    `json:"enable" gorm:"default:1"`
 }
