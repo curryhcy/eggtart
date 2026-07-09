@@ -25,6 +25,7 @@ type TicketRepository interface {
 	// ListDistinctCategories 在列表相同筛选条件下 SQL 去重 category_1/category_2；Page>0 且 PageSize>0 时仅统计当前页
 	ListDistinctCategories(ctx context.Context, req TicketListQuery) ([]TicketCategoryPair, error)
 	UpdateStatus(ctx context.Context, id uint64, status model.TicketStatus, updatedBy uint) error
+	UpdateCollection(ctx context.Context, id uint64, collection int, updatedBy uint) error
 	MarkSlaApplicable(ctx context.Context, id uint64, updatedBy uint) error
 	UpdateFirstHandleTimeIfEmpty(ctx context.Context, id uint64, firstHandleTime time.Time, updatedBy uint) (bool, error)
 	Assign(ctx context.Context, ticket *model.Ticket, assigneeID uint64, assigneeName, departCode string, updatedBy uint) error
@@ -75,6 +76,8 @@ type TicketListQuery struct {
 	DepartCodeList                 []string   // 由 departmentIds 转换而来
 	ResolveTimelinessCreatedBefore *time.Time // 解决时效：created_at 上限（代码层按 48h/72h 计算）
 	ScopeDenyAll                   bool       // 数据权限：无可见范围时为 true
+	IsCollection                   int        // 是否只返回收藏工单：1-是 0-否
+	IsWorkbench                    int        // 是否工作台场景：1-是，排序规则为 优先级>收藏>时间
 }
 
 // TicketCategoryPair 工单列表筛选结果中出现的一级、二级分类 value 组合（SQL DISTINCT）
@@ -281,6 +284,9 @@ func (r *ticketRepository) applyTicketListFilters(db *gorm.DB, req TicketListQue
 		db = db.Where("status IN ?", model.ResolveTimelinessStatuses).
 			Where("created_at <= ?", *req.ResolveTimelinessCreatedBefore)
 	}
+	if req.IsCollection == 1 {
+		db = db.Where("collection = ?", 1)
+	}
 	return db
 }
 
@@ -318,12 +324,27 @@ func (r *ticketRepository) List(ctx context.Context, req TicketListQuery) ([]*mo
 	}
 
 	offset := (req.Page - 1) * req.PageSize
-	err = db.Order("priority_level DESC, created_at DESC").Offset(offset).Limit(req.PageSize).Find(&tickets).Error
+	orderBy := "priority_level DESC, created_at DESC"
+	if req.IsWorkbench == 1 {
+		orderBy = "collection DESC, priority_level DESC, created_at DESC"
+	}
+	err = db.Order(orderBy).Offset(offset).Limit(req.PageSize).Find(&tickets).Error
 	if err != nil {
 		return nil, 0, err
 	}
 
 	return tickets, total, nil
+}
+
+// UpdateCollection 更新工单收藏状态
+func (r *ticketRepository) UpdateCollection(ctx context.Context, id uint64, collection int, updatedBy uint) error {
+	return r.db.WithContext(ctx).
+		Model(&model.Ticket{}).
+		Where("id = ?", id).
+		Updates(map[string]interface{}{
+			"collection": collection,
+			"updated_by": updatedBy,
+		}).Error
 }
 
 // UpdateStatus 更新工单状态

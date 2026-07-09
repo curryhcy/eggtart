@@ -215,6 +215,16 @@ type WorkbenchCustomerInfoQuery struct {
 	Status             *int    `json:"status"`
 }
 
+// WorkbenchCallPhoneByRealPhoneRequest realPhone 查询 callPhone 请求
+type WorkbenchCallPhoneByRealPhoneRequest struct {
+	RealPhone string `json:"realPhone"`
+}
+
+// WorkbenchCallPhoneByRealPhoneResponse realPhone 查询 callPhone 响应
+type WorkbenchCallPhoneByRealPhoneResponse struct {
+	CallPhone string `json:"callPhone"`
+}
+
 // WorkbenchCustomerSMSRecordRequest 查询短信记录参数
 type WorkbenchCustomerSMSRecordRequest struct {
 	PhoneNumber      string `json:"phone_number"`

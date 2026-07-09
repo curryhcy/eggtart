@@ -44,7 +44,7 @@ type TicketRecordItem struct {
 	RecordingName  string          `json:"recordingName"`
 	Remark         string          `json:"remark"`
 	OperatorName   string          `json:"operatorName"`
-	SeatVisible    int             `json:"seatVisible"`          // 坐席是否可见：0-否，1-是
+	SeatVisible    int             `json:"seatVisible"` // 坐席是否可见：0-否，1-是
 	CreatedAt      string          `json:"createdAt"`
 	UpdatedAt      string          `json:"updatedAt"`
 	CallDetail     *CallDetailItem `json:"callDetail,omitempty"` // 外呼记录时返回通话详情

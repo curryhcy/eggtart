@@ -156,6 +156,27 @@ func (c *TicketController) Unlink(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
 }
 
+// CollectOperate 工单收藏/取消收藏
+func (c *TicketController) CollectOperate(ctx *gin.Context) {
+	var req dto.CollectTicketReq
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+
+	operatorID := uint64(ctx.GetUint("user_id"))
+
+	logCtx := c.buildLogContext(ctx)
+	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
+
+	if err := c.ticketService.CollectOperate(contextWithLog, req, operatorID); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
 // Export 导出工单列表
 func (c *TicketController) Export(ctx *gin.Context) {
 	var req dto.TicketListReq

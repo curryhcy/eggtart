@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS `t_ticket` (
     `policyholder_name` VARCHAR(64) DEFAULT NULL COMMENT '投保人姓名',
     `category_1` VARCHAR(64) DEFAULT NULL COMMENT '一级分类（字典value）',
     `category_2` VARCHAR(64) DEFAULT NULL COMMENT '二级分类（字典value）',
+    `collection` TINYINT NOT NULL DEFAULT 0 COMMENT '收藏:0-否,1-是',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '工单状态:1-待分配,2-待处理,3-处理中,4-挂起中,5-已关闭',
     `suspend_type` TINYINT DEFAULT NULL COMMENT '挂起类型:1-常规挂起,2-异常挂起',
     `suspend_reason` VARCHAR(255) DEFAULT NULL COMMENT '挂起原因',
@@ -63,6 +64,8 @@ CREATE TABLE IF NOT EXISTS `t_ticket` (
     KEY `idx_business_created` (`business_type`, `created_at` DESC),
     -- 复合索引：用于分类查询
     KEY `idx_category` (`category_1`, `category_2`),
+    -- 收藏筛选索引
+    KEY `idx_collection` (`collection`),
     -- 软删除索引
     KEY `idx_is_deleted` (`is_deleted`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '工单主表';
@@ -71,6 +74,11 @@ CREATE TABLE IF NOT EXISTS `t_ticket` (
 -- ALTER TABLE `t_ticket`
 --     ADD COLUMN `complaint_source` VARCHAR(64) DEFAULT NULL COMMENT '投诉来源（字典value）' AFTER `complaint_phone`,
 --     ADD COLUMN `initiator` TINYINT DEFAULT NULL COMMENT '发起方:11-内部一线升级,12-内部AI升级,13-内部其他,21-外部AI升级,22-外部邮件,23-外部其他' AFTER `complaint_source`;
+
+-- 2026-07-07 新增收藏字段
+ALTER TABLE `t_ticket`
+    ADD COLUMN `collection` TINYINT NOT NULL DEFAULT 0 COMMENT '收藏:0-否,1-是' AFTER `priority_level`,
+    ADD KEY `idx_collection` (`collection`);
 
 -- =====================================================
 -- 2. 一线升级工单反馈内容表 t_ticket_feedback_firstline

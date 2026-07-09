@@ -56,6 +56,7 @@ func SetupRouter() *gin.Engine {
 	slaRuleCtrl := controller.NewSlaRuleController()
 	publicOpinionArticleCtrl := controller.NewPublicOpinionArticleController()
 	llmRiskAlertCtrl := controller.NewLLMRiskAlertController()
+	callAutoCtrl := controller.NewCallAutoController()
 
 	// API 路由组
 	api := r.Group("/api")
@@ -71,6 +72,7 @@ func SetupRouter() *gin.Engine {
 		public.POST("/face/verify-by-email", commonCtrl.FaceVerifyByEmail)
 		public.GET("/face/check-email", commonCtrl.CheckEmailExists)
 		public.POST("/tiCallBack", tiTaskCtrl.TiCallBack)
+		public.POST("/callAutoCallBack", callAutoCtrl.OpenCallAutoCallback)
 		public.POST("/tiRealtimeTranscribeCallBack", tiTaskCtrl.TiRealtimeTranscribeCallBack)
 		public.POST("/llm_analysis", tiTaskCtrl.LLMAnalysis)
 		public.POST("/internalMessage/notifyByMainId", internalMessageCtrl.OpenNotifyByMainID)
@@ -118,6 +120,9 @@ func SetupRouter() *gin.Engine {
 
 		// 呼损
 		taskCallLossRoutes(protected, tiTaskCtrl)
+
+		// Call Auto（预留）
+		callAutoRoutes(protected, callAutoCtrl)
 
 		// 奶茶下单（需登录）
 		milkteaRoutes(protected, milkTeaCtrl)
@@ -218,6 +223,16 @@ func taskCallLossRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCal
 		loss.POST("/myDetails", taskCall.GetMyCallLossDetailList)
 		loss.POST("/assign", taskCall.AssignCallLossDetails)
 	}
+}
+
+// callAutoRoutes Call Auto 相关路由
+func callAutoRoutes(group *gin.RouterGroup, ctrl *controller.CallAutoController) {
+	callAutoGroup := group.Group("/callAuto")
+	callAutoGroup.POST("/startAutoTask", ctrl.StartAutoTask)
+	callAutoGroup.POST("/stopAutoTask", ctrl.StopAutoTask)
+	callAutoGroup.POST("/pauseAutoTask", ctrl.PauseAutoTask)
+	callAutoGroup.POST("/importAutoTaskFileTel", ctrl.ImportAutoTaskFileTel)
+	callAutoGroup.GET("/taskFile", ctrl.GetAutoTaskFile)
 }
 
 // userRoutes 用户相关路由
@@ -326,6 +341,7 @@ func workbenchRoutes(group *gin.RouterGroup, ctrl *controller.WorkbenchControlle
 	workbench := group.Group("/workbench")
 	{
 		workbench.POST("/customerInfo", ctrl.GetCustomerInfo)
+		workbench.POST("/callPhoneByRealPhone", ctrl.GetCallPhoneByRealPhone)
 		workbench.POST("/customerInfolist", ctrl.GetCustomerInfoList)
 		workbench.POST("/customerRiskV2", ctrl.GetCustomerRiskV2)
 		workbench.POST("/addRisk", ctrl.AddRisk)
@@ -446,6 +462,7 @@ func ticketRoutes(group *gin.RouterGroup, ctrl *controller.TicketController) {
 		ticket.POST("/appendFeedback", ctrl.AppendFeedback)
 		ticket.POST("/link", ctrl.Link)
 		ticket.POST("/unlink", ctrl.Unlink)
+		ticket.POST("/collect", ctrl.CollectOperate)
 		// 在link搜索手机号/身份证号保单的时候复用 workbench/insurancePolicies 接口，不做区分功能一致，只是请求参数不同
 		ticket.POST("/urge", ctrl.Urge)
 

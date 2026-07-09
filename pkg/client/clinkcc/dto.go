@@ -172,6 +172,102 @@ type TransferResponse struct {
 	RequestID string `json:"requestId"`
 }
 
+// AutoTaskRequest 自动外呼任务操作请求。
+type AutoTaskRequest struct {
+	TaskID        int  `json:"taskId"`
+	PauseDuration *int `json:"pauseDuration,omitempty"`
+}
+
+// AutoTaskResponse 自动外呼任务操作响应。
+type AutoTaskResponse struct {
+	Result      int    `json:"result"`
+	RequestID   string `json:"requestId"`
+	Description string `json:"description"`
+}
+
+// AutoTaskTel 任务号码。
+type AutoTaskTel struct {
+	Tel      string `json:"tel"`
+	Priority *int   `json:"priority,omitempty"`
+	Property string `json:"property,omitempty"`
+}
+
+// ImportAutoTaskFileTelRequest 导入任务号码请求。
+type ImportAutoTaskFileTelRequest struct {
+	Name               string        `json:"name"`
+	TaskID             int           `json:"taskId"`
+	FileID             *int          `json:"fileId,omitempty"`
+	Priority           *int          `json:"priority,omitempty"`
+	IsRepeat           *int          `json:"isRepeat,omitempty"`
+	BridgeVoicePath    string        `json:"bridgeVoicePath,omitempty"`
+	BridgeVoiceType    *int          `json:"bridgeVoiceType,omitempty"`
+	TaskTelList        []AutoTaskTel `json:"taskTelList"`
+	ImportTelAutoStart *int          `json:"importTelAutoStart,omitempty"`
+}
+
+// ImportAutoTaskFileTelData 导入任务号码响应数据体。
+type ImportAutoTaskFileTelData struct {
+	FileID       int            `json:"fileId"`
+	SuccessTotal FlexibleString `json:"successTotal"`
+	InvalidTotal FlexibleString `json:"invalidTotal"`
+	TaskID       FlexibleString `json:"taskId"`
+	ImportTotal  int            `json:"importTotal"`
+}
+
+// ImportAutoTaskFileTelResponse 导入任务号码响应。
+type ImportAutoTaskFileTelResponse struct {
+	Result      int                       `json:"result"`
+	Data        ImportAutoTaskFileTelData `json:"data"`
+	RequestID   string                    `json:"requestId"`
+	Description string                    `json:"description"`
+}
+
+// GetAutoTaskFileRequest 获取任务批次信息请求。
+type GetAutoTaskFileRequest struct {
+	TaskID int `json:"taskId"`
+	FileID int `json:"fileId"`
+}
+
+// AutoTaskFile 批次详情。
+type AutoTaskFile struct {
+	ID                int    `json:"id"`
+	TaskID            int    `json:"taskId"`
+	Name              string `json:"name"`
+	ImportTotalCount  int    `json:"importTotalCount"`
+	ImportCount       int    `json:"importCount"`
+	ImportFailCount   int    `json:"importFailCount"`
+	RepeatCount       int    `json:"repeatCount"`
+	RestrictCount     int    `json:"restrictCount"`
+	Status            int    `json:"status"`
+	Priority          int    `json:"priority"`
+	Property          any    `json:"property"`
+	CurrentCount      any    `json:"currentCount"`
+	CalledCount       any    `json:"calledCount"`
+	UnCallCount       any    `json:"unCallCount"`
+	DeleteCount       any    `json:"deleteCount"`
+	DeleteCalledCount int    `json:"deleteCalledCount"`
+	DeleteUnCallCount int    `json:"deleteUnCallCount"`
+	CreateTime        string `json:"createTime"`
+	UpdateTime        string `json:"updateTime"`
+}
+
+type AutoTaskFileResponseData struct {
+	TaskFile        AutoTaskFile `json:"taskFile"`
+	RestrictTelList []any        `json:"restrictTelList"`
+}
+
+type AutoTaskFileResponseWrap struct {
+	TaskFileResponse AutoTaskFileResponseData `json:"taskFileResponse"`
+}
+
+// GetAutoTaskFileResponse 获取任务批次信息响应。
+type GetAutoTaskFileResponse struct {
+	Result      int                      `json:"result"`
+	Data        AutoTaskFileResponseWrap `json:"data"`
+	RequestID   string                   `json:"requestId"`
+	Description string                   `json:"description"`
+}
+
 // 查询队列列表
 type ListQueuesResponse struct {
 	RequestID  string  `json:"requestId"`

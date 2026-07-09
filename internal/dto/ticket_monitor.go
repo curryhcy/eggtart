@@ -41,9 +41,9 @@ type TicketMonitorAgentItem struct {
 	UserID            uint    `json:"user_id"`
 	Nickname          string  `json:"nickname"`
 	Cno               string  `json:"cno"`
-	ClinkAgentStatus  string  `json:"clink_agent_status"`  // 天润原始状态，未命中为空
-	AgentStatus       string  `json:"agent_status"`        // online/busy/offline
-	AgentStatusLabel  string  `json:"agent_status_label"`  // Online/Busy/Offline
+	ClinkAgentStatus  string  `json:"clink_agent_status"` // 天润原始状态，未命中为空
+	AgentStatus       string  `json:"agent_status"`       // online/busy/offline
+	AgentStatusLabel  string  `json:"agent_status_label"` // Online/Busy/Offline
 	TodayTotal        int64   `json:"today_total"`
 	UnfinishedCount   int64   `json:"unfinished_count"`
 	AvgHandleMinutes  float64 `json:"avg_handle_minutes"`

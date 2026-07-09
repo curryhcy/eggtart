@@ -4,9 +4,9 @@ import "testing"
 
 func TestMonitorAgentStatusMeta(t *testing.T) {
 	tests := []struct {
-		input    string
-		status   string
-		label    string
+		input  string
+		status string
+		label  string
 	}{
 		{"", ticketMonitorStatusOffline, ticketMonitorStatusLabelOffline},
 		{"IDLE", ticketMonitorStatusOnline, ticketMonitorStatusLabelOnline},

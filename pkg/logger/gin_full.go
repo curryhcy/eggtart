@@ -21,7 +21,7 @@ type bodyLogWriter struct {
 }
 
 func (w bodyLogWriter) Write(b []byte) (int, error) {
-	_, _ = w.body.Write(b) // 记录响应 body
+	_, _ = w.body.Write(b)           // 记录响应 body
 	return w.ResponseWriter.Write(b) //nolint:wrapcheck // 接口方法实现
 }
 

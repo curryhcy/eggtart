@@ -1090,9 +1090,9 @@ func formatDurationZh(seconds int) string {
 
 func mapCdrStatusToCallStatus(cdrStatus int) int {
 	switch cdrStatus {
-	case 1, 31, 33, 50, 52:
+	case 1, 31, 33, 41, 43, 50, 52:
 		return 2
-	case 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 30, 32, 34, 51:
+	case 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 30, 32, 34, 40, 42, 51:
 		return 1
 	default:
 		// Unknown status is treated as not connected.
