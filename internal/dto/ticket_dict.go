@@ -66,12 +66,14 @@ type TicketDictReorderReq struct {
 }
 
 type TicketDictComplaintSourceCreateReq struct {
-	Label string `json:"label" binding:"required"`
+	Label     string `json:"label" binding:"required"`
+	Category1 string `json:"category1"`
 }
 
 type TicketDictComplaintSourceUpdateReq struct {
-	ID    int    `json:"id" binding:"required"`
-	Label string `json:"label" binding:"required"`
+	ID        int     `json:"id" binding:"required"`
+	Label     string  `json:"label" binding:"required"`
+	Category1 *string `json:"category1"`
 }
 
 type TicketDictFormOptionsReq struct {

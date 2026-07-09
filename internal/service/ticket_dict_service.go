@@ -315,10 +315,14 @@ func (s *ticketDictService) CreateComplaintSource(ctx context.Context, req dto.T
 	if exists {
 		return fmt.Errorf("投诉来源名称已存在")
 	}
+	category1, err := s.normalizeComplaintSourceCategoryGroup(ctx, req.Category1)
+	if err != nil {
+		return err
+	}
 	value := generateTicketDictValue(label, func(candidate string) bool {
 		return s.complaintSourceValueExists(ctx, candidate)
 	})
-	maxSort, err := s.ticketDictRepo.GetMaxSort(ctx, ticketDictKeyComplaintSourceStandard, "")
+	maxSort, err := s.ticketDictRepo.GetMaxSortByDictKey(ctx, ticketDictKeyComplaintSourceStandard)
 	if err != nil {
 		return err
 	}
@@ -326,7 +330,7 @@ func (s *ticketDictService) CreateComplaintSource(ctx context.Context, req dto.T
 		DictKey:  ticketDictKeyComplaintSourceStandard,
 		Label:    label,
 		Value:    value,
-		Group:    "",
+		Group:    category1,
 		Sort:     maxSort + 1,
 		Operator: int(operatorID),
 		Enable:   ticketDictEnableEnabled,
@@ -361,14 +365,25 @@ func (s *ticketDictService) UpdateComplaintSource(ctx context.Context, req dto.T
 	if exists {
 		return fmt.Errorf("投诉来源名称已存在")
 	}
-	if err := s.ticketDictRepo.UpdateItem(ctx, item.ID, map[string]any{
+	updates := map[string]any{
 		"label":    label,
 		"operator": int(operatorID),
-	}); err != nil {
+	}
+	if req.Category1 != nil {
+		category1, err := s.normalizeComplaintSourceCategoryGroup(ctx, *req.Category1)
+		if err != nil {
+			return err
+		}
+		updates["group"] = category1
+	}
+	if err := s.ticketDictRepo.UpdateItem(ctx, item.ID, updates); err != nil {
 		return err
 	}
 	afterItem := *item
 	afterItem.Label = label
+	if group, ok := updates["group"].(string); ok {
+		afterItem.Group = group
+	}
 	afterItem.Operator = int(operatorID)
 	s.writeTicketDictOperationLog(ctx, model.LogActionUpdate, ticketDictItemLogBizID(item), ticketDictItemLogPayload(item, nil), ticketDictItemLogPayload(&afterItem, nil))
 	return nil
@@ -1017,6 +1032,20 @@ func (s *ticketDictService) categoryL1LabelMap(ctx context.Context) (map[string]
 		labels[item.Value] = item.Label
 	}
 	return labels, nil
+}
+
+func (s *ticketDictService) normalizeComplaintSourceCategoryGroup(ctx context.Context, category1 string) (string, error) {
+	category1 = strings.TrimSpace(category1)
+	if category1 == "" {
+		return "", nil
+	}
+	if _, err := s.ticketDictRepo.FindItemByKeyValue(ctx, ticketDictKeyCategoryL1, category1, ""); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", fmt.Errorf("一级分类不存在")
+		}
+		return "", err
+	}
+	return category1, nil
 }
 
 func complaintSourceItemsForCategory(items []*dao.SysDictItem, category1 string) []*dao.SysDictItem {

@@ -38,6 +38,7 @@ type TicketDictRepository interface {
 	ExistsLabel(ctx context.Context, dictKey, group, label string, excludeID int) (bool, error)
 	ExistsValue(ctx context.Context, dictKey, group, value string, excludeID int) (bool, error)
 	GetMaxSort(ctx context.Context, dictKey, group string) (int, error)
+	GetMaxSortByDictKey(ctx context.Context, dictKey string) (int, error)
 	CreateItem(ctx context.Context, item *SysDictItem) error
 	UpdateItem(ctx context.Context, id int, updates map[string]any) error
 	SetItemEnable(ctx context.Context, id int, enable int, operatorID uint) error
@@ -138,6 +139,16 @@ func (r *ticketDictRepository) GetMaxSort(ctx context.Context, dictKey, group st
 		Select("COALESCE(MAX(sorts), 0)").
 		Where("dict_key = ?", dictKey).
 		Where("`group` = ?", group).
+		Scan(&maxSort).Error
+	return maxSort, err
+}
+
+func (r *ticketDictRepository) GetMaxSortByDictKey(ctx context.Context, dictKey string) (int, error) {
+	var maxSort int
+	err := r.db.WithContext(ctx).
+		Model(&SysDictItem{}).
+		Select("COALESCE(MAX(sorts), 0)").
+		Where("dict_key = ?", dictKey).
 		Scan(&maxSort).Error
 	return maxSort, err
 }
