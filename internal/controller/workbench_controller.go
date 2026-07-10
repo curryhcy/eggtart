@@ -740,7 +740,7 @@ func (c *WorkbenchController) CreateUpgradeTicket(ctx *gin.Context) {
 	resp, err := c.service.CreateUpgradeTicket(ctx, req, claims)
 	if err != nil {
 		logger.Errorf(ctx, "CreateUpgradeTicket service failed: %v", err)
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(ticketMutationErrorCode(err), err.Error()))
 		return
 	}
 

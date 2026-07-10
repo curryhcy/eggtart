@@ -40,7 +40,9 @@ type TicketDictRepository interface {
 	GetMaxSort(ctx context.Context, dictKey, group string) (int, error)
 	GetMaxSortByDictKey(ctx context.Context, dictKey string) (int, error)
 	CreateItem(ctx context.Context, item *SysDictItem) error
+	CreateItemWithRoleBindings(ctx context.Context, item *SysDictItem, roleIDs []uint) error
 	UpdateItem(ctx context.Context, id int, updates map[string]any) error
+	UpdateItemWithRoleBindings(ctx context.Context, id int, updates map[string]any, dictKey, value string, roleIDs []uint) error
 	SetItemEnable(ctx context.Context, id int, enable int, operatorID uint) error
 	SetItemEnableWithChildren(ctx context.Context, id int, enable int, childDictKey, childGroup string, operatorID uint) error
 	ReorderItems(ctx context.Context, dictKey, group string, ids []int, operatorID uint) error
@@ -157,6 +159,15 @@ func (r *ticketDictRepository) CreateItem(ctx context.Context, item *SysDictItem
 	return r.db.WithContext(ctx).Create(item).Error
 }
 
+func (r *ticketDictRepository) CreateItemWithRoleBindings(ctx context.Context, item *SysDictItem, roleIDs []uint) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(item).Error; err != nil {
+			return err
+		}
+		return replaceTicketDictRoleBindings(tx, item.DictKey, item.Value, roleIDs)
+	})
+}
+
 func (r *ticketDictRepository) UpdateItem(ctx context.Context, id int, updates map[string]any) error {
 	if id <= 0 {
 		return errors.New("字典项ID不能为空")
@@ -165,6 +176,20 @@ func (r *ticketDictRepository) UpdateItem(ctx context.Context, id int, updates m
 		Model(&SysDictItem{}).
 		Where("id = ?", id).
 		Updates(updates).Error
+}
+
+func (r *ticketDictRepository) UpdateItemWithRoleBindings(ctx context.Context, id int, updates map[string]any, dictKey, value string, roleIDs []uint) error {
+	if id <= 0 {
+		return errors.New("字典项ID不能为空")
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&SysDictItem{}).
+			Where("id = ?", id).
+			Updates(updates).Error; err != nil {
+			return err
+		}
+		return replaceTicketDictRoleBindings(tx, dictKey, value, roleIDs)
+	})
 }
 
 func (r *ticketDictRepository) SetItemEnable(ctx context.Context, id int, enable int, operatorID uint) error {
@@ -320,27 +345,31 @@ func (r *ticketDictRepository) ListRoleIDsByDictValue(ctx context.Context, dictK
 }
 
 func (r *ticketDictRepository) ReplaceRoleBindings(ctx context.Context, dictKey, value string, roleIDs []uint) error {
-	roleIDs = compactUintIDs(roleIDs)
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("dict_key = ?", dictKey).
-			Where("dict_value = ?", value).
-			Delete(&TicketDictRoleBinding{}).Error; err != nil {
-			return err
-		}
-		if len(roleIDs) == 0 {
-			return nil
-		}
-
-		bindings := make([]TicketDictRoleBinding, 0, len(roleIDs))
-		for _, roleID := range roleIDs {
-			bindings = append(bindings, TicketDictRoleBinding{
-				DictKey:   dictKey,
-				DictValue: value,
-				RoleID:    roleID,
-			})
-		}
-		return tx.Create(&bindings).Error
+		return replaceTicketDictRoleBindings(tx, dictKey, value, roleIDs)
 	})
+}
+
+func replaceTicketDictRoleBindings(db *gorm.DB, dictKey, value string, roleIDs []uint) error {
+	roleIDs = compactUintIDs(roleIDs)
+	if err := db.Where("dict_key = ?", dictKey).
+		Where("dict_value = ?", value).
+		Delete(&TicketDictRoleBinding{}).Error; err != nil {
+		return err
+	}
+	if len(roleIDs) == 0 {
+		return nil
+	}
+
+	bindings := make([]TicketDictRoleBinding, 0, len(roleIDs))
+	for _, roleID := range roleIDs {
+		bindings = append(bindings, TicketDictRoleBinding{
+			DictKey:   dictKey,
+			DictValue: value,
+			RoleID:    roleID,
+		})
+	}
+	return db.Create(&bindings).Error
 }
 
 func compactUintIDs(ids []uint) []uint {

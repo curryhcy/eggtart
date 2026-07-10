@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"eggtart-backend/internal/dto"
-	"eggtart-backend/internal/model"
 	"eggtart-backend/internal/pkg/gormplugin"
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/errno"
@@ -56,20 +55,13 @@ func (c *TicketController) Create(ctx *gin.Context) {
 	operator := ctx.GetString("username")
 	operatorID := uint64(ctx.GetUint("user_id"))
 
-	if model.TicketCreateType(req.CreateType) == model.TicketCreateTypeManual {
-		if err := service.GetTicketDictService().ValidateManualTicketCreate(ctx.Request.Context(), req, ctx.GetUint("user_id")); err != nil {
-			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
-			return
-		}
-	}
-
 	// 注入日志上下文
 	logCtx := c.buildLogContext(ctx)
 	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	resp, err := c.ticketService.Create(contextWithLog, req, operator, operatorID)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(ticketMutationErrorCode(err), err.Error()))
 		return
 	}
 
@@ -253,13 +245,6 @@ func (c *TicketController) Update(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
-	if req.HasChangedFields {
-		if err := service.GetTicketDictService().ValidateManualTicketUpdate(ctx.Request.Context(), req, ctx.GetUint("user_id")); err != nil {
-			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
-			return
-		}
-	}
-
 	operator := ctx.GetString("username")
 	operatorID := uint64(ctx.GetUint("user_id"))
 
@@ -268,11 +253,18 @@ func (c *TicketController) Update(ctx *gin.Context) {
 	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	if err := c.ticketService.Update(contextWithLog, req, operator, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(ticketMutationErrorCode(err), err.Error()))
 		return
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+func ticketMutationErrorCode(err error) int {
+	if errors.Is(err, service.ErrInvalidTicketDictSelection) {
+		return errno.ErrCodeBadRequest
+	}
+	return errno.ErrCodeInternal
 }
 
 func bindUpdateTicketReq(ctx *gin.Context) (dto.UpdateTicketReq, error) {

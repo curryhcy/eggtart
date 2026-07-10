@@ -205,10 +205,23 @@ func (s *ticketDictService) UpdateCategory(ctx context.Context, req dto.TicketDi
 	if exists {
 		return fmt.Errorf("分类名称已存在")
 	}
-	if err := s.ticketDictRepo.UpdateItem(ctx, item.ID, map[string]any{
+	updates := map[string]any{
 		"label":    label,
 		"operator": int(operatorID),
-	}); err != nil {
+	}
+	if item.DictKey == ticketDictKeyCategoryL1 && req.RoleIDs != nil {
+		err = s.ticketDictRepo.UpdateItemWithRoleBindings(
+			ctx,
+			item.ID,
+			updates,
+			item.DictKey,
+			item.Value,
+			roleIDsForUpdate,
+		)
+	} else {
+		err = s.ticketDictRepo.UpdateItem(ctx, item.ID, updates)
+	}
+	if err != nil {
 		return err
 	}
 	afterItem := *item
@@ -222,9 +235,6 @@ func (s *ticketDictService) UpdateCategory(ctx context.Context, req dto.TicketDi
 		ticketDictItemLogPayload(&afterItem, beforeRoleIDs),
 	)
 	if item.DictKey == ticketDictKeyCategoryL1 && req.RoleIDs != nil {
-		if err := s.ticketDictRepo.ReplaceRoleBindings(ctx, item.DictKey, item.Value, roleIDsForUpdate); err != nil {
-			return err
-		}
 		s.writeTicketDictOperationLog(
 			ctx,
 			model.LogActionUpdate,
@@ -485,7 +495,10 @@ func (s *ticketDictService) ValidateManualTicketCreate(ctx context.Context, req 
 
 func (s *ticketDictService) ValidateManualTicketUpdate(ctx context.Context, req dto.UpdateTicketReq, userID uint) error {
 	s.initRepos()
-	if !req.HasChangedFields {
+	category1Touched := updateFieldChanged(req, "category1")
+	category2Touched := updateFieldChanged(req, "category2")
+	complaintSourceTouched := updateFieldChanged(req, "complaintSource")
+	if !category1Touched && !category2Touched && !complaintSourceTouched {
 		return nil
 	}
 	if s.ticketRepo == nil {
@@ -499,7 +512,11 @@ func (s *ticketDictService) ValidateManualTicketUpdate(ctx context.Context, req 
 		return nil
 	}
 
-	if req.ChangedFieldSet["category1"] {
+	if category1Touched {
+		if !req.HasChangedFields && req.SubmittedFields != nil &&
+			req.SubmittedFields["category1"] && !req.SubmittedFields["category2"] {
+			return fmt.Errorf("修改一级分类时必须同时提交二级分类的最终值")
+		}
 		category1 := strings.TrimSpace(req.Category1)
 		category2 := strings.TrimSpace(req.Category2)
 		if category1 == "" {
@@ -510,7 +527,7 @@ func (s *ticketDictService) ValidateManualTicketUpdate(ctx context.Context, req 
 				return err
 			}
 		}
-	} else if req.ChangedFieldSet["category2"] {
+	} else if category2Touched {
 		category1 := strings.TrimSpace(ticket.Category1)
 		category2 := strings.TrimSpace(req.Category2)
 		if category2 != "" && category2 != strings.TrimSpace(ticket.Category2) {
@@ -520,7 +537,7 @@ func (s *ticketDictService) ValidateManualTicketUpdate(ctx context.Context, req 
 		}
 	}
 
-	if req.ChangedFieldSet["complaintSource"] {
+	if complaintSourceTouched {
 		complaintSource := strings.TrimSpace(req.ComplaintSource)
 		if complaintSource != "" && complaintSource != strings.TrimSpace(ticket.ComplaintSource) {
 			item, err := s.findComplaintSourceItem(ctx, complaintSource, true)
@@ -542,18 +559,20 @@ func (s *ticketDictService) ValidateManualTicketUpdate(ctx context.Context, req 
 }
 
 func (s *ticketDictService) validateManualTicketComplaintSourceFinalSelection(ctx context.Context, req dto.UpdateTicketReq, ticket *model.Ticket) error {
-	categoryChanged := req.ChangedFieldSet["category1"] && strings.TrimSpace(req.Category1) != strings.TrimSpace(ticket.Category1)
-	sourceChanged := req.ChangedFieldSet["complaintSource"] && strings.TrimSpace(req.ComplaintSource) != strings.TrimSpace(ticket.ComplaintSource)
+	category1Touched := updateFieldChanged(req, "category1")
+	complaintSourceTouched := updateFieldChanged(req, "complaintSource")
+	categoryChanged := category1Touched && strings.TrimSpace(req.Category1) != strings.TrimSpace(ticket.Category1)
+	sourceChanged := complaintSourceTouched && strings.TrimSpace(req.ComplaintSource) != strings.TrimSpace(ticket.ComplaintSource)
 	if !categoryChanged && !sourceChanged {
 		return nil
 	}
 
 	category1 := strings.TrimSpace(ticket.Category1)
-	if req.ChangedFieldSet["category1"] {
+	if category1Touched {
 		category1 = strings.TrimSpace(req.Category1)
 	}
 	complaintSource := strings.TrimSpace(ticket.ComplaintSource)
-	if req.ChangedFieldSet["complaintSource"] {
+	if complaintSourceTouched {
 		complaintSource = strings.TrimSpace(req.ComplaintSource)
 	}
 	if complaintSource == "" {
@@ -701,13 +720,16 @@ func (s *ticketDictService) createCategoryItem(ctx context.Context, dictKey, gro
 		Operator: int(operatorID),
 		Enable:   ticketDictEnableEnabled,
 	}
-	if err := s.ticketDictRepo.CreateItem(ctx, item); err != nil {
+	if dictKey == ticketDictKeyCategoryL1 {
+		err = s.ticketDictRepo.CreateItemWithRoleBindings(ctx, item, roleIDs)
+	} else {
+		err = s.ticketDictRepo.CreateItem(ctx, item)
+	}
+	if err != nil {
 		return err
 	}
 	if dictKey == ticketDictKeyCategoryL1 {
-		if err := s.ticketDictRepo.ReplaceRoleBindings(ctx, dictKey, value, roleIDs); err != nil {
-			return err
-		}
+		roleIDs = compactTicketDictRoleIDs(roleIDs)
 	}
 	s.writeTicketDictOperationLog(ctx, model.LogActionCreate, ticketDictItemLogBizID(item), nil, ticketDictItemLogPayload(item, roleIDs))
 	return nil

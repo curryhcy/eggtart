@@ -33,13 +33,15 @@ func extractTicketDictConditionValues(raw json.RawMessage) map[string]map[string
 func walkTicketDictConditions(v any, out map[string]map[string]struct{}) {
 	switch x := v.(type) {
 	case map[string]any:
-		if field, ok := x["field"].(string); ok && isTicketDictConditionField(field) {
-			field = strings.TrimSpace(field)
-			if out[field] == nil {
-				out[field] = map[string]struct{}{}
+		if rawField, ok := x["field"].(string); ok {
+			field, supported := normalizeTicketDictConditionField(rawField)
+			if supported {
+				if out[field] == nil {
+					out[field] = map[string]struct{}{}
+				}
+				collectStringValues(x["value"], out[field])
+				collectStringValues(x["values"], out[field])
 			}
-			collectStringValues(x["value"], out[field])
-			collectStringValues(x["values"], out[field])
 		}
 		for _, child := range x {
 			walkTicketDictConditions(child, out)
@@ -64,16 +66,26 @@ func collectStringValues(v any, out map[string]struct{}) {
 	}
 }
 
-func isTicketDictConditionField(field string) bool {
-	switch strings.TrimSpace(field) {
-	case ticketDictConditionFieldWorkType,
-		ticketDictConditionFieldCategory1,
-		ticketDictConditionFieldCategory2,
-		ticketDictConditionFieldComplaintSource:
-		return true
+func normalizeTicketDictConditionField(field string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(field)) {
+	case ticketDictConditionFieldWorkType:
+		return ticketDictConditionFieldWorkType, true
+	case "category1", ticketDictConditionFieldCategory1:
+		return ticketDictConditionFieldCategory1, true
+	case "category2", ticketDictConditionFieldCategory2:
+		return ticketDictConditionFieldCategory2, true
+	case ticketDictConditionFieldComplaintSource:
+		return ticketDictConditionFieldComplaintSource, true
 	default:
-		return false
+		return "", false
 	}
+}
+
+func normalizeDispatchConditionField(field string) string {
+	if normalized, ok := normalizeTicketDictConditionField(field); ok {
+		return normalized
+	}
+	return strings.ToLower(strings.TrimSpace(field))
 }
 
 func diffNewDictValues(oldValues, newValues map[string]map[string]struct{}) map[string][]string {

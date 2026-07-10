@@ -131,6 +131,26 @@ type TicketService interface {
 	EggtartTicketReply(ctx context.Context, req dto.EggtartTicketReplyReq) (*dto.EggtartTicketReplyResp, error)
 }
 
+// ErrInvalidTicketDictSelection 标识手工工单选择了不可用的分类或投诉来源。
+var ErrInvalidTicketDictSelection = errors.New("invalid ticket dictionary selection")
+
+type invalidTicketDictSelectionError struct {
+	cause error
+}
+
+func (e *invalidTicketDictSelectionError) Error() string {
+	return e.cause.Error()
+}
+
+func (e *invalidTicketDictSelectionError) Unwrap() error {
+	return ErrInvalidTicketDictSelection
+}
+
+type manualTicketDictValidator interface {
+	ValidateManualTicketCreate(ctx context.Context, req dto.CreateTicketReq, userID uint) error
+	ValidateManualTicketUpdate(ctx context.Context, req dto.UpdateTicketReq, userID uint) error
+}
+
 // ticketService 工单服务实现
 type ticketService struct {
 	db                      *gorm.DB
@@ -152,6 +172,7 @@ type ticketService struct {
 	internalMessageService  InternalMessageService
 	gigiConfigRepo          dao.DynamicConfigRepository
 	ticketSlaService        TicketSlaService
+	ticketDictValidator     manualTicketDictValidator
 	once                    sync.Once
 }
 
@@ -194,6 +215,26 @@ func (s *ticketService) initRepos() {
 	})
 }
 
+func (s *ticketService) manualTicketDictValidator() manualTicketDictValidator {
+	if s.ticketDictValidator != nil {
+		return s.ticketDictValidator
+	}
+	return GetTicketDictService()
+}
+
+func wrapInvalidTicketDictSelection(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &invalidTicketDictSelectionError{cause: err}
+}
+
+func ticketUpdateChangesDictionarySelection(req dto.UpdateTicketReq) bool {
+	return updateFieldChanged(req, "category1") ||
+		updateFieldChanged(req, "category2") ||
+		updateFieldChanged(req, "complaintSource")
+}
+
 // generateTicketNo 生成工单编号
 func (s *ticketService) generateTicketNo(ctx context.Context) (string, error) {
 	// 获取当前日期
@@ -223,6 +264,11 @@ func (s *ticketService) generateTicketNo(ctx context.Context) (string, error) {
 //
 //nolint:maintidx
 func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, operator string, operatorID uint64) (*dto.CreateTicketResp, error) {
+	if model.TicketCreateType(req.CreateType) == model.TicketCreateTypeManual {
+		if err := s.manualTicketDictValidator().ValidateManualTicketCreate(ctx, req, uint(operatorID)); err != nil {
+			return nil, wrapInvalidTicketDictSelection(err)
+		}
+	}
 	s.initRepos()
 
 	// 查重：用投保/投诉手机号交叉匹配历史未关闭工单，命中则追加反馈而非新建
@@ -548,7 +594,7 @@ func matchDispatchRule(rule model.CustomerServiceRule, input ticketDispatchMatch
 }
 
 func matchDispatchRuleCondition(cond ticketDispatchRuleCondition, input ticketDispatchMatchInput) bool {
-	field := strings.ToLower(strings.TrimSpace(cond.Field))
+	field := normalizeDispatchConditionField(cond.Field)
 	op := strings.ToLower(strings.TrimSpace(cond.Operator))
 	if op == "" {
 		return false
@@ -557,7 +603,7 @@ func matchDispatchRuleCondition(cond ticketDispatchRuleCondition, input ticketDi
 		return matchWorkTypeCondition(op, cond.Value, input)
 	}
 
-	left := dispatchFieldValue(cond.Field, input)
+	left := dispatchFieldValue(field, input)
 	if left == nil {
 		return false
 	}
@@ -585,7 +631,7 @@ func matchDispatchRuleCondition(cond ticketDispatchRuleCondition, input ticketDi
 }
 
 func dispatchFieldValue(field string, input ticketDispatchMatchInput) any {
-	switch strings.ToLower(strings.TrimSpace(field)) {
+	switch normalizeDispatchConditionField(field) {
 	case "biz_main", "business_type":
 		return input.BusinessType
 	case "work_source", "source":
@@ -596,9 +642,9 @@ func dispatchFieldValue(field string, input ticketDispatchMatchInput) any {
 		return input.PriorityLevel
 	case "customer_level":
 		return ""
-	case "category2":
+	case ticketDictConditionFieldCategory2:
 		return input.Category2
-	case "category1":
+	case ticketDictConditionFieldCategory1:
 		return input.Category1
 	case "complaint_phone":
 		return input.ComplaintPhone
@@ -608,7 +654,7 @@ func dispatchFieldValue(field string, input ticketDispatchMatchInput) any {
 		return input.PolicyholderName
 	case "create_type":
 		return input.CreateType
-	case "complaint_source":
+	case ticketDictConditionFieldComplaintSource:
 		return input.ComplaintSource
 	default:
 		return nil
@@ -2262,6 +2308,11 @@ func (s *ticketService) getCreateTypeName(createType model.TicketCreateType) str
 
 // Update 修改工单
 func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, operator string, operatorID uint64) error {
+	if ticketUpdateChangesDictionarySelection(req) {
+		if err := s.manualTicketDictValidator().ValidateManualTicketUpdate(ctx, req, uint(operatorID)); err != nil {
+			return wrapInvalidTicketDictSelection(err)
+		}
+	}
 	s.initRepos()
 
 	ticket, err := s.ticketRepo.FindByID(ctx, req.TicketID)
