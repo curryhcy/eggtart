@@ -15,6 +15,7 @@ import (
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/client/clinkcc"
 	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/feishu"
 	"eggtart-backend/pkg/logger"
 
 	"gorm.io/gorm"
@@ -56,6 +57,14 @@ const (
 	callAutoHangupByNetwork  = 3
 	callAutoHangupBySystem   = 4
 	callAutoHangupByOther    = 5
+
+	callAutoStartAlertFeishuAppID     = "cli_aac4ed2635f89cdb"
+	callAutoStartAlertFeishuAppSecret = "G5o9qcaJIrWbJU3oMgZw9ArTJOTp6LQF"
+	callAutoStartAlertFeishuChatID    = "oc_6059b365e66d1b0187d8f119fb834073"
+	callAutoStartAlertTitle           = "自动外呼任务启动通知"
+	callAutoImportAlertTitle          = "自动外呼号码导入通知"
+	callAutoStartAlertTimeout         = 5 * time.Second
+	callAutoTaskDictKey               = "auto_inspection_task"
 )
 
 type CallAutoService interface {
@@ -102,7 +111,7 @@ func (s *callAutoService) getUserRepo() dao.UserRepository {
 	return s.userRepo
 }
 
-func (s *callAutoService) StartAutoTask(_ context.Context, req *dto.CallAutoTaskOperateRequest) (*dto.CallAutoTaskOperateResponse, error) {
+func (s *callAutoService) StartAutoTask(ctx context.Context, req *dto.CallAutoTaskOperateRequest) (*dto.CallAutoTaskOperateResponse, error) {
 	if req == nil || req.TaskID <= 0 {
 		return nil, fmt.Errorf("taskId不能为空")
 	}
@@ -112,11 +121,34 @@ func (s *callAutoService) StartAutoTask(_ context.Context, req *dto.CallAutoTask
 		return nil, fmt.Errorf("start clink auto task: %w", err)
 	}
 
+	if err := s.sendStartAutoTaskAlert(ctx, req.TaskID, resp.RequestID, resp.Description); err != nil {
+		logger.Errorf(nil, "发送自动外呼启动飞书告警失败: %v", err)
+	}
+
 	return &dto.CallAutoTaskOperateResponse{
 		Result:      resp.Result,
 		RequestID:   resp.RequestID,
 		Description: resp.Description,
 	}, nil
+}
+
+//nolint:contextcheck
+func (s *callAutoService) sendStartAutoTaskAlert(ctx context.Context, taskID int, requestID, description string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	alertCtx, cancel := context.WithTimeout(ctx, callAutoStartAlertTimeout)
+	defer cancel()
+
+	markdown := fmt.Sprintf("任务ID：`%d`\n请求ID：`%s`\n返回描述：%s", taskID, requestID, description)
+	return feishu.SendCardMarkdownByAppCredential(
+		alertCtx,
+		callAutoStartAlertFeishuAppID,
+		callAutoStartAlertFeishuAppSecret,
+		callAutoStartAlertFeishuChatID,
+		callAutoStartAlertTitle,
+		markdown,
+	)
 }
 
 func (s *callAutoService) StopAutoTask(_ context.Context, req *dto.CallAutoTaskOperateRequest) (*dto.CallAutoTaskOperateResponse, error) {
@@ -162,8 +194,13 @@ func (s *callAutoService) PauseAutoTask(_ context.Context, req *dto.CallAutoTask
 }
 
 func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.CallAutoImportTaskFileTelRequest) (*clinkcc.ImportAutoTaskFileTelData, error) {
-	if req == nil || req.TaskID <= 0 {
-		return nil, fmt.Errorf("taskId不能为空")
+	if req == nil {
+		req = &dto.CallAutoImportTaskFileTelRequest{}
+	}
+
+	taskID, err := s.resolveImportTaskID(ctx, req)
+	if err != nil {
+		return nil, err
 	}
 
 	inspectionPhones, err := s.getAutoInspectionPhoneRepo().ListEnabled(ctx)
@@ -201,7 +238,7 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 
 	resp, err := clinkcc.GetClient().ImportAutoTaskFileTel(&clinkcc.ImportAutoTaskFileTelRequest{
 		Name:               batchName,
-		TaskID:             req.TaskID,
+		TaskID:             taskID,
 		FileID:             req.FileID,
 		Priority:           req.Priority,
 		IsRepeat:           &isRepeat,
@@ -214,7 +251,91 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 		return nil, fmt.Errorf("import clink auto task file tel: %w", err)
 	}
 
+	if err := s.sendImportAutoTaskFileTelAlert(ctx, taskID, batchName, &resp.Data); err != nil {
+		logger.Errorf(nil, "发送自动外呼号码导入飞书告警失败: %v", err)
+	}
+
+	if _, err := s.StartAutoTask(ctx, &dto.CallAutoTaskOperateRequest{TaskID: taskID}); err != nil {
+		return nil, fmt.Errorf("start auto task after import: %w", err)
+	}
+
 	return &resp.Data, nil
+}
+
+func (s *callAutoService) resolveImportTaskID(ctx context.Context, req *dto.CallAutoImportTaskFileTelRequest) (int, error) {
+	if req != nil && req.TaskID > 0 {
+		return req.TaskID, nil
+	}
+
+	dictResp, err := GetDictService().GetDictData(ctx, callAutoTaskDictKey, "")
+	if err != nil {
+		return 0, fmt.Errorf("查询字典[%s]失败: %w", callAutoTaskDictKey, err)
+	}
+	if dictResp == nil || len(dictResp.List) == 0 {
+		return 0, fmt.Errorf("字典[%s]未配置任务ID", callAutoTaskDictKey)
+	}
+
+	for _, item := range dictResp.List {
+		taskID, parseErr := parseTaskIDFromDictValue(item.Value)
+		if parseErr == nil && taskID > 0 {
+			return taskID, nil
+		}
+	}
+
+	return 0, fmt.Errorf("字典[%s]任务ID格式不正确", callAutoTaskDictKey)
+}
+
+func parseTaskIDFromDictValue(value any) (int, error) {
+	switch v := value.(type) {
+	case int:
+		return v, nil
+	case int32:
+		return int(v), nil
+	case int64:
+		return int(v), nil
+	case float64:
+		return int(v), nil
+	case string:
+		parsed, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			return 0, fmt.Errorf("parse task id from dict value: %w", err)
+		}
+		return parsed, nil
+	default:
+		return 0, fmt.Errorf("unsupported task id type: %T", value)
+	}
+}
+
+//nolint:contextcheck
+func (s *callAutoService) sendImportAutoTaskFileTelAlert(ctx context.Context, taskID int, batchName string, data *clinkcc.ImportAutoTaskFileTelData) error {
+	if data == nil {
+		return fmt.Errorf("import auto task response data is nil")
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	alertCtx, cancel := context.WithTimeout(ctx, callAutoStartAlertTimeout)
+	defer cancel()
+
+	markdown := fmt.Sprintf(
+		"任务ID：`%d`\n批次名：`%s`\n批次文件ID：`%d`\n导入总数：`%d`\n成功总数：`%s`\n无效总数：`%s`",
+		taskID,
+		batchName,
+		data.FileID,
+		data.ImportTotal,
+		string(data.SuccessTotal),
+		string(data.InvalidTotal),
+	)
+
+	return feishu.SendCardMarkdownByAppCredential(
+		alertCtx,
+		callAutoStartAlertFeishuAppID,
+		callAutoStartAlertFeishuAppSecret,
+		callAutoStartAlertFeishuChatID,
+		callAutoImportAlertTitle,
+		markdown,
+	)
 }
 
 func (s *callAutoService) GetAutoTaskFile(_ context.Context, req *dto.CallAutoGetTaskFileRequest) (*dto.CallAutoGetTaskFileResponse, error) {

@@ -453,40 +453,41 @@ func (s *workbenchService) GetAllCallSummariesV2(ctx *gin.Context, q dto.Workben
 		requestCtx = ctx.Request.Context()
 	}
 
-	phoneMapStart := time.Now()
-	callPhoneSet := make(map[string]struct{}, len(calls))
-	for i := range calls {
-		phone := strings.TrimSpace(calls[i].CustomerPhone)
-		if phone == "" {
-			continue
-		}
-		callPhoneSet[phone] = struct{}{}
-	}
-	if len(callPhoneSet) > 0 {
-		callPhones := make([]string, 0, len(callPhoneSet))
-		for phone := range callPhoneSet {
-			callPhones = append(callPhones, phone)
-		}
-		logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone callPhoneSet=%v", callPhones)
-		phoneMap, mapErr := s.getCallPhoneRealTempReadRepo().MapCallPhoneToRealPhone(requestCtx, callPhones)
-		if mapErr != nil {
-			logger.Errorf(ctx, "GetAllCallSummariesV2 phone mapping failed: err=%v", mapErr)
-		} else {
-			logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone phoneMap=%v", phoneMap)
-			replacedCount := 0
-			for i := range calls {
-				callPhone := strings.TrimSpace(calls[i].CustomerPhone)
-				realPhone, ok := phoneMap[callPhone]
-				if !ok || strings.TrimSpace(realPhone) == "" {
-					continue
-				}
-				calls[i].CustomerPhone = strings.TrimSpace(realPhone)
-				replacedCount++
-			}
-			logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone cost_ms=%d call_phone_count=%d mapped_count=%d replaced_count=%d", time.Since(phoneMapStart).Milliseconds(), len(callPhones), len(phoneMap), replacedCount)
-		}
-	}
-	logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone calls_after_map=%+v", calls)
+	//todo 勿动 20260710 仅特殊场景使用 有问题咨询大华
+	//phoneMapStart := time.Now()
+	//callPhoneSet := make(map[string]struct{}, len(calls))
+	//for i := range calls {
+	//	phone := strings.TrimSpace(calls[i].CustomerPhone)
+	//	if phone == "" {
+	//		continue
+	//	}
+	//	callPhoneSet[phone] = struct{}{}
+	//}
+	//if len(callPhoneSet) > 0 {
+	//	callPhones := make([]string, 0, len(callPhoneSet))
+	//	for phone := range callPhoneSet {
+	//		callPhones = append(callPhones, phone)
+	//	}
+	//	logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone callPhoneSet=%v", callPhones)
+	//	phoneMap, mapErr := s.getCallPhoneRealTempReadRepo().MapCallPhoneToRealPhone(requestCtx, callPhones)
+	//	if mapErr != nil {
+	//		logger.Errorf(ctx, "GetAllCallSummariesV2 phone mapping failed: err=%v", mapErr)
+	//	} else {
+	//		logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone phoneMap=%v", phoneMap)
+	//		replacedCount := 0
+	//		for i := range calls {
+	//			callPhone := strings.TrimSpace(calls[i].CustomerPhone)
+	//			realPhone, ok := phoneMap[callPhone]
+	//			if !ok || strings.TrimSpace(realPhone) == "" {
+	//				continue
+	//			}
+	//			calls[i].CustomerPhone = strings.TrimSpace(realPhone)
+	//			replacedCount++
+	//		}
+	//		logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone cost_ms=%d call_phone_count=%d mapped_count=%d replaced_count=%d", time.Since(phoneMapStart).Milliseconds(), len(callPhones), len(phoneMap), replacedCount)
+	//	}
+	//}
+	//logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone calls_after_map=%+v", calls)
 
 	summaries := make([]dto.WorkbenchCallSummary, len(calls))
 

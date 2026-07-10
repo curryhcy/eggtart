@@ -26,6 +26,7 @@ type CronJob struct {
 	taskCallJob service.TaskCallJobService
 	clinkSvc    service.ClinkService
 	negativePR  service.NegativePRCollectorService
+	callAutoSvc service.CallAutoService
 }
 
 func NewCronJob() *CronJob {
@@ -45,6 +46,7 @@ func NewCronJob() *CronJob {
 		taskCallJob: service.GetTaskCallJobService(),
 		clinkSvc:    service.GetClinkService(),
 		negativePR:  service.GetNegativePRCollectorService(),
+		callAutoSvc: service.GetCallAutoService(),
 	}
 }
 
@@ -88,6 +90,8 @@ func (j *CronJob) Run() {
 	j.addTask("syncStatClient", "0 0 * * * *", j.syncStatClient)
 	// 定时重试录音拉取并上传OSS，每15分钟执行一次
 	j.addTask("retryUploadFailedRecordings", "5 */15 * * * *", j.retryUploadFailedRecordings)
+	// 定时导入自动外呼任务号码并触发任务启动，每10分钟执行一次
+	j.addTask("importAutoTaskFileTel", "0 */10 * * * *", j.importAutoTaskFileTel)
 	// if cfg := databaseConfig(); cfg != nil && cfg.NegativePRCollector.Enabled {
 	// 	j.addTask("negativePRCollector", service.NegativePRCollectorSchedule(cfg.NegativePRCollector), j.negativePRCollectorTick)
 	// 	go j.negativePRCollectorTick()
@@ -150,6 +154,25 @@ func (j *CronJob) retryUploadFailedRecordings() {
 	logger.InfofCtxf(ctx, "retryUploadFailedRecordings start")
 	j.taskCallJob.RetryUploadFailedRecordings(ctx)
 	logger.InfofCtxf(ctx, "retryUploadFailedRecordings end")
+}
+
+func (j *CronJob) importAutoTaskFileTel() {
+	ctx, cf := context.WithTimeout(j.ctx, 9*time.Minute) //nolint:mnd
+	defer cf()
+
+	if j.callAutoSvc == nil {
+		logger.ErrorfCtxf(ctx, "importAutoTaskFileTel skipped: callAuto service is nil")
+		return
+	}
+
+	logger.InfofCtxf(ctx, "importAutoTaskFileTel start")
+	resp, err := j.callAutoSvc.ImportAutoTaskFileTel(ctx, &dto.CallAutoImportTaskFileTelRequest{})
+	if err != nil {
+		logger.ErrorCtx2f(ctx, err, "importAutoTaskFileTel failed")
+		return
+	}
+
+	logger.InfofCtxf(ctx, "importAutoTaskFileTel end, task_id=%s", string(resp.TaskID))
 }
 
 //func (j *CronJob) negativePRCollectorTick() {
