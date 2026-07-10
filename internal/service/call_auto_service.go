@@ -27,6 +27,7 @@ const (
 	callAutoBatchNameTimeFormat = "20060102150405"
 	callAutoImportIsRepeat      = 3
 	callAutoPropertyNameKey     = "name"
+	callAutoOperatorUserID      = 31
 
 	callAutoDefaultIntValue = 0
 	callAutoEnabledValue    = 1
@@ -238,7 +239,7 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 		return nil, err
 	}
 
-	inspectionPhones, err := s.getInspectionPhonesFromAutoCallPhoneList(ctx, req.OperatorUserID)
+	inspectionPhones, err := s.getInspectionPhonesFromAutoCallPhoneList(ctx, callAutoOperatorUserID)
 	if err != nil {
 		return nil, fmt.Errorf("查询巡检手机号名单失败: %w", err)
 	}
