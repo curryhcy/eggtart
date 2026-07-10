@@ -64,7 +64,11 @@ const (
 	callAutoStartAlertFeishuChatID    = "oc_6059b365e66d1b0187d8f119fb834073"
 	callAutoStartAlertTitle           = "自动外呼任务启动通知"
 	callAutoImportAlertTitle          = "自动外呼号码导入通知"
+	callAutoImportStatusAlertTitle    = "自动外呼接通统计播报"
 	callAutoStartAlertTimeout         = 5 * time.Second
+	callAutoImportStatusDelay         = 1 * time.Minute
+	callAutoImportStatusReportWindow  = 10 * time.Minute
+	callAutoImportStatusReportTimeout = 20 * time.Second
 	callAutoTaskDictKey               = "auto_inspection_task"
 	callAutoTaskStatusDictKey         = "auto_inspection_task_status"
 )
@@ -291,8 +295,142 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 	if _, err := s.StartAutoTask(ctx, &dto.CallAutoTaskOperateRequest{TaskID: taskID}); err != nil {
 		return nil, fmt.Errorf("start auto task after import: %w", err)
 	}
-
+	//nolint:contextcheck
+	s.scheduleImportCallStatusReport(taskID)
 	return &resp.Data, nil
+}
+
+func (s *callAutoService) scheduleImportCallStatusReport(taskID int) {
+	if taskID <= 0 {
+		return
+	}
+
+	go func() {
+		timer := time.NewTimer(callAutoImportStatusDelay)
+		defer timer.Stop()
+		<-timer.C
+
+		reportCtx, cancel := context.WithTimeout(context.Background(), callAutoImportStatusReportTimeout)
+		defer cancel()
+
+		if err := s.reportImportCallStatus(reportCtx, taskID); err != nil {
+			logger.Errorf(nil, "自动外呼接通统计播报失败: task_id=%d err=%v", taskID, err)
+		}
+	}()
+}
+
+//nolint:maintidx
+func (s *callAutoService) reportImportCallStatus(ctx context.Context, taskID int) error {
+	readDB := database.GetReadDB()
+	if readDB == nil {
+		return fmt.Errorf("read db is nil")
+	}
+
+	var latestBatch model.CallAutoImportBatch
+	err := readDB.WithContext(ctx).
+		Where("task_id = ? AND is_deleted = 0", taskID).
+		Order("id DESC").
+		First(&latestBatch).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil
+		}
+		return fmt.Errorf("query latest import batch failed: %w", err)
+	}
+
+	var importPhones []model.CallAutoImportPhone
+	err = readDB.WithContext(ctx).
+		Where("batch_id = ? AND is_deleted = 0", latestBatch.ID).
+		Order("line_no ASC, id ASC").
+		Find(&importPhones).Error
+	if err != nil {
+		return fmt.Errorf("query import phones failed: %w", err)
+	}
+
+	phoneSet := make(map[string]struct{}, len(importPhones))
+	phones := make([]string, 0, len(importPhones))
+	for _, row := range importPhones {
+		phone := strings.TrimSpace(row.Phone)
+		if phone == "" {
+			continue
+		}
+		if _, exists := phoneSet[phone]; exists {
+			continue
+		}
+		phoneSet[phone] = struct{}{}
+		phones = append(phones, phone)
+	}
+	if len(phones) == 0 {
+		return nil
+	}
+
+	sinceTime := latestBatch.CreatedAt.Add(-callAutoImportStatusReportWindow)
+	var inspections []model.TaskCallInspection
+	err = readDB.WithContext(ctx).
+		Where("customer_phone IN ?", phones).
+		Where("created_at >= ?", sinceTime).
+		Order("customer_phone ASC, call_start_time DESC, id DESC").
+		Find(&inspections).Error
+	if err != nil {
+		return fmt.Errorf("query task call inspections failed: %w", err)
+	}
+
+	latestByPhone := make(map[string]model.TaskCallInspection, len(phones))
+	for _, row := range inspections {
+		phone := strings.TrimSpace(row.CustomerPhone)
+		if phone == "" {
+			continue
+		}
+		if _, exists := latestByPhone[phone]; exists {
+			continue
+		}
+		latestByPhone[phone] = row
+	}
+
+	connectedCount := 0
+	unconnectedCount := 0
+	noRecordCount := 0
+	unconnectedPhones := make([]string, 0)
+	for _, phone := range phones {
+		row, exists := latestByPhone[phone]
+		if !exists {
+			noRecordCount++
+			continue
+		}
+		if row.CallStatus == callAutoCdrStatusConnected {
+			connectedCount++
+		} else {
+			unconnectedCount++
+			unconnectedPhones = append(unconnectedPhones, phone)
+		}
+	}
+
+	unconnectedPhoneText := "无"
+	if len(unconnectedPhones) > 0 {
+		unconnectedPhoneText = strings.Join(unconnectedPhones, ",")
+	}
+
+	markdown := fmt.Sprintf(
+		"任务ID：`%d`\n批次文件ID：`%d`\n统计窗口：`%s` 至 `%s`\n导入号码数：`%d`\n已接通：`%d`\n未接通：`%d`\n未接通号码：%s\n未匹配到通话记录：`%d`",
+		latestBatch.TaskID,
+		latestBatch.FileID,
+		sinceTime.Format("2006-01-02 15:04:05"),
+		time.Now().Format("2006-01-02 15:04:05"),
+		len(phones),
+		connectedCount,
+		unconnectedCount,
+		unconnectedPhoneText,
+		noRecordCount,
+	)
+
+	return feishu.SendCardMarkdownByAppCredential(
+		ctx,
+		callAutoStartAlertFeishuAppID,
+		callAutoStartAlertFeishuAppSecret,
+		callAutoStartAlertFeishuChatID,
+		callAutoImportStatusAlertTitle,
+		markdown,
+	)
 }
 
 func (s *callAutoService) persistCallAutoImportData(ctx context.Context, taskID int, batchName string, telList []clinkcc.AutoTaskTel, resp *clinkcc.ImportAutoTaskFileTelResponse) error {
