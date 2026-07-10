@@ -14,9 +14,11 @@ import (
 	"eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/client/clinkcc"
+	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/feishu"
 	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/utils"
 
 	"gorm.io/gorm"
 )
@@ -66,7 +68,7 @@ const (
 	callAutoImportAlertTitle          = "自动外呼号码导入通知"
 	callAutoImportStatusAlertTitle    = "自动外呼接通统计播报"
 	callAutoStartAlertTimeout         = 5 * time.Second
-	callAutoImportStatusDelay         = 1 * time.Minute
+	callAutoImportStatusDelay         = 2 * time.Minute
 	callAutoImportStatusReportWindow  = 10 * time.Minute
 	callAutoImportStatusReportTimeout = 20 * time.Second
 	callAutoTaskDictKey               = "auto_inspection_task"
@@ -85,8 +87,8 @@ type CallAutoService interface {
 }
 
 type callAutoService struct {
-	autoInspectionPhoneRepo     dao.AutoInspectionPhoneRepository
-	autoInspectionPhoneRepoOnce sync.Once
+	//autoInspectionPhoneRepo     dao.AutoInspectionPhoneRepository
+	//autoInspectionPhoneRepoOnce sync.Once
 	//callAutoImportBatchRepo     dao.CallAutoImportBatchRepository
 	//callAutoImportBatchRepoOnce sync.Once
 	//callAutoImportPhoneRepo     dao.CallAutoImportPhoneRepository
@@ -107,12 +109,12 @@ func GetCallAutoService() CallAutoService {
 	return callAutoServiceInstance
 }
 
-func (s *callAutoService) getAutoInspectionPhoneRepo() dao.AutoInspectionPhoneRepository {
-	s.autoInspectionPhoneRepoOnce.Do(func() {
-		s.autoInspectionPhoneRepo = dao.NewAutoInspectionPhoneRepository(database.GetReadDB())
-	})
-	return s.autoInspectionPhoneRepo
-}
+//func (s *callAutoService) getAutoInspectionPhoneRepo() dao.AutoInspectionPhoneRepository {
+//	s.autoInspectionPhoneRepoOnce.Do(func() {
+//		s.autoInspectionPhoneRepo = dao.NewAutoInspectionPhoneRepository(database.GetReadDB())
+//	})
+//	return s.autoInspectionPhoneRepo
+//}
 
 func (s *callAutoService) getUserRepo() dao.UserRepository {
 	s.userRepoOnce.Do(func() {
@@ -236,10 +238,11 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 		return nil, err
 	}
 
-	inspectionPhones, err := s.getAutoInspectionPhoneRepo().ListEnabled(ctx)
+	inspectionPhones, err := s.getInspectionPhonesFromAutoCallPhoneList(ctx, req.OperatorUserID)
 	if err != nil {
 		return nil, fmt.Errorf("查询巡检手机号名单失败: %w", err)
 	}
+	logger.InfofCtxf(ctx, "ImportAutoTaskFileTel inspectionPhones=%v", inspectionPhones)
 	if len(inspectionPhones) == 0 {
 		return nil, fmt.Errorf("巡检手机号名单为空")
 	}
@@ -250,19 +253,12 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 
 	telList := make([]clinkcc.AutoTaskTel, 0, len(inspectionPhones))
 	for _, item := range inspectionPhones {
-		phone := strings.TrimSpace(item.Phone)
+		phone := strings.TrimSpace(item)
 		if phone == "" {
 			continue
 		}
-		property := ""
-		if name := strings.TrimSpace(item.Name); name != "" {
-			if b, marshalErr := json.Marshal(map[string]string{callAutoPropertyNameKey: name}); marshalErr == nil {
-				property = string(b)
-			}
-		}
 		telList = append(telList, clinkcc.AutoTaskTel{
-			Tel:      phone,
-			Property: property,
+			Tel: phone,
 		})
 	}
 	if len(telList) == 0 {
@@ -298,6 +294,55 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 	//nolint:contextcheck
 	s.scheduleImportCallStatusReport(taskID)
 	return &resp.Data, nil
+}
+
+func (s *callAutoService) getInspectionPhonesFromAutoCallPhoneList(ctx context.Context, operatorUserID uint) ([]string, error) {
+	if operatorUserID == 0 {
+		return nil, fmt.Errorf("operator user id is required")
+	}
+
+	operator, err := s.getUserRepo().FindByID(ctx, operatorUserID)
+	if err != nil {
+		return nil, fmt.Errorf("查询操作人失败: %w", err)
+	}
+	if operator == nil {
+		return nil, fmt.Errorf("操作人不存在")
+	}
+
+	email := strings.TrimSpace(operator.Email)
+	if email == "" {
+		return nil, fmt.Errorf("操作人邮箱为空")
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(ctx, email)
+	if err != nil {
+		return nil, fmt.Errorf("第三方登录失败: %w", err)
+	}
+
+	phones, err := milkteaapi.NewClient("", nil).AutoCallPhoneList(ctx, loginBody.Token)
+	if err != nil {
+		return nil, fmt.Errorf("查询 autoCallPhoneList 失败: %w", err)
+	}
+
+	if len(phones) == 0 {
+		return []string{}, nil
+	}
+
+	phoneSet := make(map[string]struct{}, len(phones))
+	result := make([]string, 0, len(phones))
+	for _, phone := range phones {
+		phone = strings.TrimSpace(phone)
+		if phone == "" {
+			continue
+		}
+		if _, exists := phoneSet[phone]; exists {
+			continue
+		}
+		phoneSet[phone] = struct{}{}
+		result = append(result, phone)
+	}
+
+	return result, nil
 }
 
 func (s *callAutoService) scheduleImportCallStatusReport(taskID int) {
@@ -467,6 +512,7 @@ func (s *callAutoService) persistCallAutoImportData(ctx context.Context, taskID 
 
 		phones := make([]*model.CallAutoImportPhone, 0, len(telList))
 		for i, item := range telList {
+			propertyJSON := normalizePropertyJSON(item.Property)
 			phones = append(phones, &model.CallAutoImportPhone{
 				BatchID:      batch.ID,
 				TaskID:       taskID,
@@ -474,7 +520,7 @@ func (s *callAutoService) persistCallAutoImportData(ctx context.Context, taskID 
 				LineNo:       i + 1,
 				Phone:        strings.TrimSpace(item.Tel),
 				ContactName:  extractContactName(item.Property),
-				PropertyJSON: strings.TrimSpace(item.Property),
+				PropertyJSON: propertyJSON,
 				ImportStatus: 1,
 			})
 		}
@@ -568,6 +614,17 @@ func extractContactName(property string) string {
 	}
 
 	return strings.TrimSpace(payload[callAutoPropertyNameKey])
+}
+
+func normalizePropertyJSON(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "{}"
+	}
+	if !json.Valid([]byte(raw)) {
+		return "{}"
+	}
+	return raw
 }
 
 //nolint:contextcheck

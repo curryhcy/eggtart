@@ -121,7 +121,7 @@ func SetupRouter() *gin.Engine {
 		taskCallLossRoutes(protected, tiTaskCtrl)
 
 		// Call Auto（预留）
-		callAutoRoutes(protected, callAutoCtrl)
+		callAutoRoutes(protected, callAutoCtrl, workbenchCtrl)
 
 		// 奶茶下单（需登录）
 		milkteaRoutes(protected, milkTeaCtrl)
@@ -222,13 +222,14 @@ func taskCallLossRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCal
 }
 
 // callAutoRoutes Call Auto 相关路由
-func callAutoRoutes(group *gin.RouterGroup, ctrl *controller.CallAutoController) {
+func callAutoRoutes(group *gin.RouterGroup, ctrl *controller.CallAutoController, workbenchCtrl *controller.WorkbenchController) {
 	callAutoGroup := group.Group("/callAuto")
 	callAutoGroup.POST("/startAutoTask", ctrl.StartAutoTask)
 	callAutoGroup.POST("/stopAutoTask", ctrl.StopAutoTask)
 	callAutoGroup.POST("/pauseAutoTask", ctrl.PauseAutoTask)
 	callAutoGroup.POST("/importAutoTaskFileTel", ctrl.ImportAutoTaskFileTel)
 	callAutoGroup.GET("/taskFile", ctrl.GetAutoTaskFile)
+	callAutoGroup.GET("/autoCallPhoneList", workbenchCtrl.GetAutoCallPhoneList)
 }
 
 // userRoutes 用户相关路由

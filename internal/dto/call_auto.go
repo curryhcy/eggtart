@@ -28,6 +28,7 @@ type CallAutoImportTaskFileTelRequest struct {
 	BridgeVoiceType    *int              `json:"bridgeVoiceType"`
 	TaskTelList        []CallAutoTaskTel `json:"taskTelList"`
 	ImportTelAutoStart *int              `json:"importTelAutoStart"`
+	OperatorUserID     uint              `json:"-"`
 }
 
 // CallAutoTaskOperateResponse 自动外呼任务操作响应。
