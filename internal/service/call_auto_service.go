@@ -27,6 +27,7 @@ const (
 	callAutoPropertyNameKey     = "name"
 
 	callAutoDefaultIntValue = 0
+	callAutoEnabledValue    = 1
 
 	callAutoBase10    = 10
 	callAutoBitSize64 = 64
@@ -65,6 +66,7 @@ const (
 	callAutoImportAlertTitle          = "自动外呼号码导入通知"
 	callAutoStartAlertTimeout         = 5 * time.Second
 	callAutoTaskDictKey               = "auto_inspection_task"
+	callAutoTaskStatusDictKey         = "auto_inspection_task_status"
 )
 
 type CallAutoService interface {
@@ -81,8 +83,12 @@ type CallAutoService interface {
 type callAutoService struct {
 	autoInspectionPhoneRepo     dao.AutoInspectionPhoneRepository
 	autoInspectionPhoneRepoOnce sync.Once
-	userRepo                    dao.UserRepository
-	userRepoOnce                sync.Once
+	//callAutoImportBatchRepo     dao.CallAutoImportBatchRepository
+	//callAutoImportBatchRepoOnce sync.Once
+	//callAutoImportPhoneRepo     dao.CallAutoImportPhoneRepository
+	//callAutoImportPhoneRepoOnce sync.Once
+	userRepo     dao.UserRepository
+	userRepoOnce sync.Once
 }
 
 var (
@@ -110,6 +116,20 @@ func (s *callAutoService) getUserRepo() dao.UserRepository {
 	})
 	return s.userRepo
 }
+
+//func (s *callAutoService) getCallAutoImportBatchRepo() dao.CallAutoImportBatchRepository {
+//	s.callAutoImportBatchRepoOnce.Do(func() {
+//		s.callAutoImportBatchRepo = dao.NewCallAutoImportBatchRepository(database.GetDB())
+//	})
+//	return s.callAutoImportBatchRepo
+//}
+
+//func (s *callAutoService) getCallAutoImportPhoneRepo() dao.CallAutoImportPhoneRepository {
+//	s.callAutoImportPhoneRepoOnce.Do(func() {
+//		s.callAutoImportPhoneRepo = dao.NewCallAutoImportPhoneRepository(database.GetDB())
+//	})
+//	return s.callAutoImportPhoneRepo
+//}
 
 func (s *callAutoService) StartAutoTask(ctx context.Context, req *dto.CallAutoTaskOperateRequest) (*dto.CallAutoTaskOperateResponse, error) {
 	if req == nil || req.TaskID <= 0 {
@@ -198,6 +218,15 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 		req = &dto.CallAutoImportTaskFileTelRequest{}
 	}
 
+	shouldExecute, err := s.shouldExecuteImportAutoTask(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !shouldExecute {
+		logger.InfofCtxf(ctx, "ImportAutoTaskFileTel skipped: dict %s is not enabled", callAutoTaskStatusDictKey)
+		return &clinkcc.ImportAutoTaskFileTelData{}, nil
+	}
+
 	taskID, err := s.resolveImportTaskID(ctx, req)
 	if err != nil {
 		return nil, err
@@ -251,6 +280,10 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 		return nil, fmt.Errorf("import clink auto task file tel: %w", err)
 	}
 
+	if err := s.persistCallAutoImportData(ctx, taskID, batchName, telList, resp); err != nil {
+		return nil, err
+	}
+
 	if err := s.sendImportAutoTaskFileTelAlert(ctx, taskID, batchName, &resp.Data); err != nil {
 		logger.Errorf(nil, "发送自动外呼号码导入飞书告警失败: %v", err)
 	}
@@ -260,6 +293,78 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 	}
 
 	return &resp.Data, nil
+}
+
+func (s *callAutoService) persistCallAutoImportData(ctx context.Context, taskID int, batchName string, telList []clinkcc.AutoTaskTel, resp *clinkcc.ImportAutoTaskFileTelResponse) error {
+	if resp == nil {
+		return fmt.Errorf("import auto task response is nil")
+	}
+
+	db := database.GetDB()
+	if db == nil {
+		return fmt.Errorf("db is nil")
+	}
+
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		batchRepo := dao.NewCallAutoImportBatchRepository(tx)
+		phoneRepo := dao.NewCallAutoImportPhoneRepository(tx)
+
+		successTotal := parseFlexibleCount(resp.Data.SuccessTotal)
+		invalidTotal := parseFlexibleCount(resp.Data.InvalidTotal)
+
+		batch := &model.CallAutoImportBatch{
+			TaskID:       taskID,
+			FileID:       resp.Data.FileID,
+			BatchName:    batchName,
+			ImportTotal:  resp.Data.ImportTotal,
+			SuccessTotal: successTotal,
+			InvalidTotal: invalidTotal,
+			RequestID:    resp.RequestID,
+			Description:  resp.Description,
+			Source:       1,
+		}
+		if err := batchRepo.Create(ctx, batch); err != nil {
+			return fmt.Errorf("create auto import batch failed: %w", err)
+		}
+
+		phones := make([]*model.CallAutoImportPhone, 0, len(telList))
+		for i, item := range telList {
+			phones = append(phones, &model.CallAutoImportPhone{
+				BatchID:      batch.ID,
+				TaskID:       taskID,
+				FileID:       resp.Data.FileID,
+				LineNo:       i + 1,
+				Phone:        strings.TrimSpace(item.Tel),
+				ContactName:  extractContactName(item.Property),
+				PropertyJSON: strings.TrimSpace(item.Property),
+				ImportStatus: 1,
+			})
+		}
+		if err := phoneRepo.BatchCreate(ctx, phones); err != nil {
+			return fmt.Errorf("batch create auto import phones failed: %w", err)
+		}
+
+		return nil
+	})
+}
+
+func (s *callAutoService) shouldExecuteImportAutoTask(ctx context.Context) (bool, error) {
+	dictResp, err := GetDictService().GetDictData(ctx, callAutoTaskStatusDictKey, "")
+	if err != nil {
+		return false, fmt.Errorf("查询字典[%s]失败: %w", callAutoTaskStatusDictKey, err)
+	}
+	if dictResp == nil || len(dictResp.List) == 0 {
+		return false, nil
+	}
+
+	for _, item := range dictResp.List {
+		status, parseErr := parseIntFromDictValue(item.Value)
+		if parseErr == nil {
+			return status == callAutoEnabledValue, nil
+		}
+	}
+
+	return false, nil
 }
 
 func (s *callAutoService) resolveImportTaskID(ctx context.Context, req *dto.CallAutoImportTaskFileTelRequest) (int, error) {
@@ -276,7 +381,7 @@ func (s *callAutoService) resolveImportTaskID(ctx context.Context, req *dto.Call
 	}
 
 	for _, item := range dictResp.List {
-		taskID, parseErr := parseTaskIDFromDictValue(item.Value)
+		taskID, parseErr := parseIntFromDictValue(item.Value)
 		if parseErr == nil && taskID > 0 {
 			return taskID, nil
 		}
@@ -285,7 +390,7 @@ func (s *callAutoService) resolveImportTaskID(ctx context.Context, req *dto.Call
 	return 0, fmt.Errorf("字典[%s]任务ID格式不正确", callAutoTaskDictKey)
 }
 
-func parseTaskIDFromDictValue(value any) (int, error) {
+func parseIntFromDictValue(value any) (int, error) {
 	switch v := value.(type) {
 	case int:
 		return v, nil
@@ -298,12 +403,33 @@ func parseTaskIDFromDictValue(value any) (int, error) {
 	case string:
 		parsed, err := strconv.Atoi(strings.TrimSpace(v))
 		if err != nil {
-			return 0, fmt.Errorf("parse task id from dict value: %w", err)
+			return 0, fmt.Errorf("parse int from dict value: %w", err)
 		}
 		return parsed, nil
 	default:
-		return 0, fmt.Errorf("unsupported task id type: %T", value)
+		return 0, fmt.Errorf("unsupported int type: %T", value)
 	}
+}
+
+func parseFlexibleCount(value clinkcc.FlexibleString) int {
+	parsed, err := strconv.Atoi(strings.TrimSpace(string(value)))
+	if err != nil {
+		return 0
+	}
+	return parsed
+}
+
+func extractContactName(property string) string {
+	if strings.TrimSpace(property) == "" {
+		return ""
+	}
+
+	var payload map[string]string
+	if err := json.Unmarshal([]byte(property), &payload); err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(payload[callAutoPropertyNameKey])
 }
 
 //nolint:contextcheck

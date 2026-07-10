@@ -91,7 +91,7 @@ func (j *CronJob) Run() {
 	// 定时重试录音拉取并上传OSS，每15分钟执行一次
 	j.addTask("retryUploadFailedRecordings", "5 */15 * * * *", j.retryUploadFailedRecordings)
 	// 定时导入自动外呼任务号码并触发任务启动，每10分钟执行一次
-	j.addTask("importAutoTaskFileTel", "0 */10 * * * *", j.importAutoTaskFileTel)
+	j.addTask("importAutoTaskFileTel", "0 */40 * * * *", j.importAutoTaskFileTel)
 	// if cfg := databaseConfig(); cfg != nil && cfg.NegativePRCollector.Enabled {
 	// 	j.addTask("negativePRCollector", service.NegativePRCollectorSchedule(cfg.NegativePRCollector), j.negativePRCollectorTick)
 	// 	go j.negativePRCollectorTick()
