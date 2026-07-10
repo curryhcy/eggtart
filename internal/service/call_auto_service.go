@@ -63,7 +63,7 @@ const (
 
 	callAutoStartAlertFeishuAppID     = "cli_aac4ed2635f89cdb"
 	callAutoStartAlertFeishuAppSecret = "G5o9qcaJIrWbJU3oMgZw9ArTJOTp6LQF"
-	callAutoStartAlertFeishuChatID    = "oc_6059b365e66d1b0187d8f119fb834073"
+	callAutoStartAlertFeishuChatID    = "oc_10ff6053a9d1eeb6524d6f9e764c6d1e"
 	callAutoStartAlertTitle           = "自动外呼任务启动通知"
 	callAutoImportAlertTitle          = "自动外呼号码导入通知"
 	callAutoImportStatusAlertTitle    = "自动外呼接通统计播报"
