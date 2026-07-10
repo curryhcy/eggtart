@@ -3822,6 +3822,8 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 			RelatedPhones:       relatedPhones,
 			SummaryExtendFields: summaryExtendFields,
 			CallDuration:        c.DurationSeconds,
+			HangupBy:            c.HangupBy,
+			HangupByDesc:        mapHangupByDesc(c.CallType, c.HangupBy),
 			RecordingPlayURL:    recPlay,
 			MainID:              c.MainID,
 		})
@@ -3833,12 +3835,43 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 	return filtered, total, nil
 }
 
+func mapHangupByDesc(callType, hangupBy int) string {
+	switch hangupBy {
+	case 1:
+		switch callType {
+		case 1:
+			return "客户挂断"
+		case 2:
+			return "坐席挂断"
+		default:
+			return "首叫挂断"
+		}
+	case 2:
+		switch callType {
+		case 1:
+			return "坐席挂断"
+		case 2:
+			return "用户挂断"
+		default:
+			return "被叫挂断"
+		}
+	case 3:
+		return "系统挂断"
+	case 4:
+		return "设备挂断"
+	case 5:
+		return "强拆挂断"
+	default:
+		return "-"
+	}
+}
+
 func buildCallDataPageExcel(items []dto.WorkbenchCallDataItem) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString("\xEF\xBB\xBF")
 	buf.WriteString("<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\"></head><body>")
 	buf.WriteString("<table border=\"1\"><tr>")
-	headers := []string{"通话时间", "通话ID", "主通话ID", "呼叫类型", "客户手机号", "中继号码", "接听坐席", "转接记录", "通话结果", "服务分类", "关联手机号", "通话时长(秒)", "录音URL"}
+	headers := []string{"通话时间", "通话ID", "主通话ID", "呼叫类型", "客户手机号", "中继号码", "接听坐席", "转接记录", "通话结果", "挂断方", "服务分类", "关联手机号", "通话时长(秒)", "录音URL"}
 	for _, h := range headers {
 		buf.WriteString("<th>")
 		buf.WriteString(html.EscapeString(h))
@@ -3857,6 +3890,7 @@ func buildCallDataPageExcel(items []dto.WorkbenchCallDataItem) ([]byte, error) {
 			item.AnswerSeat,
 			item.TransferRecord,
 			item.CallResult,
+			item.HangupByDesc,
 			item.ServiceCategory,
 			item.RelatedPhones,
 			strconv.Itoa(item.CallDuration),

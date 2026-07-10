@@ -663,6 +663,8 @@ type WorkbenchCallDataItem struct {
 	RelatedPhones       string                            `json:"relatedPhones"`
 	SummaryExtendFields string                            `json:"summaryExtendFields"`
 	CallDuration        int                               `json:"callDuration"`
+	HangupBy            int                               `json:"hangupBy"`
+	HangupByDesc        string                            `json:"hangupByDesc"`
 	RecordingPlayURL    string                            `json:"recordingPlayUrl"`
 	MainID              string                            `json:"mainId"`
 }
