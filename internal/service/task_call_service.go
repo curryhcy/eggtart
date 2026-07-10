@@ -1793,7 +1793,7 @@ func (s *taskCallService) resolveTaskCallSeatUserID(ctx context.Context, taskCal
 
 func (s *taskCallService) resolveLatestTiCallRecordCnoUserID(ctx context.Context, mainID string) uint64 {
 	mainID = strings.TrimSpace(mainID)
-	if mainID == "" || s.repo == nil {
+	if mainID == "" || s.readRepo == nil {
 		return 0
 	}
 
