@@ -1023,7 +1023,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		return nil, err
 	}
 
-	catIdx, _ := s.loadTicketCategoryLabelIndexByQuery(ctx, query)
+	catIdx, _ := s.loadTicketCategoryLabelIndexByTickets(ctx, tickets)
 	complaintSourceLabelMap := s.loadExportComplaintSourceLabels(ctx, tickets)
 	lastRecordMap := s.loadListLastTicketRecords(ctx, tickets, pageSourceMyTicketPtr(req.PageSource))
 	ticketIDs := collectTicketIDs(tickets)
@@ -1724,35 +1724,8 @@ func collectTicketCategoryKeys(tickets []*model.Ticket) ticketCategoryKeys {
 	return keys
 }
 
-func ticketCategoryKeysFromPairs(pairs []dao.TicketCategoryPair) ticketCategoryKeys {
-	keys := ticketCategoryKeys{
-		l1Values: make(map[string]struct{}),
-		l2ByL1:   make(map[string]map[string]struct{}),
-	}
-	for i := range pairs {
-		c1 := strings.TrimSpace(pairs[i].Category1)
-		c2 := strings.TrimSpace(pairs[i].Category2)
-		if c1 == "" {
-			continue
-		}
-		keys.l1Values[c1] = struct{}{}
-		if c2 == "" {
-			continue
-		}
-		if keys.l2ByL1[c1] == nil {
-			keys.l2ByL1[c1] = make(map[string]struct{})
-		}
-		keys.l2ByL1[c1][c2] = struct{}{}
-	}
-	return keys
-}
-
-func (s *ticketService) loadTicketCategoryLabelIndexByQuery(ctx context.Context, query dao.TicketListQuery) (*ticketCategoryLabelIndex, error) {
-	pairs, err := s.ticketRepo.ListDistinctCategories(ctx, query)
-	if err != nil {
-		return nil, err
-	}
-	return s.loadTicketCategoryLabelIndex(ctx, ticketCategoryKeysFromPairs(pairs))
+func (s *ticketService) loadTicketCategoryLabelIndexByTickets(ctx context.Context, tickets []*model.Ticket) (*ticketCategoryLabelIndex, error) {
+	return s.loadTicketCategoryLabelIndex(ctx, collectTicketCategoryKeys(tickets))
 }
 
 func (s *ticketService) loadTicketCategoryLabelIndex(ctx context.Context, keys ticketCategoryKeys) (*ticketCategoryLabelIndex, error) {
