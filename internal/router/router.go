@@ -313,8 +313,12 @@ func clinkRoutes(group *gin.RouterGroup, ctrl *controller.ClinkController) {
 		clinkcc.GET("/queueIdleCount", ctrl.GetQueueIdleCount)
 		clinkcc.POST("/statNewQueue", ctrl.GetStatNewQueue)
 		clinkcc.POST("/statClient", ctrl.GetStatClient)
+		//暂时不予使用
+		clinkcc.POST("/statClientStatus", ctrl.GetStatClientStatus)
 		clinkcc.POST("/agentStatus", ctrl.GetAgentStatus)
-		clinkcc.GET("/agentStatusDetail", ctrl.GetAgentStatusDetail)
+		clinkcc.POST("/agentStatusRaw", ctrl.GetAgentStatusRaw)
+		//人力看板
+		clinkcc.POST("/agentStatusDetail", ctrl.GetAgentStatusDetail)
 		clinkcc.GET("/listCdrOb", ctrl.ListCdrOb)
 	}
 }

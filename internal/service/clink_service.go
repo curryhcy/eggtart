@@ -33,6 +33,8 @@ type ClinkService interface {
 	StatNewQueue(ctx context.Context, req *dto.ClinkStatNewQueueRequest) (*dto.StatNewQueueResponse, error)
 	// 座席统计并落库
 	StatClient(ctx context.Context, req *dto.ClinkStatClientRequest) (*dto.StatClientResponse, error)
+	// 座席状态统计
+	StatClientStatus(ctx context.Context, req *dto.ClinkStatClientStatusRequest) (*dto.StatClientStatusResponse, error)
 	// 创建坐席
 	CreateClient(ctx context.Context, req *clinkcc.CreateClientRequest) (*clinkcc.CreateClientResponse, error)
 	// 创建话机
@@ -44,7 +46,7 @@ type ClinkService interface {
 	// 查询座席状态
 	GetAgentStatus(ctx context.Context, req *dto.ClinkAgentStatusQuery) (*dto.AgentStatusResponse, error)
 	// 查询座席电话条状态
-	GetAgentStatusDetail(ctx context.Context, cno string) (*dto.AgentStatusDetail, error)
+	GetAgentStatusDetail(ctx context.Context, departmentIDs []uint, qnos []string) (*dto.AgentStatusDetailSummaryResponse, error)
 	// 查询外呼记录列表
 	ListCdrOb(ctx context.Context, req *dto.ClinkListCdrObRequest) (*dto.ClinkListCdrObResponse, error)
 	// 查询机器人话单详情
@@ -54,6 +56,7 @@ type ClinkService interface {
 type clinkService struct {
 	userRepoOnce         sync.Once
 	userReadRepoOnce     sync.Once
+	departmentRepoOnce   sync.Once
 	roleRepoOnce         sync.Once
 	statClientRepoOnce   sync.Once
 	taskCallRepoOnce     sync.Once
@@ -61,6 +64,7 @@ type clinkService struct {
 	aiDetailRepoOnce     sync.Once
 	userRepo             dao.UserRepository
 	userReadRepo         dao.UserRepository
+	departmentRepo       dao.DepartmentRepository
 	roleRepo             dao.RoleRepository
 	statClientRepo       dao.StatClientRepository
 	taskCallRepo         dao.TaskCallRepository
@@ -99,6 +103,13 @@ func (s *clinkService) getRoleRepo() dao.RoleRepository {
 		s.roleRepo = dao.NewRoleRepository(database.GetDB())
 	})
 	return s.roleRepo
+}
+
+func (s *clinkService) getDepartmentRepo() dao.DepartmentRepository {
+	s.departmentRepoOnce.Do(func() {
+		s.departmentRepo = dao.NewDepartmentRepository(database.GetReadDB())
+	})
+	return s.departmentRepo
 }
 
 func (s *clinkService) getStatClientRepo() dao.StatClientRepository {
@@ -285,6 +296,24 @@ func (s *clinkService) StatClient(ctx context.Context, req *dto.ClinkStatClientR
 	return &dto.StatClientResponse{
 		RequestID:  resp.RequestID,
 		StatClient: resp.StatClient,
+	}, nil
+}
+
+func (s *clinkService) StatClientStatus(ctx context.Context, req *dto.ClinkStatClientStatusRequest) (*dto.StatClientStatusResponse, error) {
+	clinkccClient := clinkcc.GetClient()
+	resp, err := clinkccClient.StatClientStatus(&clinkcc.StatClientStatusRequest{
+		Date:      req.Date,
+		Fields:    req.Fields,
+		StartHour: req.StartHour,
+		EndHour:   req.EndHour,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("stat clink client status: %w", err)
+	}
+
+	return &dto.StatClientStatusResponse{
+		RequestID:        resp.RequestID,
+		StatClientStatus: resp.StatClientStatus,
 	}, nil
 }
 
@@ -949,28 +978,227 @@ func maxInt(a, b int) int {
 	return b
 }
 
-// GetAgentStatusDetail 查询座席电话条状态详情
-func (s *clinkService) GetAgentStatusDetail(ctx context.Context, cno string) (*dto.AgentStatusDetail, error) {
-	clinkccClient := clinkcc.GetClient()
-	resp, err := clinkccClient.AgentStatusDetail(cno)
+// GetAgentStatusDetail 查询指定部门下所有坐席电话条状态详情。
+func (s *clinkService) GetAgentStatusDetail(ctx context.Context, departmentIDs []uint, qnos []string) (*dto.AgentStatusDetailSummaryResponse, error) {
+	if len(departmentIDs) == 0 {
+		return nil, fmt.Errorf("get agent status detail: department ids are required")
+	}
+
+	const (
+		defaultOffset = 0
+		defaultLimit  = 100
+		cnoBatchSize  = 100
+	)
+
+	cleanQnos := make([]string, 0, len(qnos))
+	for _, qno := range qnos {
+		qno = strings.TrimSpace(qno)
+		if qno == "" {
+			continue
+		}
+		cleanQnos = append(cleanQnos, qno)
+	}
+
+	users, err := s.getUserReadRepo().FindEnableByDepartmentIDs(ctx, departmentIDs, cleanQnos)
 	if err != nil {
-		return nil, fmt.Errorf("get agent status detail from clink: %w", err)
+		return nil, fmt.Errorf("get agent status detail users by departments: %w", err)
 	}
-	detail := resp.AgentStatusDetail
-
-	// 将天润返回的信息转换为内部 DTO 格式
-	result := &dto.AgentStatusDetail{
-		EnterpriseID:  detail.EnterpriseID,
-		Cno:           detail.Cno,
-		Name:          detail.Name,
-		LoginType:     detail.LoginType,
-		BindType:      detail.BindType,
-		BindTel:       detail.BindTel,
-		Status:        detail.Status,
-		StatusDetails: detail.StatusDetails,
+	allEnabledUsers, err := s.getUserReadRepo().FindEnableByDepartmentIDs(ctx, departmentIDs, nil)
+	if err != nil {
+		return nil, fmt.Errorf("get agent status detail total users by departments: %w", err)
+	}
+	totalUsersByDepartment := make(map[uint]int)
+	for _, user := range allEnabledUsers {
+		totalUsersByDepartment[user.DepartmentID]++
+	}
+	if len(users) == 0 {
+		return &dto.AgentStatusDetailSummaryResponse{
+			List: []dto.AgentStatusDetailDepartmentGroup{},
+			Categories: []dto.AgentStatusDetailCategory{
+				{StatusDetails: "在线坐席", Count: 0},
+				{StatusDetails: "通话", Count: 0},
+				{StatusDetails: "置忙", Count: 0},
+				{StatusDetails: "餐点", Count: 0},
+				{StatusDetails: "空闲", Count: 0},
+				{StatusDetails: "培训", Count: 0},
+			},
+			Total: 0,
+		}, nil
 	}
 
-	return result, nil
+	sort.SliceStable(users, func(i, j int) bool {
+		return users[i].ID < users[j].ID
+	})
+	cnoList := make([]string, 0, len(users))
+	usersCountByDepartment := make(map[uint]int)
+	for _, user := range users {
+		cnoList = append(cnoList, userIDToCno(user.ID))
+		usersCountByDepartment[user.DepartmentID]++
+	}
+	cnoToDepartmentID := make(map[string]uint, len(users))
+	cnoToNickname := make(map[string]string, len(users))
+	for _, user := range users {
+		cno := userIDToCno(user.ID)
+		cnoToDepartmentID[cno] = user.DepartmentID
+		cnoToNickname[cno] = strings.TrimSpace(user.Nickname)
+	}
+
+	clinkccClient := clinkcc.GetClient()
+	if clinkccClient == nil {
+		return nil, fmt.Errorf("clink client not initialized")
+	}
+
+	allItems := make([]clinkcc.AgentStatusItem, 0, len(cnoList))
+	for i := 0; i < len(cnoList); i += cnoBatchSize {
+		j := i + cnoBatchSize
+		if j > len(cnoList) {
+			j = len(cnoList)
+		}
+		batchCnos := cnoList[i:j]
+
+		requestOffset := defaultOffset
+		requestLimit := defaultLimit
+		resp, reqErr := clinkccClient.AgentStatus(&clinkcc.AgentStatusRequest{
+			Cnos:   batchCnos,
+			Offset: &requestOffset,
+			Limit:  &requestLimit,
+		})
+		if reqErr != nil {
+			return nil, fmt.Errorf("get agent status from clink: %w", reqErr)
+		}
+		allItems = append(allItems, resp.AgentStatus...)
+	}
+
+	itemByCno := make(map[string]clinkcc.AgentStatusItem, len(allItems))
+	for _, item := range allItems {
+		itemByCno[strings.TrimSpace(item.Cno)] = item
+	}
+
+	result := make([]dto.AgentStatusDetail, 0, len(users))
+	resultByDepartment := make(map[uint][]dto.AgentStatusDetail)
+	for _, cno := range cnoList {
+		item, ok := itemByCno[cno]
+		if !ok {
+			continue
+		}
+		departmentID := cnoToDepartmentID[cno]
+		bindType := 0
+		if item.BindType != nil {
+			bindType = *item.BindType
+		}
+		detail := dto.AgentStatusDetail{
+			DepartmentID:  departmentID,
+			Cno:           item.Cno,
+			Name:          item.ClientName,
+			Nickname:      cnoToNickname[cno],
+			BindType:      bindType,
+			BindTel:       item.BindTel,
+			Status:        item.AgentStatus,
+			StatusDetails: item.AgentStatusDetail,
+		}
+		result = append(result, detail)
+		resultByDepartment[departmentID] = append(resultByDepartment[departmentID], detail)
+	}
+
+	groupDepartmentIDs := make([]uint, 0, len(usersCountByDepartment))
+	for departmentID := range usersCountByDepartment {
+		groupDepartmentIDs = append(groupDepartmentIDs, departmentID)
+	}
+	sort.SliceStable(groupDepartmentIDs, func(i, j int) bool {
+		return groupDepartmentIDs[i] < groupDepartmentIDs[j]
+	})
+
+	groupedList := make([]dto.AgentStatusDetailDepartmentGroup, 0, len(groupDepartmentIDs))
+	departments, err := s.getDepartmentRepo().FindByIDs(ctx, groupDepartmentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("get agent status detail departments by ids: %w", err)
+	}
+	departmentNameByID := make(map[uint]string, len(departments))
+	for _, department := range departments {
+		departmentNameByID[department.ID] = strings.TrimSpace(department.Name)
+	}
+	for _, departmentID := range groupDepartmentIDs {
+		details := resultByDepartment[departmentID]
+		onlineSeats := 0
+		availableSeats := 0
+		inCallCount := 0
+		busyCount := 0
+		mealCount := 0
+		trainingCount := 0
+		for _, detail := range details {
+			statusDetails := strings.TrimSpace(detail.StatusDetails)
+			if statusDetails != "" && statusDetails != "离线" {
+				onlineSeats++
+			}
+			switch statusDetails {
+			case "空闲":
+				availableSeats++
+			case "呼入通话", "外呼通话":
+				inCallCount++
+			case "置忙":
+				busyCount++
+			case "餐点":
+				mealCount++
+			case "培训":
+				trainingCount++
+			}
+		}
+		groupedList = append(groupedList, dto.AgentStatusDetailDepartmentGroup{
+			DepartmentID:   departmentID,
+			DepartmentName: departmentNameByID[departmentID],
+			List:           details,
+			Count:          len(details),
+			TotalUsers:     totalUsersByDepartment[departmentID],
+			OnlineSeats:    onlineSeats,
+			AvailableSeats: availableSeats,
+			InCallCount:    inCallCount,
+			BusyCount:      busyCount,
+			MealCount:      mealCount,
+			TrainingCount:  trainingCount,
+		})
+	}
+
+	countByCategory := map[string]int{
+		"在线坐席": 0,
+		"通话":   0,
+		"置忙":   0,
+		"餐点":   0,
+		"空闲":   0,
+		"培训":   0,
+	}
+	for _, item := range result {
+		statusDetails := strings.TrimSpace(item.StatusDetails)
+		if statusDetails != "" && statusDetails != "离线" {
+			countByCategory["在线坐席"]++
+		}
+		switch statusDetails {
+		case "呼入通话", "外呼通话":
+			countByCategory["通话"]++
+		case "置忙":
+			countByCategory["置忙"]++
+		case "餐点":
+			countByCategory["餐点"]++
+		case "空闲":
+			countByCategory["空闲"]++
+		case "培训":
+			countByCategory["培训"]++
+		}
+	}
+
+	categories := []dto.AgentStatusDetailCategory{
+		{StatusDetails: "在线坐席", Count: countByCategory["在线坐席"]},
+		{StatusDetails: "通话", Count: countByCategory["通话"]},
+		{StatusDetails: "置忙", Count: countByCategory["置忙"]},
+		{StatusDetails: "餐点", Count: countByCategory["餐点"]},
+		{StatusDetails: "空闲", Count: countByCategory["空闲"]},
+		{StatusDetails: "培训", Count: countByCategory["培训"]},
+	}
+
+	return &dto.AgentStatusDetailSummaryResponse{
+		List:       groupedList,
+		Categories: categories,
+		Total:      len(result),
+	}, nil
 }
 
 func (s *clinkService) ListCdrOb(ctx context.Context, req *dto.ClinkListCdrObRequest) (*dto.ClinkListCdrObResponse, error) {

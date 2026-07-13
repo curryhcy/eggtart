@@ -422,6 +422,16 @@ func (c *Client) StatClient(req *StatClientRequest) (*StatClientResponse, error)
 	return &resp, nil
 }
 
+// 座席状态统计
+func (c *Client) StatClientStatus(req *StatClientStatusRequest) (*StatClientStatusResponse, error) {
+	var resp StatClientStatusResponse
+	reqValues := buildStatClientStatusValues(req)
+	if err := c.doPostWithValues("/cc/stat_client_status", reqValues, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
 // 新增话机
 func (c *Client) CreateExten(req *CreateExtenRequest) (*CreateExtenResponse, error) {
 	var resp CreateExtenResponse
@@ -581,6 +591,26 @@ func buildStatClientValues(req *StatClientRequest) url.Values {
 	}
 	if req.StatisticMethod != nil {
 		values.Set("statisticMethod", strconv.Itoa(*req.StatisticMethod))
+	}
+	return values
+}
+
+func buildStatClientStatusValues(req *StatClientStatusRequest) url.Values {
+	values := url.Values{}
+	if req == nil {
+		return values
+	}
+	if req.Date != "" {
+		values.Set("date", req.Date)
+	}
+	if len(req.Fields) > 0 {
+		values.Set("fields", strings.Join(req.Fields, ","))
+	}
+	if req.StartHour != nil {
+		values.Set("startHour", strconv.Itoa(*req.StartHour))
+	}
+	if req.EndHour != nil {
+		values.Set("endHour", strconv.Itoa(*req.EndHour))
 	}
 	return values
 }

@@ -139,6 +139,19 @@ type StatClientResponse struct {
 	StatClient []map[string]any `json:"statClient"`
 }
 
+// 座席状态统计
+type StatClientStatusRequest struct {
+	Date      string   `json:"date"`
+	Fields    []string `json:"fields,omitempty"`
+	StartHour *int     `json:"startHour,omitempty"`
+	EndHour   *int     `json:"endHour,omitempty"`
+}
+
+type StatClientStatusResponse struct {
+	RequestID        string           `json:"requestId"`
+	StatClientStatus []map[string]any `json:"statClientStatus"`
+}
+
 // 获取authToken请求参数
 type GetAuthTokenRequest struct {
 	Username string `json:"username"` // 座席用户名

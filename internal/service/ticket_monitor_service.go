@@ -712,6 +712,7 @@ func normalizeMonitorAgentStatus(clinkStatus string) string {
 	return status
 }
 
+//nolint:goconst
 func monitorAgentStatusMeta(clinkStatus string) (status string, label string) {
 	normalized := strings.TrimSpace(clinkStatus)
 	if normalized == "" {

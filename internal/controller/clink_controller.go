@@ -5,6 +5,7 @@ import (
 	"eggtart-backend/internal/dto"
 	taskreq "eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/service"
+	"eggtart-backend/pkg/client/clinkcc"
 	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
@@ -58,6 +59,60 @@ func (cc *ClinkController) GetStatClient(ctx *gin.Context) {
 	if err != nil {
 		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取座席统计失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetStatClientStatus 座席状态统计
+func (cc *ClinkController) GetStatClientStatus(ctx *gin.Context) {
+	var req dto.ClinkStatClientStatusRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	req.Date = strings.TrimSpace(req.Date)
+	if req.Date == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "date不能为空"))
+		return
+	}
+	if _, err := time.Parse("20060102", req.Date); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "date格式错误，需为yyyyMMdd"))
+		return
+	}
+
+	if req.StartHour != nil && (*req.StartHour < 0 || *req.StartHour > 24) {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "startHour范围错误，需为0-24"))
+		return
+	}
+	if req.EndHour != nil && (*req.EndHour < 0 || *req.EndHour > 24) {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "endHour范围错误，需为0-24"))
+		return
+	}
+	if req.StartHour != nil && req.EndHour != nil && *req.StartHour > *req.EndHour {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "startHour不能大于endHour"))
+		return
+	}
+
+	if len(req.Fields) > 0 {
+		cleanFields := make([]string, 0, len(req.Fields))
+		for _, field := range req.Fields {
+			field = strings.TrimSpace(field)
+			if field == "" {
+				continue
+			}
+			cleanFields = append(cleanFields, field)
+		}
+		req.Fields = cleanFields
+	}
+
+	resp, err := cc.clinkService.StatClientStatus(ctx.Request.Context(), &req)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取座席状态统计失败"))
 		return
 	}
 
@@ -406,6 +461,31 @@ func (cc *ClinkController) ListCdrOb(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetAgentStatusRaw 直接调用 clink AgentStatus 接口。
+func (cc *ClinkController) GetAgentStatusRaw(ctx *gin.Context) {
+	var req clinkcc.AgentStatusRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+
+	clinkccClient := clinkcc.GetClient()
+	if clinkccClient == nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "clink client not initialized"))
+		return
+	}
+
+	resp, err := clinkccClient.AgentStatus(&req)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取座席状态失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetAgentStatus 获取座席状态
 func (cc *ClinkController) GetAgentStatus(ctx *gin.Context) {
 	var req dto.ClinkAgentStatusQuery
@@ -436,14 +516,21 @@ func (cc *ClinkController) GetAgentStatus(ctx *gin.Context) {
 
 // GetAgentStatusDetail 查询座席电话条状态
 func (cc *ClinkController) GetAgentStatusDetail(ctx *gin.Context) {
-	cno := ctx.Query("cno")
-	if cno == "" {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "座席号不能为空"))
+	var req struct {
+		DepartmentIDs []uint   `json:"departmentIds"`
+		Qnos          []string `json:"qnos"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
-
+	if len(req.DepartmentIDs) == 0 {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "departmentIds不能为空"))
+		return
+	}
 	reqCtx := ctx.Request.Context()
-	resp, err := cc.clinkService.GetAgentStatusDetail(reqCtx, cno)
+	resp, err := cc.clinkService.GetAgentStatusDetail(reqCtx, req.DepartmentIDs, req.Qnos)
 	if err != nil {
 		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取座席状态失败"))

@@ -21,6 +21,7 @@ type UserRepository interface {
 	// FindByDepartmentIDs 根据部门ID批量查找未删除的用户
 	FindByIDs(ctx context.Context, ids []uint) ([]model.User, error)
 	FindByDepartmentIDs(ctx context.Context, departmentIDs []uint) ([]model.User, error)
+	FindEnableByDepartmentIDs(ctx context.Context, departmentIDs []uint, qnos []string) ([]model.User, error)
 	FindIDsByDepartmentIDsPaged(ctx context.Context, departmentIDs []uint, offset, limit int) ([]uint, error)
 	CountByDepartmentIDs(ctx context.Context, departmentIDs []uint) (int64, error)
 	FindByUsername(ctx context.Context, username string) (*model.User, error)
@@ -95,6 +96,23 @@ func (r *userRepository) FindByDepartmentIDs(ctx context.Context, departmentIDs 
 		return users, nil
 	}
 	err := r.db.WithContext(ctx).Where("department_id IN ? AND is_deleted = ?", departmentIDs, 0).Find(&users).Error
+	return users, err
+}
+
+func (r *userRepository) FindEnableByDepartmentIDs(ctx context.Context, departmentIDs []uint, qnos []string) ([]model.User, error) {
+	var users []model.User
+	query := r.db.WithContext(ctx).Where("is_deleted = ? AND status = ?", 0, 1)
+	if len(departmentIDs) > 0 {
+		query = query.Where("department_id IN ?", departmentIDs)
+	}
+	for _, qno := range qnos {
+		qno = strings.TrimSpace(qno)
+		if qno == "" {
+			continue
+		}
+		query = query.Where("qnos LIKE ?", "%"+qno+"%")
+	}
+	err := query.Find(&users).Error
 	return users, err
 }
 
