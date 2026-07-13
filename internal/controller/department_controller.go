@@ -13,12 +13,14 @@ import (
 )
 
 type DepartmentController struct {
-	departmentService service.DepartmentService
+	departmentService        service.DepartmentService
+	departmentLoginIPService service.DepartmentLoginIPService
 }
 
 func NewDepartmentController() *DepartmentController {
 	return &DepartmentController{
-		departmentService: service.GetDepartmentService(),
+		departmentService:        service.GetDepartmentService(),
+		departmentLoginIPService: service.NewDepartmentLoginIPService(),
 	}
 }
 
@@ -107,4 +109,63 @@ func (c *DepartmentController) DeleteDepartment(ctx *gin.Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+// GetDepartmentLoginIPs returns the exact login IP list configured for one department.
+func (c *DepartmentController) GetDepartmentLoginIPs(ctx *gin.Context) {
+	departmentID, ok := parseDepartmentID(ctx)
+	if !ok {
+		return
+	}
+	reqCtx := ctx.Request.Context()
+	if _, err := c.departmentService.FindByID(reqCtx, departmentID); err != nil {
+		ctx.JSON(http.StatusNotFound, dto.ErrorResponse(errno.ErrCodeNotFound, "部门不存在"))
+		return
+	}
+	config, err := c.departmentLoginIPService.Get(reqCtx, departmentID)
+	if err != nil {
+		logger.Errorf(ctx, "查询部门登录IP配置失败: department_id=%d err=%v", departmentID, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取部门登录IP配置失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(config))
+}
+
+// UpdateDepartmentLoginIPs creates or replaces one department's exact login IP list.
+func (c *DepartmentController) UpdateDepartmentLoginIPs(ctx *gin.Context) {
+	departmentID, ok := parseDepartmentID(ctx)
+	if !ok {
+		return
+	}
+	var req dto.DepartmentLoginIPRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	reqCtx := ctx.Request.Context()
+	if _, err := c.departmentService.FindByID(reqCtx, departmentID); err != nil {
+		ctx.JSON(http.StatusNotFound, dto.ErrorResponse(errno.ErrCodeNotFound, "部门不存在"))
+		return
+	}
+	normalizedIPList, err := service.NormalizeDepartmentLoginIPList(req.IPList)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
+		return
+	}
+	config, err := c.departmentLoginIPService.Save(reqCtx, departmentID, normalizedIPList)
+	if err != nil {
+		logger.Errorf(ctx, "保存部门登录IP配置失败: department_id=%d err=%v", departmentID, err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "保存部门登录IP配置失败"))
+		return
+	}
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(config))
+}
+
+func parseDepartmentID(ctx *gin.Context) (uint, bool) {
+	id, err := strconv.ParseUint(ctx.Param("id"), 10, 32)
+	if err != nil {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "无效的部门ID"))
+		return 0, false
+	}
+	return uint(id), true
 }

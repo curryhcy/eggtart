@@ -268,8 +268,10 @@ func departmentRoutes(group *gin.RouterGroup, ctrl *controller.DepartmentControl
 	{
 		departments.GET("", ctrl.GetDepartments)
 		departments.GET("/:id", ctrl.GetDepartmentByID)
+		departments.GET("/:id/login-ips", ctrl.GetDepartmentLoginIPs)
 		departments.POST("", ctrl.CreateDepartment)
 		departments.PUT("/:id", ctrl.UpdateDepartment)
+		departments.PUT("/:id/login-ips", ctrl.UpdateDepartmentLoginIPs)
 		departments.DELETE("/:id", ctrl.DeleteDepartment)
 	}
 }
