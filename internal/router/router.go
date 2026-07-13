@@ -318,7 +318,9 @@ func clinkRoutes(group *gin.RouterGroup, ctrl *controller.ClinkController) {
 		clinkcc.POST("/agentStatus", ctrl.GetAgentStatus)
 		clinkcc.POST("/agentStatusRaw", ctrl.GetAgentStatusRaw)
 		//人力看板
-		clinkcc.POST("/agentStatusDetail", ctrl.GetAgentStatusDetail)
+		clinkcc.GET("/agentStatusDetail", ctrl.GetAgentStatusDetail)
+		clinkcc.POST("/agentStatusDetailV2", ctrl.GetAgentStatusDetailV2)
+
 		clinkcc.GET("/listCdrOb", ctrl.ListCdrOb)
 	}
 }

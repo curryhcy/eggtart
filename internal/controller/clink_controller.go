@@ -516,6 +516,25 @@ func (cc *ClinkController) GetAgentStatus(ctx *gin.Context) {
 
 // GetAgentStatusDetail 查询座席电话条状态
 func (cc *ClinkController) GetAgentStatusDetail(ctx *gin.Context) {
+	cno := ctx.Query("cno")
+	if cno == "" {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "座席号不能为空"))
+		return
+	}
+
+	reqCtx := ctx.Request.Context()
+	resp, err := cc.clinkService.GetAgentStatusDetail(reqCtx, cno)
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取座席状态失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// GetAgentStatusDetail 查询座席电话条状态
+func (cc *ClinkController) GetAgentStatusDetailV2(ctx *gin.Context) {
 	var req struct {
 		DepartmentIDs []uint   `json:"departmentIds"`
 		Qnos          []string `json:"qnos"`
@@ -530,7 +549,7 @@ func (cc *ClinkController) GetAgentStatusDetail(ctx *gin.Context) {
 		return
 	}
 	reqCtx := ctx.Request.Context()
-	resp, err := cc.clinkService.GetAgentStatusDetail(reqCtx, req.DepartmentIDs, req.Qnos)
+	resp, err := cc.clinkService.GetAgentStatusDetailV2(reqCtx, req.DepartmentIDs, req.Qnos)
 	if err != nil {
 		logger.Errorf(ctx, err.Error())
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "获取座席状态失败"))

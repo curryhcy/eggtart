@@ -46,7 +46,9 @@ type ClinkService interface {
 	// 查询座席状态
 	GetAgentStatus(ctx context.Context, req *dto.ClinkAgentStatusQuery) (*dto.AgentStatusResponse, error)
 	// 查询座席电话条状态
-	GetAgentStatusDetail(ctx context.Context, departmentIDs []uint, qnos []string) (*dto.AgentStatusDetailSummaryResponse, error)
+	GetAgentStatusDetail(ctx context.Context, cno string) (*dto.AgentStatusDetail, error)
+	// 查询人力状态
+	GetAgentStatusDetailV2(ctx context.Context, departmentIDs []uint, qnos []string) (*dto.AgentStatusDetailSummaryResponse, error)
 	// 查询外呼记录列表
 	ListCdrOb(ctx context.Context, req *dto.ClinkListCdrObRequest) (*dto.ClinkListCdrObResponse, error)
 	// 查询机器人话单详情
@@ -978,8 +980,32 @@ func maxInt(a, b int) int {
 	return b
 }
 
-// GetAgentStatusDetail 查询指定部门下所有坐席电话条状态详情。
-func (s *clinkService) GetAgentStatusDetail(ctx context.Context, departmentIDs []uint, qnos []string) (*dto.AgentStatusDetailSummaryResponse, error) {
+// GetAgentStatusDetail 查询座席电话条状态详情
+func (s *clinkService) GetAgentStatusDetail(ctx context.Context, cno string) (*dto.AgentStatusDetail, error) {
+	clinkccClient := clinkcc.GetClient()
+	resp, err := clinkccClient.AgentStatusDetail(cno)
+	if err != nil {
+		return nil, fmt.Errorf("get agent status detail from clink: %w", err)
+	}
+	detail := resp.AgentStatusDetail
+
+	// 将天润返回的信息转换为内部 DTO 格式
+	result := &dto.AgentStatusDetail{
+		EnterpriseID:  detail.EnterpriseID,
+		Cno:           detail.Cno,
+		Name:          detail.Name,
+		LoginType:     detail.LoginType,
+		BindType:      detail.BindType,
+		BindTel:       detail.BindTel,
+		Status:        detail.Status,
+		StatusDetails: detail.StatusDetails,
+	}
+
+	return result, nil
+}
+
+// GetAgentStatusDetailV2 查询指定部门下所有坐席电话条状态详情。
+func (s *clinkService) GetAgentStatusDetailV2(ctx context.Context, departmentIDs []uint, qnos []string) (*dto.AgentStatusDetailSummaryResponse, error) {
 	if len(departmentIDs) == 0 {
 		return nil, fmt.Errorf("get agent status detail: department ids are required")
 	}
