@@ -13,6 +13,7 @@ import (
 	"eggtart-backend/pkg/database"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/feishu"
+	"eggtart-backend/pkg/ipregion"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
 	"github.com/gin-gonic/gin"
@@ -171,10 +172,14 @@ func notifyAbnormalLoginIP(reqCtx context.Context, user *model.User, data loginU
 func sendLoginIPAlert(parent context.Context, user *model.User, alert feishu.LoginIPAlert) {
 	alertCtx, cancel := context.WithTimeout(context.WithoutCancel(parent), loginIPAlertTimeout)
 	defer cancel()
+	alert.IPAddressLocation = ipregion.GetAddress(alertCtx, alert.IPAddress)
+	logger.InfofCtxf(alertCtx,
+		"event=abnormal_login_ip username=%s agent_name=%s department_id=%d ip=%s address=%s",
+		user.Username, user.Nickname, user.DepartmentID, alert.IPAddress, alert.IPAddressLocation)
 	if err := feishu.SendLoginIPAlertToBotChats(alertCtx, alert); err != nil {
 		logger.ErrorfCtxf(alertCtx,
-			"发送登录IP异常飞书告警失败: username=%s ip=%s department_id=%d err=%v",
-			user.Username, alert.IPAddress, user.DepartmentID, err)
+			"发送登录IP异常飞书告警失败: username=%s ip=%s address=%s department_id=%d err=%v",
+			user.Username, alert.IPAddress, alert.IPAddressLocation, user.DepartmentID, err)
 	}
 }
 
