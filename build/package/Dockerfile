@@ -62,6 +62,7 @@ RUN addgroup -g ${APP_UID} -S ${APP_USER} \
 
 # Copy configuration and binary
 COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/configs /app/configs
+COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/data /app/data
 COPY --from=builder --chown=${APP_USER}:${APP_USER} /app/eggtart-go /app/
 
 # Set permissions
