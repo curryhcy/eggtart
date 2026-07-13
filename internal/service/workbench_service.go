@@ -72,6 +72,7 @@ type WorkbenchService interface {
 	GetInsuranceSignature(*gin.Context, map[string]any, *utils.Claims) (map[string]any, error)
 	GetLatestInsuranceSignature(*gin.Context, dto.WorkbenchGetLatestInsuranceSignatureRequest, *utils.Claims) (*dto.WorkbenchGetLatestInsuranceSignatureResponse, error)
 	GetIncomingCallTrunkList(*gin.Context, *utils.Claims) ([]string, error)
+	GetAutoCallPhoneList(*gin.Context, *utils.Claims) ([]string, error)
 	GetEggtartAIStream(*gin.Context, *utils.Claims) (any, error)
 	GetGigiDynamicConfigGetPage(*gin.Context, dto.WorkbenchGigiDynamicConfigGetPageRequest, *utils.Claims) (*dto.WorkbenchGigiDynamicConfigGetPageResponse, error)
 	InitSessionWithPaymentOrders(*gin.Context, dto.WorkbenchSessionInitRequest, *utils.Claims) (map[string]any, error)
@@ -453,40 +454,41 @@ func (s *workbenchService) GetAllCallSummariesV2(ctx *gin.Context, q dto.Workben
 		requestCtx = ctx.Request.Context()
 	}
 
-	phoneMapStart := time.Now()
-	callPhoneSet := make(map[string]struct{}, len(calls))
-	for i := range calls {
-		phone := strings.TrimSpace(calls[i].CustomerPhone)
-		if phone == "" {
-			continue
-		}
-		callPhoneSet[phone] = struct{}{}
-	}
-	if len(callPhoneSet) > 0 {
-		callPhones := make([]string, 0, len(callPhoneSet))
-		for phone := range callPhoneSet {
-			callPhones = append(callPhones, phone)
-		}
-		logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone callPhoneSet=%v", callPhones)
-		phoneMap, mapErr := s.getCallPhoneRealTempReadRepo().MapCallPhoneToRealPhone(requestCtx, callPhones)
-		if mapErr != nil {
-			logger.Errorf(ctx, "GetAllCallSummariesV2 phone mapping failed: err=%v", mapErr)
-		} else {
-			logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone phoneMap=%v", phoneMap)
-			replacedCount := 0
-			for i := range calls {
-				callPhone := strings.TrimSpace(calls[i].CustomerPhone)
-				realPhone, ok := phoneMap[callPhone]
-				if !ok || strings.TrimSpace(realPhone) == "" {
-					continue
-				}
-				calls[i].CustomerPhone = strings.TrimSpace(realPhone)
-				replacedCount++
-			}
-			logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone cost_ms=%d call_phone_count=%d mapped_count=%d replaced_count=%d", time.Since(phoneMapStart).Milliseconds(), len(callPhones), len(phoneMap), replacedCount)
-		}
-	}
-	logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone calls_after_map=%+v", calls)
+	//todo 勿动 20260710 仅特殊场景使用 有问题咨询大华
+	//phoneMapStart := time.Now()
+	//callPhoneSet := make(map[string]struct{}, len(calls))
+	//for i := range calls {
+	//	phone := strings.TrimSpace(calls[i].CustomerPhone)
+	//	if phone == "" {
+	//		continue
+	//	}
+	//	callPhoneSet[phone] = struct{}{}
+	//}
+	//if len(callPhoneSet) > 0 {
+	//	callPhones := make([]string, 0, len(callPhoneSet))
+	//	for phone := range callPhoneSet {
+	//		callPhones = append(callPhones, phone)
+	//	}
+	//	logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone callPhoneSet=%v", callPhones)
+	//	phoneMap, mapErr := s.getCallPhoneRealTempReadRepo().MapCallPhoneToRealPhone(requestCtx, callPhones)
+	//	if mapErr != nil {
+	//		logger.Errorf(ctx, "GetAllCallSummariesV2 phone mapping failed: err=%v", mapErr)
+	//	} else {
+	//		logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone phoneMap=%v", phoneMap)
+	//		replacedCount := 0
+	//		for i := range calls {
+	//			callPhone := strings.TrimSpace(calls[i].CustomerPhone)
+	//			realPhone, ok := phoneMap[callPhone]
+	//			if !ok || strings.TrimSpace(realPhone) == "" {
+	//				continue
+	//			}
+	//			calls[i].CustomerPhone = strings.TrimSpace(realPhone)
+	//			replacedCount++
+	//		}
+	//		logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone cost_ms=%d call_phone_count=%d mapped_count=%d replaced_count=%d", time.Since(phoneMapStart).Milliseconds(), len(callPhones), len(phoneMap), replacedCount)
+	//	}
+	//}
+	//logger.Infof(ctx, "GetAllCallSummariesV2 step=map_customer_phone calls_after_map=%+v", calls)
 
 	summaries := make([]dto.WorkbenchCallSummary, len(calls))
 
@@ -3820,6 +3822,8 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 			RelatedPhones:       relatedPhones,
 			SummaryExtendFields: summaryExtendFields,
 			CallDuration:        c.DurationSeconds,
+			HangupBy:            c.HangupBy,
+			HangupByDesc:        mapHangupByDesc(c.CallType, c.HangupBy),
 			RecordingPlayURL:    recPlay,
 			MainID:              c.MainID,
 		})
@@ -3831,12 +3835,43 @@ func (s *workbenchService) queryCallDataPage(ctx *gin.Context, q dto.WorkbenchCa
 	return filtered, total, nil
 }
 
+func mapHangupByDesc(callType, hangupBy int) string {
+	switch hangupBy {
+	case 1:
+		switch callType {
+		case 1:
+			return "客户挂断"
+		case 2:
+			return "坐席挂断"
+		default:
+			return "首叫挂断"
+		}
+	case 2:
+		switch callType {
+		case 1:
+			return "坐席挂断"
+		case 2:
+			return "用户挂断"
+		default:
+			return "被叫挂断"
+		}
+	case 3:
+		return "系统挂断"
+	case 4:
+		return "设备挂断"
+	case 5:
+		return "强拆挂断"
+	default:
+		return "-"
+	}
+}
+
 func buildCallDataPageExcel(items []dto.WorkbenchCallDataItem) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString("\xEF\xBB\xBF")
 	buf.WriteString("<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\"></head><body>")
 	buf.WriteString("<table border=\"1\"><tr>")
-	headers := []string{"通话时间", "通话ID", "主通话ID", "呼叫类型", "客户手机号", "中继号码", "接听坐席", "转接记录", "通话结果", "服务分类", "关联手机号", "通话时长(秒)", "录音URL"}
+	headers := []string{"通话时间", "通话ID", "主通话ID", "呼叫类型", "客户手机号", "中继号码", "接听坐席", "转接记录", "通话结果", "挂断方", "服务分类", "关联手机号", "通话时长(秒)", "录音URL"}
 	for _, h := range headers {
 		buf.WriteString("<th>")
 		buf.WriteString(html.EscapeString(h))
@@ -3855,6 +3890,7 @@ func buildCallDataPageExcel(items []dto.WorkbenchCallDataItem) ([]byte, error) {
 			item.AnswerSeat,
 			item.TransferRecord,
 			item.CallResult,
+			item.HangupByDesc,
 			item.ServiceCategory,
 			item.RelatedPhones,
 			strconv.Itoa(item.CallDuration),
@@ -4082,6 +4118,48 @@ func (s *workbenchService) GetIncomingCallTrunkList(ctx *gin.Context, claims *ut
 	list, err := client.IncomingCallTrunkList(requestCtx, loginBody.Token)
 	if err != nil {
 		logger.Errorf(ctx, "GetIncomingCallTrunkList third-party request failed: err=%v", err)
+		return nil, err
+	}
+	if list == nil {
+		return []string{}, nil
+	}
+	return list, nil
+}
+
+func (s *workbenchService) GetAutoCallPhoneList(ctx *gin.Context, claims *utils.Claims) ([]string, error) {
+	if claims == nil {
+		return nil, errors.New("claims is nil")
+	}
+
+	requestCtx := context.Background()
+	if ctx != nil && ctx.Request != nil {
+		requestCtx = ctx.Request.Context()
+	}
+
+	user, err := GetUserService().GetByID(requestCtx, claims.UserID)
+	if err != nil {
+		logger.Errorf(ctx, "GetAutoCallPhoneList 获取登录用户信息失败: user_id=%d err=%v", claims.UserID, err)
+		return nil, err
+	}
+
+	email := ""
+	if user != nil {
+		email = strings.TrimSpace(user.Email)
+	}
+	if email == "" {
+		return nil, errors.New("current user email is empty")
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(requestCtx, email)
+	if err != nil {
+		logger.Errorf(ctx, "GetAutoCallPhoneList third-party login failed: email=%s err=%v", email, err)
+		return nil, err
+	}
+
+	client := milkteaapi.NewClient("", nil)
+	list, err := client.AutoCallPhoneList(requestCtx, loginBody.Token)
+	if err != nil {
+		logger.Errorf(ctx, "GetAutoCallPhoneList third-party request failed: err=%v", err)
 		return nil, err
 	}
 	if list == nil {

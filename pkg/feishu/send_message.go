@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 	"time"
 
 	"eggtart-backend/pkg/client/httptrace"
@@ -19,6 +20,8 @@ import (
 )
 
 var httpClient = httptrace.NewClient("feishu", 0)
+
+var clientCacheByCredential sync.Map
 
 // SendRobotWebHookMsg 飞书机器人消息
 func SendRobotWebHookMsg(ctx context.Context, agent, msg string) error {
@@ -114,6 +117,29 @@ func SendCardMarkdownByClient(ctx context.Context, client *lark.Client, chatID, 
 		return fmt.Errorf("SendCardMarkdownByClient failed: code=%d, msg=%s", resp.Code, resp.Msg)
 	}
 	return nil
+}
+
+// SendCardMarkdownByAppCredential uses app credentials to send an interactive markdown card to a chat.
+func SendCardMarkdownByAppCredential(ctx context.Context, appID, appSecret, chatID, title, markdown string) error {
+	if appID == "" || appSecret == "" || chatID == "" {
+		return fmt.Errorf("app credentials or chatID is empty")
+	}
+
+	client := getClientByCredential(appID, appSecret)
+	return SendCardMarkdownByClient(ctx, client, chatID, title, markdown)
+}
+
+func getClientByCredential(appID, appSecret string) *lark.Client {
+	key := appID + ":" + appSecret
+	if v, ok := clientCacheByCredential.Load(key); ok {
+		if client, typeOK := v.(*lark.Client); typeOK && client != nil {
+			return client
+		}
+	}
+
+	client := lark.NewClient(appID, appSecret, lark.WithEnableTokenCache(true))
+	clientCacheByCredential.Store(key, client)
+	return client
 }
 
 // PostElement 飞书富文本消息中的单个元素

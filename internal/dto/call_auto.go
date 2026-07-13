@@ -20,7 +20,7 @@ type CallAutoTaskTel struct {
 
 // CallAutoImportTaskFileTelRequest 导入任务号码请求。
 type CallAutoImportTaskFileTelRequest struct {
-	TaskID             int               `json:"taskId" binding:"required"`
+	TaskID             int               `json:"taskId"`
 	FileID             *int              `json:"fileId"`
 	Priority           *int              `json:"priority"`
 	IsRepeat           *int              `json:"isRepeat"`
@@ -28,6 +28,7 @@ type CallAutoImportTaskFileTelRequest struct {
 	BridgeVoiceType    *int              `json:"bridgeVoiceType"`
 	TaskTelList        []CallAutoTaskTel `json:"taskTelList"`
 	ImportTelAutoStart *int              `json:"importTelAutoStart"`
+	OperatorUserID     uint              `json:"-"`
 }
 
 // CallAutoTaskOperateResponse 自动外呼任务操作响应。

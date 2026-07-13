@@ -721,7 +721,7 @@ func (t *taskCallRepository) FindCallsForCallDataPage(ctx context.Context, custo
 	buildQuery := func() *gorm.DB {
 		db := t.db.WithContext(ctx).
 			Table("t_task_call tc").
-			Select("tc.main_id, tc.call_id, tc.call_type, tc.call_status, tc.customer_phone, tc.call_start_time, tc.ringing_time, tc.connect_time, tc.call_end_time, tc.seat_id, tc.seat_name, tc.first_call_cno, tc.trunk_number, tc.recording_url, tc.duration_seconds")
+			Select("tc.main_id, tc.call_id, tc.call_type, tc.call_status, tc.customer_phone, tc.call_start_time, tc.ringing_time, tc.connect_time, tc.call_end_time, tc.seat_id, tc.seat_name, tc.first_call_cno, tc.trunk_number, tc.recording_url, tc.duration_seconds, tc.hangup_by")
 
 		if startTime != nil {
 			db = db.Where("tc.call_start_time >= ?", *startTime)

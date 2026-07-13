@@ -53,6 +53,9 @@ const (
 	defaultGetCallRecordsByPhonePath        = "/api/vip/zhichi/get_call_records_by_phone"
 	defaultCallTranscriptDetailPath         = "/api/vip/quality_inspection/call_transcript/detail"
 	defaultIncomingCallTrunkListPath        = "/api/vip/gigi_dynamic_config/incoming_call_trunk_list"
+	defaultConfigByKeyPath                  = "/api/vip/gigi_dynamic_config/config_by_key"
+	defaultAutoCallPhoneCategory            = "insurance"
+	defaultAutoCallPhoneConfigKey           = "auto_call_phpne"
 	defaultEggtartAIStreamPath              = "/api/vip/gigi_dynamic_config/eggtart_ai_stream"
 	defaultGigiDynamicConfigGetPagePath     = "/api/vip/gigi_dynamic_config/index"
 )
@@ -372,6 +375,73 @@ func (c *Client) IncomingCallTrunkList(ctx context.Context, bearerToken string) 
 		return []string{}, nil
 	}
 	return resp.Body, nil
+}
+
+// AutoCallPhoneList 查询自动外呼号码列表。
+func (c *Client) AutoCallPhoneList(ctx context.Context, bearerToken string) ([]string, error) {
+	if strings.TrimSpace(bearerToken) == "" {
+		return nil, errors.New("bearer token is required")
+	}
+
+	query := url.Values{}
+	query.Set("category", defaultAutoCallPhoneCategory)
+	query.Set("config_key", defaultAutoCallPhoneConfigKey)
+	pathWithQuery := defaultConfigByKeyPath + "?" + query.Encode()
+
+	var resp ConfigByKeyResponse
+	if err := c.doGetJSON(ctx, pathWithQuery, bearerToken, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Code != 0 {
+		return nil, fmt.Errorf("auto call phone list failed: code=%d message=%s", resp.Code, resp.Message)
+	}
+	if len(resp.Body) == 0 || string(resp.Body) == "null" {
+		return []string{}, nil
+	}
+
+	var phones []string
+	if err := json.Unmarshal(resp.Body, &phones); err == nil {
+		return phones, nil
+	}
+
+	var item ConfigByKeyItem
+	if err := json.Unmarshal(resp.Body, &item); err == nil {
+		return parseConfigValueToPhoneList(item.ConfigValue)
+	}
+
+	var rawConfigValue string
+	if err := json.Unmarshal(resp.Body, &rawConfigValue); err == nil {
+		return parseConfigValueToPhoneList(rawConfigValue)
+	}
+
+	return nil, fmt.Errorf("auto call phone list failed: unexpected body format: %s", string(resp.Body))
+}
+
+func parseConfigValueToPhoneList(configValue string) ([]string, error) {
+	configValue = strings.TrimSpace(configValue)
+	if configValue == "" {
+		return []string{}, nil
+	}
+
+	var phones []string
+	if err := json.Unmarshal([]byte(configValue), &phones); err == nil {
+		return phones, nil
+	}
+
+	parts := strings.Split(configValue, ",")
+	phones = make([]string, 0, len(parts))
+	for _, part := range parts {
+		phone := strings.TrimSpace(part)
+		if phone == "" {
+			continue
+		}
+		phones = append(phones, phone)
+	}
+	if len(phones) > 0 {
+		return phones, nil
+	}
+
+	return nil, fmt.Errorf("invalid config_value for auto call phone list: %s", configValue)
 }
 
 // EggtartAIStream 查询 Eggtart AI 流式服务动态配置。

@@ -8,6 +8,7 @@ import (
 	"eggtart-backend/internal/service"
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/utils"
 
 	"github.com/gin-gonic/gin"
 )
@@ -85,6 +86,14 @@ func (c *CallAutoController) ImportAutoTaskFileTel(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
 		return
 	}
+
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+	req.OperatorUserID = claims.UserID
 
 	resp, err := c.callAutoService.ImportAutoTaskFileTel(ctx.Request.Context(), &req)
 	if err != nil {

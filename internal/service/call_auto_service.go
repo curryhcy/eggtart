@@ -14,8 +14,11 @@ import (
 	"eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/model"
 	"eggtart-backend/pkg/client/clinkcc"
+	"eggtart-backend/pkg/client/milkteaapi"
 	"eggtart-backend/pkg/database"
+	"eggtart-backend/pkg/feishu"
 	"eggtart-backend/pkg/logger"
+	"eggtart-backend/pkg/utils"
 
 	"gorm.io/gorm"
 )
@@ -24,8 +27,10 @@ const (
 	callAutoBatchNameTimeFormat = "20060102150405"
 	callAutoImportIsRepeat      = 3
 	callAutoPropertyNameKey     = "name"
+	callAutoOperatorUserID      = 31
 
 	callAutoDefaultIntValue = 0
+	callAutoEnabledValue    = 1
 
 	callAutoBase10    = 10
 	callAutoBitSize64 = 64
@@ -56,6 +61,19 @@ const (
 	callAutoHangupByNetwork  = 3
 	callAutoHangupBySystem   = 4
 	callAutoHangupByOther    = 5
+
+	callAutoStartAlertFeishuAppID     = "cli_aac4ed2635f89cdb"
+	callAutoStartAlertFeishuAppSecret = "G5o9qcaJIrWbJU3oMgZw9ArTJOTp6LQF"
+	callAutoStartAlertFeishuChatID    = "oc_10ff6053a9d1eeb6524d6f9e764c6d1e"
+	callAutoStartAlertTitle           = "自动外呼任务启动通知"
+	callAutoImportAlertTitle          = "自动外呼号码导入通知"
+	callAutoImportStatusAlertTitle    = "自动外呼接通统计播报"
+	callAutoStartAlertTimeout         = 5 * time.Second
+	callAutoImportStatusDelay         = 2 * time.Minute
+	callAutoImportStatusReportWindow  = 10 * time.Minute
+	callAutoImportStatusReportTimeout = 20 * time.Second
+	callAutoTaskDictKey               = "auto_inspection_task"
+	callAutoTaskStatusDictKey         = "auto_inspection_task_status"
 )
 
 type CallAutoService interface {
@@ -70,10 +88,14 @@ type CallAutoService interface {
 }
 
 type callAutoService struct {
-	autoInspectionPhoneRepo     dao.AutoInspectionPhoneRepository
-	autoInspectionPhoneRepoOnce sync.Once
-	userRepo                    dao.UserRepository
-	userRepoOnce                sync.Once
+	//autoInspectionPhoneRepo     dao.AutoInspectionPhoneRepository
+	//autoInspectionPhoneRepoOnce sync.Once
+	//callAutoImportBatchRepo     dao.CallAutoImportBatchRepository
+	//callAutoImportBatchRepoOnce sync.Once
+	//callAutoImportPhoneRepo     dao.CallAutoImportPhoneRepository
+	//callAutoImportPhoneRepoOnce sync.Once
+	userRepo     dao.UserRepository
+	userRepoOnce sync.Once
 }
 
 var (
@@ -88,12 +110,12 @@ func GetCallAutoService() CallAutoService {
 	return callAutoServiceInstance
 }
 
-func (s *callAutoService) getAutoInspectionPhoneRepo() dao.AutoInspectionPhoneRepository {
-	s.autoInspectionPhoneRepoOnce.Do(func() {
-		s.autoInspectionPhoneRepo = dao.NewAutoInspectionPhoneRepository(database.GetReadDB())
-	})
-	return s.autoInspectionPhoneRepo
-}
+//func (s *callAutoService) getAutoInspectionPhoneRepo() dao.AutoInspectionPhoneRepository {
+//	s.autoInspectionPhoneRepoOnce.Do(func() {
+//		s.autoInspectionPhoneRepo = dao.NewAutoInspectionPhoneRepository(database.GetReadDB())
+//	})
+//	return s.autoInspectionPhoneRepo
+//}
 
 func (s *callAutoService) getUserRepo() dao.UserRepository {
 	s.userRepoOnce.Do(func() {
@@ -102,7 +124,21 @@ func (s *callAutoService) getUserRepo() dao.UserRepository {
 	return s.userRepo
 }
 
-func (s *callAutoService) StartAutoTask(_ context.Context, req *dto.CallAutoTaskOperateRequest) (*dto.CallAutoTaskOperateResponse, error) {
+//func (s *callAutoService) getCallAutoImportBatchRepo() dao.CallAutoImportBatchRepository {
+//	s.callAutoImportBatchRepoOnce.Do(func() {
+//		s.callAutoImportBatchRepo = dao.NewCallAutoImportBatchRepository(database.GetDB())
+//	})
+//	return s.callAutoImportBatchRepo
+//}
+
+//func (s *callAutoService) getCallAutoImportPhoneRepo() dao.CallAutoImportPhoneRepository {
+//	s.callAutoImportPhoneRepoOnce.Do(func() {
+//		s.callAutoImportPhoneRepo = dao.NewCallAutoImportPhoneRepository(database.GetDB())
+//	})
+//	return s.callAutoImportPhoneRepo
+//}
+
+func (s *callAutoService) StartAutoTask(ctx context.Context, req *dto.CallAutoTaskOperateRequest) (*dto.CallAutoTaskOperateResponse, error) {
 	if req == nil || req.TaskID <= 0 {
 		return nil, fmt.Errorf("taskId不能为空")
 	}
@@ -112,11 +148,34 @@ func (s *callAutoService) StartAutoTask(_ context.Context, req *dto.CallAutoTask
 		return nil, fmt.Errorf("start clink auto task: %w", err)
 	}
 
+	if err := s.sendStartAutoTaskAlert(ctx, req.TaskID, resp.RequestID, resp.Description); err != nil {
+		logger.Errorf(nil, "发送自动外呼启动飞书告警失败: %v", err)
+	}
+
 	return &dto.CallAutoTaskOperateResponse{
 		Result:      resp.Result,
 		RequestID:   resp.RequestID,
 		Description: resp.Description,
 	}, nil
+}
+
+//nolint:contextcheck
+func (s *callAutoService) sendStartAutoTaskAlert(ctx context.Context, taskID int, requestID, description string) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	alertCtx, cancel := context.WithTimeout(ctx, callAutoStartAlertTimeout)
+	defer cancel()
+
+	markdown := fmt.Sprintf("任务ID：`%d`\n请求ID：`%s`\n返回描述：%s", taskID, requestID, description)
+	return feishu.SendCardMarkdownByAppCredential(
+		alertCtx,
+		callAutoStartAlertFeishuAppID,
+		callAutoStartAlertFeishuAppSecret,
+		callAutoStartAlertFeishuChatID,
+		callAutoStartAlertTitle,
+		markdown,
+	)
 }
 
 func (s *callAutoService) StopAutoTask(_ context.Context, req *dto.CallAutoTaskOperateRequest) (*dto.CallAutoTaskOperateResponse, error) {
@@ -162,14 +221,29 @@ func (s *callAutoService) PauseAutoTask(_ context.Context, req *dto.CallAutoTask
 }
 
 func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.CallAutoImportTaskFileTelRequest) (*clinkcc.ImportAutoTaskFileTelData, error) {
-	if req == nil || req.TaskID <= 0 {
-		return nil, fmt.Errorf("taskId不能为空")
+	if req == nil {
+		req = &dto.CallAutoImportTaskFileTelRequest{}
 	}
 
-	inspectionPhones, err := s.getAutoInspectionPhoneRepo().ListEnabled(ctx)
+	shouldExecute, err := s.shouldExecuteImportAutoTask(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !shouldExecute {
+		logger.InfofCtxf(ctx, "ImportAutoTaskFileTel skipped: dict %s is not enabled", callAutoTaskStatusDictKey)
+		return &clinkcc.ImportAutoTaskFileTelData{}, nil
+	}
+
+	taskID, err := s.resolveImportTaskID(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	inspectionPhones, err := s.getInspectionPhonesFromAutoCallPhoneList(ctx, callAutoOperatorUserID)
 	if err != nil {
 		return nil, fmt.Errorf("查询巡检手机号名单失败: %w", err)
 	}
+	logger.InfofCtxf(ctx, "ImportAutoTaskFileTel inspectionPhones=%v", inspectionPhones)
 	if len(inspectionPhones) == 0 {
 		return nil, fmt.Errorf("巡检手机号名单为空")
 	}
@@ -180,19 +254,12 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 
 	telList := make([]clinkcc.AutoTaskTel, 0, len(inspectionPhones))
 	for _, item := range inspectionPhones {
-		phone := strings.TrimSpace(item.Phone)
+		phone := strings.TrimSpace(item)
 		if phone == "" {
 			continue
 		}
-		property := ""
-		if name := strings.TrimSpace(item.Name); name != "" {
-			if b, marshalErr := json.Marshal(map[string]string{callAutoPropertyNameKey: name}); marshalErr == nil {
-				property = string(b)
-			}
-		}
 		telList = append(telList, clinkcc.AutoTaskTel{
-			Tel:      phone,
-			Property: property,
+			Tel: phone,
 		})
 	}
 	if len(telList) == 0 {
@@ -201,7 +268,7 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 
 	resp, err := clinkcc.GetClient().ImportAutoTaskFileTel(&clinkcc.ImportAutoTaskFileTelRequest{
 		Name:               batchName,
-		TaskID:             req.TaskID,
+		TaskID:             taskID,
 		FileID:             req.FileID,
 		Priority:           req.Priority,
 		IsRepeat:           &isRepeat,
@@ -214,7 +281,383 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 		return nil, fmt.Errorf("import clink auto task file tel: %w", err)
 	}
 
+	if err := s.persistCallAutoImportData(ctx, taskID, batchName, telList, resp); err != nil {
+		return nil, err
+	}
+
+	if err := s.sendImportAutoTaskFileTelAlert(ctx, taskID, batchName, &resp.Data); err != nil {
+		logger.Errorf(nil, "发送自动外呼号码导入飞书告警失败: %v", err)
+	}
+
+	if _, err := s.StartAutoTask(ctx, &dto.CallAutoTaskOperateRequest{TaskID: taskID}); err != nil {
+		return nil, fmt.Errorf("start auto task after import: %w", err)
+	}
+	//nolint:contextcheck
+	s.scheduleImportCallStatusReport(taskID)
 	return &resp.Data, nil
+}
+
+func (s *callAutoService) getInspectionPhonesFromAutoCallPhoneList(ctx context.Context, operatorUserID uint) ([]string, error) {
+	if operatorUserID == 0 {
+		return nil, fmt.Errorf("operator user id is required")
+	}
+
+	operator, err := s.getUserRepo().FindByID(ctx, operatorUserID)
+	if err != nil {
+		return nil, fmt.Errorf("查询操作人失败: %w", err)
+	}
+	if operator == nil {
+		return nil, fmt.Errorf("操作人不存在")
+	}
+
+	email := strings.TrimSpace(operator.Email)
+	if email == "" {
+		return nil, fmt.Errorf("操作人邮箱为空")
+	}
+
+	loginBody, err := utils.GetCachedSupportLoginToken(ctx, email)
+	if err != nil {
+		return nil, fmt.Errorf("第三方登录失败: %w", err)
+	}
+
+	phones, err := milkteaapi.NewClient("", nil).AutoCallPhoneList(ctx, loginBody.Token)
+	if err != nil {
+		return nil, fmt.Errorf("查询 autoCallPhoneList 失败: %w", err)
+	}
+
+	if len(phones) == 0 {
+		return []string{}, nil
+	}
+
+	phoneSet := make(map[string]struct{}, len(phones))
+	result := make([]string, 0, len(phones))
+	for _, phone := range phones {
+		phone = strings.TrimSpace(phone)
+		if phone == "" {
+			continue
+		}
+		if _, exists := phoneSet[phone]; exists {
+			continue
+		}
+		phoneSet[phone] = struct{}{}
+		result = append(result, phone)
+	}
+
+	return result, nil
+}
+
+func (s *callAutoService) scheduleImportCallStatusReport(taskID int) {
+	if taskID <= 0 {
+		return
+	}
+
+	go func() {
+		timer := time.NewTimer(callAutoImportStatusDelay)
+		defer timer.Stop()
+		<-timer.C
+
+		reportCtx, cancel := context.WithTimeout(context.Background(), callAutoImportStatusReportTimeout)
+		defer cancel()
+
+		if err := s.reportImportCallStatus(reportCtx, taskID); err != nil {
+			logger.Errorf(nil, "自动外呼接通统计播报失败: task_id=%d err=%v", taskID, err)
+		}
+	}()
+}
+
+//nolint:maintidx
+func (s *callAutoService) reportImportCallStatus(ctx context.Context, taskID int) error {
+	readDB := database.GetReadDB()
+	if readDB == nil {
+		return fmt.Errorf("read db is nil")
+	}
+
+	var latestBatch model.CallAutoImportBatch
+	err := readDB.WithContext(ctx).
+		Where("task_id = ? AND is_deleted = 0", taskID).
+		Order("id DESC").
+		First(&latestBatch).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil
+		}
+		return fmt.Errorf("query latest import batch failed: %w", err)
+	}
+
+	var importPhones []model.CallAutoImportPhone
+	err = readDB.WithContext(ctx).
+		Where("batch_id = ? AND is_deleted = 0", latestBatch.ID).
+		Order("line_no ASC, id ASC").
+		Find(&importPhones).Error
+	if err != nil {
+		return fmt.Errorf("query import phones failed: %w", err)
+	}
+
+	phoneSet := make(map[string]struct{}, len(importPhones))
+	phones := make([]string, 0, len(importPhones))
+	for _, row := range importPhones {
+		phone := strings.TrimSpace(row.Phone)
+		if phone == "" {
+			continue
+		}
+		if _, exists := phoneSet[phone]; exists {
+			continue
+		}
+		phoneSet[phone] = struct{}{}
+		phones = append(phones, phone)
+	}
+	if len(phones) == 0 {
+		return nil
+	}
+
+	sinceTime := latestBatch.CreatedAt.Add(-callAutoImportStatusReportWindow)
+	var inspections []model.TaskCallInspection
+	err = readDB.WithContext(ctx).
+		Where("customer_phone IN ?", phones).
+		Where("created_at >= ?", sinceTime).
+		Order("customer_phone ASC, call_start_time DESC, id DESC").
+		Find(&inspections).Error
+	if err != nil {
+		return fmt.Errorf("query task call inspections failed: %w", err)
+	}
+
+	latestByPhone := make(map[string]model.TaskCallInspection, len(phones))
+	for _, row := range inspections {
+		phone := strings.TrimSpace(row.CustomerPhone)
+		if phone == "" {
+			continue
+		}
+		if _, exists := latestByPhone[phone]; exists {
+			continue
+		}
+		latestByPhone[phone] = row
+	}
+
+	connectedCount := 0
+	unconnectedCount := 0
+	noRecordCount := 0
+	unconnectedPhones := make([]string, 0)
+	for _, phone := range phones {
+		row, exists := latestByPhone[phone]
+		if !exists {
+			noRecordCount++
+			continue
+		}
+		if row.CallStatus == callAutoCdrStatusConnected {
+			connectedCount++
+		} else {
+			unconnectedCount++
+			unconnectedPhones = append(unconnectedPhones, phone)
+		}
+	}
+
+	unconnectedPhoneText := "无"
+	if len(unconnectedPhones) > 0 {
+		unconnectedPhoneText = strings.Join(unconnectedPhones, ",")
+	}
+
+	markdown := fmt.Sprintf(
+		"任务ID：`%d`\n批次文件ID：`%d`\n统计窗口：`%s` 至 `%s`\n导入号码数：`%d`\n已接通：`%d`\n未接通：`%d`\n未接通号码：%s\n未匹配到通话记录：`%d`",
+		latestBatch.TaskID,
+		latestBatch.FileID,
+		sinceTime.Format("2006-01-02 15:04:05"),
+		time.Now().Format("2006-01-02 15:04:05"),
+		len(phones),
+		connectedCount,
+		unconnectedCount,
+		unconnectedPhoneText,
+		noRecordCount,
+	)
+
+	return feishu.SendCardMarkdownByAppCredential(
+		ctx,
+		callAutoStartAlertFeishuAppID,
+		callAutoStartAlertFeishuAppSecret,
+		callAutoStartAlertFeishuChatID,
+		callAutoImportStatusAlertTitle,
+		markdown,
+	)
+}
+
+func (s *callAutoService) persistCallAutoImportData(ctx context.Context, taskID int, batchName string, telList []clinkcc.AutoTaskTel, resp *clinkcc.ImportAutoTaskFileTelResponse) error {
+	if resp == nil {
+		return fmt.Errorf("import auto task response is nil")
+	}
+
+	db := database.GetDB()
+	if db == nil {
+		return fmt.Errorf("db is nil")
+	}
+
+	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		batchRepo := dao.NewCallAutoImportBatchRepository(tx)
+		phoneRepo := dao.NewCallAutoImportPhoneRepository(tx)
+
+		successTotal := parseFlexibleCount(resp.Data.SuccessTotal)
+		invalidTotal := parseFlexibleCount(resp.Data.InvalidTotal)
+
+		batch := &model.CallAutoImportBatch{
+			TaskID:       taskID,
+			FileID:       resp.Data.FileID,
+			BatchName:    batchName,
+			ImportTotal:  resp.Data.ImportTotal,
+			SuccessTotal: successTotal,
+			InvalidTotal: invalidTotal,
+			RequestID:    resp.RequestID,
+			Description:  resp.Description,
+			Source:       1,
+		}
+		if err := batchRepo.Create(ctx, batch); err != nil {
+			return fmt.Errorf("create auto import batch failed: %w", err)
+		}
+
+		phones := make([]*model.CallAutoImportPhone, 0, len(telList))
+		for i, item := range telList {
+			propertyJSON := normalizePropertyJSON(item.Property)
+			phones = append(phones, &model.CallAutoImportPhone{
+				BatchID:      batch.ID,
+				TaskID:       taskID,
+				FileID:       resp.Data.FileID,
+				LineNo:       i + 1,
+				Phone:        strings.TrimSpace(item.Tel),
+				ContactName:  extractContactName(item.Property),
+				PropertyJSON: propertyJSON,
+				ImportStatus: 1,
+			})
+		}
+		if err := phoneRepo.BatchCreate(ctx, phones); err != nil {
+			return fmt.Errorf("batch create auto import phones failed: %w", err)
+		}
+
+		return nil
+	})
+}
+
+func (s *callAutoService) shouldExecuteImportAutoTask(ctx context.Context) (bool, error) {
+	dictResp, err := GetDictService().GetDictData(ctx, callAutoTaskStatusDictKey, "")
+	if err != nil {
+		return false, fmt.Errorf("查询字典[%s]失败: %w", callAutoTaskStatusDictKey, err)
+	}
+	if dictResp == nil || len(dictResp.List) == 0 {
+		return false, nil
+	}
+
+	for _, item := range dictResp.List {
+		status, parseErr := parseIntFromDictValue(item.Value)
+		if parseErr == nil {
+			return status == callAutoEnabledValue, nil
+		}
+	}
+
+	return false, nil
+}
+
+func (s *callAutoService) resolveImportTaskID(ctx context.Context, req *dto.CallAutoImportTaskFileTelRequest) (int, error) {
+	if req != nil && req.TaskID > 0 {
+		return req.TaskID, nil
+	}
+
+	dictResp, err := GetDictService().GetDictData(ctx, callAutoTaskDictKey, "")
+	if err != nil {
+		return 0, fmt.Errorf("查询字典[%s]失败: %w", callAutoTaskDictKey, err)
+	}
+	if dictResp == nil || len(dictResp.List) == 0 {
+		return 0, fmt.Errorf("字典[%s]未配置任务ID", callAutoTaskDictKey)
+	}
+
+	for _, item := range dictResp.List {
+		taskID, parseErr := parseIntFromDictValue(item.Value)
+		if parseErr == nil && taskID > 0 {
+			return taskID, nil
+		}
+	}
+
+	return 0, fmt.Errorf("字典[%s]任务ID格式不正确", callAutoTaskDictKey)
+}
+
+func parseIntFromDictValue(value any) (int, error) {
+	switch v := value.(type) {
+	case int:
+		return v, nil
+	case int32:
+		return int(v), nil
+	case int64:
+		return int(v), nil
+	case float64:
+		return int(v), nil
+	case string:
+		parsed, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil {
+			return 0, fmt.Errorf("parse int from dict value: %w", err)
+		}
+		return parsed, nil
+	default:
+		return 0, fmt.Errorf("unsupported int type: %T", value)
+	}
+}
+
+func parseFlexibleCount(value clinkcc.FlexibleString) int {
+	parsed, err := strconv.Atoi(strings.TrimSpace(string(value)))
+	if err != nil {
+		return 0
+	}
+	return parsed
+}
+
+func extractContactName(property string) string {
+	if strings.TrimSpace(property) == "" {
+		return ""
+	}
+
+	var payload map[string]string
+	if err := json.Unmarshal([]byte(property), &payload); err != nil {
+		return ""
+	}
+
+	return strings.TrimSpace(payload[callAutoPropertyNameKey])
+}
+
+func normalizePropertyJSON(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "{}"
+	}
+	if !json.Valid([]byte(raw)) {
+		return "{}"
+	}
+	return raw
+}
+
+//nolint:contextcheck
+func (s *callAutoService) sendImportAutoTaskFileTelAlert(ctx context.Context, taskID int, batchName string, data *clinkcc.ImportAutoTaskFileTelData) error {
+	if data == nil {
+		return fmt.Errorf("import auto task response data is nil")
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	alertCtx, cancel := context.WithTimeout(ctx, callAutoStartAlertTimeout)
+	defer cancel()
+
+	markdown := fmt.Sprintf(
+		"任务ID：`%d`\n批次名：`%s`\n批次文件ID：`%d`\n导入总数：`%d`\n成功总数：`%s`\n无效总数：`%s`",
+		taskID,
+		batchName,
+		data.FileID,
+		data.ImportTotal,
+		string(data.SuccessTotal),
+		string(data.InvalidTotal),
+	)
+
+	return feishu.SendCardMarkdownByAppCredential(
+		alertCtx,
+		callAutoStartAlertFeishuAppID,
+		callAutoStartAlertFeishuAppSecret,
+		callAutoStartAlertFeishuChatID,
+		callAutoImportAlertTitle,
+		markdown,
+	)
 }
 
 func (s *callAutoService) GetAutoTaskFile(_ context.Context, req *dto.CallAutoGetTaskFileRequest) (*dto.CallAutoGetTaskFileResponse, error) {

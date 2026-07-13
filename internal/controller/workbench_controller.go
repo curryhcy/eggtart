@@ -1467,6 +1467,28 @@ func (c *WorkbenchController) GetIncomingCallTrunkList(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
 
+// GetAutoCallPhoneList GET /api/v1/test/autoCallPhoneList
+func (c *WorkbenchController) GetAutoCallPhoneList(ctx *gin.Context) {
+	claims, err := utils.ParseClaimsFromGin(ctx)
+	if err != nil {
+		logger.Errorf(ctx, "Parse token failed: %v", err)
+		ctx.JSON(http.StatusUnauthorized, dto.ErrorResponse(errno.ErrCodeUnauthorized, "Token 无效或缺失"))
+		return
+	}
+
+	resp, err := c.service.GetAutoCallPhoneList(ctx, claims)
+	if err != nil {
+		logger.Errorf(ctx, "GetAutoCallPhoneListTest service failed: %v", err)
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询自动外呼号码列表失败"))
+		return
+	}
+	if resp == nil {
+		resp = []string{}
+	}
+
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
 // GetEggtartAIStream GET /api/v1/workbench/eggtartAiStream
 // 转发到奶茶 management-be-go /api/vip/gigi_dynamic_config/eggtart_ai_stream。
 func (c *WorkbenchController) GetEggtartAIStream(ctx *gin.Context) {

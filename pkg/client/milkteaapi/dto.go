@@ -229,6 +229,28 @@ type IncomingCallTrunkListResponse struct {
 	Body    []string `json:"body"`
 }
 
+// AutoCallPhoneResponse 自动外呼号码列表响应
+type AutoCallPhoneResponse struct {
+	Code    int      `json:"code"`
+	Message string   `json:"message"`
+	Body    []string `json:"body"`
+}
+
+// ConfigByKeyResponse 动态配置按 key 查询响应。
+// Body 结构在不同配置项下可能不一致，使用 RawMessage 由调用方按需解析。
+type ConfigByKeyResponse struct {
+	Code    int             `json:"code"`
+	Message string          `json:"message"`
+	Body    json.RawMessage `json:"body"`
+}
+
+// ConfigByKeyItem 动态配置项。
+type ConfigByKeyItem struct {
+	Category    string `json:"category"`
+	ConfigKey   string `json:"config_key"`
+	ConfigValue string `json:"config_value"`
+}
+
 // EggtartAIStreamResponse Eggtart AI 流式服务动态配置响应。
 // Body 使用 any，以兼容动态配置返回的任意 JSON 对象或数组。
 type EggtartAIStreamResponse struct {
