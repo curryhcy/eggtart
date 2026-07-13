@@ -102,6 +102,10 @@ const (
 	roleCodeAdmin             = "admin"          // 系统管理员
 	roleCodeSecondLineManager = "exkfgl"         // 二线客服管理
 	roleCodeSecondLineSeat    = "secondLineSeat" // 二线客服
+
+	ticketUpdateFieldCategory1       = "category1"
+	ticketUpdateFieldCategory2       = "category2"
+	ticketUpdateFieldComplaintSource = "complaintSource"
 )
 
 // TicketService 工单服务接口
@@ -230,9 +234,9 @@ func wrapInvalidTicketDictSelection(err error) error {
 }
 
 func ticketUpdateChangesDictionarySelection(req dto.UpdateTicketReq) bool {
-	return updateFieldChanged(req, "category1") ||
-		updateFieldChanged(req, "category2") ||
-		updateFieldChanged(req, "complaintSource")
+	return updateFieldChanged(req, ticketUpdateFieldCategory1) ||
+		updateFieldChanged(req, ticketUpdateFieldCategory2) ||
+		updateFieldChanged(req, ticketUpdateFieldComplaintSource)
 }
 
 // generateTicketNo 生成工单编号
@@ -2333,7 +2337,7 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 	if req.BusinessType != "" {
 		ticket.BusinessType = req.BusinessType
 	}
-	if updateFieldChanged(req, "category1") {
+	if updateFieldChanged(req, ticketUpdateFieldCategory1) {
 		ticket.Category1 = req.Category1
 		ticket.Category2 = req.Category2
 		// 一级分类变更后按规则重算发起方（source 不可改，沿用工单现有来源）
@@ -2343,13 +2347,13 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 		if newCatPriority > ticket.PriorityLevel {
 			ticket.PriorityLevel = newCatPriority
 		}
-	} else if updateFieldChanged(req, "category2") {
+	} else if updateFieldChanged(req, ticketUpdateFieldCategory2) {
 		ticket.Category2 = req.Category2
 	}
 	if req.Remark != "" {
 		ticket.Remark = req.Remark
 	}
-	if updateFieldChanged(req, "complaintSource") {
+	if updateFieldChanged(req, ticketUpdateFieldComplaintSource) {
 		ticket.ComplaintSource = req.ComplaintSource
 	}
 	// 设置更新人
@@ -2403,29 +2407,29 @@ func (s *ticketService) Update(ctx context.Context, req dto.UpdateTicketReq, ope
 
 func updateFieldChanged(req dto.UpdateTicketReq, name string) bool {
 	if req.HasChangedFields {
-		if name == "category2" && req.ChangedFieldSet["category1"] {
+		if name == ticketUpdateFieldCategory2 && req.ChangedFieldSet[ticketUpdateFieldCategory1] {
 			return true
 		}
 		return req.ChangedFieldSet[name]
 	}
 	if req.SubmittedFields != nil {
 		switch name {
-		case "category1":
+		case ticketUpdateFieldCategory1:
 			return req.SubmittedFields[name] && strings.TrimSpace(req.Category1) != ""
-		case "category2":
+		case ticketUpdateFieldCategory2:
 			return req.SubmittedFields[name] && strings.TrimSpace(req.Category2) != ""
-		case "complaintSource":
+		case ticketUpdateFieldComplaintSource:
 			return req.SubmittedFields[name]
 		default:
 			return false
 		}
 	}
 	switch name {
-	case "category1":
+	case ticketUpdateFieldCategory1:
 		return strings.TrimSpace(req.Category1) != ""
-	case "category2":
+	case ticketUpdateFieldCategory2:
 		return strings.TrimSpace(req.Category2) != ""
-	case "complaintSource":
+	case ticketUpdateFieldComplaintSource:
 		return true
 	default:
 		return false

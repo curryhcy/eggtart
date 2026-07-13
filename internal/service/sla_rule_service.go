@@ -1253,13 +1253,14 @@ func listSlaDictOptions(
 ) ([]dto.SlaConditionValueOption, error) {
 	var items []*dao.SysDictItem
 	var err error
-	if dictKey == slaDictKeyComplaintSource {
+	switch dictKey {
+	case slaDictKeyComplaintSource:
 		items, err = listComplaintSourceItems(ctx, dictRepo, true)
-	} else if dictKey == slaDictKeyCategoryL2 {
+	case slaDictKeyCategoryL2:
 		items, err = listSlaCategoryL2Items(ctx, dictRepo)
-	} else if dictKey == slaDictKeyCategoryL1 {
+	case slaDictKeyCategoryL1:
 		items, err = dictRepo.ListAllByDictKey(ctx, dictKey)
-	} else {
+	default:
 		items, err = dictRepo.ListByDictKey(ctx, dictKey)
 	}
 	if err != nil {

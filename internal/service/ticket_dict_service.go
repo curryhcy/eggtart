@@ -23,6 +23,8 @@ const (
 
 	ticketDictEnableDisabled = 0
 	ticketDictEnableEnabled  = 1
+	ticketDictCategoryLevel1 = 1
+	ticketDictCategoryLevel2 = 2
 
 	ticketDictAdminRoleCode = "admin"
 )
@@ -133,7 +135,7 @@ func (s *ticketDictService) CreateCategory(ctx context.Context, req dto.TicketDi
 	}
 
 	switch req.Level {
-	case 1:
+	case ticketDictCategoryLevel1:
 		if strings.TrimSpace(req.ParentValue) != "" {
 			return fmt.Errorf("一级分类不支持父级分类")
 		}
@@ -144,7 +146,7 @@ func (s *ticketDictService) CreateCategory(ctx context.Context, req dto.TicketDi
 		if err := s.createCategoryItem(ctx, ticketDictKeyCategoryL1, "", label, roleIDs, operatorID); err != nil {
 			return err
 		}
-	case 2:
+	case ticketDictCategoryLevel2:
 		parentValue := strings.TrimSpace(req.ParentValue)
 		if parentValue == "" {
 			return fmt.Errorf("一级分类不能为空")
@@ -638,7 +640,7 @@ func (s *ticketDictService) listCategoryItems(ctx context.Context, req dto.Ticke
 			}
 			list = append(list, dto.TicketDictCategoryItem{
 				ID:        parent.ID,
-				Level:     1,
+				Level:     ticketDictCategoryLevel1,
 				Value:     parent.Value,
 				Label:     parent.Label,
 				Sort:      parent.Sort,
@@ -653,7 +655,7 @@ func (s *ticketDictService) listCategoryItems(ctx context.Context, req dto.Ticke
 			}
 			list = append(list, dto.TicketDictCategoryItem{
 				ID:          child.ID,
-				Level:       2,
+				Level:       ticketDictCategoryLevel2,
 				ParentValue: parent.Value,
 				ParentLabel: parent.Label,
 				Value:       child.Value,
@@ -1215,6 +1217,8 @@ func (s *ticketDictService) writeTicketDictOperationLog(ctx context.Context, act
 		err = s.operationLogService.CreateLog(ctx, model.LogModuleDict, action, bizID, bizID, after, logCtx)
 	case model.LogActionUpdate:
 		err = s.operationLogService.UpdateLog(ctx, model.LogModuleDict, bizID, bizID, before, after, logCtx)
+	case model.LogActionDelete:
+		return
 	default:
 		return
 	}
