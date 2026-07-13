@@ -1023,7 +1023,7 @@ func (s *ticketService) List(ctx context.Context, req dto.TicketListReq, userID 
 		return nil, err
 	}
 
-	catIdx, _ := s.loadTicketCategoryLabelIndexByQuery(ctx, query)
+	catIdx, _ := s.loadTicketCategoryLabelIndexByTickets(ctx, tickets)
 	complaintSourceLabelMap := s.loadExportComplaintSourceLabels(ctx, tickets)
 	lastRecordMap := s.loadListLastTicketRecords(ctx, tickets, pageSourceMyTicketPtr(req.PageSource))
 	ticketIDs := collectTicketIDs(tickets)
@@ -1753,6 +1753,10 @@ func (s *ticketService) loadTicketCategoryLabelIndexByQuery(ctx context.Context,
 		return nil, err
 	}
 	return s.loadTicketCategoryLabelIndex(ctx, ticketCategoryKeysFromPairs(pairs))
+}
+
+func (s *ticketService) loadTicketCategoryLabelIndexByTickets(ctx context.Context, tickets []*model.Ticket) (*ticketCategoryLabelIndex, error) {
+	return s.loadTicketCategoryLabelIndex(ctx, collectTicketCategoryKeys(tickets))
 }
 
 func (s *ticketService) loadTicketCategoryLabelIndex(ctx context.Context, keys ticketCategoryKeys) (*ticketCategoryLabelIndex, error) {
