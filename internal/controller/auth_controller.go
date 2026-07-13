@@ -162,7 +162,7 @@ func notifyAbnormalLoginIP(reqCtx context.Context, user *model.User, data loginU
 		roleNames = append(roleNames, role.Name)
 	}
 	alert := feishu.LoginIPAlert{
-		Username: user.Username, IPAddress: data.clientIP,
+		Username: user.Username, AgentName: user.Nickname, IPAddress: data.clientIP,
 		DepartmentName: data.department.Name, RoleNames: roleNames,
 	}
 	go sendLoginIPAlert(reqCtx, user, alert)

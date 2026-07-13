@@ -24,6 +24,7 @@ const (
 // LoginIPAlert contains the fields delivered for an abnormal login IP.
 type LoginIPAlert struct {
 	Username       string
+	AgentName      string
 	IPAddress      string
 	DepartmentName string
 	RoleNames      []string
@@ -42,6 +43,10 @@ func SendLoginIPAlertToBotChats(ctx context.Context, alert LoginIPAlert) error {
 }
 
 func FormatLoginIPAlertMessage(alert LoginIPAlert) string {
+	agentName := strings.TrimSpace(alert.AgentName)
+	if agentName == "" {
+		agentName = "无"
+	}
 	roleNames := make([]string, 0, len(alert.RoleNames))
 	for _, roleName := range alert.RoleNames {
 		if roleName = strings.TrimSpace(roleName); roleName != "" {
@@ -53,8 +58,9 @@ func FormatLoginIPAlertMessage(alert LoginIPAlert) string {
 		roles = strings.Join(roleNames, "、")
 	}
 	return fmt.Sprintf(
-		"登入账号：%s\n异常IP地址：%s\n部门：%s\n角色：%s",
+		"登入账号：%s\n坐席姓名：%s\n异常IP地址：%s\n部门：%s\n角色：%s",
 		alert.Username,
+		agentName,
 		alert.IPAddress,
 		alert.DepartmentName,
 		roles,

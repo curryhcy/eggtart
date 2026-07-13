@@ -15,14 +15,14 @@ import (
 func TestFormatLoginIPAlertMessage(t *testing.T) {
 	t.Parallel()
 	require.Equal(t,
-		"登入账号：alice\n异常IP地址：203.0.113.8\n部门：客服一部\n角色：客服、班组长",
+		"登入账号：alice\n坐席姓名：张三\n异常IP地址：203.0.113.8\n部门：客服一部\n角色：客服、班组长",
 		FormatLoginIPAlertMessage(LoginIPAlert{
-			Username: "alice", IPAddress: "203.0.113.8", DepartmentName: "客服一部",
+			Username: "alice", AgentName: "张三", IPAddress: "203.0.113.8", DepartmentName: "客服一部",
 			RoleNames: []string{"客服", " ", "班组长"},
 		}),
 	)
 	require.Equal(t,
-		"登入账号：bob\n异常IP地址：2001:db8::1\n部门：客服二部\n角色：无",
+		"登入账号：bob\n坐席姓名：无\n异常IP地址：2001:db8::1\n部门：客服二部\n角色：无",
 		FormatLoginIPAlertMessage(LoginIPAlert{
 			Username: "bob", IPAddress: "2001:db8::1", DepartmentName: "客服二部",
 		}),
@@ -57,7 +57,10 @@ func TestLoginIPAlertClientSendsAllChatsAndCaches(t *testing.T) {
 	})}
 
 	client := newLoginIPAlertClient("app", "secret", "https://feishu.test", httpClient)
-	alert := LoginIPAlert{Username: "alice", IPAddress: "203.0.113.8", DepartmentName: "客服部", RoleNames: []string{"客服"}}
+	alert := LoginIPAlert{
+		Username: "alice", AgentName: "张三", IPAddress: "203.0.113.8",
+		DepartmentName: "客服部", RoleNames: []string{"客服"},
+	}
 	require.NoError(t, client.Send(context.Background(), alert))
 	require.NoError(t, client.Send(context.Background(), alert))
 
