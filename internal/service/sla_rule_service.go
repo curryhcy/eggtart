@@ -27,10 +27,11 @@ const (
 
 	slaConditionValueTypeEnum = "enum"
 
-	slaDictKeyBusinessType    = "business_type"
-	slaDictKeyCategoryL1      = "serviceCategoryL1"
-	slaDictKeyCategoryL2      = "serviceCategoryL2"
-	slaDictKeyComplaintSource = "complain_source"
+	slaDictKeyBusinessType       = "business_type"
+	slaDictKeyCategoryL1         = "serviceCategoryL1"
+	slaDictKeyCategoryL2         = "serviceCategoryL2"
+	slaDictKeyComplaintSource    = "complaint_source"
+	slaDictKeyComplaintSourceOld = "complain_source"
 
 	slaBusinessTypeFilterCandidateCap = 2
 	slaRuleOperatorIDFieldsPerRow     = 2
@@ -130,6 +131,13 @@ func (s *slaRuleService) Create(ctx context.Context, req dto.SlaRuleCreateReq, o
 	if err := s.ValidateCreateReq(req); err != nil {
 		return nil, err
 	}
+	conditionsJSON, err := marshalSlaConditions(req.Conditions)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateTicketDictConditionValues(ctx, s.dictRepo, ticketDictConditionValueSlices(extractTicketDictConditionValues(conditionsJSON))); err != nil {
+		return nil, err
+	}
 	nameKey := normalizeSlaRuleNameKey(req.RuleName)
 	exists, err := s.ruleRepo.ExistsActiveName(ctx, nameKey, 0)
 	if err != nil {
@@ -145,10 +153,6 @@ func (s *slaRuleService) Create(ctx context.Context, req dto.SlaRuleCreateReq, o
 	priority := maxPriority + 1
 	if priority > slaPriorityMax {
 		return nil, fmt.Errorf("规则数量已达上限")
-	}
-	conditionsJSON, err := marshalSlaConditions(req.Conditions)
-	if err != nil {
-		return nil, err
 	}
 	businessTypeValuesJSON, err := marshalSlaBusinessTypeValues(req.Conditions)
 	if err != nil {
@@ -197,6 +201,15 @@ func (s *slaRuleService) Update(ctx context.Context, req dto.SlaRuleUpdateReq, o
 	if err := s.ValidateUpdateReq(req); err != nil {
 		return nil, err
 	}
+	conditionsJSON, err := marshalSlaConditions(req.Conditions)
+	if err != nil {
+		return nil, err
+	}
+	newValues := extractTicketDictConditionValues(conditionsJSON)
+	oldValues := extractTicketDictConditionValues(current.ConditionsJSON)
+	if err := validateTicketDictConditionValues(ctx, s.dictRepo, diffNewDictValues(oldValues, newValues)); err != nil {
+		return nil, err
+	}
 	nameKey := normalizeSlaRuleNameKey(req.RuleName)
 	if nameKey != current.RuleName {
 		exists, err := s.ruleRepo.ExistsActiveName(ctx, nameKey, req.ID)
@@ -206,10 +219,6 @@ func (s *slaRuleService) Update(ctx context.Context, req dto.SlaRuleUpdateReq, o
 		if exists {
 			return nil, fmt.Errorf("SLA 名称已存在")
 		}
-	}
-	conditionsJSON, err := marshalSlaConditions(req.Conditions)
-	if err != nil {
-		return nil, err
 	}
 	businessTypeValuesJSON, err := marshalSlaBusinessTypeValues(req.Conditions)
 	if err != nil {
@@ -1242,7 +1251,18 @@ func listSlaDictOptions(
 	useLabelAsValue bool,
 	includeParentValue bool,
 ) ([]dto.SlaConditionValueOption, error) {
-	items, err := dictRepo.ListByDictKey(ctx, dictKey)
+	var items []*dao.SysDictItem
+	var err error
+	switch dictKey {
+	case slaDictKeyComplaintSource:
+		items, err = listComplaintSourceItems(ctx, dictRepo, true)
+	case slaDictKeyCategoryL2:
+		items, err = listSlaCategoryL2Items(ctx, dictRepo)
+	case slaDictKeyCategoryL1:
+		items, err = dictRepo.ListAllByDictKey(ctx, dictKey)
+	default:
+		items, err = dictRepo.ListByDictKey(ctx, dictKey)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1263,13 +1283,47 @@ func listSlaDictOptions(
 			continue
 		}
 		option := dto.SlaConditionValueOption{
-			Label: label,
-			Value: value,
+			Label:  label,
+			Value:  value,
+			Enable: ptrInt(item.Enable),
 		}
 		if includeParentValue {
 			option.ParentValue = strings.TrimSpace(item.Group)
 		}
 		out = append(out, option)
+	}
+	return out, nil
+}
+
+func listSlaCategoryL2Items(ctx context.Context, dictRepo dao.DictRepository) ([]*dao.SysDictItem, error) {
+	parents, err := dictRepo.ListAllByDictKey(ctx, slaDictKeyCategoryL1)
+	if err != nil {
+		return nil, err
+	}
+	parentValues := make(map[string]struct{}, len(parents))
+	for _, parent := range parents {
+		if parent == nil {
+			continue
+		}
+		value := strings.TrimSpace(parent.Value)
+		if value != "" {
+			parentValues[value] = struct{}{}
+		}
+	}
+
+	children, err := dictRepo.ListAllByDictKey(ctx, slaDictKeyCategoryL2)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*dao.SysDictItem, 0, len(children))
+	for _, child := range children {
+		if child == nil {
+			continue
+		}
+		if _, ok := parentValues[strings.TrimSpace(child.Group)]; !ok {
+			continue
+		}
+		out = append(out, child)
 	}
 	return out, nil
 }

@@ -1,7 +1,11 @@
 package controller
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -57,7 +61,7 @@ func (c *TicketController) Create(ctx *gin.Context) {
 
 	resp, err := c.ticketService.Create(contextWithLog, req, operator, operatorID)
 	if err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(ticketMutationErrorCode(err), err.Error()))
 		return
 	}
 
@@ -236,12 +240,11 @@ func (c *TicketController) DetailByMainID(ctx *gin.Context) {
 
 // Update 修改工单
 func (c *TicketController) Update(ctx *gin.Context) {
-	var req dto.UpdateTicketReq
-	if err := ctx.ShouldBindJSON(&req); err != nil {
+	req, err := bindUpdateTicketReq(ctx)
+	if err != nil {
 		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, err.Error()))
 		return
 	}
-
 	operator := ctx.GetString("username")
 	operatorID := uint64(ctx.GetUint("user_id"))
 
@@ -250,11 +253,69 @@ func (c *TicketController) Update(ctx *gin.Context) {
 	contextWithLog := gormplugin.WithLogContext(ctx.Request.Context(), logCtx)
 
 	if err := c.ticketService.Update(contextWithLog, req, operator, operatorID); err != nil {
-		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, err.Error()))
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(ticketMutationErrorCode(err), err.Error()))
 		return
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+func ticketMutationErrorCode(err error) int {
+	if errors.Is(err, service.ErrInvalidTicketDictSelection) {
+		return errno.ErrCodeBadRequest
+	}
+	return errno.ErrCodeInternal
+}
+
+func bindUpdateTicketReq(ctx *gin.Context) (dto.UpdateTicketReq, error) {
+	var req dto.UpdateTicketReq
+	body, err := io.ReadAll(ctx.Request.Body)
+	if err != nil {
+		return req, err
+	}
+	ctx.Request.Body = io.NopCloser(bytes.NewBuffer(body))
+	if err := json.Unmarshal(body, &req); err != nil {
+		return req, err
+	}
+	if req.TicketID == 0 {
+		return req, fmt.Errorf("ticketId不能为空")
+	}
+
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return req, err
+	}
+	req.SubmittedFields = map[string]bool{
+		"businessType":    raw["businessType"] != nil,
+		"category1":       raw["category1"] != nil,
+		"category2":       raw["category2"] != nil,
+		"complaintSource": raw["complaintSource"] != nil,
+		"remark":          raw["remark"] != nil,
+	}
+	_, req.HasChangedFields = raw["changedFields"]
+	req.ChangedFieldSet = map[string]bool{}
+	if !req.HasChangedFields {
+		return req, nil
+	}
+
+	for _, field := range req.ChangedFields {
+		name := strings.TrimSpace(field)
+		switch name {
+		case "category1", "category2", "complaintSource":
+			req.ChangedFieldSet[name] = true
+		default:
+			return req, fmt.Errorf("changedFields 包含不支持的字段: %s", name)
+		}
+	}
+	for field := range req.ChangedFieldSet {
+		if !req.SubmittedFields[field] {
+			return req, fmt.Errorf("changedFields 包含 %s 时必须提交对应字段的最终值", field)
+		}
+	}
+	if req.ChangedFieldSet["category1"] && !req.SubmittedFields["category2"] {
+		return req, fmt.Errorf("changedFields 包含 category1 时必须同时提交 category2 的最终值")
+	}
+	return req, nil
 }
 
 // Handover 交接工单

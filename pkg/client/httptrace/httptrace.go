@@ -78,7 +78,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp, err := t.base.RoundTrip(req)
 	duration := time.Since(start)
 	durationMS := duration.Milliseconds()
-	if duration > 0 && durationMS == 0 {
+	if durationMS < 1 {
 		durationMS = 1
 	}
 

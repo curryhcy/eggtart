@@ -33,6 +33,7 @@ type CustomerServiceRuleService interface {
 
 type customerServiceRuleService struct {
 	repo     dao.CustomerServiceRuleRepository
+	dictRepo dao.DictRepository
 	roleRepo dao.RoleRepository
 	userRepo dao.UserRepository
 	deptRepo dao.DepartmentRepository
@@ -63,6 +64,7 @@ func (s *customerServiceRuleService) getRepo() dao.CustomerServiceRuleRepository
 	s.once.Do(func() {
 		db := database.GetDB()
 		s.repo = dao.NewCustomerServiceRuleRepository(db)
+		s.dictRepo = dao.NewDictRepository(db)
 		s.roleRepo = dao.NewRoleRepository(db)
 		s.userRepo = dao.NewUserRepository(db)
 		s.deptRepo = dao.NewDepartmentRepository(db)
@@ -75,6 +77,10 @@ func (s *customerServiceRuleService) Create(ctx context.Context, req dto.Custome
 		req.DispatchType = 1
 	}
 	if err := validateCustomerServiceRuleReq(req); err != nil {
+		return nil, err
+	}
+	s.getRepo()
+	if err := validateTicketDictConditionValues(ctx, s.dictRepo, ticketDictConditionValueSlices(extractTicketDictConditionValues(req.Conditions))); err != nil {
 		return nil, err
 	}
 	status := int8(0) // 新建默认禁用，显式传 status 时以请求为准
@@ -140,6 +146,13 @@ func (s *customerServiceRuleService) Update(ctx context.Context, req dto.Custome
 
 	if err := validateCustomerServiceRuleFields(req.RuleName, condRel, dispatchType, conditions); err != nil {
 		return nil, err
+	}
+	if len(req.Conditions) > 0 {
+		newValues := extractTicketDictConditionValues(conditions)
+		oldValues := extractTicketDictConditionValues(current.Conditions)
+		if err := validateTicketDictConditionValues(ctx, s.dictRepo, diffNewDictValues(oldValues, newValues)); err != nil {
+			return nil, err
+		}
 	}
 
 	status := current.Status

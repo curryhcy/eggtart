@@ -836,7 +836,7 @@ func TestRealtimeTranscribeRawCleanup_RejectsDuplicateStart(t *testing.T) {
 
 func TestResolveLatestTiCallRecordCnoUserID_TrimsLeadingZeros(t *testing.T) {
 	mockRepo := new(MockTaskCallRepository)
-	svc := &taskCallService{repo: mockRepo}
+	svc := &taskCallService{readRepo: mockRepo}
 
 	mockRepo.On("FindLatestTiCallRecordByMainUniqueID", mock.Anything, "medias_5-1781690306.104556").
 		Return(&model.TiCallRecord{Cno: "0049"}, true, nil).

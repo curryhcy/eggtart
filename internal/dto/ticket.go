@@ -288,6 +288,11 @@ type UpdateTicketReq struct {
 	Category2       string `json:"category2"`
 	ComplaintSource string `json:"complaintSource"`
 	Remark          string `json:"remark"`
+
+	ChangedFields    []string        `json:"changedFields,omitempty"`
+	ChangedFieldSet  map[string]bool `json:"-"`
+	SubmittedFields  map[string]bool `json:"-"`
+	HasChangedFields bool            `json:"-"`
 }
 
 // HandoverTicketReq 交接工单请求
