@@ -23,6 +23,7 @@ const (
 	listCdrIbAgentDefaultOffset = 0
 	listCdrIbAgentDefaultLimit  = 10
 	listCdrIbAgentDaysWindow    = -2
+	listCdrIbAgentDelay         = 10 * time.Second
 	listCdrIbAgentTimeout       = 15 * time.Second
 )
 
@@ -341,6 +342,10 @@ func triggerAsyncListCdrIbAgent(parent context.Context, mainUniqueID string) {
 				logger.ErrorfCtxf(context.Background(), "async ListCdrIbAgent panic recovered: mainUniqueId=%s panic=%v", strings.TrimSpace(mainUniqueID), r)
 			}
 		}()
+
+		timer := time.NewTimer(listCdrIbAgentDelay)
+		defer timer.Stop()
+		<-timer.C
 
 		mainUniqueID = strings.TrimSpace(mainUniqueID)
 		if mainUniqueID == "" {
