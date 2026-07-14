@@ -99,3 +99,22 @@ type ClinkListCdrObResponse struct {
 	ScrollID   string           `json:"scrollId"`
 	CdrOb      []map[string]any `json:"cdrOb"`
 }
+
+// ClinkListCdrIbAgentRequest 呼入记录列表查询参数
+type ClinkListCdrIbAgentRequest struct {
+	Offset       int    `json:"offset"`
+	Limit        int    `json:"limit"`
+	MainUniqueID string `json:"mainUniqueId"`
+	StartTime    int64  `json:"startTime"`
+	StartTimeEnd int64  `json:"startTimeEnd"`
+}
+
+// ClinkListCdrIbAgentResponse 呼入记录列表响应
+type ClinkListCdrIbAgentResponse struct {
+	RequestID  string           `json:"requestId"`
+	PageNumber int              `json:"pageNumber"`
+	PageSize   int              `json:"pageSize"`
+	TotalCount int              `json:"totalCount"`
+	ScrollID   string           `json:"scrollId"`
+	CdrIb      []map[string]any `json:"cdrIb"`
+}

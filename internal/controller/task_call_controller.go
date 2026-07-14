@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"context"
 	"eggtart-backend/internal/dto"
 	"eggtart-backend/internal/dto/req"
 	"eggtart-backend/internal/model"
@@ -16,6 +17,13 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+)
+
+const (
+	listCdrIbAgentDefaultOffset = 0
+	listCdrIbAgentDefaultLimit  = 10
+	listCdrIbAgentDaysWindow    = -2
+	listCdrIbAgentTimeout       = 15 * time.Second
 )
 
 type TaskCallController struct {
@@ -261,7 +269,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		service.GetTaskCallService().TryAsyncHandleOutboundFailSMS(hangUpData)
 		duration := time.Since(start)
 		logger.Infof(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
-	case callBackTypeHangUpGeneral:
+	case callBackTypeHangUpGeneral: // 呼入挂机推送
 		var hangUpData req.TiCallHangUpReq
 		if err := json.Unmarshal(body, &hangUpData); err != nil {
 			logger.Errorf(ctx, "Parse TiCallHangUpReq error: %v, body: %s", err, string(body))
@@ -286,6 +294,7 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 		logger.Infof(ctx, "TiCallHangUp processed: mainUniqueId=%s duration=%s", hangUpData.MainUniqueId, duration.String())
 
 		service.GetTaskCallService().TryAsyncUpdateUserRiskTag(hangUpData)
+		triggerAsyncListCdrIbAgent(reqCtx, hangUpData.MainUniqueId)
 
 	default: // 话单推送
 		var billData req.TiCallBackReq
@@ -322,6 +331,45 @@ func (c TaskCallController) TiCallBack(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}
+
+//nolint:contextcheck
+func triggerAsyncListCdrIbAgent(parent context.Context, mainUniqueID string) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				logger.ErrorfCtxf(context.Background(), "async ListCdrIbAgent panic recovered: mainUniqueId=%s panic=%v", strings.TrimSpace(mainUniqueID), r)
+			}
+		}()
+
+		mainUniqueID = strings.TrimSpace(mainUniqueID)
+		if mainUniqueID == "" {
+			logger.InfofCtxf(context.Background(), "async ListCdrIbAgent skipped: empty mainUniqueId")
+			return
+		}
+
+		now := time.Now()
+		start := now.AddDate(0, 0, listCdrIbAgentDaysWindow).Unix()
+		end := now.Unix()
+
+		listReq := &dto.ClinkListCdrIbAgentRequest{
+			Offset:       listCdrIbAgentDefaultOffset,
+			Limit:        listCdrIbAgentDefaultLimit,
+			MainUniqueID: mainUniqueID,
+			StartTime:    start,
+			StartTimeEnd: end,
+		}
+
+		bgCtx, cancel := context.WithTimeout(context.WithoutCancel(parent), listCdrIbAgentTimeout)
+		defer cancel()
+
+		if _, err := service.GetClinkService().ListCdrIbAgent(bgCtx, listReq); err != nil {
+			logger.ErrorfCtxf(bgCtx, "async ListCdrIbAgent failed: mainUniqueId=%s start=%d end=%d err=%v", listReq.MainUniqueID, listReq.StartTime, listReq.StartTimeEnd, err)
+			return
+		}
+
+		logger.InfofCtxf(bgCtx, "async ListCdrIbAgent success: mainUniqueId=%s offset=%d limit=%d start=%d end=%d", listReq.MainUniqueID, listReq.Offset, listReq.Limit, listReq.StartTime, listReq.StartTimeEnd)
+	}()
 }
 
 // TiRealtimeTranscribeCallBack 接收天润实时转写回调并落库

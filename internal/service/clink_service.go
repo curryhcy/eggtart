@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 type ClinkService interface {
@@ -51,6 +52,8 @@ type ClinkService interface {
 	GetAgentStatusDetailV2(ctx context.Context, departmentIDs []uint, qnos []string) (*dto.AgentStatusDetailSummaryResponse, error)
 	// 查询外呼记录列表
 	ListCdrOb(ctx context.Context, req *dto.ClinkListCdrObRequest) (*dto.ClinkListCdrObResponse, error)
+	// 查询呼入记录列表（按坐席）
+	ListCdrIbAgent(ctx context.Context, req *dto.ClinkListCdrIbAgentRequest) (*clinkcc.ListCdrIbAgentResponse, error)
 	// 查询机器人话单详情
 	DetailCdrIntelligentAgent(ctx context.Context, mainUniqueID string) (*clinkcc.DetailCdrIntelligentAgentResponse, error)
 }
@@ -64,6 +67,7 @@ type clinkService struct {
 	taskCallRepoOnce     sync.Once
 	taskCallReadRepoOnce sync.Once
 	aiDetailRepoOnce     sync.Once
+	cdrIbAgentRepoOnce   sync.Once
 	userRepo             dao.UserRepository
 	userReadRepo         dao.UserRepository
 	departmentRepo       dao.DepartmentRepository
@@ -72,6 +76,7 @@ type clinkService struct {
 	taskCallRepo         dao.TaskCallRepository
 	taskCallReadRepo     dao.TaskCallRepository
 	taskCallAIDetailRepo dao.TaskCallAIDetailRepository
+	cdrIbAgentRepo       dao.ClinkCdrIbAgentDetailRepository
 }
 
 var (
@@ -140,6 +145,13 @@ func (s *clinkService) getTaskCallAIDetailRepo() dao.TaskCallAIDetailRepository 
 		s.taskCallAIDetailRepo = dao.NewTaskCallAIDetailRepository(database.GetDB())
 	})
 	return s.taskCallAIDetailRepo
+}
+
+func (s *clinkService) getCdrIbAgentRepo() dao.ClinkCdrIbAgentDetailRepository {
+	s.cdrIbAgentRepoOnce.Do(func() {
+		s.cdrIbAgentRepo = dao.NewClinkCdrIbAgentDetailRepository(database.GetDB())
+	})
+	return s.cdrIbAgentRepo
 }
 
 func (s *clinkService) GetAuthToken(ctx context.Context, req *dto.GetClinkAuthTokenRequest) (*dto.GetClinkAuthTokenResponse, error) {
@@ -1248,6 +1260,163 @@ func (s *clinkService) ListCdrOb(ctx context.Context, req *dto.ClinkListCdrObReq
 		ScrollID:   resp.ScrollID,
 		CdrOb:      resp.CdrOb,
 	}, nil
+}
+
+func (s *clinkService) ListCdrIbAgent(ctx context.Context, req *dto.ClinkListCdrIbAgentRequest) (*clinkcc.ListCdrIbAgentResponse, error) {
+	if req == nil {
+		return nil, fmt.Errorf("list cdr ib agent: request is nil")
+	}
+	clinkccClient := clinkcc.GetClient()
+	resp, err := clinkccClient.ListCdrIbAgent(&clinkcc.ListCdrIbAgentRequest{
+		Offset:       &req.Offset,
+		Limit:        &req.Limit,
+		MainUniqueID: req.MainUniqueID,
+		StartTime:    &req.StartTime,
+		StartTimeEnd: &req.StartTimeEnd,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list clink cdr ib agent: %w", err)
+	}
+
+	if err := s.saveCdrIbAgentDetails(ctx, resp); err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+func (s *clinkService) saveCdrIbAgentDetails(ctx context.Context, resp *clinkcc.ListCdrIbAgentResponse) error {
+	if resp == nil || len(resp.CdrIbAgent) == 0 {
+		return nil
+	}
+
+	rows := make([]model.ClinkCdrIbAgentDetail, 0, len(resp.CdrIbAgent))
+	for _, item := range resp.CdrIbAgent {
+		row := model.ClinkCdrIbAgentDetail{
+			UniqueID:              getMapString(item, "uniqueId"),
+			MainUniqueID:          getMapString(item, "mainUniqueId"),
+			Qno:                   getMapString(item, "qno"),
+			Qname:                 getMapString(item, "qname"),
+			Cno:                   getMapString(item, "cno"),
+			ClientName:            getMapString(item, "clientName"),
+			ClientNumber:          getMapString(item, "clientNumber"),
+			ClientNumberAreaCode:  getMapString(item, "clientNumberAreaCode"),
+			ClientNumberRegion:    getMapString(item, "clientNumberRegion"),
+			BridgeStatus:          getMapString(item, "bridgeStatus"),
+			BridgeStatusDetail:    getMapString(item, "bridgeStatusDetail"),
+			SipCauseDesc:          getMapString(item, "sipCauseDesc"),
+			OnHookSource:          getMapString(item, "onHookSource"),
+			AgentAnswerInTime:     getMapInt(item, "agentAnswerInTime"),
+			DetailCallType:        getMapString(item, "detailCallType"),
+			CallID:                getMapString(item, "callId"),
+			WebrtcCallID:          getMapString(item, "webrtcCallId"),
+			RecordFile:            getMapString(item, "recordFile"),
+			StartTime:             toDateTimePtr(getMapInt64(item, "startTime")),
+			RingTime:              toDateTimePtr(getMapInt64(item, "ringTime")),
+			IbRingingDuration:     getMapInt(item, "ibRingingDuration"),
+			AnswerTime:            toDateTimePtr(getMapInt64(item, "answerTime")),
+			OffhookTime:           toDateTimePtr(getMapInt64(item, "offhookTime")),
+			SayVoiceDuration:      getMapInt(item, "sayVoiceDuration"),
+			IvrName:               getMapString(item, "ivrName"),
+			EndTime:               toDateTimePtr(getMapInt64(item, "endTime")),
+			BridgeDuration:        getMapInt(item, "bridgeDuration"),
+			CustomerNumber:        getMapString(item, "customerNumber"),
+			CustomerNumberEncrypt: getMapString(item, "customerNumberEncrypt"),
+			CustomerProvince:      getMapString(item, "customerProvince"),
+			CustomerCity:          getMapString(item, "customerCity"),
+			DisplayNumber:         getMapString(item, "displayNumber"),
+			DisplayNumberAreaCode: getMapString(item, "displayNumberAreaCode"),
+			DisplayNumberRegion:   getMapString(item, "displayNumberRegion"),
+			Hotline:               getMapString(item, "hotline"),
+			HotlineName:           getMapString(item, "hotlineName"),
+			Remember:              getMapString(item, "remember"),
+			BindType:              getMapInt(item, "bindType"),
+		}
+		if strings.TrimSpace(row.UniqueID) == "" {
+			continue
+		}
+		rows = append(rows, row)
+	}
+
+	if err := s.getCdrIbAgentRepo().BatchUpsert(ctx, rows); err != nil {
+		return fmt.Errorf("save cdr ib agent details failed: err=%w", err)
+	}
+	return nil
+}
+
+func getMapString(m map[string]any, key string) string {
+	v, ok := m[key]
+	if !ok || v == nil {
+		return ""
+	}
+	switch val := v.(type) {
+	case string:
+		return strings.TrimSpace(val)
+	default:
+		return strings.TrimSpace(fmt.Sprintf("%v", val))
+	}
+}
+
+func getMapInt64(m map[string]any, key string) int64 {
+	v, ok := m[key]
+	if !ok || v == nil {
+		return 0
+	}
+	switch val := v.(type) {
+	case int:
+		return int64(val)
+	case int8:
+		return int64(val)
+	case int16:
+		return int64(val)
+	case int32:
+		return int64(val)
+	case int64:
+		return val
+	case uint:
+		return int64(val)
+	case uint8:
+		return int64(val)
+	case uint16:
+		return int64(val)
+	case uint32:
+		return int64(val)
+	case uint64:
+		return int64(val)
+	case float32:
+		return int64(val)
+	case float64:
+		return int64(val)
+	case json.Number:
+		i, err := val.Int64()
+		if err != nil {
+			return 0
+		}
+		return i
+	case string:
+		if strings.TrimSpace(val) == "" {
+			return 0
+		}
+		var i int64
+		_, err := fmt.Sscanf(strings.TrimSpace(val), "%d", &i)
+		if err != nil {
+			return 0
+		}
+		return i
+	default:
+		return 0
+	}
+}
+
+func getMapInt(m map[string]any, key string) int {
+	return int(getMapInt64(m, key))
+}
+
+func toDateTimePtr(ts int64) *time.Time {
+	if ts <= 0 {
+		return nil
+	}
+	t := time.Unix(ts, 0)
+	return &t
 }
 
 func (s *clinkService) DetailCdrIntelligentAgent(ctx context.Context, mainUniqueID string) (*clinkcc.DetailCdrIntelligentAgentResponse, error) {

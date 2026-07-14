@@ -10,6 +10,7 @@ import (
 	"eggtart-backend/pkg/errno"
 	"eggtart-backend/pkg/logger"
 	"eggtart-backend/pkg/utils"
+	"io"
 	"math"
 	"net/http"
 	"strconv"
@@ -459,6 +460,70 @@ func (cc *ClinkController) ListCdrOb(ctx *gin.Context) {
 	}
 
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
+}
+
+// ListCdrIbAgent 查询呼入记录列表
+func (cc *ClinkController) ListCdrIbAgent(ctx *gin.Context) {
+	type listCdrIbAgentRequest struct {
+		Offset       *int   `json:"offset"`
+		Limit        *int   `json:"limit"`
+		MainUniqueID string `json:"mainUniqueId"`
+		StartTime    *int64 `json:"startTime"`
+		StartTimeEnd *int64 `json:"startTimeEnd"`
+	}
+
+	offset := 0
+	limit := 10
+
+	now := time.Now()
+	start := now.AddDate(0, 0, -30).Unix()
+	end := now.Unix()
+
+	var reqBody listCdrIbAgentRequest
+	if err := ctx.ShouldBindJSON(&reqBody); err != nil && err != io.EOF {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "请求参数错误"))
+		return
+	}
+	if reqBody.Offset != nil {
+		if *reqBody.Offset < 0 {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "offset 参数错误"))
+			return
+		}
+		offset = *reqBody.Offset
+	}
+	if reqBody.Limit != nil {
+		if *reqBody.Limit <= 0 {
+			ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "limit 参数错误"))
+			return
+		}
+		limit = *reqBody.Limit
+	}
+	if reqBody.StartTime != nil {
+		start = *reqBody.StartTime
+	}
+	if reqBody.StartTimeEnd != nil {
+		end = *reqBody.StartTimeEnd
+	}
+	if end < start {
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeBadRequest, "startTimeEnd 不能小于 startTime"))
+		return
+	}
+
+	mainUniqueID := strings.TrimSpace(reqBody.MainUniqueID)
+	resp, err := cc.clinkService.ListCdrIbAgent(ctx.Request.Context(), &dto.ClinkListCdrIbAgentRequest{
+		Offset:       offset,
+		Limit:        limit,
+		MainUniqueID: mainUniqueID,
+		StartTime:    start,
+		StartTimeEnd: end,
+	})
+	if err != nil {
+		logger.Errorf(ctx, err.Error())
+		ctx.JSON(http.StatusOK, dto.ErrorResponse(errno.ErrCodeInternal, "查询呼入记录失败"))
+		return
+	}
+
+	ctx.JSON(http.StatusOK, resp)
 }
 
 // GetAgentStatusRaw 直接调用 clink AgentStatus 接口。

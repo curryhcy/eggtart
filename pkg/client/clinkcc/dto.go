@@ -640,6 +640,25 @@ type ListCdrObResponse struct {
 	CdrOb      []map[string]any `json:"cdrOb"`
 }
 
+// ListCdrIbAgentRequest 呼入记录列表请求（按坐席）
+type ListCdrIbAgentRequest struct {
+	Offset       *int   `json:"offset,omitempty"`
+	Limit        *int   `json:"limit,omitempty"`
+	MainUniqueID string `json:"mainUniqueId,omitempty"`
+	StartTime    *int64 `json:"startTime,omitempty"`
+	StartTimeEnd *int64 `json:"startTimeEnd,omitempty"`
+}
+
+// ListCdrIbAgentResponse 呼入记录列表响应（按坐席）
+type ListCdrIbAgentResponse struct {
+	RequestID  string           `json:"requestId"`
+	PageNumber int              `json:"pageNumber"`
+	PageSize   int              `json:"pageSize"`
+	TotalCount int              `json:"totalCount"`
+	ScrollID   string           `json:"scrollId"`
+	CdrIbAgent []map[string]any `json:"cdrIbAgent"`
+}
+
 // DetailCdrIntelligentAgentRequest 机器人话单详情请求参数
 type DetailCdrIntelligentAgentRequest struct {
 	MainUniqueID string `json:"mainUniqueId"`

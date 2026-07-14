@@ -82,8 +82,6 @@ func SetupRouter() *gin.Engine {
 		//来电推送回调
 		public.POST("/inComingCallBack", tiTaskCtrl.InComingCallBack)
 		public.GET("/inComingCallBack/numberTrunk", tiTaskCtrl.GetIncomingCallNumberTrunkByMainID)
-		public.GET("/inComingCallBack/callDetail", tiTaskCtrl.GetCallDetailFromClinkByMainID)
-		public.GET("/outGoingCallBack/callDetail", tiTaskCtrl.GetOutboundCallDetailFromClinkByMainID)
 		//
 		public.GET("/milktea/menu", milkTeaCtrl.ListMenu)
 	}
@@ -118,6 +116,8 @@ func SetupRouter() *gin.Engine {
 
 		// 天润任务
 		tiTaskCtrlRoutes(protected, tiTaskCtrl)
+
+		callRoutes(protected, tiTaskCtrl, clinkCtrl)
 
 		// 呼损
 		taskCallLossRoutes(protected, tiTaskCtrl)
@@ -226,6 +226,19 @@ func taskCallLossRoutes(protected *gin.RouterGroup, taskCall *controller.TaskCal
 		loss.POST("/details", taskCall.GetCallLossDetailList)
 		loss.POST("/myDetails", taskCall.GetMyCallLossDetailList)
 		loss.POST("/assign", taskCall.AssignCallLossDetails)
+	}
+}
+
+func callRoutes(group *gin.RouterGroup, taskCall *controller.TaskCallController, clinkCtrl *controller.ClinkController) {
+	incoming := group.Group("/inComingCallBack")
+	{
+		incoming.GET("/callDetail", taskCall.GetCallDetailFromClinkByMainID)
+		incoming.POST("/listCdrIbAgent", clinkCtrl.ListCdrIbAgent)
+	}
+
+	outgoing := group.Group("/outGoingCallBack")
+	{
+		outgoing.GET("/callDetail", taskCall.GetOutboundCallDetailFromClinkByMainID)
 	}
 }
 

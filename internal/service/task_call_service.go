@@ -636,6 +636,12 @@ func (s *taskCallService) getSupportLoginTokenByMainUniqueID(mainUniqueID string
 }
 
 func (s *taskCallService) asyncCreateTaskCallSubsidiary(tiCall req.TiCallBackReq) {
+	defer func() {
+		if r := recover(); r != nil {
+			logger.Errorf(nil, "异步保存通话标签附属表panic: main_id=%s panic=%v", strings.TrimSpace(tiCall.MainUniqueId), r)
+		}
+	}()
+
 	if s.subsidiaryRepo == nil {
 		logger.Infof(nil, "异步保存通话标签附属表跳过: repository 未初始化")
 		return
@@ -653,9 +659,13 @@ func (s *taskCallService) asyncCreateTaskCallSubsidiary(tiCall req.TiCallBackReq
 		return
 	}
 
+	bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
 	client := milkteaapi.NewClient("", nil)
-	resp, err := client.LatestUserRiskTag(context.Background(), phone)
+	resp, err := client.LatestUserRiskTag(bgCtx, phone)
 	if err != nil {
+		logger.Errorf(nil, "异步保存通话标签附属表查询标签失败: main_id=%s customer_phone=%s err=%v", mainID, phone, err)
 		return
 	}
 
@@ -680,7 +690,7 @@ func (s *taskCallService) asyncCreateTaskCallSubsidiary(tiCall req.TiCallBackReq
 		TagName:       tagName,
 		IsDeleted:     0,
 	}
-	if err := s.subsidiaryRepo.Create(context.Background(), row); err != nil {
+	if err := s.subsidiaryRepo.Create(bgCtx, row); err != nil {
 		logger.Errorf(nil, "异步保存通话标签附属表失败: main_id=%s customer_phone=%s err=%v", mainID, phone, err)
 		return
 	}
@@ -707,10 +717,22 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 		retryInterval = 5 * time.Second
 	)
 
+	defer func() {
+		if r := recover(); r != nil {
+			logger.Errorf(nil, "异步呼损处理panic: main_id=%s panic=%v", strings.TrimSpace(tiCall.MainUniqueId), r)
+		}
+	}()
+
+	mainID := strings.TrimSpace(tiCall.MainUniqueId)
+	if mainID == "" {
+		logger.Infof(nil, "异步呼损处理跳过: main_id为空")
+		return
+	}
+
 	// callStatus: 1=未接通, 2=已接通
 	callStatus := mapCdrStatusToCallStatus(tiCall.CdrStatus)
 	if callStatus == 0 {
-		logger.Infof(nil, "异步呼损处理跳过: main_id=%s 未识别的cdr_status=%d", tiCall.MainUniqueId, tiCall.CdrStatus)
+		logger.Infof(nil, "异步呼损处理跳过: main_id=%s 未识别的cdr_status=%d", mainID, tiCall.CdrStatus)
 		return
 	}
 
@@ -718,27 +740,27 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 	if callStatus == 2 {
 		customerPhone := strings.TrimSpace(tiCall.CustomerNumber)
 		if customerPhone == "" {
-			logger.Infof(nil, "异步呼损处理更新分支跳过: main_id=%s customer_phone为空", tiCall.MainUniqueId)
+			logger.Infof(nil, "异步呼损处理更新分支跳过: main_id=%s customer_phone为空", mainID)
 			return
 		}
 
 		rowsAffected, updateErr := s.repo.UpdateTaskCallLossCdrHandleStatusByCustomerPhone(context.Background(), customerPhone)
 		if updateErr != nil {
-			logger.Errorf(nil, "异步呼损处理更新分支失败: main_id=%s customer_phone=%s err=%v", tiCall.MainUniqueId, customerPhone, updateErr)
+			logger.Errorf(nil, "异步呼损处理更新分支失败: main_id=%s customer_phone=%s err=%v", mainID, customerPhone, updateErr)
 			return
 		}
 		if rowsAffected == 0 {
-			logger.Infof(nil, "异步呼损处理更新分支未命中记录: main_id=%s customer_phone=%s", tiCall.MainUniqueId, customerPhone)
+			logger.Infof(nil, "异步呼损处理更新分支未命中记录: main_id=%s customer_phone=%s", mainID, customerPhone)
 			return
 		}
 
-		logger.Infof(nil, "异步呼损处理更新分支成功: main_id=%s customer_phone=%s updated=%d", tiCall.MainUniqueId, customerPhone, rowsAffected)
+		logger.Infof(nil, "异步呼损处理更新分支成功: main_id=%s customer_phone=%s updated=%d", mainID, customerPhone, rowsAffected)
 		return
 	}
 
 	// 处理呼入（1）。外呼不进入呼损新增/更新流程。
 	if tiCall.CallType != 1 {
-		logger.Infof(nil, "异步呼损处理跳过: main_id=%s call_type=%d 非呼入", tiCall.MainUniqueId, tiCall.CallType)
+		logger.Infof(nil, "异步呼损处理跳过: main_id=%s call_type=%d 非呼入", mainID, tiCall.CallType)
 		return
 	}
 	//调用三方接口 执行自主退短信任务
@@ -750,9 +772,9 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 	// 仅有“呼入未接通”会走到这里，执行新增逻辑。
 
 	for attempt := 1; attempt <= maxRetry; attempt++ {
-		cdrDetail, err = s.GetCallDetailFromClinkByMainID(context.Background(), tiCall.MainUniqueId)
+		cdrDetail, err = s.GetCallDetailFromClinkByMainID(context.Background(), mainID)
 		if err == nil && cdrDetail != nil {
-			logger.Infof(nil, "异步新增呼损记录-获取话单详情成功: main_id=%s attempt=%d/%d call_status=%d call_type=%d cdr_detail=%+v", tiCall.MainUniqueId, attempt, maxRetry, callStatus, tiCall.CallType, cdrDetail)
+			logger.Infof(nil, "异步新增呼损记录-获取话单详情成功: main_id=%s attempt=%d/%d call_status=%d call_type=%d cdr_detail=%+v", mainID, attempt, maxRetry, callStatus, tiCall.CallType, cdrDetail)
 			logger.InfoJSON(nil, "异步新增呼损记录-获取话单详情成功 JSON", cdrDetail)
 			break
 		}
@@ -763,17 +785,17 @@ func (s *taskCallService) asyncCreateCallLossRecord(tiCall req.TiCallBackReq) {
 	}
 
 	if err != nil || cdrDetail == nil {
-		logger.Errorf(nil, "异步新增呼损记录-获取话单详情重试失败: main_id=%s err=%v detail_nil=%t", tiCall.MainUniqueId, err, cdrDetail == nil)
+		logger.Errorf(nil, "异步新增呼损记录-获取话单详情重试失败: main_id=%s err=%v detail_nil=%t", mainID, err, cdrDetail == nil)
 		return
 	}
 
 	records, buildErr := buildTaskCallLossCdrDetails(cdrDetail)
 	if buildErr != nil {
-		logger.Errorf(nil, "异步新增呼损记录-构建话单详情保存数据失败: main_id=%s err=%v", tiCall.MainUniqueId, buildErr)
+		logger.Errorf(nil, "异步新增呼损记录-构建话单详情保存数据失败: main_id=%s err=%v", mainID, buildErr)
 		return
 	}
 	if len(records) == 0 {
-		logger.Infof(nil, "异步新增呼损记录-无需保存话单详情: main_id=%s", tiCall.MainUniqueId)
+		logger.Infof(nil, "异步新增呼损记录-无需保存话单详情: main_id=%s", mainID)
 		return
 	}
 

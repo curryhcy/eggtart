@@ -632,6 +632,29 @@ func buildListCdrObValues(req *ListCdrObRequest) url.Values {
 	return values
 }
 
+func buildListCdrIbAgentValues(req *ListCdrIbAgentRequest) url.Values {
+	values := url.Values{}
+	if req == nil {
+		return values
+	}
+	if req.Offset != nil {
+		values.Set("offset", strconv.Itoa(*req.Offset))
+	}
+	if req.Limit != nil {
+		values.Set("limit", strconv.Itoa(*req.Limit))
+	}
+	if req.MainUniqueID != "" {
+		values.Set("mainUniqueId", req.MainUniqueID)
+	}
+	if req.StartTime != nil {
+		values.Set("startTime", strconv.FormatInt(*req.StartTime, 10))
+	}
+	if req.StartTimeEnd != nil {
+		values.Set("startTimeEnd", strconv.FormatInt(*req.StartTimeEnd, 10))
+	}
+	return values
+}
+
 // AgentStatusDetail 查询单个座席电话条状态
 func (c *Client) AgentStatusDetail(cno string) (*AgentStatusDetailResponse, error) {
 	var resp AgentStatusDetailResponse
@@ -650,6 +673,16 @@ func (c *Client) ListCdrOb(req *ListCdrObRequest) (*ListCdrObResponse, error) {
 	var resp ListCdrObResponse
 	values := buildListCdrObValues(req)
 	if err := c.doGetWithValues("/cc/list_cdr_ob", values, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// ListCdrIbAgent 查询呼入记录列表（按坐席）
+func (c *Client) ListCdrIbAgent(req *ListCdrIbAgentRequest) (*ListCdrIbAgentResponse, error) {
+	var resp ListCdrIbAgentResponse
+	values := buildListCdrIbAgentValues(req)
+	if err := c.doGetWithValues("/cc/list_cdr_ib_agent", values, &resp); err != nil {
 		return nil, err
 	}
 	return &resp, nil
