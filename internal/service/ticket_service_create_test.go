@@ -284,3 +284,32 @@ func TestAppendToExistingTicket_SecondLine(t *testing.T) {
 	assert.Equal(t, "main_10", resp.FeedbackList[0].MainID)
 	firstLineRepo.AssertExpectations(t)
 }
+
+// TestSameLineUpgradeCategory 覆盖查重分流的来源类型判断：
+// 一线升级(1)/二线升级(7) 同属一线升级类，可互相追加；
+// 其他来源(2/3/4/5/6)同属非一线升级类，可互相追加；
+// 跨类（一线 vs 非一线）不可追加，必须新建工单。
+func TestSameLineUpgradeCategory(t *testing.T) {
+	tests := []struct {
+		name     string
+		a        model.TicketSource
+		b        model.TicketSource
+		expected bool
+	}{
+		{"一线 + 二线 (可追加)", model.TicketSourceFirstLine, model.TicketSourceSecondLine, true},
+		{"二线 + 一线 (可追加)", model.TicketSourceSecondLine, model.TicketSourceFirstLine, true},
+		{"一线 + 一线 (可追加)", model.TicketSourceFirstLine, model.TicketSourceFirstLine, true},
+		{"手动 + 系统 (可追加)", model.TicketSourceManual, model.TicketSourceSystem, true},
+		{"手动 + 机器人 (可追加)", model.TicketSourceManual, model.TicketSourceRobot, true},
+		{"一线 + 手动 (须新建)", model.TicketSourceFirstLine, model.TicketSourceManual, false},
+		{"二线 + 退款异常 (须新建)", model.TicketSourceSecondLine, model.TicketSourceRefundException, false},
+		{"手动 + 一线 (须新建)", model.TicketSourceManual, model.TicketSourceFirstLine, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, sameLineUpgradeCategory(tt.a, tt.b))
+		})
+	}
+}
+

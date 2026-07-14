@@ -3356,28 +3356,39 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 	})
 
 	policyholderPhone := strings.TrimSpace(req.PolicyholderPhone)
+
+	// 先确定本次升级的最终来源：有 ticketSource_secondLine 权限为二线升级，否则为一线升级
+	upgradeSource := model.TicketSourceFirstLine
+	if s.hasPermission(requestCtx, claims.UserID, "ticketSource_secondLine") {
+		upgradeSource = model.TicketSourceSecondLine
+	}
+
 	if policyholderPhone != "" {
 		s.getRepo()
 		existingTicket, err := s.ticketRepo.FindByPolicyholderPhone(requestCtx, policyholderPhone)
 		if err == nil && existingTicket != nil && !existingTicket.IsClosed() {
-			// 存在未完结工单，追加反馈
-			appendReq := dto.AppendFeedbackReq{
-				TicketID:      uint64(existingTicket.ID),
-				MainID:        req.MainId,
-				CallTime:      callTime,
-				CallPhone:     strings.TrimSpace(req.CallPhone),
-				UpgradeReason: strings.TrimSpace(req.UpgradeReason),
-				SeatName:      claims.Username,
-				SeatID:        strconv.Itoa(int(claims.UserID)),
-				Remark:        strings.TrimSpace(req.Remark),
+			// 命中未完结工单：仅当与本次升级同属一线/非一线升级类时才追加，否则走新建
+			// 反馈表不同（一线写 FirstLine，非一线写 Text），跨类型追加会导致数据混乱
+			if sameLineUpgradeCategory(upgradeSource, existingTicket.Source) {
+				appendReq := dto.AppendFeedbackReq{
+					TicketID:      uint64(existingTicket.ID),
+					MainID:        req.MainId,
+					CallTime:      callTime,
+					CallPhone:     strings.TrimSpace(req.CallPhone),
+					UpgradeReason: strings.TrimSpace(req.UpgradeReason),
+					SeatName:      claims.Username,
+					SeatID:        strconv.Itoa(int(claims.UserID)),
+					Remark:        strings.TrimSpace(req.Remark),
+				}
+				if err := GetTicketService().AppendFeedback(requestCtx, appendReq, claims.Username, uint64(claims.UserID)); err != nil {
+					return nil, err
+				}
+				return &dto.CreateTicketResp{
+					TicketID: uint64(existingTicket.ID),
+					TicketNo: existingTicket.TicketNo,
+				}, nil
 			}
-			if err := GetTicketService().AppendFeedback(requestCtx, appendReq, claims.Username, uint64(claims.UserID)); err != nil {
-				return nil, err
-			}
-			return &dto.CreateTicketResp{
-				TicketID: uint64(existingTicket.ID),
-				TicketNo: existingTicket.TicketNo,
-			}, nil
+			// 跨类型则继续走新建流程
 		}
 	}
 
@@ -3387,7 +3398,7 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 	createType := int(model.TicketCreateTypeManual)
 	mappedReq := dto.CreateTicketReq{
 		BusinessType:      "环平经纪",
-		Source:            int(model.TicketSourceFirstLine),
+		Source:            int(upgradeSource),
 		CreateType:        createType,
 		ComplaintTime:     currentTimeStr,
 		ComplaintPhone:    strings.TrimSpace(req.CallPhone),
@@ -3403,9 +3414,7 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 	}
 	// 根据升级原因映射工单一、二级分类（字典 value）；未命中则留空
 	mappedReq.Category1, mappedReq.Category2 = mapUpgradeReasonToCategory(req.UpgradeReason)
-	// 根据用户权限判定工单来源：有 ticketSource_secondLine 则为二线升级，否则为一线升级
-	if s.hasPermission(requestCtx, claims.UserID, "ticketSource_secondLine") {
-		mappedReq.Source = int(model.TicketSourceSecondLine)
+	if upgradeSource == model.TicketSourceSecondLine {
 		mappedReq.AssigneeID = uint64(claims.UserID)
 	}
 
