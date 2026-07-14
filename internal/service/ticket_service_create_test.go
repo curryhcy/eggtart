@@ -285,31 +285,31 @@ func TestAppendToExistingTicket_SecondLine(t *testing.T) {
 	firstLineRepo.AssertExpectations(t)
 }
 
-// TestSameLineUpgradeCategory 覆盖查重分流的来源类型判断：
-// 一线升级(1)/二线升级(7) 同属一线升级类，可互相追加；
-// 其他来源(2/3/4/5/6)同属非一线升级类，可互相追加；
-// 跨类（一线 vs 非一线）不可追加，必须新建工单。
-func TestSameLineUpgradeCategory(t *testing.T) {
+// TestCanAppendToExisting 覆盖查重分流的来源判断：
+// source 必须完全相同才能追加；即使同属一线升级类（一线 1 vs 二线 7）也不可互相追加。
+func TestCanAppendToExisting(t *testing.T) {
 	tests := []struct {
 		name     string
 		a        model.TicketSource
 		b        model.TicketSource
 		expected bool
 	}{
-		{"一线 + 二线 (可追加)", model.TicketSourceFirstLine, model.TicketSourceSecondLine, true},
-		{"二线 + 一线 (可追加)", model.TicketSourceSecondLine, model.TicketSourceFirstLine, true},
 		{"一线 + 一线 (可追加)", model.TicketSourceFirstLine, model.TicketSourceFirstLine, true},
-		{"手动 + 系统 (可追加)", model.TicketSourceManual, model.TicketSourceSystem, true},
-		{"手动 + 机器人 (可追加)", model.TicketSourceManual, model.TicketSourceRobot, true},
+		{"二线 + 二线 (可追加)", model.TicketSourceSecondLine, model.TicketSourceSecondLine, true},
+		{"手动 + 手动 (可追加)", model.TicketSourceManual, model.TicketSourceManual, true},
+		{"系统 + 系统 (可追加)", model.TicketSourceSystem, model.TicketSourceSystem, true},
+		{"一线 + 二线 (须新建)", model.TicketSourceFirstLine, model.TicketSourceSecondLine, false},
+		{"二线 + 一线 (须新建)", model.TicketSourceSecondLine, model.TicketSourceFirstLine, false},
 		{"一线 + 手动 (须新建)", model.TicketSourceFirstLine, model.TicketSourceManual, false},
-		{"二线 + 退款异常 (须新建)", model.TicketSourceSecondLine, model.TicketSourceRefundException, false},
-		{"手动 + 一线 (须新建)", model.TicketSourceManual, model.TicketSourceFirstLine, false},
+		{"手动 + 系统 (须新建)", model.TicketSourceManual, model.TicketSourceSystem, false},
+		{"系统 + 机器人 (须新建)", model.TicketSourceSystem, model.TicketSourceRobot, false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, sameLineUpgradeCategory(tt.a, tt.b))
+			assert.Equal(t, tt.expected, canAppendToExisting(tt.a, tt.b))
 		})
 	}
 }
+
 

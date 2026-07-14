@@ -275,8 +275,8 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 	}
 	s.initRepos()
 
-	// 查重：用投保/投诉手机号交叉匹配历史未关闭工单，命中且来源类型一致则追加反馈，否则新建
-	// 来源类型不一致（一线升级 vs 非一线升级）不能合并，反馈格式不同会导致数据混乱
+	// 查重：用投保/投诉手机号交叉匹配历史未关闭工单，命中且 source 完全相同则追加反馈，否则新建
+	// source 不同（含一线 1 vs 二线 7）反馈格式不一致，不能合并
 	phones := dedupeStringsKeepOrder([]string{
 		strings.TrimSpace(req.PolicyholderPhone),
 		strings.TrimSpace(req.ComplaintPhone),
@@ -286,7 +286,7 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
 			return nil, findErr
 		}
-		if existing != nil && sameLineUpgradeCategory(model.TicketSource(req.Source), existing.Source) {
+		if existing != nil && canAppendToExisting(model.TicketSource(req.Source), existing.Source) {
 			return s.appendToExistingTicket(ctx, existing, req, operator, operatorID)
 		}
 	}
@@ -3073,9 +3073,9 @@ func GenerateTicketRecordNo() string {
 	return fmt.Sprintf("SR%s%04d", timestamp, random)
 }
 
-// sameLineUpgradeCategory 判断两个来源是否同属「一线升级」或「非一线升级」。
-// 反馈表不同（一线写 TicketFeedbackFirstLine，其余写 TicketFeedbackText），
-// 跨类型追加会导致响应格式与落库不一致，因此查重命中后必须用此函数二次校验。
-func sameLineUpgradeCategory(a, b model.TicketSource) bool {
-	return a.IsLineUpgradeSource() == b.IsLineUpgradeSource()
+// canAppendToExisting 判断本次来源是否可以追加到已存在的工单。
+// 反馈表与响应组装都强依赖工单 source，source 必须完全相同才能追加，
+// 否则即使是同属一线升级类（一线 1 vs 二线 7）也会造成反馈格式不一致。
+func canAppendToExisting(a, b model.TicketSource) bool {
+	return a == b
 }

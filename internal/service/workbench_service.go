@@ -3367,9 +3367,9 @@ func (s *workbenchService) CreateUpgradeTicket(ctx *gin.Context, req dto.Workben
 		s.getRepo()
 		existingTicket, err := s.ticketRepo.FindByPolicyholderPhone(requestCtx, policyholderPhone)
 		if err == nil && existingTicket != nil && !existingTicket.IsClosed() {
-			// 命中未完结工单：仅当与本次升级同属一线/非一线升级类时才追加，否则走新建
-			// 反馈表不同（一线写 FirstLine，非一线写 Text），跨类型追加会导致数据混乱
-			if sameLineUpgradeCategory(upgradeSource, existingTicket.Source) {
+			// 命中未完结工单：仅当 source 与本次升级完全相同才追加，否则走新建
+			// source 不同（含一线 1 vs 二线 7）反馈格式不一致，不能合并
+			if canAppendToExisting(upgradeSource, existingTicket.Source) {
 				appendReq := dto.AppendFeedbackReq{
 					TicketID:      uint64(existingTicket.ID),
 					MainID:        req.MainId,
