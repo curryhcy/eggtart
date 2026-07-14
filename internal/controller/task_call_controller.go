@@ -350,7 +350,7 @@ func triggerAsyncListCdrIbAgent(parent context.Context, mainUniqueID string) {
 
 		now := time.Now()
 		start := now.AddDate(0, 0, listCdrIbAgentDaysWindow).Unix()
-		end := now.Unix()
+		end := now.Add(time.Hour).Unix()
 
 		listReq := &dto.ClinkListCdrIbAgentRequest{
 			Offset:       listCdrIbAgentDefaultOffset,

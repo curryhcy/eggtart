@@ -494,7 +494,7 @@ func (s *taskCallService) markUserRiskTag(reqBody milkteaapi.MarkUserRiskTagRequ
 	if !isValidPhone(reqBody.CustomerNumber) {
 		matchedTrunk, err := s.isIncomingTrunkNumber(reqBody)
 		if err != nil {
-			logger.Errorf(nil, "异步标记用户风险标签跳过: customer_number=%s 不是有效手机号且查询中继号失败 err=%v", reqBody.CustomerNumber, err)
+			logger.Infof(nil, "异步标记用户风险标签跳过: customer_number=%s 不是有效手机号且查询中继号失败 err=%v", reqBody.CustomerNumber, err)
 			return
 		}
 		if !matchedTrunk {
