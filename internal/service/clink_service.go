@@ -1266,6 +1266,10 @@ func (s *clinkService) ListCdrIbAgent(ctx context.Context, req *dto.ClinkListCdr
 	if req == nil {
 		return nil, fmt.Errorf("list cdr ib agent: request is nil")
 	}
+	logger.InfofCtxf(ctx,
+		"ListCdrIbAgent start: offset=%d limit=%d main_unique_id=%s start_time=%d end_time=%d",
+		req.Offset, req.Limit, strings.TrimSpace(req.MainUniqueID), req.StartTime, req.StartTimeEnd,
+	)
 	clinkccClient := clinkcc.GetClient()
 	resp, err := clinkccClient.ListCdrIbAgent(&clinkcc.ListCdrIbAgentRequest{
 		Offset:       &req.Offset,
@@ -1275,12 +1279,20 @@ func (s *clinkService) ListCdrIbAgent(ctx context.Context, req *dto.ClinkListCdr
 		StartTimeEnd: &req.StartTimeEnd,
 	})
 	if err != nil {
+		logger.ErrorfCtxf(ctx, "ListCdrIbAgent request failed: main_unique_id=%s err=%v", strings.TrimSpace(req.MainUniqueID), err)
 		return nil, fmt.Errorf("list clink cdr ib agent: %w", err)
 	}
+	logger.InfofCtxf(ctx,
+		"ListCdrIbAgent request success: request_id=%s page_number=%d page_size=%d total_count=%d items=%d",
+		strings.TrimSpace(resp.RequestID), resp.PageNumber, resp.PageSize, resp.TotalCount, len(resp.CdrIbAgent),
+	)
 
+	logger.InfofCtxf(ctx, "ListCdrIbAgent save start: request_id=%s items=%d", strings.TrimSpace(resp.RequestID), len(resp.CdrIbAgent))
 	if err := s.saveCdrIbAgentDetails(ctx, resp); err != nil {
+		logger.ErrorfCtxf(ctx, "ListCdrIbAgent save failed: request_id=%s err=%v", strings.TrimSpace(resp.RequestID), err)
 		return nil, err
 	}
+	logger.InfofCtxf(ctx, "ListCdrIbAgent save success: request_id=%s items=%d", strings.TrimSpace(resp.RequestID), len(resp.CdrIbAgent))
 	return resp, nil
 }
 
