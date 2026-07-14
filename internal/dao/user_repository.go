@@ -105,12 +105,22 @@ func (r *userRepository) FindEnableByDepartmentIDs(ctx context.Context, departme
 	if len(departmentIDs) > 0 {
 		query = query.Where("department_id IN ?", departmentIDs)
 	}
+	cleanedQnos := make([]string, 0, len(qnos))
 	for _, qno := range qnos {
 		qno = strings.TrimSpace(qno)
 		if qno == "" {
 			continue
 		}
-		query = query.Where("qnos LIKE ?", "%"+qno+"%")
+		cleanedQnos = append(cleanedQnos, qno)
+	}
+	if len(cleanedQnos) > 0 {
+		orConditions := make([]string, 0, len(cleanedQnos))
+		orArgs := make([]interface{}, 0, len(cleanedQnos))
+		for _, qno := range cleanedQnos {
+			orConditions = append(orConditions, "qnos LIKE ?")
+			orArgs = append(orArgs, "%"+qno+"%")
+		}
+		query = query.Where("("+strings.Join(orConditions, " OR ")+")", orArgs...)
 	}
 	err := query.Find(&users).Error
 	return users, err
