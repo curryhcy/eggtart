@@ -148,9 +148,9 @@ func (s *callAutoService) StartAutoTask(ctx context.Context, req *dto.CallAutoTa
 		return nil, fmt.Errorf("start clink auto task: %w", err)
 	}
 
-	if err := s.sendStartAutoTaskAlert(ctx, req.TaskID, resp.RequestID, resp.Description); err != nil {
-		logger.Errorf(nil, "发送自动外呼启动飞书告警失败: %v", err)
-	}
+	//if err := s.sendStartAutoTaskAlert(ctx, req.TaskID, resp.RequestID, resp.Description); err != nil {
+	//	logger.Errorf(nil, "发送自动外呼启动飞书告警失败: %v", err)
+	//}
 
 	return &dto.CallAutoTaskOperateResponse{
 		Result:      resp.Result,
@@ -159,24 +159,23 @@ func (s *callAutoService) StartAutoTask(ctx context.Context, req *dto.CallAutoTa
 	}, nil
 }
 
-//nolint:contextcheck
-func (s *callAutoService) sendStartAutoTaskAlert(ctx context.Context, taskID int, requestID, description string) error {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	alertCtx, cancel := context.WithTimeout(ctx, callAutoStartAlertTimeout)
-	defer cancel()
-
-	markdown := fmt.Sprintf("任务ID：`%d`\n请求ID：`%s`\n返回描述：%s", taskID, requestID, description)
-	return feishu.SendCardMarkdownByAppCredential(
-		alertCtx,
-		callAutoStartAlertFeishuAppID,
-		callAutoStartAlertFeishuAppSecret,
-		callAutoStartAlertFeishuChatID,
-		callAutoStartAlertTitle,
-		markdown,
-	)
-}
+//func (s *callAutoService) sendStartAutoTaskAlert(ctx context.Context, taskID int, requestID, description string) error {
+//	if ctx == nil {
+//		ctx = context.Background()
+//	}
+//	alertCtx, cancel := context.WithTimeout(ctx, callAutoStartAlertTimeout)
+//	defer cancel()
+//
+//	markdown := fmt.Sprintf("任务ID：`%d`\n请求ID：`%s`\n返回描述：%s", taskID, requestID, description)
+//	return feishu.SendCardMarkdownByAppCredential(
+//		alertCtx,
+//		callAutoStartAlertFeishuAppID,
+//		callAutoStartAlertFeishuAppSecret,
+//		callAutoStartAlertFeishuChatID,
+//		callAutoStartAlertTitle,
+//		markdown,
+//	)
+//}
 
 func (s *callAutoService) StopAutoTask(_ context.Context, req *dto.CallAutoTaskOperateRequest) (*dto.CallAutoTaskOperateResponse, error) {
 	if req == nil || req.TaskID <= 0 {
@@ -285,9 +284,9 @@ func (s *callAutoService) ImportAutoTaskFileTel(ctx context.Context, req *dto.Ca
 		return nil, err
 	}
 
-	if err := s.sendImportAutoTaskFileTelAlert(ctx, taskID, batchName, &resp.Data); err != nil {
-		logger.Errorf(nil, "发送自动外呼号码导入飞书告警失败: %v", err)
-	}
+	//if err := s.sendImportAutoTaskFileTelAlert(ctx, taskID, batchName, &resp.Data); err != nil {
+	//	logger.Errorf(nil, "发送自动外呼号码导入飞书告警失败: %v", err)
+	//}
 
 	if _, err := s.StartAutoTask(ctx, &dto.CallAutoTaskOperateRequest{TaskID: taskID}); err != nil {
 		return nil, fmt.Errorf("start auto task after import: %w", err)
@@ -449,6 +448,11 @@ func (s *callAutoService) reportImportCallStatus(ctx context.Context, taskID int
 			unconnectedCount++
 			unconnectedPhones = append(unconnectedPhones, phone)
 		}
+	}
+
+	if unconnectedCount == 0 {
+		logger.InfofCtxf(ctx, "auto call import status report skipped: task_id=%d all calls connected", taskID)
+		return nil
 	}
 
 	unconnectedPhoneText := "无"
@@ -628,37 +632,36 @@ func normalizePropertyJSON(raw string) string {
 	return raw
 }
 
-//nolint:contextcheck
-func (s *callAutoService) sendImportAutoTaskFileTelAlert(ctx context.Context, taskID int, batchName string, data *clinkcc.ImportAutoTaskFileTelData) error {
-	if data == nil {
-		return fmt.Errorf("import auto task response data is nil")
-	}
-
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	alertCtx, cancel := context.WithTimeout(ctx, callAutoStartAlertTimeout)
-	defer cancel()
-
-	markdown := fmt.Sprintf(
-		"任务ID：`%d`\n批次名：`%s`\n批次文件ID：`%d`\n导入总数：`%d`\n成功总数：`%s`\n无效总数：`%s`",
-		taskID,
-		batchName,
-		data.FileID,
-		data.ImportTotal,
-		string(data.SuccessTotal),
-		string(data.InvalidTotal),
-	)
-
-	return feishu.SendCardMarkdownByAppCredential(
-		alertCtx,
-		callAutoStartAlertFeishuAppID,
-		callAutoStartAlertFeishuAppSecret,
-		callAutoStartAlertFeishuChatID,
-		callAutoImportAlertTitle,
-		markdown,
-	)
-}
+//func (s *callAutoService) sendImportAutoTaskFileTelAlert(ctx context.Context, taskID int, batchName string, data *clinkcc.ImportAutoTaskFileTelData) error {
+//	if data == nil {
+//		return fmt.Errorf("import auto task response data is nil")
+//	}
+//
+//	if ctx == nil {
+//		ctx = context.Background()
+//	}
+//	alertCtx, cancel := context.WithTimeout(ctx, callAutoStartAlertTimeout)
+//	defer cancel()
+//
+//	markdown := fmt.Sprintf(
+//		"任务ID：`%d`\n批次名：`%s`\n批次文件ID：`%d`\n导入总数：`%d`\n成功总数：`%s`\n无效总数：`%s`",
+//		taskID,
+//		batchName,
+//		data.FileID,
+//		data.ImportTotal,
+//		string(data.SuccessTotal),
+//		string(data.InvalidTotal),
+//	)
+//
+//	return feishu.SendCardMarkdownByAppCredential(
+//		alertCtx,
+//		callAutoStartAlertFeishuAppID,
+//		callAutoStartAlertFeishuAppSecret,
+//		callAutoStartAlertFeishuChatID,
+//		callAutoImportAlertTitle,
+//		markdown,
+//	)
+//}
 
 func (s *callAutoService) GetAutoTaskFile(_ context.Context, req *dto.CallAutoGetTaskFileRequest) (*dto.CallAutoGetTaskFileResponse, error) {
 	if req == nil || req.TaskID <= 0 {
