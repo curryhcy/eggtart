@@ -56,6 +56,7 @@ func SetupRouter() *gin.Engine {
 	slaRuleCtrl := controller.NewSlaRuleController()
 	publicOpinionArticleCtrl := controller.NewPublicOpinionArticleController()
 	llmRiskAlertCtrl := controller.NewLLMRiskAlertController()
+	abnormalLoginIPCtrl := controller.NewAbnormalLoginIPController()
 	callAutoCtrl := controller.NewCallAutoController()
 
 	// API 路由组
@@ -178,6 +179,9 @@ func SetupRouter() *gin.Engine {
 
 		// LLM 外溢风险预警
 		llmRiskAlertRoutes(protected, llmRiskAlertCtrl)
+
+		// 异常登录 IP 记录
+		protected.GET("/abnormal-login-ips", abnormalLoginIPCtrl.List)
 	}
 
 	return r

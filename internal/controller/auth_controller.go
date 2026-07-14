@@ -170,9 +170,26 @@ func notifyAbnormalLoginIP(reqCtx context.Context, user *model.User, data loginU
 }
 
 func sendLoginIPAlert(parent context.Context, user *model.User, alert feishu.LoginIPAlert) {
-	alertCtx, cancel := context.WithTimeout(context.WithoutCancel(parent), loginIPAlertTimeout)
-	defer cancel()
-	alert.IPAddressLocation = ipregion.GetAddress(alertCtx, alert.IPAddress)
+	baseCtx := context.WithoutCancel(parent)
+	lookupCtx, cancelLookup := context.WithTimeout(baseCtx, loginIPAlertTimeout)
+	alert.IPAddressLocation = ipregion.GetAddress(lookupCtx, alert.IPAddress)
+	cancelLookup()
+
+	recordCtx, cancelRecord := context.WithTimeout(baseCtx, loginIPAlertTimeout)
+	if err := service.GetAbnormalLoginIPService().Record(recordCtx, service.AbnormalLoginIPRecord{
+		UserID: user.ID, Username: user.Username, AgentName: user.Nickname,
+		DepartmentID: user.DepartmentID, DepartmentName: alert.DepartmentName,
+		IPAddress: alert.IPAddress, IPAddressLocation: alert.IPAddressLocation,
+		RoleNames: alert.RoleNames, LoginAt: time.Now(),
+	}); err != nil {
+		logger.ErrorfCtxf(recordCtx,
+			"异常登录IP落库失败: username=%s ip=%s department_id=%d err=%v",
+			user.Username, alert.IPAddress, user.DepartmentID, err)
+	}
+	cancelRecord()
+
+	alertCtx, cancelAlert := context.WithTimeout(baseCtx, loginIPAlertTimeout)
+	defer cancelAlert()
 	logger.InfofCtxf(alertCtx,
 		"event=abnormal_login_ip username=%s agent_name=%s department_id=%d ip=%s address=%s",
 		user.Username, user.Nickname, user.DepartmentID, alert.IPAddress, alert.IPAddressLocation)
