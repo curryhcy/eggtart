@@ -18,9 +18,9 @@ require (
 	github.com/stretchr/testify v1.11.1
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cdn v1.3.54
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cls v1.3.58
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.59
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.133
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.48
-	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ocr v1.3.59
+	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ocr v1.3.133
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.72
 	github.com/xuri/excelize/v2 v2.10.1
 	golang.org/x/crypto v0.48.0
