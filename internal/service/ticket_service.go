@@ -175,6 +175,7 @@ type ticketService struct {
 	templateRepo            dao.ServiceSummaryTemplateRepository
 	internalMessageService  InternalMessageService
 	gigiConfigRepo          dao.DynamicConfigRepository
+	bankSignRecordRepo      dao.BankSignRecordRepository
 	ticketSlaService        TicketSlaService
 	ticketDictValidator     manualTicketDictValidator
 	once                    sync.Once
@@ -215,6 +216,7 @@ func (s *ticketService) initRepos() {
 		s.templateRepo = dao.NewServiceSummaryTemplateRepository(db)
 		s.internalMessageService = GetInternalMessageService()
 		s.gigiConfigRepo = dao.NewDynamicConfigRepository(database.GetGigiDB())
+		s.bankSignRecordRepo = dao.NewBankSignRecordRepository(database.GetGigiDB())
 		s.ticketSlaService = GetTicketSlaService()
 	})
 }
@@ -274,6 +276,22 @@ func (s *ticketService) Create(ctx context.Context, req dto.CreateTicketReq, ope
 		}
 	}
 	s.initRepos()
+
+	// 投保人姓名为空时，从 gigi bank_sign_records 按手机号反查真实姓名
+	if strings.TrimSpace(req.PolicyholderName) == "" {
+		phone := strings.TrimSpace(req.PolicyholderPhone)
+		if phone == "" {
+			phone = strings.TrimSpace(req.ComplaintPhone)
+		}
+		if phone != "" {
+			realName, lookupErr := s.bankSignRecordRepo.GetRealNameByPhoneNumber(ctx, phone)
+			if lookupErr != nil {
+				logger.ErrorCtx2f(ctx, lookupErr, "从 bank_sign_records 反查投保人姓名失败: phone=%s", phone)
+			} else if realName != "" {
+				req.PolicyholderName = realName
+			}
+		}
+	}
 
 	// 查重：用投保/投诉手机号交叉匹配历史未关闭工单，命中且 source 完全相同则追加反馈，否则新建
 	// source 不同（含一线 1 vs 二线 7）反馈格式不一致，不能合并
