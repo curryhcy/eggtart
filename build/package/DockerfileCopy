@@ -29,7 +29,7 @@ RUN go build -ldflags="-w -s -X 'main.Version=$(git describe --tags 2>/dev/null 
     -o eggtart-go ./cmd
 
 # Stage 2: Minimal runtime image
-FROM alpine:3.18
+FROM alpine:3.24
 
 # Environment variables
 ENV TZ=Asia/Shanghai \
