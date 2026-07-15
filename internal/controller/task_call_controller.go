@@ -579,3 +579,9 @@ func (c TaskCallController) GetRealtimeTranscribeRawCleanupStatus(ctx *gin.Conte
 	resp := service.GetTaskCallService().GetRealtimeTranscribeRawCleanupStatus(ctx.Request.Context())
 	ctx.JSON(http.StatusOK, dto.SuccessResponse(resp))
 }
+
+// RetryUploadFailedRecordings 手动触发重试上传失败录音任务
+func (c TaskCallController) RetryUploadFailedRecordings(ctx *gin.Context) {
+	service.GetTaskCallJobService().RetryUploadFailedRecordings(ctx.Request.Context())
+	ctx.JSON(http.StatusOK, dto.SuccessResponse(nil))
+}

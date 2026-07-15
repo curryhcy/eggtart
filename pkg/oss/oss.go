@@ -3,6 +3,7 @@ package cos
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"mime"
 	"mime/multipart"
@@ -23,6 +24,8 @@ const (
 	cosBaseURL   = "https://assets-1312649216.cos.ap-nanjing.myqcloud.com"
 	cosSecretID  = "REDACTED_TENCENT_SECRET_ID"
 	cosSecretKey = "REDACTED_TENCENT_SECRET_KEY"
+
+	uploadRecordingFromBytesTimeout = 20 * time.Second
 )
 
 // Client COS客户端
@@ -204,9 +207,15 @@ func (c *Client) UploadRecordingFromBytes(data []byte, originalName string, file
 
 	objectKey := fmt.Sprintf("recordings/%d/%02d/%02d/%s", now.Year(), now.Month(), now.Day(), fileName)
 
+	ctx, cancel := context.WithTimeout(context.Background(), uploadRecordingFromBytesTimeout)
+	defer cancel()
+
 	// 上传文件
-	_, err = client.Object.Put(context.Background(), objectKey, strings.NewReader(string(data)), nil)
+	_, err = client.Object.Put(ctx, objectKey, bytes.NewReader(data), nil)
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return "", "", fmt.Errorf("上传文件到COS超时(>%s): %w", uploadRecordingFromBytesTimeout, err)
+		}
 		return "", "", fmt.Errorf("上传文件到COS失败: %w", err)
 	}
 

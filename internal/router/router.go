@@ -112,7 +112,7 @@ func SetupRouter() *gin.Engine {
 		clinkRoutes(protected, clinkCtrl)
 
 		// 测试路由
-		testRouters(protected, clinkCtrl)
+		testRouters(protected, clinkCtrl, tiTaskCtrl)
 
 		// 天润任务
 		tiTaskCtrlRoutes(protected, tiTaskCtrl)
@@ -342,12 +342,13 @@ func clinkRoutes(group *gin.RouterGroup, ctrl *controller.ClinkController) {
 	}
 }
 
-func testRouters(group *gin.RouterGroup, ctrl *controller.ClinkController) {
+func testRouters(group *gin.RouterGroup, ctrl *controller.ClinkController, taskCallCtrl *controller.TaskCallController) {
 	t := group.Group("/test")
 	{
 		t.GET("/detailCdrIntelligentAgent", ctrl.GetDetailCdrIntelligentAgent)
 		t.POST("/triggerOutboundFailSMS", ctrl.TriggerOutboundFailSMSTest)
 		t.POST("/latestSmsSignature", ctrl.GetLatestSMSSignatureTest)
+		t.POST("/retryUploadFailedRecordings", taskCallCtrl.RetryUploadFailedRecordings)
 	}
 }
 
