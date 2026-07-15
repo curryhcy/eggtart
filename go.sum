@@ -211,13 +211,13 @@ github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.0.563/go.mod 
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.48/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.54/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.58/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=
-github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.59 h1:cLykbfoRQ3lYRljMIyo99j+OUKjrg9Y+tk6Mf73ZqF8=
-github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.59/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.133 h1:EKJsaGHbifEKqWCdJ4tJNLxbJ5h/Pm3CaLKzcCS/pkw=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.133/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.48 h1:Sgr+Lvxf/Dhy5zhfQFBQNpdTDyKwaF6Mu8GXhaeKstE=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.48/go.mod h1:Dx35BI8W1uqs2+qCpSB+3SWWR+RlD74E/ubyLrqQVtc=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/kms v1.0.563/go.mod h1:uom4Nvi9W+Qkom0exYiJ9VWJjXwyxtPYTkKkaLMlfE0=
-github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ocr v1.3.59 h1:zTdXlzkv5RTvLmB6bVoVqSUTKqQphHoHO47Y60m+EII=
-github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ocr v1.3.59/go.mod h1:BMf/xyuVwlvpo+Fp7oX4tdgVT7vu1/diWw4t2SNVPGQ=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ocr v1.3.133 h1:yaGkhOdLUCEyNemiDLjRSl4c6UVy5svI9pQhzOcCKAY=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/ocr v1.3.133/go.mod h1:z6JFH5Sdt4nCfY02Mryu1PhXO76jDlh7rCmdCi8LJzE=
 github.com/tencentyun/cos-go-sdk-v5 v0.7.72 h1:k9aD8ri7Sqy2hYGYo6I2+OslDgY6IT5R0jUOHHSjW5Y=
 github.com/tencentyun/cos-go-sdk-v5 v0.7.72/go.mod h1:STbTNaNKq03u+gscPEGOahKzLcGSYOj6Dzc5zNay7Pg=
 github.com/tencentyun/qcloud-cos-sts-sdk v0.0.0-20250515025012-e0eec8a5d123/go.mod h1:b18KQa4IxHbxeseW1GcZox53d7J0z39VNONTxvvlkXw=
