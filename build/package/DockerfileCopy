@@ -2,7 +2,7 @@
 # Multi-stage build: Stage 1 - Build, Stage 2 - Runtime
 
 # Stage 1: Build Go application
-FROM golang:1.24 AS builder
+FROM golang:1.26 AS builder
 
 WORKDIR /app
 
